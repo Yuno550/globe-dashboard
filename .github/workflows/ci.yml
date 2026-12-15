@@ -46,7 +46,7 @@ jobs:
           ls -la web/pkg
       - name: Smoke test (sample data)
         run: |
-          cargo build -p server
+          cargo build -p globe-server
           ./target/debug/globe-dashboard --demo --port 8790 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8790/ | grep -q boot.js
@@ -97,7 +97,7 @@ jobs:
         run: |
           cargo build --release -p globe --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
-          cargo build --release -p server
+          cargo build --release -p globe-server
       - name: Package
         shell: bash
         run: |

@@ -6,6 +6,7 @@ use globe_core::model::{Event, GlobeData, Home, SideItem, SourceStatus};
 
 const SRC: &str = "Sample data";
 
+#[allow(clippy::too_many_arguments)]
 fn ev(id: &str, kind: &str, mood: &str, level: u8, title: &str, place: &str, lat: f64, lon: f64, mins_ago: f64, now: f64) -> Event {
     Event {
         id: format!("sample-{id}"),

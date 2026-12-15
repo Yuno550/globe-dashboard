@@ -22,7 +22,7 @@ rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.100
 cargo build --release -p globe --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
-cargo run --release -p server
+cargo run --release -p globe-server
 ```
 
 Then open http://127.0.0.1:8788.

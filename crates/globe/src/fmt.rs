@@ -2,7 +2,7 @@
 
 /// "now", "4m ago", "3h ago", "2d ago".
 pub fn ago(now: f64, t: f64) -> String {
-    if !(t > 0.0) {
+    if t.is_nan() || t <= 0.0 {
         return "not yet".into();
     }
     let s = ((now - t) / 1000.0).max(0.0);

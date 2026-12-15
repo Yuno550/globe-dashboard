@@ -214,8 +214,8 @@ pub fn has_word(text: &str, word: &str) -> bool {
     while let Some(i) = text[from..].find(word) {
         let start = from + i;
         let end = start + word.len();
-        let before_ok = text[..start].chars().next_back().map_or(true, |c| !c.is_ascii_lowercase());
-        let after_ok = text[end..].chars().next().map_or(true, |c| !(c.is_ascii_lowercase() || c == '\'' || c == '’'));
+        let before_ok = text[..start].chars().next_back().is_none_or(|c| !c.is_ascii_lowercase());
+        let after_ok = text[end..].chars().next().is_none_or(|c| !(c.is_ascii_lowercase() || c == '\'' || c == '’'));
         if before_ok && after_ok {
             return true;
         }

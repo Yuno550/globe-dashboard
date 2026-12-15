@@ -18,7 +18,7 @@ pub fn along_track(track: &[[f64; 3]], t: f64) -> Option<(f64, f64)> {
 /// A plane moved forward along its heading, for at most 20 minutes.
 pub fn dead_reckon(lat: f64, lon: f64, hdg_deg: f64, speed_ms: f64, secs: f64) -> (f64, f64) {
     let secs = secs.clamp(0.0, 1200.0);
-    if !(speed_ms > 0.0) || secs == 0.0 {
+    if speed_ms.is_nan() || speed_ms <= 0.0 || secs == 0.0 {
         return (lat, lon);
     }
     let d = speed_ms * secs / 6_371_000.0;

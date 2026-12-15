@@ -345,7 +345,7 @@ impl App {
             let last: f64 = storage_get("gd_last_seen").and_then(|s| s.parse().ok()).unwrap_or(0.0);
             if last > 0.0 {
                 let mut new: Vec<&Event> = d.events.iter().filter(|e| e.t > last && e.level >= 1 && e.kind != "weather").collect();
-                new.sort_by(|a, b| b.level.cmp(&a.level));
+                new.sort_by_key(|e| std::cmp::Reverse(e.level));
                 self.since = new.iter().map(|e| e.id.clone()).collect();
                 if !self.since.is_empty() {
                     self.ui.since_chip.set_text_content(Some(&format!("SINCE YOU LAST LOOKED · {} NEW", self.since.len())));
@@ -952,7 +952,8 @@ pub fn start() -> Result<(), JsValue> {
     wasm_bindgen_futures::spawn_local(poll(app.clone()));
 
     // The draw loop.
-    let f: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
+    type FrameCb = Closure<dyn FnMut(f64)>;
+    let f: Rc<RefCell<Option<FrameCb>>> = Rc::new(RefCell::new(None));
     let g = f.clone();
     let a = app.clone();
     *g.borrow_mut() = Some(Closure::new(move |t: f64| {

@@ -194,8 +194,8 @@ fn find_word(text: &str, word: &str) -> Option<usize> {
     while let Some(i) = text[from..].find(word) {
         let start = from + i;
         let end = start + word.len();
-        let before = text[..start].chars().next_back().map_or(true, |c| !is_word_char(c));
-        let after = text[end..].chars().next().map_or(true, |c| !is_word_char(c));
+        let before = text[..start].chars().next_back().is_none_or(|c| !is_word_char(c));
+        let after = text[end..].chars().next().is_none_or(|c| !is_word_char(c));
         if before && after {
             return Some(start);
         }
@@ -263,7 +263,7 @@ impl Finder {
                 }
                 let Some(at) = e.words.iter().filter_map(|w| find_word(text, w)).min() else { continue };
                 let rank = if e.kind == "city" { 0 } else { 1_000_000 } + at;
-                if best.map_or(true, |(r, _)| rank < r) {
+                if best.is_none_or(|(r, _)| rank < r) {
                     best = Some((rank, e));
                 }
             }
@@ -300,11 +300,11 @@ mod tests {
     fn careful_names() {
         let f = Finder::new();
         assert_eq!(f.find("Protests in Tbilisi as Georgia votes", "").unwrap().name, "Georgia");
-        assert!(f.find("Georgia governor signs bill in Atlanta", "").map_or(true, |p| p.name != "Georgia"));
+        assert!(f.find("Georgia governor signs bill in Atlanta", "").is_none_or(|p| p.name != "Georgia"));
         assert!(f.find("Best Thanksgiving turkey recipe", "").is_none());
         assert_eq!(f.find("Turkish strikes in Syria", "").unwrap().name, "Turkey");
         assert_eq!(f.find("North Korean leader visits", "").unwrap().name, "North Korea");
-        assert!(f.find("Nigeria election", "").map_or(false, |p| p.name == "Nigeria"));
+        assert!(f.find("Nigeria election", "").is_some_and(|p| p.name == "Nigeria"));
     }
 
     #[test]

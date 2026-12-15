@@ -68,6 +68,7 @@ pub struct Ui {
     pub mode_chip: HtmlElement,
     pub live_chip: HtmlElement,
     pub since_chip: HtmlElement,
+    #[allow(dead_code)]
     pub credit_btn: HtmlElement,
     pub search: HtmlInputElement,
     pub results: HtmlElement,
