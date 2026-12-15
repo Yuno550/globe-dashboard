@@ -63,6 +63,24 @@ jobs:
           PY
           curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
           kill %1
+      - name: Screenshots of the page (sample data)
+        run: |
+          ./target/debug/globe-dashboard --demo --port 8792 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health && break; sleep 1; done
+          mkdir -p shots
+          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,1"; do
+            n=$((n+1))
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
+              --screenshot=shots/shot$n.png "http://127.0.0.1:8792/$v" 2>/dev/null || true
+          done
+          ls -la shots
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
       - name: Live feeds check (allowed to fail)
         continue-on-error: true
         timeout-minutes: 4
