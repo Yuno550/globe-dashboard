@@ -61,6 +61,7 @@ uniform vec3 u_sun;
 uniform sampler2D u_day;
 uniform sampler2D u_night;
 uniform float u_has_day;
+uniform float u_lights;
 out vec4 o;
 const float PI = 3.14159265;
 void main() {
@@ -83,7 +84,7 @@ void main() {
     vec2 uv = vec2(lon / (2.0 * PI) + 0.5, 0.5 - lat / PI);
     float sd = dot(w, u_sun);
     vec3 dc = u_has_day > 0.5 ? pow(texture(u_day, uv).rgb, vec3(1.12)) * 0.9 : vec3(0.03, 0.09, 0.13);
-    vec3 nc = texture(u_night, uv).rgb;
+    vec3 nc = texture(u_night, uv).rgb * u_lights;
     vec3 col = mix(dc * 0.06 + pow(nc, vec3(1.25)) * vec3(1.0, 0.76, 0.46) * 1.8, dc * (0.22 + 0.9 * max(sd, 0.0)), smoothstep(-0.12, 0.18, sd));
     float km = t * 6371.0;
     col = mix(col, hor, 1.0 - exp(-km / 260.0));
@@ -267,7 +268,7 @@ impl Ground {
             &gl,
             SKY_VERT,
             &frag(SKY_FRAG),
-            &names(&["u_eye", "u_right", "u_up", "u_fwd", "u_tan", "u_sun", "u_day", "u_night", "u_has_day"]),
+            &names(&["u_eye", "u_right", "u_up", "u_fwd", "u_tan", "u_sun", "u_day", "u_night", "u_has_day", "u_lights"]),
         )?;
         let tile = Prog::new(
             &gl,
@@ -466,6 +467,8 @@ impl Ground {
         gl.bind_texture(GL::TEXTURE_2D, night);
         gl.uniform1i(s.at("u_night"), 1);
         gl.uniform1f(s.at("u_has_day"), if day.is_some() { 1.0 } else { 0.0 });
+        // The world night picture is too coarse up close: a city becomes one bright blob.
+        gl.uniform1f(s.at("u_lights"), smooth(15_000.0, 120_000.0, eye_h) as f32);
         gl.draw_arrays(GL::TRIANGLES, 0, 3);
 
         // Tiles, coarse first; each level gets a fresh depth buffer so finer ground wins.
@@ -519,6 +522,19 @@ impl Ground {
         gl.disable(GL::DEPTH_TEST);
         gl.bind_vertex_array(Some(&self.empty));
         self.shown = (drawn, wanted.len());
+        if self.tick % 240 == 1 {
+            web_sys::console::log_1(
+                &format!(
+                    "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m",
+                    wanted.len(),
+                    self.tiles.len(),
+                    self.loading.borrow().len(),
+                    self.failed.borrow().len(),
+                    eye_h
+                )
+                .into(),
+            );
+        }
 
         // Forget tiles not seen for a while once there are too many.
         if self.tiles.len() > KEEP_TILES {

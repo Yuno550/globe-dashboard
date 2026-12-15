@@ -1675,7 +1675,9 @@ impl App {
                 }
             }
         }
-        p.reticle(CAPTION);
+        if !three_d {
+            p.reticle(CAPTION);
+        }
         p.frame();
         if self.mode == 3 {
             p.scanlines();
