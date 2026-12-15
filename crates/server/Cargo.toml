@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [features]
 # Local speech to text (Parakeet, Moonshine, Whisper). Models download only when the user asks.
-voice = ["dep:transcribe-rs", "dep:sysinfo"]
+voice = ["dep:transcribe-rs", "dep:ort", "dep:sysinfo"]
 # The Ask box's optional local model (Qwen3 1.7B through llama.cpp).
 ask = ["dep:llama-cpp-2", "dep:sysinfo"]
 full = ["voice", "ask"]
@@ -30,5 +30,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 netcdf-reader = "0.13"
 sha2 = "0.10"
 transcribe-rs = { version = "0.3", optional = true, default-features = false, features = ["onnx", "whisper-cpp"] }
+# transcribe-rs 0.3 is written for ONNX Runtime bindings 2.0.0-rc.12; later release candidates changed the API.
+ort = { version = "=2.0.0-rc.12", optional = true }
 llama-cpp-2 = { version = "0.1.161", optional = true }
 sysinfo = { version = "0.33", optional = true, default-features = false, features = ["system"] }
