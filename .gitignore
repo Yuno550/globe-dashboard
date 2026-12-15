@@ -1,0 +1,6 @@
+/target
+/web/pkg
+/data
+/dist
+.env
+*.part

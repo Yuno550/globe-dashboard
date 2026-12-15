@@ -1,0 +1,2512 @@
+Tokyo|Japan|Tokyo|35.687|139.749|35676000
+New York|United States of America|New York|40.722|-73.996|19040000
+Mexico City|Mexico|Distrito Federal|19.444|-99.133|19028000
+Mumbai|India|Maharashtra|19.068|72.876|18978000
+São Paulo|Brazil|São Paulo|-23.557|-46.627|18845000
+Delhi|India|Delhi|28.672|77.228|15926000
+Shanghai|China|Shanghai|31.218|121.435|14987000
+Kolkata|India|West Bengal|22.570|88.369|14787000
+Dhaka|Bangladesh|Dhaka|23.725|90.407|12797394
+Buenos Aires|Argentina|Ciudad de Buenos Aires|-34.611|-58.433|12795000
+Los Angeles|United States of America|California|34.049|-118.232|12500000
+Karachi|Pakistan|Sind|24.872|66.988|12130000
+Cairo|Egypt|Al Qahirah|30.052|31.248|11893000
+Rio de Janeiro|Brazil|Rio de Janeiro|-22.907|-43.212|11748000
+Ōsaka|Japan|Osaka|34.691|135.504|11294000
+Beijing|China|Beijing|39.902|116.394|11106000
+Manila|Philippines|Metropolitan Manila|14.606|120.980|11100000
+Moscow|Russia|Moskva|55.754|37.614|10452000
+Istanbul|Turkey|Istanbul|41.018|28.974|10061000
+Paris|France|Île-de-France|48.858|2.353|9904000
+Seoul|South Korea|Seoul|37.568|126.998|9796000
+Lagos|Nigeria|Lagos|6.445|3.390|9466000
+Jakarta|Indonesia|Jakarta Raya|-6.172|106.827|9125000
+Chicago|United States of America|Illinois|41.848|-87.635|8990000
+Guangzhou|China|Guangdong|23.125|113.262|8829000
+London|United Kingdom|Westminster|51.502|-0.119|8567000
+Lima|Peru|Lima|-12.046|-77.052|8012000
+Tehran|Iran|Tehran|35.674|51.422|7873000
+Kinshasa|Congo (Kinshasa)|Kinshasa City|-4.328|15.313|7843000
+Bogota|Colombia|Bogota|4.598|-74.085|7772000
+Shenzhen|China|Guangdong|22.548|114.061|7581000
+Wuhan|China|Hubei|30.582|114.268|7243000
+Hong Kong|Hong Kong S.A.R.||22.307|114.183|7206000
+Tianjin|China|Tianjin|39.083|117.197|7180000
+Chennai|India|Tamil Nadu|13.092|80.278|7163000
+Taipei|Taiwan|Taipei City|25.036|121.568|6900273
+Bengaluru|India|Karnataka|12.972|77.558|6787000
+Bangkok|Thailand|Bangkok Metropolis|13.752|100.515|6704000
+Lahore|Pakistan|Punjab|31.562|74.348|6577000
+Chongqing|China|Chongqing|29.567|106.593|6461000
+Hyderabad|India|Telangana|17.402|78.478|6376000
+Amaravati|India|Andhra Pradesh|16.534|80.524|5800000
+Santiago|Chile|Región Metropolitana de Santiago|-33.440|-70.651|5720000
+Miami|United States of America|Florida|25.790|-80.226|5585000
+Belo Horizonte|Brazil|Minas Gerais|-19.913|-43.917|5575000
+Madrid|Spain|Comunidad de Madrid|40.402|-3.685|5567000
+Philadelphia|United States of America|Pennsylvania|39.946|-75.180|5492000
+Ahmedabad|India|Dadra and Nagar Haveli|23.032|72.578|5375000
+Ho Chi Minh City|Vietnam|H? Chí Minh city|10.762|106.703|5314000
+Toronto|Canada|Ontario|43.665|-79.389|5213000
+Singapore|Singapore||1.295|103.854|5183700
+Luanda|Angola|Luanda|-8.836|13.232|5172900
+Baghdad|Iraq|Baghdad|33.341|44.392|5054000
+Barcelona|Spain|Cataluña|41.385|2.181|4920000
+Haora|India|West Bengal|22.585|88.319|4841638
+Dallas|United States of America|Texas|32.772|-96.795|4798000
+Shenyeng|China|Liaoning|41.807|123.448|4787000
+Khartoum|Sudan|Khartoum|15.590|32.532|4754000
+Pune|India|Maharashtra|18.516|73.852|4672000
+Sydney|Australia|New South Wales|-33.871|151.213|4630000
+St.  Petersburg|Russia|City of St. Petersburg|59.941|30.314|4553000
+Chattogram|Bangladesh|Chittagong|22.332|91.798|4529000
+Dongguan|China|Guangdong|23.022|113.750|4528000
+Atlanta|United States of America|Georgia|33.739|-84.368|4506000
+Boston|United States of America|Massachusetts|42.332|-71.072|4467000
+Riyadh|Saudi Arabia|Ar Riyad|24.634|46.720|4465000
+Houston|United States of America|Texas|29.741|-95.348|4459000
+Hanoi|Vietnam|Thái Nguyên|21.035|105.848|4378000
+Washington,  D.C.|United States of America|District of Columbia|38.901|-77.011|4338000
+Guadalajara|Mexico|Jalisco|20.672|-103.332|4198000
+Melbourne|Australia|Victoria|-37.818|144.973|4170000
+Alexandria|Egypt|Al Iskandariyah|31.202|29.948|4165000
+Chengdu|China|Sichuan|30.672|104.068|4123000
+Detroit|United States of America|Michigan|42.334|-83.051|4101000
+Yangon|Myanmar|Yangon|16.785|96.165|4088000
+Xian|China|Shaanxi|34.277|108.893|4009000
+Porto Alegre|Brazil|Rio Grande do Sul|-30.048|-51.202|3917000
+New Taipei|Taiwan|New Taipei City|25.013|121.465|3893740
+Surat|India|Dadra and Nagar Haveli|21.202|72.838|3842000
+Hechi|China|Guangxi|24.695|108.083|3830000
+Abidjan|Ivory Coast|Lagunes|5.323|-4.020|3802000
+Brasília|Brazil|Distrito Federal|-15.781|-47.918|3716996
+Ankara|Turkey|Ankara|39.929|32.862|3716000
+Monterrey|Mexico|Nuevo León|25.672|-100.332|3712000
+Yokohama|Japan|Kanagawa|35.431|139.602|3697894
+Nanjing|China|Jiangsu|32.052|118.778|3679000
+Montréal|Canada|Québec|45.502|-73.585|3678000
+Guiyang|China|Guizhou|26.582|106.718|3662000
+Recife|Brazil|Pernambuco|-8.061|-34.909|3651000
+Harbin|China|Heilongjiang|45.752|126.648|3621000
+Fortaleza|Brazil|Ceará|-3.748|-38.582|3602319
+Ürümqi|China|Xinjiang Uygur|43.807|87.573|3575000
+Phoenix|United States of America|Arizona|33.448|-112.067|3551000
+Zhangzhou|China|Fujian|24.520|117.670|3531147
+Salvador|Brazil|Bahia|-12.968|-38.482|3484000
+Busan|South Korea|Busan|35.097|129.008|3480000
+San Francisco|United States of America|California|37.784|-122.400|3450000
+Johannesburg|South Africa|Gauteng|-26.168|28.028|3435000
+Berlin|Germany|Berlin|52.524|13.400|3406000
+Algiers|Algeria|Alger|36.765|3.049|3354000
+Rome|Italy|Lazio|41.898|12.481|3339000
+Pyongyang|North Korea|P'yongyang|39.021|125.753|3300000
+Medellín|Colombia|Antioquia|6.277|-75.577|3297000
+Kabul|Afghanistan|Kabul|34.519|69.181|3277000
+Athens|Greece|Attiki|37.985|23.731|3242000
+Nagoya|Japan|Aichi|35.157|136.913|3230000
+Cape Town|South Africa|Western Cape|-33.918|18.433|3215000
+Changchun|China|Jilin|43.867|125.338|3183000
+Casablanca|Morocco|Grand Casablanca|33.602|-7.618|3181000
+Dalian|China|Liaoning|38.925|121.628|3167000
+Kanpur|India|Uttar Pradesh|26.462|80.318|3162000
+Kano|Nigeria|Kano|12.002|8.518|3140000
+Tel Aviv|Israel|Tel Aviv|32.082|34.768|3112000
+Addis Ababa|Ethiopia|Addis Ababa|9.035|38.698|3100000
+Curitiba|Brazil|Paraná|-25.418|-49.322|3084000
+Seattle|United States of America|Washington|47.600|-122.315|3074000
+Zibo|China|Shandong|36.821|117.996|3061000
+Jeddah|Saudi Arabia|Makkah|21.519|39.217|3012000
+Irvine|United States of America|California|33.680|-117.830|3010232
+Nairobi|Kenya|Nairobi|-1.281|36.815|3010000
+Hangzhou|China|Zhejiang|30.252|120.168|3007000
+Benoni|South Africa|Gauteng|-26.148|28.328|2986000
+Caracas|Venezuela|Distrito Capital|10.503|-66.919|2985000
+Milan|Italy|Lombardia|45.472|9.203|2945000
+Stuttgart|Germany|Baden-Württemberg|48.780|9.200|2944700
+Kunming|China|Yunnan|25.043|102.697|2931000
+Dar es Salaam|Tanzania|Dar-Es-Salaam|-6.798|39.266|2930000
+Jaipur|India|Rajasthan|26.923|75.808|2917000
+San Diego|United States of America|California|32.719|-117.151|2916000
+Taiyuan|China|Shanxi|37.877|112.543|2913000
+Frankfurt|Germany|Hessen|50.100|8.675|2895000
+Qingdao|China|Shandong|36.092|120.328|2866000
+Surabaya|Indonesia|Jawa Timur|-7.247|112.749|2845000
+Lisbon|Portugal|Lisboa|38.725|-9.147|2812000
+Jinan|China|Shandong|36.677|116.993|2798000
+Fukuoka|Japan|Fukuoka|33.597|130.408|2792000
+Campinas|Brazil|São Paulo|-22.908|-47.056|2791000
+Kaohsiung|Taiwan|Kaohsiung City|22.633|120.267|2769072
+Quezon City|Philippines|Metropolitan Manila|14.650|121.030|2761720
+Katowice|Poland|Silesian|50.260|19.020|2746000
+Aleppo|Syria|Aleppo (Halab)|36.232|37.168|2738000
+Durban|South Africa|KwaZulu-Natal|-29.861|31.011|2729000
+Kyiv|Ukraine|Kiev|50.435|30.515|2709000
+Lucknow|India|Uttar Pradesh|26.857|80.913|2695000
+Giza|Egypt|Al Jizah|30.010|31.190|2681863
+Zhengzhou|China|Henan|34.757|113.663|2636000
+Taichung|Taiwan|Taichung City|24.152|120.682|2629323
+Ibadan|Nigeria|Oyo|7.382|3.928|2628000
+Faisalabad|Pakistan|Punjab|31.412|73.108|2617000
+Minneapolis|United States of America|Minnesota|44.982|-93.254|2616000
+Fuzhou|China|Fujian|26.082|119.298|2606000
+Changsha|China|Hunan|28.202|112.968|2604000
+Dakar|Senegal|Dakar|14.718|-17.475|2604000
+İzmir|Turkey|Izmir|38.438|27.150|2587000
+Xiangtan|China|Hunan|27.850|112.900|2586948
+Lanzhou|China|Gansu|36.058|103.790|2561000
+Incheon|South Korea|Inch'on-gwangyoksi|37.478|126.640|2550000
+Sapporo|Japan|Hokkaido|43.077|141.338|2544000
+Xiamen|China|Fujian|24.452|118.078|2519000
+Guayaquil|Ecuador|Guayas|-2.218|-79.922|2514000
+George Town|Malaysia|Pulau Pinang|5.414|100.329|2500000
+San Juan|Puerto Rico||18.440|-66.130|2478905
+Mashhad|Iran|Razavi Khorasan|36.272|59.568|2469000
+Damascus|Syria|Damascus|33.502|36.298|2466000
+Daegu|South Korea|Taegu-gwangyoksi|35.869|128.605|2460000
+Nagpur|India|Maharashtra|21.172|79.088|2454000
+Jinxi|China|Liaoning|40.752|120.828|2426000
+Shijiazhuang|China|Hebei|38.052|114.478|2417000
+Tunis|Tunisia|Tunis|36.803|10.180|2412500
+Vienna|Austria|Wien|48.202|16.365|2400000
+Jilin|China|Jilin|43.852|126.548|2396000
+Omdurman|Sudan|Khartoum|15.617|32.480|2395159
+Bandung|Indonesia|Jawa Barat|-6.948|107.568|2394000
+Bekasi|Indonesia|Jakarta Raya|-6.217|106.972|2378211
+Mannheim|Germany|Baden-Württemberg|49.500|8.470|2362000
+Nanchang|China|Jiangxi|28.682|115.878|2350000
+Wenzhou|China|Zhejiang|28.022|120.648|2350000
+Tampa|United States of America|Florida|27.949|-82.461|2314000
+Vancouver|Canada|British Columbia|49.275|-123.124|2313328
+Denver|United States of America|Colorado|39.741|-104.986|2313000
+Birmingham|United Kingdom|West Midlands|52.477|-1.922|2285000
+Baltimore|United States of America|Maryland|39.282|-76.615|2255000
+Cali|Colombia|Valle del Cauca|3.402|-76.502|2254000
+Naples|Italy|Campania|40.842|14.243|2250000
+Sendai|Japan|Miyagi|38.268|140.870|2250000
+Manchester|United Kingdom|Manchester|53.475|-2.249|2230000
+St. Louis|United States of America|Missouri|38.637|-90.242|2199000
+Puebla|Mexico|Puebla|19.033|-98.204|2195000
+Tripoli|Libya|Tajura' wa an Nawahi al Arba|32.892|13.180|2189000
+Tashkent|Uzbekistan|Tashkent|41.304|69.269|2184000
+Havana|Cuba|Ciudad de la Habana|23.134|-82.366|2174000
+Nanchong|China|Sichuan|30.782|106.128|2174000
+Belém|Brazil|Pará|-1.448|-48.482|2167000
+Nanning|China|Guangxi|22.822|108.318|2167000
+Patna|India|Bihar|25.627|85.128|2158000
+Santo Domingo|Dominican Republic|Distrito Nacional|18.471|-69.930|2154000
+Zaozhuang|China|Shandong|34.882|117.568|2145000
+Baku|Azerbaijan|Baki|40.397|49.860|2122300
+Accra|Ghana|Greater Accra|5.552|-0.219|2121000
+Yantai|China|Shandong|37.532|121.398|2116000
+Medan|Indonesia|Sumatera Utara|3.582|98.648|2115000
+Santa Cruz|Bolivia|Santa Cruz|-17.752|-63.228|2102998
+Xuzhou|China|Jiangsu|34.282|117.178|2091000
+Linyi|China|Shandong|35.082|118.328|2082000
+Maracaibo|Venezuela|Zulia|10.732|-71.662|2072000
+Kuwait City|Kuwait|Al Kuwayt|29.372|47.976|2063000
+Dammam|Saudi Arabia|Ash Sharqiyah|26.430|50.098|2054710
+Haikou|China|Hainan|20.050|110.320|2046189
+Hiroshima|Japan|Hiroshima|34.390|132.441|2045000
+Fort Lauderdale|United States of America|Florida|26.136|-80.142|2042042
+Long Beach|United States of America|California|33.777|-118.200|2036134
+Baotou|China|Nei Mongol|40.654|109.820|2036000
+Hefei|China|Anhui|31.852|117.278|2035000
+Indore|India|Madhya Pradesh|22.717|75.863|2026000
+Goiânia|Brazil|Goiás|-16.718|-49.302|2022000
+Sanaa|Yemen|Amanat Al Asimah|15.357|44.205|2008000
+Port-au-Prince|Haiti|Ouest|18.543|-72.338|1998000
+Haiphong|Vietnam|Qu?ng Ninh|20.832|106.678|1969000
+Suzhou|China|Anhui|33.638|116.977|1964000
+Nanyang|China|Henan|33.002|112.528|1944000
+Bucharest|Romania|Bucharest|44.435|26.098|1942000
+Ningbo|China|Zhejiang|29.882|121.548|1923000
+Douala|Cameroon|Littoral|4.062|9.708|1906000
+Cleveland|United States of America|Ohio|41.472|-81.697|1890000
+Tangshan|China|Hebei|39.626|118.192|1879000
+Tainan|Taiwan|Tainan City|23.000|120.200|1876312
+Portland|United States of America|Oregon|45.522|-122.682|1875000
+Datong|China|Shanxi|40.082|113.298|1873000
+Asunción|Paraguay|Asunción|-25.291|-57.626|1870000
+Saidu|Pakistan|N.W.F.P.|34.750|72.350|1860310
+Brisbane|Australia|Queensland|-27.453|153.033|1860000
+Rawalpindi|Pakistan|Punjab|33.591|73.068|1858000
+Beirut|Lebanon|Beirut|33.874|35.508|1846000
+Pittsburgh|United States of America|Pennsylvania|40.432|-80.002|1838000
+Las Vegas|United States of America|Nevada|36.165|-115.151|1823000
+Kyoto|Japan|Kyoto|35.032|135.748|1805000
+Minsk|Belarus|Minsk|53.902|27.565|1805000
+Barranquilla|Colombia|Atlántico|10.962|-74.802|1798000
+Shuyang|China|Jiangsu|34.130|118.773|1770000
+Valencia|Venezuela|Carabobo|10.232|-67.982|1770000
+Hamburg|Germany|Hamburg|53.552|9.998|1757000
+Vadodara|India|Dadra and Nagar Haveli|22.312|73.178|1756000
+Manaus|Brazil|Amazonas|-3.098|-60.002|1753000
+Shangqiu|China|Henan|34.413|115.650|1753000
+Palembang|Indonesia|Sumatera Selatan|-2.978|104.748|1749000
+Wuxi|China|Jiangsu|31.582|120.298|1749000
+San Bernardino|United States of America|California|34.122|-117.302|1745000
+Brussels|Belgium|Brussels|50.835|4.331|1743000
+Essen|Germany|Nordrhein-Westfalen|51.450|7.017|1742135
+Bhopal|India|Madhya Pradesh|23.252|77.408|1727000
+Hohhot|China|Nei Mongol|40.822|111.658|1726000
+Luoyang|China|Henan|34.644|112.444|1715000
+Santos|Brazil|São Paulo|-23.962|-46.328|1709000
+Jianmen|China|Hubei|30.652|113.158|1708000
+Warsaw|Poland|Masovian|52.231|21.005|1707000
+Rabat|Morocco|Rabat - Salé - Zemmour - Zaer|34.025|-6.836|1705000
+Vitória|Brazil|Espírito Santo|-20.332|-40.354|1704000
+Quito|Ecuador|Pichincha|-0.213|-78.502|1701000
+Antananarivo|Madagascar|Antananarivo|-18.915|47.515|1697000
+Coimbatore|India|Tamil Nadu|11.002|76.948|1696000
+Daqing|China|Heilongjiang|46.582|124.998|1693000
+Luan|China|Anhui|31.752|116.478|1690000
+Wanzhou|China|Chongqing|30.820|108.400|1680000
+Budapest|Hungary|Budapest|47.502|19.081|1679000
+San Jose|United States of America|California|37.331|-121.888|1668000
+Turin|Italy|Piemonte|45.072|7.668|1652000
+Suzhou|China|Jiangsu|31.302|120.618|1650000
+Ludhiana|India|Punjab|30.930|75.870|1649000
+Kumasi|Ghana|Ashanti|6.692|-1.632|1646000
+Qiqihar|China|Heilongjiang|47.347|123.988|1641000
+Anshan|China|Liaoning|41.117|122.938|1639000
+Cincinnati|United States of America|Ohio|39.164|-84.459|1636000
+Zhongli|Taiwan|Taoyuan|24.965|121.217|1632616
+Handan|China|Hebei|36.582|114.478|1631000
+Taian|China|Shandong|36.202|117.118|1629000
+Isfahan|Iran|Esfahan|32.702|51.698|1628000
+Yaoundé|Cameroon|Centre|3.869|11.515|1611000
+Sacramento|United States of America|California|38.577|-121.472|1604000
+Shantou|China|Guangdong|23.372|116.668|1601000
+Agra|India|Uttar Pradesh|27.172|78.013|1592000
+La Paz|Bolivia|La Paz|-16.496|-68.152|1590000
+Zhanjiang|China|Guangdong|21.202|110.378|1590000
+Kalyan|India|Maharashtra|19.250|73.160|1576614
+Abuja|Nigeria|Federal Capital Territory|9.055|7.490|1576000
+Harare|Zimbabwe|Harare|-17.816|31.043|1572000
+Xiantao|China|Hubei|30.372|113.438|1556000
+Khulna|Bangladesh|Khulna|22.842|89.558|1553000
+Tijuana|Mexico|Baja California|32.502|-117.082|1553000
+Weifang|China|Shandong|36.702|119.156|1553000
+Santiago|Dominican Republic|Santiago|19.500|-70.670|1550753
+Xinyang|China|Henan|32.132|114.068|1541000
+Luzhou|China|Sichuan|28.882|105.378|1537000
+Perth|Australia|Western Australia|-31.953|115.838|1532000
+Toluca|Mexico|México|19.289|-99.653|1531000
+Leeds|United Kingdom|West Yorkshire|53.790|-1.551|1529000
+Vishakhapatnam|India|Andhra Pradesh|17.683|83.220|1529000
+Kōbe|Japan|Hyogo|34.680|135.170|1528478
+Multan|Pakistan|Punjab|30.202|71.453|1522000
+Kochi|India|Kerala|10.017|76.222|1519000
+Gujranwala|Pakistan|Punjab|32.162|74.183|1513000
+Montevideo|Uruguay|Montevideo|-34.905|-56.187|1513000
+Oakland|United States of America|California|37.805|-122.278|1510271
+Niterói|Brazil|Rio de Janeiro|-22.883|-43.106|1500513
+Florence|Italy|Toscana|43.780|11.250|1500000
+Ganzhou|China|Jiangxi|25.920|114.950|1500000
+Liuzhou|China|Guangxi|24.321|109.414|1497000
+Bamako|Mali|Bamako|12.652|-8.002|1494000
+Conakry|Guinea|Conakry|9.533|-13.682|1494000
+Bursa|Turkey|Bursa|40.202|29.068|1492000
+Virginia Beach|United States of America|Virginia|36.855|-75.980|1491000
+León|Mexico|Guanajuato|21.152|-101.702|1488000
+Nasik|India|Maharashtra|20.002|73.778|1473000
+San Antonio|United States of America|Texas|29.420|-98.493|1473000
+Fushun|China|Liaoning|41.867|123.868|1470000
+Changde|China|Hunan|29.032|111.678|1469000
+Kansas City|United States of America|Missouri|39.109|-94.606|1469000
+Daejeon|South Korea|Daejeon|36.337|127.423|1468000
+Neijiang|China|Sichuan|29.582|105.048|1466000
+Phnom Penh|Cambodia|Phnom Penh|11.552|104.915|1466000
+Quanzhou|China|Fujian|24.902|118.578|1463000
+Kharkiv|Ukraine|Kharkiv|50.002|36.248|1461000
+Hyderabad|Pakistan|Sind|25.382|68.373|1459000
+Córdoba|Argentina|Córdoba|-31.398|-64.184|1452000
+Lomé|Togo|Maritime|6.134|1.221|1452000
+Huainan|China|Anhui|32.632|116.978|1451000
+Doha|Qatar|Ad Dawhah|25.287|51.533|1450000
+Kuala Lumpur|Malaysia|Selangor|3.140|101.689|1448000
+Maputo|Mozambique|Maputo|-25.953|32.587|1446000
+Kaduna|Nigeria|Kaduna|10.522|7.438|1442000
+Ft.  Worth|United States of America|Texas|32.740|-97.340|1440454
+Gwangju|South Korea|Kwangju-gwangyoksi|35.173|126.908|1440000
+Kawasaki|Japan|Kanagawa|35.530|139.705|1437266
+Indianapolis|United States of America|Indiana|39.752|-86.172|1436000
+San Salvador|El Salvador|San Salvador|13.703|-89.216|1433000
+Suining|China|Sichuan|30.535|105.531|1425000
+Karaj|Iran|Tehran|35.802|50.968|1423000
+Lyon|France|Rhône-Alpes|45.772|4.828|1423000
+Kampala|Uganda|Kampala|0.319|32.581|1420000
+Tabriz|Iran|East Azarbaijan|38.088|46.299|1413000
+The Hague|Netherlands|Zuid-Holland|52.080|4.270|1406000
+Davao|Philippines|Davao Del Sur|7.112|125.628|1402000
+Marseille|France|Provence-Alpes-Côte-d'Azur|43.292|5.373|1400000
+Meerut|India|Uttar Pradesh|29.002|77.698|1398000
+Mianyang|China|Sichuan|31.465|104.690|1396000
+Semarang|Indonesia|Jawa Tengah|-6.965|110.418|1396000
+Faridabad|India|Haryana|28.435|77.315|1394000
+Novosibirsk|Russia|Novosibirsk|55.032|82.958|1389000
+Milwaukee|United States of America|Wisconsin|43.030|-87.917|1388000
+Makkah|Saudi Arabia|Makkah|21.432|39.818|1385000
+Dubai|United Arab Emirates|Dubay|25.215|55.287|1379000
+Auckland|New Zealand|Auckland|-36.848|174.763|1377200
+Maanshan|China|Anhui|31.673|118.485|1366302
+Brazzaville|Congo (Brazzaville)|Pool|-4.257|15.283|1355000
+Lubumbashi|Congo (Kinshasa)|Katanga|-11.678|27.478|1352000
+Varanasi|India|Uttar Pradesh|25.332|82.998|1352000
+Yiyang|China|Hunan|28.602|112.328|1352000
+Orlando|United States of America|Florida|28.512|-81.382|1350000
+Ciudad Juárez|Mexico|Chihuahua|31.692|-106.492|1343000
+Ghaziabad|India|Uttar Pradesh|28.662|77.406|1341000
+Heze|China|Shandong|35.232|115.448|1338000
+Pretoria|South Africa|Gauteng|-25.705|28.227|1338000
+Porto|Portugal|Porto|41.152|-8.622|1337000
+Asansol|India|West Bengal|23.685|86.981|1328000
+Lusaka|Zambia|Lusaka|-15.415|28.281|1328000
+Changzhou|China|Jiangsu|31.782|119.968|1327000
+Mosul|Iraq|Ninawa|36.347|43.143|1316000
+Yekaterinburg|Russia|Sverdlovsk|56.852|60.598|1313000
+Peshawar|Pakistan|N.W.F.P.|34.007|71.533|1303000
+Jamshedpur|India|Jharkhand|22.789|86.196|1300000
+Mandalay|Myanmar|Mandalay|21.972|96.083|1300000
+Mbuji-Mayi|Congo (Kinshasa)|Kasaï-Oriental|-6.148|23.598|1295000
+Madurai|India|Tamil Nadu|9.922|78.118|1294000
+Adana|Turkey|Adana|36.997|35.318|1293000
+Sheffield|United Kingdom|South Yorkshire|53.367|-1.500|1292900
+Jabalpur|India|Madhya Pradesh|23.177|79.953|1285000
+San José|Costa Rica|San José|9.930|-84.079|1284000
+Panama City|Panama|Panama|8.970|-79.535|1281000
+Nizhny Novgorod|Russia|Nizhegorod|56.335|43.998|1278000
+Chifeng|China|Nei Mongol|42.272|118.948|1277000
+Providence|United States of America|Rhode Island|41.823|-71.417|1277000
+Duisburg|Germany|Nordrhein-Westfalen|51.430|6.750|1276757
+Munich|Germany|Bayern|48.132|11.573|1275000
+Columbus|United States of America|Ohio|39.982|-82.992|1270000
+Huaiyin|China|Jiangsu|33.585|119.066|1264000
+Stockholm|Sweden|Stockholm|59.324|18.066|1264000
+Makassar|Indonesia|Sulawesi Selatan|-5.138|119.430|1262000
+Rajkot|India|Dadra and Nagar Haveli|22.312|70.798|1260000
+West Palm Beach|United States of America|Florida|26.745|-80.124|1250000
+Dhanbad|India|Jharkhand|23.802|86.418|1246000
+Mudangiang|China|Heilongjiang|44.577|129.588|1244000
+Geneva|Switzerland|Genève|46.210|6.140|1240000
+Shiraz|Iran|Fars|29.632|52.568|1240000
+Huzhou|China|Zhejiang|30.872|120.098|1231000
+Tianshui|China|Gansu|34.602|105.918|1225000
+Liupanshui|China|Guizhou|26.596|104.831|1221000
+Düsseldorf|Germany|Nordrhein-Westfalen|51.220|6.780|1220000
+Maoming|China|Guangdong|21.920|110.870|1217715
+Seville|Spain|Andalucía|37.405|-5.980|1212045
+Amritsar|India|Punjab|31.642|74.868|1212000
+Vila Velha|Brazil|Amapi|3.217|-51.217|1209091
+Vila Velha|Brazil|Espírito Santo|-20.338|-40.290|1209091
+Almaty|Kazakhstan|Almaty|43.327|76.913|1209000
+Warangal|India|Telangana|18.010|79.580|1203853
+Rosario|Argentina|Santa Fe|-32.949|-60.668|1203000
+Allahabad|India|Uttar Pradesh|25.457|81.838|1201000
+Benin City|Nigeria|Edo|6.342|5.618|1190000
+Jining|China|Shandong|35.402|116.548|1186000
+Maceió|Brazil|Alagoas|-9.618|-35.732|1186000
+Sofia|Bulgaria|Grad Sofiya|42.685|23.315|1185000
+Abbottabad|Pakistan|N.W.F.P.|34.150|73.200|1183647
+Banghazi|Libya|Benghazi|32.119|20.065|1180000
+Cilacap|Indonesia|Jawa Tengah|-7.719|109.015|1174964
+Raleigh|United States of America|North Carolina|35.773|-78.647|1163515
+Prague|Czechia|Prague|50.087|14.423|1162000
+Austin|United States of America|Texas|30.269|-97.745|1161000
+Glasgow|United Kingdom|Glasgow|55.862|-4.239|1160000
+Leshan|China|Sichuan|29.569|103.731|1157000
+Ouagadougou|Burkina Faso|Kadiogo|12.372|-1.527|1149000
+Adelaide|Australia|South Australia|-34.933|138.598|1145000
+Ottawa|Canada|Ontario|45.419|-75.702|1145000
+Shangrao|China|Jiangxi|28.470|117.970|1144577
+Torreón|Mexico|Coahuila|25.572|-103.422|1144000
+Srinagar|India|Jammu and Kashmir|34.069|74.828|1140000
+Samara|Russia|Samara|53.197|50.149|1137000
+Vijayawada|India|Andhra Pradesh|16.522|80.628|1137000
+Omsk|Russia|Omsk|54.992|73.398|1135000
+Birmingham|United States of America|Alabama|33.530|-86.825|1128047
+Nampo|North Korea|Namp'o-si|38.769|125.450|1127000
+Yulin|China|Guangxi|22.632|110.148|1127000
+Xianyang|China|Shaanxi|34.348|108.713|1126000
+Cagayan de Oro|Philippines|Misamis Oriental|8.451|124.685|1121561
+Can Tho|Vietnam|d?ng b?ng sông C?u Long|10.050|105.770|1121000
+Barquisimeto|Venezuela|Lara|10.052|-69.302|1116000
+Helsinki|Finland|Southern Finland|60.164|24.932|1115000
+Kazan|Russia|Tatarstan|55.752|49.124|1115000
+Aurangabad|India|Maharashtra|19.862|75.329|1113000
+Calgary|Canada|Alberta|51.085|-114.082|1110000
+Nezahualcoyotl|Mexico|México|19.410|-99.030|1109363
+Zürich|Switzerland|Zürich|47.382|8.548|1108000
+Baoding|China|Hebei|38.858|115.469|1107000
+Zigong|China|Sichuan|29.402|104.778|1105000
+Sharjah|United Arab Emirates|Sharjah|25.371|55.406|1103027
+Yerevan|Armenia|Erevan|40.183|44.512|1102000
+Ankang|China|Shaanxi|32.680|109.020|1100000
+Huambo|Angola|Huambo|-12.748|15.758|1100000
+Mogadishu|Somalia|Banaadir|2.069|45.365|1100000
+Tbilisi|Georgia|Tbilisi|41.727|44.789|1100000
+Ikare|Nigeria|Ondo|7.530|5.760|1099931
+Belgrade|Serbia|Grad Beograd|44.821|20.466|1099000
+Bhilai|India|Chhattisgarh|21.211|81.372|1097000
+Jinhua|China|Zhejiang|29.120|119.650|1092852
+Chelyabinsk|Russia|Chelyabinsk|55.157|61.437|1091000
+Natal|Brazil|Rio Grande do Norte|-5.778|-35.242|1088000
+Dushanbe|Tajikistan|Tadzhikistan Territories|38.560|68.774|1086244
+Mesa|United States of America|Arizona|33.415|-111.821|1085394
+København|Denmark|Hovedstaden|55.681|12.562|1085000
+Changwon|South Korea|Gyeongsangnam-do|35.219|128.584|1081499
+Memphis|United States of America|Tennessee|35.145|-90.029|1081000
+Zhuzhou|China|Hunan|27.832|113.148|1080000
+Suwon|South Korea|Gyeonggi-do|37.260|127.009|1078000
+Vereeniging|South Africa|Gauteng|-26.648|27.958|1074000
+Xiangyang|China|Hubei|32.022|112.128|1069000
+Ulsan|South Korea|Ulsan|35.549|129.315|1061000
+Amman|Jordan|Amman|31.952|35.931|1060000
+Zhucheng|China|Shandong|35.990|119.380|1060000
+Dublin|Ireland|Dublin|53.347|-6.257|1059000
+Edmonton|Canada|Alberta|53.552|-113.502|1058000
+Sholapur|India|Maharashtra|17.672|75.898|1057000
+Rostov|Russia|Rostov|47.237|39.711|1052000
+Dnipro|Ukraine|Dnipropetrovs'k|48.482|34.998|1050000
+Xining|China|Gansu|36.622|101.768|1048000
+Norfolk|United States of America|Virginia|36.850|-76.280|1047869
+Zhangjiakou|China|Hebei|40.805|114.852|1046000
+Gaziantep|Turkey|Gaziantep|37.077|37.383|1044000
+Lille|France|Nord-Pas-de-Calais|50.652|3.078|1044000
+Ranchi|India|Jharkhand|23.372|85.328|1044000
+Monrovia|Liberia|Montserrado|6.315|-10.800|1041000
+São Luís|Brazil|Maranhão|-2.514|-44.268|1038000
+Amsterdam|Netherlands|Noord-Holland|52.352|4.915|1031000
+Jerusalem|Israel|Jerusalem|31.778|35.207|1029300
+Guatemala City|Guatemala|Guatemala|14.623|-90.529|1024000
+Florianópolis|Brazil|Santa Catarina|-27.578|-48.522|1023000
+Zhuhai|China|Guangdong|22.279|113.566|1023000
+Port Elizabeth|South Africa|Eastern Cape|-33.968|25.598|1021000
+Jiamusi|China|Heilongjiang|46.832|130.348|1020000
+Port Harcourt|Nigeria|Rivers|4.812|7.008|1020000
+Bridgeport|United States of America|Connecticut|41.182|-73.202|1018000
+Ufa|Russia|Bashkortostan|54.792|56.038|1018000
+Buffalo|United States of America|New York|42.882|-78.882|1016000
+Hengyang|China|Hunan|26.882|112.588|1016000
+Benxi|China|Liaoning|41.332|123.748|1012000
+Haifa|Israel|Haifa|32.822|34.978|1011000
+Medina|Saudi Arabia|Al Madinah|24.502|39.578|1010000
+Bucaramanga|Colombia|Santander|7.132|-73.128|1009000
+Maracay|Venezuela|Aragua|10.249|-67.598|1007000
+Homs|Syria|Homs (Hims)|34.732|36.718|1005000
+Rotterdam|Netherlands|Zuid-Holland|51.922|4.478|1005000
+Cologne|Germany|Nordrhein-Westfalen|50.932|6.948|1004000
+Qinhuangdao|China|Hebei|39.932|119.618|1003000
+Fez|Morocco|Fès - Boulemane|34.057|-5.002|1002000
+Aden|Yemen|`Adan|12.780|45.009|1000000
+Baoshan|China|Yunnan|25.120|99.150|1000000
+Cochabamba|Bolivia|Cochabamba|-17.410|-66.170|1000000
+Da Nang|Vietnam|Ðà N?ng|16.060|108.250|1000000
+Yongzhou|China|Hunan|26.418|111.609|1000000
+Kitakyūshū|Japan|Fukuoka|33.870|130.820|997536
+Perm|Russia|Perm'|58.002|56.248|997000
+Ahvaz|Iran|Khuzestan|31.282|48.718|996000
+Charlotte|United States of America|North Carolina|35.207|-80.832|995000
+Jodhpur|India|Rajasthan|26.294|73.015|995000
+San Luis Potosí|Mexico|San Luis Potosí|22.172|-101.002|992000
+Odessa|Ukraine|Odessa|46.492|30.708|991000
+Yinchuan|China|Ningxia Hui|38.470|106.271|991000
+N'Djamena|Chad|Hadjer-Lamis|12.115|15.047|989000
+Donetsk|Ukraine|Donets'k|48.002|37.828|988000
+Jacksonville|United States of America|Florida|30.332|-81.672|988000
+Jiaxing|China|Zhejiang|30.772|120.748|988000
+Joinville|Brazil|Santa Catarina|-26.318|-48.842|988000
+Guilin|China|Guangxi|25.282|110.278|987000
+Duhok|Iraq|Dihok|36.867|43.000|986000
+Volgograd|Russia|Volgograd|48.712|44.498|984000
+Guwahati|India|Assam|26.162|91.768|983000
+Yichun|China|Jiangxi|27.835|114.398|982000
+Yangquan|China|Shanxi|37.870|113.570|981448
+Natal|Brazil|Amazonas|-6.984|-60.270|980588
+Chandigarh|India|Chandigarh|30.722|76.778|979000
+Gwalior|India|Madhya Pradesh|26.200|78.169|978000
+Hamamatsu|Japan|Shizuoka|34.718|137.733|977023
+Qom|Iran|Qom|34.652|50.948|973000
+Salt Lake City|United States of America|Utah|40.777|-111.932|966000
+Jixi|China|Heilongjiang|45.302|130.968|965000
+Mérida|Mexico|Yucatán|20.969|-89.619|965000
+Xinyi|China|Jiangsu|34.380|118.350|962656
+Pingxiang|China|Jiangxi|27.622|113.848|961000
+Querétaro|Mexico|Querétaro|20.578|-100.387|961000
+Jinzhou|China|Liaoning|41.122|121.098|956000
+João Pessoa|Brazil|Paraíba|-7.099|-34.878|956000
+Kelang|Malaysia|Selangor|3.043|101.447|956000
+Salerno|Italy|Campania|40.680|14.770|954265
+Thiruvananthapuram|India|Kerala|8.516|76.925|954000
+Kozhikode|India|Kerala|11.252|75.768|953000
+Ogbomosho|Nigeria|Oyo|8.132|4.238|951000
+Tiruchirappalli|India|Tamil Nadu|10.801|78.688|951000
+General Santos|Philippines|South Cotabato|6.111|125.175|950530
+Hue|Vietnam|Th?a Thiên - Hu?|16.470|107.580|950000
+Bacolod|Philippines|Negros Occidental|10.632|122.982|949354
+Louisville|United States of America|Kentucky|38.227|-85.751|948000
+Nantong|China|Jiangsu|31.982|120.925|947000
+Tulsa|United States of America|Oklahoma|36.120|-95.930|946962
+Tegucigalpa|Honduras|Francisco Morazán|14.104|-87.219|946000
+Foshan|China|Guangdong|23.010|113.114|943000
+Songnam|South Korea|Gyeonggi-do|37.441|127.136|942000
+Kingston|Jamaica|Kingston|17.977|-76.767|937700
+Naypyidaw|Myanmar|Mandalay|19.769|96.117|930000
+Nice|France|Provence-Alpes-Côte-d'Azur|43.717|7.263|927000
+Irbil|Iraq|Arbil|36.181|44.007|926000
+Krasnoyarsk|Russia|Krasnoyarsk|56.016|92.864|925000
+Djibouti|Djibouti|Djibouti|11.595|43.148|923000
+Olinda|Brazil|Pernambuco|-8.000|-34.850|921840
+Antwerpen|Belgium|Antwerp|51.222|4.413|920000
+Managua|Nicaragua|Managua|12.155|-86.270|920000
+Konya|Turkey|Konya|37.877|32.473|919000
+Bogor|Indonesia|Jawa Barat|-6.568|106.748|918000
+Niamey|Niger|Niamey|13.519|2.115|915000
+Hartford|United States of America|Connecticut|41.772|-72.682|913000
+Huaibei|China|Anhui|33.952|116.748|913000
+Xinyu|China|Jiangxi|27.802|114.928|913000
+Richmond|United States of America|Virginia|37.552|-77.452|912000
+Teresina|Brazil|Piauí|-5.093|-42.782|907000
+Naha|Japan|Okinawa|26.207|127.673|905238
+Goyang|South Korea|Gyeonggi-do|37.655|126.835|903000
+Xinxiang|China|Henan|35.302|113.909|903000
+Yibin|China|Sichuan|28.772|104.568|902000
+Albuquerque|United States of America|New Mexico|35.105|-106.641|898642
+Aba|Nigeria|Abia|5.100|7.350|897560
+Maiduguri|Nigeria|Borno|11.852|13.158|896000
+Tirana|Albania|Durrës|41.328|19.819|895350
+Kathmandu|Nepal|Bhaktapur|27.719|85.315|895000
+Az Zarqa|Jordan|Zarqa|32.070|36.100|894691
+Tarsus|Turkey|Mersin|36.920|34.880|894318
+Bengbu|China|Anhui|32.952|117.328|894000
+Mendoza|Argentina|Mendoza|-32.881|-68.819|893000
+Hubballi|India|Karnataka|15.362|75.123|890000
+Concepción|Chile|Bío-Bío|-36.830|-73.050|889725
+Zaria|Nigeria|Kaduna|11.082|7.708|889000
+Anyang|China|Henan|36.082|114.348|887000
+Cartagena|Colombia|Bolívar|10.402|-75.516|887000
+Mysuru|India|Karnataka|12.312|76.658|887000
+Mexicali|Mexico|Baja California|32.652|-115.482|885000
+Ulaanbaatar|Mongolia|Ulaanbaatar|47.919|106.915|885000
+Tongliao|China|Nei Mongol|43.622|122.268|884000
+Mombasa|Kenya|Coast|-4.038|39.688|882000
+Newcastle|United Kingdom|Tyne and Wear|54.990|-1.612|882000
+Bandar Lampung|Indonesia|Lampung|-5.450|105.300|881801
+Omaha|United States of America|Nebraska|41.240|-96.010|877110
+Nashville|United States of America|Tennessee|36.172|-86.782|877000
+Novo Hamburgo|Brazil|Rio Grande do Sul|-29.710|-51.140|876990
+Callao|Peru|Lima|-12.070|-77.135|876877
+Bilbao|Spain|País Vasco|43.250|-2.930|875552
+Johor Bahru|Malaysia|Johor|1.482|103.728|875000
+Raipur|India|Chhattisgarh|21.237|81.633|875000
+Yichang|China|Hubei|30.702|111.278|875000
+Salem|India|Tamil Nadu|11.672|78.178|873000
+Yangjiang|China|Guangdong|21.850|111.970|872363
+Kaifeng|China|Henan|34.794|114.355|872000
+Marrakesh|Morocco|Marrakech - Tensift - Al Haouz|31.632|-8.002|872000
+Albany|United States of America|New York|42.654|-73.758|870716
+Basra|Iraq|Al-Basrah|30.515|47.812|870000
+Dandong|China|Liaoning|40.146|124.392|870000
+Aguascalientes|Mexico|Aguascalientes|21.881|-102.292|869000
+Okayama|Japan|Okayama|34.672|133.917|866092
+Bucheon|South Korea|Gyeonggi-do|37.501|126.781|866000
+Xuanzhou|China|Anhui|30.954|118.753|866000
+Bandar Lampung|Indonesia|Lampung|-5.428|105.268|865000
+Rizhao|China|Shandong|35.430|119.450|865000
+Palermo|Italy|Sicily|38.127|13.348|863000
+Cardiff|United Kingdom|Cardiff|51.483|-3.168|861400
+Kigali|Rwanda|Kigali City|-1.952|30.059|860000
+Tampico|Mexico|Tamaulipas|22.300|-97.870|859419
+Jiaozuo|China|Henan|35.201|113.260|857000
+Jullundur|India|Punjab|31.337|75.567|855000
+Padang|Indonesia|Sumatera Barat|-0.958|100.358|855000
+Valparaíso|Chile|Valparaíso|-33.048|-71.617|854000
+Zhenjiang|China|Jiangsu|32.176|119.430|854000
+Shache|China|Xinjiang Uygur|38.426|77.250|851374
+Anshun|China|Guizhou|26.252|105.928|849000
+Pingdingshan|China|Henan|33.732|113.298|849000
+Zunyi|China|Guizhou|27.702|106.918|849000
+Toulouse|France|Midi-Pyrénées|43.622|1.448|847000
+New Haven|United States of America|Connecticut|41.330|-72.900|846766
+Nova Iguaçu|Brazil|Rio de Janeiro|-22.755|-43.445|844583
+Bhubaneswar|India|Orissa|20.272|85.825|844000
+Voronezh|Russia|Voronezh|51.665|39.187|844000
+Saratov|Russia|Saratov|51.582|46.028|843000
+Duque de Caxias|Brazil|Rio de Janeiro|-22.796|-43.306|842890
+Yuci|China|Shanxi|37.682|112.728|840000
+Yancheng|China|Jiangsu|33.338|120.168|839000
+Bishkek|Kyrgyzstan|Bishkek|42.875|74.583|837000
+Oslo|Norway|Oslo|59.919|10.748|835000
+Cuernavaca|Mexico|Morelos|18.921|-99.240|834001
+Linfen|China|Shanxi|36.082|111.518|834000
+Bangui|Central African Republic|Bangui|4.367|18.558|831925
+Warri|Nigeria|Delta|5.520|5.760|830106
+Basel|Switzerland|Basel-Stadt|47.580|7.590|830000
+Tucumán|Argentina|Tucumán|-26.814|-65.219|830000
+Kermanshah|Iran|Kermanshah|34.382|47.058|828313
+Thessaloniki|Greece|Kentriki Makedonia|40.698|22.883|828000
+Freetown|Sierra Leone|Western|8.472|-13.236|827000
+Kota|India|Rajasthan|25.182|75.833|827000
+Braga|Portugal|Braga|41.555|-8.421|826833
+Jhansi|India|Uttar Pradesh|25.453|78.557|826494
+Yueyang|China|Hunan|29.382|113.098|826000
+Nottingham|United Kingdom|Nottingham|52.941|-1.166|825600
+Agadir|Morocco|Souss - Massa - Draâ|30.440|-9.620|825467
+Tucson|United States of America|Arizona|32.207|-110.892|823000
+Butterworth|Malaysia|Pulau Pinang|5.417|100.400|821652
+Bareilly|India|Uttar Pradesh|28.347|79.418|817000
+Jos|Nigeria|Plateau|9.930|8.890|816824
+Xingyi|China|Guizhou|25.092|104.888|816000
+Arequipa|Peru|Arequipa|-16.418|-71.532|815000
+Cebu|Philippines|Cebu|10.322|123.898|815000
+Liverpool|United Kingdom|Merseyside|53.405|-2.962|811000
+Langfang|China|Hebei|39.522|116.678|810000
+Rajshahi|Bangladesh|Rajshahi|24.377|88.603|810000
+Wuhu|China|Anhui|31.352|118.368|810000
+Culiacán|Mexico|Sinaloa|24.832|-107.382|809000
+Zhaotang|China|Yunnan|27.322|103.718|809000
+Valencia|Spain|Comunidad Valenciana|39.487|-0.402|808000
+Cuiabá|Brazil|Mato Grosso|-15.568|-56.087|806000
+Lingyuan|China|Liaoning|41.242|119.399|806000
+Qui Nhon|Vietnam|Bình Ð?nh|13.780|109.180|805290
+Aligarh|India|Uttar Pradesh|27.894|78.060|805000
+Malang|Indonesia|Jawa Timur|-7.978|112.608|805000
+Lviv|Ukraine|L'viv|49.835|24.030|803880
+Bordeaux|France|Aquitaine|44.852|-0.597|803000
+St. Petersburg|United States of America|Florida|27.771|-82.679|800313
+Baoji|China|Shaanxi|34.380|107.150|800000
+Pekanbaru|Indonesia|Riau|0.567|101.423|799000
+Oran|Algeria|Oran|35.712|-0.622|798000
+Bhiwandi|India|Maharashtra|19.352|73.128|795000
+Yingkow|China|Liaoning|40.672|122.278|795000
+Liaoyang|China|Liaoning|41.282|123.178|794000
+Chihuahua|Mexico|Chihuahua|28.647|-106.087|793000
+Jammu|India|Jammu and Kashmir|32.714|74.845|791000
+Malacca|Malaysia|Melaka|2.206|102.246|788706
+Oklahoma City|United States of America|Oklahoma|35.472|-97.521|788000
+Zaporizhzhya|Ukraine|Zaporizhzhya|47.859|35.175|788000
+Moradabad|India|Uttar Pradesh|28.844|78.755|787000
+Honolulu|United States of America|Hawaii|21.303|-157.858|786000
+New Orleans|United States of America|Louisiana|29.969|-90.088|785000
+Antalya|Turkey|Antalya|36.892|30.698|783000
+Al Hudaydah|Yemen|Al Hudaydah|14.800|42.951|780000
+Islamabad|Pakistan|F.C.T.|33.689|73.081|780000
+Campo Grande|Brazil|Mato Grosso do Sul|-20.448|-54.619|778000
+Shaoxing|China|Zhejiang|30.002|120.568|777000
+Yichun|China|Heilongjiang|47.702|128.898|777000
+Mangaluru|India|Karnataka|12.900|74.850|776632
+Wuppertal|Germany|Nordrhein-Westfalen|51.250|7.170|776525
+Cheongju|South Korea|Chungcheongbuk-do|36.644|127.501|775096
+Dayton|United States of America|Ohio|39.752|-84.202|773000
+Hamhung|North Korea|Hamgyong-namdo|39.912|127.543|773000
+Zamboanga|Philippines|Zamboanga del Sur|6.922|122.078|773000
+Fuyang|China|Zhejiang|30.055|119.950|771000
+Ilorin|Nigeria|Kwara|8.492|4.548|771000
+Saarbrücken|Germany|Saarland|49.250|6.970|770001
+Fuxin|China|Liaoning|42.012|121.658|770000
+Shiyan|China|Hubei|32.570|110.780|770000
+Quetta|Pakistan|Baluchistan|30.222|67.023|768000
+Trujillo|Peru|La Libertad|-8.120|-79.020|765171
+Kananga|Congo (Kinshasa)|Kasaï-Occidental|-5.888|22.398|765000
+Trabzon|Turkey|Trabzon|40.980|39.720|764714
+Cotonou|Benin|Ouémé|6.363|2.404|762000
+Jincheng|China|Shanxi|35.500|112.830|760000
+Łódź|Poland|Lódz|51.768|19.458|758000
+Kraków|Poland|Lesser Poland|50.062|19.958|756000
+Rochester|United States of America|New York|43.172|-77.622|755000
+Saltillo|Mexico|Coahuila|25.422|-101.007|754000
+Vientiane|Laos|Vientiane [prefecture]|17.967|102.600|754000
+São José dos Campos|Brazil|São Paulo|-23.200|-45.880|753769
+El Paso|United States of America|Texas|31.782|-106.512|753000
+Taizz|Yemen|Ta`izz|13.606|44.037|751000
+Pietermaritzburg|South Africa|KwaZulu-Natal|-29.610|30.390|750845
+Tangier|Morocco|Tanger - Tétouan|35.776|-5.806|750060
+Changhua|Taiwan|Changhua|24.073|120.513|750000
+Fargona|Uzbekistan|Ferghana|40.390|71.780|750000
+Hsinchu|Taiwan|Hsinchu City|24.817|120.977|750000
+Kolhapur|India|Maharashtra|16.700|74.220|750000
+Namangan|Uzbekistan|Namangan|41.000|71.670|750000
+Liège|Belgium|Liege|50.630|5.580|749110
+Stamford|United States of America|Connecticut|41.053|-73.539|746920
+Ciudad Guayana|Venezuela|Bolívar|8.370|-62.620|746535
+Hegang|China|Heilongjiang|47.347|130.297|743307
+Riga|Latvia|Riga|56.950|24.100|742572
+Nouakchott|Mauritania|Nouakchott|18.086|-15.975|742144
+Naga|Philippines|Camarines Sur|13.619|123.181|741635
+Gdańsk|Poland|Pomeranian|54.360|18.640|740000
+Ansan|South Korea|Gyeonggi-do|37.348|126.860|739493
+Nürnberg|Germany|Bayern|49.450|11.080|737304
+Oyo|Nigeria|Oyo|7.850|3.930|736072
+St.  Paul|United States of America|Minnesota|44.944|-93.085|734854
+Muscat|Oman|Muscat|23.585|58.378|734697
+Amravati|India|Maharashtra|20.926|77.782|734451
+Denpasar|Indonesia|Bali|-8.650|115.220|732344
+Sokoto|Nigeria|Sokoto|13.060|5.240|732178
+Beihai|China|Guangxi|21.480|109.100|728978
+Ashgabat|Turkmenistan|Ahal|37.950|58.383|727700
+Bremen|Germany|Bremen|53.080|8.800|724909
+Arlington|United States of America|Texas|32.685|-97.020|724777
+Lowell|United States of America|Massachusetts|42.634|-71.317|723629
+As Sulaymaniyah|Iraq|As-Sulaymaniyah|35.561|45.431|723170
+Zagreb|Croatia|Grad Zagreb|45.800|16.000|722526
+Hanover|Germany|Niedersachsen|52.367|9.717|722490
+Cúcuta|Colombia|Norte de Santander|7.920|-72.520|722146
+Hamilton|Canada|Ontario|43.250|-79.830|721053
+Moshi|Tanzania|Kilimanjaro|-3.340|37.340|721018
+Shaoguan|China|Guangdong|24.800|113.580|720266
+Tacoma|United States of America|Washington|47.241|-122.447|719868
+Kumamoto|Japan|Kumamoto|32.801|130.701|718232
+Lianyungang|China|Jiangsu|34.587|119.226|715600
+Acapulco|Mexico|Guerrero|16.850|-99.916|715584
+Kandahar|Afghanistan|Kandahar|31.610|65.695|715542
+Dehra Dun|India|Uttaranchal|30.320|78.050|714223
+Jeonju|South Korea|Jeollabuk-do|35.831|127.140|711424
+Samarkand|Uzbekistan|Samarkand|39.670|66.945|708000
+Qingyuan|China|Guangdong|23.700|113.030|706717
+Changzhi|China|Shanxi|36.184|113.105|706000
+Akron|United States of America|Ohio|41.070|-81.520|703200
+Tolyatti|Russia|Samara|53.508|49.420|702879
+Jaboatao|Brazil|Pernambuco|-8.110|-35.020|702621
+Shizuoka|Japan|Shizuoka|34.986|138.385|701561
+Bulawayo|Zimbabwe|Bulawayo|-20.170|28.580|699385
+Soledad|Colombia|Atlántico|10.920|-74.770|698852
+Meknes|Morocco|Meknès - Tafilalet|33.900|-5.560|697628
+Sarajevo|Bosnia and Herzegovina|Sarajevo|43.850|18.383|696731
+Aksu|China|Xinjiang Uygur|41.150|80.250|695000
+La Plata|Argentina|Ciudad de Buenos Aires|-34.923|-57.954|694253
+Malegaon|India|Maharashtra|20.560|74.525|690844
+Enugu|Nigeria|Enugu|6.450|7.500|688862
+Chișinău|Moldova|Chisinau|47.005|28.858|688134
+Huangshi|China|Hubei|30.220|115.100|688090
+Aracaju|Brazil|Sergipe|-10.900|-37.120|685356
+Stockton|United States of America|California|37.958|-121.290|685306
+Bonn|Germany|Nordrhein-Westfalen|50.720|7.080|680543
+San Pedro Sula|Honduras|Cortés|15.500|-88.030|680091
+Nellore|India|Andhra Pradesh|14.440|79.990|678004
+Catania|Italy|Sicily|37.500|15.080|674542
+Gorakhpur|India|Uttar Pradesh|26.750|83.380|674246
+Ipoh|Malaysia|Perak|4.600|101.065|673318
+Chongjin|North Korea|Hamgyong-bukto|41.785|129.790|672614
+Utsunomiya|Japan|Tochigi|36.550|139.870|667752
+Puyang|China|Henan|35.700|114.980|666322
+Najaf|Iraq|An-Najaf|32.000|44.335|665552
+São José dos Pinhais|Brazil|Paraná|-25.570|-49.180|665063
+Syracuse|United States of America|New York|43.050|-76.150|662577
+Santo André|Brazil|São Paulo|-23.653|-46.528|662373
+Bytom|Poland|Silesian|50.350|18.910|662247
+Pointe-Noire|Congo (Brazzaville)|Kouilou|-4.770|11.880|659084
+At Taif|Saudi Arabia|Makkah|21.262|40.382|657282
+Ismaïlia|Egypt|Al Isma`iliyah|30.590|32.260|656135
+Knoxville|United States of America|Tennessee|35.970|-83.920|655400
+Shivamogga|India|Karnataka|13.930|75.560|654055
+Biên Hòa|Vietnam|Ðông Nam B?|10.970|106.830|652646
+Zhanyi|China|Yunnan|25.600|103.817|652604
+Kryvyy Rih|Ukraine|Dnipropetrovs'k|47.928|33.345|652380
+Turpan|China|Xinjiang Uygur|42.935|89.165|651853
+Andijan|Uzbekistan|Andijon|40.790|72.340|650000
+Irbid|Jordan|Irbid|32.550|35.850|650000
+Tiruppur|India|Tamil Nadu|11.080|77.330|650000
+Krasnodar|Russia|Krasnodar|45.020|39.000|649851
+Zaragoza|Spain|Aragón|41.650|-0.890|649404
+Genoa|Italy|Liguria|44.410|8.930|647497
+Lilongwe|Malawi|Lilongwe|-13.983|33.783|646750
+Diyarbakır|Turkey|Diyarbakir|37.920|40.230|644763
+Morelia|Mexico|Michoacán|19.733|-101.189|644306
+Ulyanovsk|Russia|Ul'yanovsk|54.330|48.410|640680
+Shihezi|China|Xinjiang Uygur|44.300|86.030|640000
+Utrecht|Netherlands|Utrecht|52.100|5.120|640000
+Kikwit|Congo (Kinshasa)|Bandundu|-5.030|18.850|637736
+Hofuf|Saudi Arabia|Ash Sharqiyah|25.349|49.586|637389
+Yogyakarta|Indonesia|Yogyakarta|-7.780|110.375|636660
+Wrocław|Poland|Lower Silesian|51.110|17.030|634893
+Winnipeg|Canada|Manitoba|49.883|-97.166|632063
+Izhevsk|Russia|Udmurt|56.850|53.230|631038
+Pasadena|United States of America|Texas|29.661|-95.148|628492
+Zhuozhou|China|Beijing|39.540|115.790|628000
+San Mateo|United States of America|California|37.541|-122.303|626406
+Raurkela|India|Orissa|22.230|84.830|625831
+Québec|Canada|Québec|46.840|-71.246|624177
+Poznań|Poland|Greater Poland|52.406|16.900|623997
+Bur Said|Egypt|Bur Sa`id|31.260|32.290|623864
+Nanded|India|Maharashtra|19.197|77.308|623708
+Bannu|Pakistan|N.W.F.P.|32.989|70.599|622419
+Asmara|Eritrea|Anseba|15.333|38.933|620802
+Southend-on-Sea|United Kingdom|Southend-on-Sea|51.550|0.720|618386
+Dresden|Germany|Sachsen|51.050|13.750|617515
+Wiesbaden|Germany|Hessen|50.080|8.250|617126
+Icel|Turkey|Mersin|36.800|34.620|616990
+Fresno|United States of America|California|36.748|-119.773|616353
+Changping|China|Beijing|40.225|116.194|614821
+Korla|China|Xinjiang Uygur|41.730|86.150|613000
+Palu|Indonesia|Sulawesi Tengah|-0.907|119.833|612445
+Taizhou|China|Jiangsu|32.490|119.900|612356
+Xiangtai|China|Hebei|37.050|114.500|611739
+Oceanside|United States of America|California|33.191|-117.346|609854
+Samsun|Turkey|Samsun|41.280|36.344|609339
+Luxor|Egypt|Qina|25.700|32.650|609248
+Belagavi|India|Karnataka|15.865|74.505|608756
+Pontianak|Indonesia|Kalimantan Barat|-0.030|109.320|607311
+Yaroslavl|Russia|Yaroslavl'|57.620|39.870|606730
+Constantine|Algeria|Constantine|36.360|6.600|605179
+Bandjarmasin|Indonesia|Kalimantan Selatan|-3.330|114.580|603576
+Abu Dhabi|United Arab Emirates|Abu Dhabi|24.467|54.367|603492
+Kirkuk|Iraq|At-Ta'mim|35.472|44.392|601433
+Sangli|India|Maharashtra|16.860|74.575|601214
+Barcelona|Venezuela|Anzoátegui|10.130|-64.720|600954
+Canoas|Brazil|Rio Grande do Sul|-29.920|-51.180|600000
+El Mansura|Egypt|Ad Daqahliyah|31.050|31.380|600000
+Sohag|Egypt|Suhaj|26.550|31.700|600000
+Barnaul|Russia|Altay|53.355|83.745|599579
+Zahedan|Iran|Sistan and Baluchestan|29.500|60.830|598887
+Jalalabad|Afghanistan|Nangarhar|34.442|70.436|597971
+Chiclayo|Peru|Lambayeque|-6.763|-79.837|596792
+Hermosillo|Mexico|Sonora|29.099|-110.954|595811
+Port Louis|Mauritius||-20.167|57.500|595491
+Chandrapur|India|Maharashtra|19.970|79.300|595118
+Al Hillah|Iraq|Babil|32.472|44.422|594605
+Al Hillah|Saudi Arabia|Ar Riyad|23.489|46.756|594605
+Rasht|Iran|Gilan|37.300|49.630|594590
+Nagano|Japan|Nagano|36.650|138.170|594311
+Vinh|Vietnam|Ngh? An|18.700|105.680|593645
+Abeokuta|Nigeria|Ogun|7.160|3.350|593100
+Kayseri|Turkey|Kayseri|38.735|35.490|592840
+Samarinda|Indonesia|Kalimantan Timur|-0.500|117.150|592228
+Gary|United States of America|Indiana|41.580|-87.330|591180
+Ajmer|India|Rajasthan|26.450|74.640|589985
+Sarasota|United States of America|Florida|27.336|-82.531|589959
+Dortmund|Germany|Nordrhein-Westfalen|51.530|7.450|588462
+Aurora|United States of America|Colorado|39.696|-104.808|587540
+Vladivostok|Russia|Primor'ye|43.130|131.910|587022
+Irkutsk|Russia|Irkutsk|52.285|104.284|586695
+Covington|United States of America|Kentucky|39.084|-84.509|585489
+Blantyre|Malawi|Blantyre|-15.790|34.990|584877
+Anqing|China|Anhui|30.500|117.050|580497
+Cuttack|India|Orissa|20.470|85.890|580000
+Hami|China|Xinjiang Uygur|42.827|93.515|580000
+Hachiōji|Japan|Tokyo|35.658|139.326|579399
+Khabarovsk|Russia|Khabarovsk|48.455|135.120|579000
+Veracruz|Mexico|Veracruz|19.177|-96.160|578963
+Kisangani|Congo (Kinshasa)|Orientale|0.520|25.220|578470
+Joliet|United States of America|Illinois|41.530|-88.107|578460
+Libreville|Gabon|Estuaire|0.385|9.458|578156
+Kerman|Iran|Kerman|30.300|57.080|577514
+Urmia|Iran|West Azarbaijan|37.530|45.000|577307
+Bikaner|India|Rajasthan|28.015|73.332|576015
+Quetzaltenango|Guatemala|Quezaltenango|14.830|-91.520|575263
+Kuching|Malaysia|Sarawak|1.530|110.330|570407
+Shuozhou|China|Shanxi|39.300|112.420|570000
+Niigata|Japan|Niigata|37.920|139.040|569797
+Pereira|Colombia|Risaralda|4.810|-75.680|568750
+Macau|Macau S.A.R||22.189|113.544|568700
+Bouaké|Ivory Coast|Vallée du Bandama|7.690|-5.030|567481
+Binjai|Indonesia|Sumatera Utara|3.620|98.500|564979
+Manama|Bahrain||26.236|50.583|563920
+Uberlândia|Brazil|Minas Gerais|-18.900|-48.280|563536
+Sorocaba|Brazil|São Paulo|-23.490|-47.470|563281
+Tongling|China|Anhui|30.950|117.780|562832
+Weihai|China|Shandong|37.500|122.100|560255
+Mar del Plata|Argentina|Ciudad de Buenos Aires|-38.000|-57.580|555897
+Santiago de Cuba|Cuba|Santiago de Cuba|20.025|-75.821|555865
+Siping|China|Jilin|43.170|124.330|555609
+Kagoshima|Japan|Kagoshima|31.586|130.561|555352
+Surakarta|Indonesia|Jawa Tengah|-7.565|110.825|555308
+Makhachkala|Russia|Dagestan|42.980|47.500|554981
+Bhavnagar|India|Dadra and Nagar Haveli|21.778|72.130|554978
+Uyo|Nigeria|Akwa Ibom|5.036|7.916|554906
+Bristol|United Kingdom|Bristol|51.450|-2.583|553528
+Bahawalpur|Pakistan|Punjab|29.390|71.675|552607
+Kenitra|Morocco|Gharb - Chrarda - Béni Hssen|34.270|-6.580|551786
+Ribeirão Preto|Brazil|São Paulo|-21.170|-47.830|551267
+Kanazawa|Japan|Ishikawa|36.560|136.640|551249
+Orenburg|Russia|Orenburg|51.780|55.110|550204
+Málaga|Spain|Andalucía|36.720|-4.420|550058
+Tabuk|Saudi Arabia|Tabuk|28.384|36.555|547957
+Puerto la Cruz|Venezuela|Anzoátegui|10.170|-64.680|546616
+Jiujiang|China|Jiangxi|29.730|115.980|545616
+Hisar|India|Haryana|29.170|75.725|544829
+Matola|Mozambique|Maputo|-25.970|32.460|543907
+Bilaspur|India|Chhattisgarh|22.090|82.160|543454
+Sargodha|Pakistan|Punjab|32.085|72.675|542603
+Leipzig|Germany|Sachsen|51.335|12.410|542529
+Yining|China|Xinjiang Uygur|43.900|81.350|542507
+Vilnius|Lithuania|Vilniaus|54.683|25.317|542366
+Tirunelveli|India|Tamil Nadu|8.730|77.690|542200
+Cancún|Mexico|Quintana Roo|21.170|-86.830|542043
+Newcastle|Australia|New South Wales|-32.930|151.770|540796
+Yangzhou|China|Jiangsu|32.400|119.430|539715
+Novokuznetsk|Russia|Kemerovo|53.750|87.115|539616
+Latakia|Syria|Lattakia (Al Ladhiqiyah)|35.540|35.780|539147
+Matamoros|Mexico|Tamaulipas|25.880|-97.500|538785
+Göteborg|Sweden|Västra Götaland|57.709|11.979|537797
+Ōtsu|Japan|Shiga|35.006|135.867|536976
+Grand Rapids|United States of America|Michigan|42.964|-85.670|535829
+Tomsk|Russia|Tomsk|56.495|84.975|535479
+Linxia|China|Gansu|35.600|103.200|534555
+Matsuyama|Japan|Ehime|33.846|132.766|533541
+Rouen|France|Haute-Normandie|49.430|1.080|532559
+Jiangmen|China|Guangdong|22.580|113.080|532419
+Oaxaca|Mexico|Oaxaca|17.083|-96.670|530728
+Beira|Mozambique|Sofala|-19.820|34.870|530604
+Guntur|India|Andhra Pradesh|16.330|80.450|530577
+Ṭarābulus|Lebanon|North Lebanon|34.438|35.832|530000
+Harrisburg|United States of America|Pennsylvania|40.274|-76.885|528892
+Hamadan|Iran|Hamadan|34.796|48.515|528256
+Cangzhou|China|Hebei|38.320|116.870|527681
+Kota Kinabalu|Malaysia|Sabah|5.980|116.110|527671
+Gold Coast|Australia|Queensland|-28.082|153.448|527660
+Vancouver|United States of America|Washington|45.630|-122.640|525802
+Jian|China|Jiangxi|27.130|115.000|520248
+Londrina|Brazil|Paraná|-23.300|-51.180|520238
+Ryazan|Russia|Ryazan'|54.620|39.720|520173
+Jingzhou|China|Hubei|30.320|112.230|520000
+Bello|Colombia|Antioquia|6.330|-75.570|519670
+Tyumen|Russia|Tyumen'|57.140|65.530|519119
+Lipetsk|Russia|Lipetsk|52.620|39.640|515655
+Siliguri|India|West Bengal|26.720|88.455|515574
+Eskişehir|Turkey|Eskisehir|39.795|30.530|514869
+Banda Aceh|Indonesia|Aceh|5.550|95.320|513698
+Ujjain|India|Madhya Pradesh|23.190|75.790|513350
+Salta|Argentina|Salta|-24.783|-65.417|512686
+Penza|Russia|Penza|53.180|45.000|512602
+Blida|Algeria|Blida|36.420|2.830|511348
+Mykolayiv|Ukraine|Mykolayiv|46.968|31.984|510840
+Karbala|Iraq|Karbala'|32.615|44.024|510692
+Suez|Egypt|As Suways|30.005|32.550|508335
+Gliwice|Poland|Silesian|50.330|18.670|507670
+Bukittinggi|Indonesia|Sumatera Barat|-0.303|100.361|506964
+Kashgar|China|Xinjiang Uygur|39.476|75.970|506640
+Liaoyuan|China|Jilin|42.900|125.130|506548
+Gaza City|Palestine||31.530|34.445|505700
+Kota Baharu|Malaysia|Kelantan|6.120|102.230|505583
+Jundiaí|Brazil|São Paulo|-23.200|-46.880|505548
+Edinburgh|United Kingdom|Edinburgh|55.948|-3.219|504966
+Tlaxcala|Mexico|Tlaxcala|19.320|-98.230|503878
+Arak|Iran|Markazi|34.080|49.700|503647
+Davangere|India|Karnataka|14.470|75.920|503564
+Viña del Mar|Chile|Valparaíso|-33.025|-71.557|503534
+Pingtung|Taiwan|Pingtung|22.682|120.482|503530
+Annaba|Algeria|Annaba|36.920|7.760|503524
+Akola|India|Maharashtra|20.710|77.010|503502
+Brighton|United Kingdom|Brighton and Hove|50.830|-0.170|503008
+Astrakhan|Russia|Astrakhan'|46.349|48.055|502533
+Bradford|United Kingdom|West Yorkshire|53.792|-1.754|501700
+Kansas City|United States of America|Kansas|39.114|-94.630|501577
+Bari|Italy|Apulia|41.114|16.873|500577
+Awka|Nigeria|Anambra|6.210|7.070|500000
+Chiayi|Taiwan|Chiayi City|23.475|120.435|500000
+Damanhûr|Egypt|Al Buhayrah|31.050|30.470|500000
+El Minya|Egypt|Al Minya|28.090|30.750|500000
+Glendale|United States of America|Arizona|33.535|-112.174|500000
+Keelung|Taiwan|Keelung City|25.133|121.733|500000
+Mazatlán|Mexico|Sonora|29.017|-110.133|500000
+Pasuruan|Indonesia|Jawa Timur|-7.630|112.900|500000
+San Lorenzo|Paraguay|Asunción|-25.340|-57.520|500000
+Shuangyashan|China|Heilongjiang|46.670|131.350|500000
+Taoyuan|Taiwan|Taoyuan|24.989|121.311|500000
+Thái Nguyên|Vietnam|Thái Nguyên|21.600|105.830|500000
+Tsu|Japan|Mie|34.717|136.517|500000
+Mataram|Indonesia|Nusa Tenggara Barat|-8.580|116.135|499409
+Macapá|Brazil|Amapá|0.033|-51.050|499166
+Reynosa|Mexico|Tamaulipas|26.080|-98.300|498654
+Shahrisabz|Uzbekistan|Kashkadarya|39.062|66.831|498545
+Allentown|United States of America|Pennsylvania|40.600|-75.500|496442
+Berkeley|United States of America|California|37.874|-122.271|496356
+Douma|Syria|Damascus|33.583|36.400|496145
+Songyuan|China|Jilin|45.180|124.820|495900
+Skopje|North Macedonia|Centar|42.000|21.433|494087
+Mwanza|Tanzania|Mwanza|-2.520|32.930|493944
+Colorado Springs|United States of America|Colorado|38.863|-104.792|493654
+Wuwei|China|Gansu|37.928|102.641|493092
+Port Sudan|Sudan|Red Sea|19.616|37.216|489725
+Santa Fe|Argentina|Santa Fe|-31.624|-60.690|489505
+Tula|Russia|Tula|54.200|37.630|489486
+Beni Suef|Egypt|Bani Suwayf|29.080|31.090|489450
+Yanji|China|Jilin|42.882|129.513|488740
+Bologna|Italy|Emilia-Romagna|44.500|11.340|488172
+Everett|United States of America|Washington|47.960|-122.200|486903
+Saharanpur|India|Uttar Pradesh|29.970|77.550|484873
+Kalaburagi|India|Karnataka|17.350|76.820|483615
+Bhatpara|India|West Bengal|22.853|88.414|483129
+Ife|Nigeria|Osun|7.480|4.560|482365
+Feira de Santana|Brazil|Bahia|-12.250|-38.970|481911
+Shah Alam|Malaysia|Selangor|3.067|101.550|481654
+Mariupol|Ukraine|Donets'k|47.096|37.556|481626
+Tuxtla Gutiérrez|Mexico|Chiapas|16.750|-93.150|481128
+Herat|Afghanistan|Hirat|34.330|62.170|481009
+Homyel|Belarus|Homyel'|52.430|31.000|480951
+Zhaoqing|China|Guangdong|23.050|112.450|480000
+Americana|Brazil|São Paulo|-22.750|-47.330|479472
+Dhule|India|Maharashtra|20.900|74.770|479073
+Ostrava|Czechia|Moravskoslezský|49.830|18.250|478963
+Yazd|Iran|Yazd|31.920|54.370|477905
+Hargeisa|Somaliland||9.560|44.065|477876
+Sialkote|Pakistan|Punjab|32.520|74.560|477396
+Kemerovo|Russia|Kemerovo|55.340|86.090|477090
+Nazret|Ethiopia|Addis Ababa|8.550|39.270|476892
+Jiaojing|China|Zhejiang|28.680|121.450|471500
+Kuqa|China|Xinjiang Uygur|41.728|82.936|470600
+Chaoyang|China|Liaoning|41.550|120.420|470296
+Juiz de Fora|Brazil|Minas Gerais|-21.770|-43.375|470193
+Toledo|United States of America|Ohio|41.640|-83.553|469924
+Udaipur|India|Rajasthan|24.600|73.730|469737
+İzmit|Turkey|Kocaeli|40.776|29.931|466504
+Piraeus|Greece|Attiki|37.950|23.700|466065
+Shymkent|Kazakhstan|South Kazakhstan|42.320|69.595|465392
+Pristina|Kosovo|Pristina|42.667|21.166|465186
+Iligan|Philippines|Lanao del Norte|8.171|124.215|464599
+Qazvin|Iran|Qazvin|36.270|50.000|464551
+Bloemfontein|South Africa|Orange Free State|-29.120|26.230|463064
+Calabar|Nigeria|Cross River|4.960|8.330|461796
+Malatya|Turkey|Malatya|38.370|38.300|461574
+Panzhihua|China|Sichuan|26.550|101.730|461513
+Bandar-e-Abbas|Iran|Hormozgan|27.204|56.272|461499
+Naberezhnyye Chelny|Russia|Tatarstan|55.732|52.392|461086
+Hamah|Syria|Hamah|35.150|36.730|460602
+Cranbourne|Australia|Victoria|-38.100|145.283|460491
+Iquitos|Peru|Loreto|-3.750|-73.250|458729
+Mazar-i-Sharif|Afghanistan|Balkh|36.700|67.100|458151
+Leicester|United Kingdom|Leicester|52.630|-1.133|457983
+Kirov|Russia|Kirov|58.590|49.670|457437
+Jingdezhen|China|Jiangxi|29.270|117.180|457298
+Durango|Mexico|Durango|24.031|-104.670|457140
+Jambi|Indonesia|Jambi|-1.590|103.610|457090
+Volta Redonda|Brazil|Rio de Janeiro|-22.520|-44.095|456362
+Hengshui|China|Hebei|37.720|115.700|456356
+Sfax|Tunisia|Sfax|34.750|10.720|453050
+Sunderland|United Kingdom|Tyne and Wear|54.903|-1.380|452934
+Xalapa|Mexico|Veracruz|19.530|-96.920|452186
+Luhansk|Ukraine|Luhans'k|48.570|39.334|452000
+Manado|Indonesia|Sulawesi Utara|1.480|124.850|451893
+Qaraghandy|Kazakhstan|Qaraghandy|49.885|73.115|451800
+An Nasiriyah|Iraq|Dhi-Qar|31.043|46.268|451547
+Oshawa|Canada|Ontario|43.880|-78.850|450963
+Qitaihe|China|Heilongjiang|45.768|131.009|450617
+Belfast|United Kingdom|Belfast|54.594|-5.928|450406
+Şanlıurfa|Turkey|Sanliurfa|37.170|38.795|449549
+Chengde|China|Hebei|40.960|117.930|449325
+Xuchang|China|Henan|34.020|113.820|449258
+Chlef|Algeria|Chlef|36.170|1.320|449167
+Ōita|Japan|Oita|33.243|131.598|448907
+Baguio|Philippines|Benguet|16.430|120.570|447824
+San Juan|Argentina|San Juan|-31.550|-68.520|447048
+Cheboksary|Russia|Chuvash|56.130|47.250|446781
+Ado Ekiti|Nigeria|Ekiti|7.630|5.220|446749
+Balikpapan|Indonesia|Kalimantan Timur|-1.250|116.830|445905
+Ballari|India|Karnataka|15.150|76.915|445388
+Bamenda|Cameroon|Nord-Ouest|5.960|10.150|445299
+Gent|Belgium|East Flanders|51.030|3.700|444336
+Tokushima|Japan|Tokushima|34.067|134.553|443760
+Bakersfield|United States of America|California|35.370|-119.020|443129
+Wuzhou|China|Guangxi|23.480|111.320|442315
+Portsmouth|United Kingdom|Portsmouth|50.800|-1.080|442252
+Cabimas|Venezuela|Trujillo|10.430|-71.450|441094
+Foz do Iguaçu|Brazil|Paraná|-25.523|-54.530|440455
+Wakayama|Japan|Wakayama|34.223|135.168|440006
+Strasbourg|France|Alsace|48.580|7.750|439972
+Mawlamyine|Myanmar|Mon|16.500|97.670|438861
+San Cristóbal|Venezuela|Táchira|7.770|-72.250|438798
+Nantes|France|Pays de la Loire|47.210|-1.590|438537
+Khujand|Tajikistan|Leninabad|40.290|69.620|437684
+Guangyuan|China|Sichuan|32.430|105.870|437435
+Khomeini Shahr|Iran|Esfahan|32.700|51.470|437138
+Garoua|Cameroon|Nord|9.300|13.390|436899
+Bukavu|Congo (Kinshasa)|Sud-Kivu|-2.510|28.840|436779
+Tuticorin|India|Tamil Nadu|8.798|78.132|436094
+Nagasaki|Japan|Nagasaki|32.765|129.885|435455
+Pohang|South Korea|Daegu|36.021|129.372|435266
+Kaliningrad|Russia|Kaliningrad|54.700|20.497|434954
+Laredo|United States of America|Texas|27.506|-99.507|434768
+Likasi|Congo (Kinshasa)|Katanga|-10.970|26.780|434408
+Spanish Town|Jamaica|Saint Catherine|17.983|-76.950|432704
+San Luis|Argentina|San Luis|-33.300|-66.350|432310
+Katsina|Nigeria|Katsina|12.990|7.600|432149
+Welkom|South Africa|Orange Free State|-27.970|26.730|431944
+Santa Marta|Colombia|Magdalena|11.247|-74.202|431781
+Villahermosa|Mexico|Tabasco|18.000|-92.900|428564
+Bryansk|Russia|Bryansk|53.260|34.430|427236
+Bournemouth|United Kingdom|Bournemouth|50.730|-1.900|426945
+Bengkulu|Indonesia|Bengkulu|-3.800|102.270|426673
+Heidelberg|Germany|Baden-Württemberg|49.420|8.700|426590
+Kurnool|India|Andhra Pradesh|15.830|78.030|424920
+Chaozhou|China|Guangdong|23.680|116.630|424787
+Batangas|Philippines|Batangas|13.782|121.022|424508
+Bratislava|Slovakia|Bratislavský|48.150|17.117|423737
+Gaya|India|Bihar|24.800|85.000|423692
+Arak|Algeria|Tamanghasset|25.280|3.750|423251
+Baton Rouge|United States of America|Louisiana|30.458|-91.140|422072
+Springfield|United States of America|Massachusetts|42.120|-72.580|421780
+Ibagué|Colombia|Tolima|4.439|-75.232|421685
+Ivanovo|Russia|Ivanovo|57.010|41.010|420839
+Erzurum|Turkey|Erzurum|39.920|41.290|420691
+Akure|Nigeria|Ondo|7.250|5.200|420594
+Asyut|Egypt|Asyut|27.190|31.180|420585
+Kolwezi|Congo (Kinshasa)|Katanga|-10.717|25.472|418000
+Sukkur|Pakistan|Sind|27.714|68.849|417767
+Luohe|China|Henan|33.570|114.030|417356
+Campina Grande|Brazil|Paraíba|-7.230|-35.880|417261
+Kitchener|Canada|Ontario|43.450|-80.500|417001
+Middlesbrough|United Kingdom|Stockton-on-Tees|54.580|-1.230|416042
+Meizhou|China|Guangdong|24.300|116.120|414930
+Ardabil|Iran|Ardebil|38.250|48.300|414603
+Magnitogorsk|Russia|Chelyabinsk|53.423|58.980|413351
+Gifu|Japan|Gifu|35.423|136.763|412895
+Huancayo|Peru|Junín|-12.080|-75.200|412733
+Charleston|United States of America|South Carolina|32.792|-79.992|411940
+Nha Trang|Vietnam|Khánh Hòa|12.250|109.170|411556
+Maturín|Venezuela|Monagas|9.750|-63.170|410972
+Xuanhua|China|Hebei|40.594|115.024|409745
+Kursk|Russia|Kursk|51.740|36.190|409431
+Oujda|Morocco|Oriental|34.690|-1.910|409391
+Metz|France|Lorraine|49.120|6.180|409186
+Hotan|China|Xinjiang Uygur|37.100|79.927|408894
+Al Ayn|United Arab Emirates|Abu Dhabi|24.230|55.740|408733
+Jeju|South Korea|Jeju|33.510|126.522|408364
+Oshogbo|Nigeria|Osun|7.770|4.560|408245
+Ipatinga|Brazil|Minas Gerais|-19.480|-42.520|407894
+Szczecin|Poland|West Pomeranian|53.420|14.530|407811
+Miami Beach|United States of America|Florida|25.810|-80.132|407750
+Murcia|Spain|Región de Murcia|37.980|-1.130|406807
+Kitwe|Zambia|Copperbelt|-12.810|28.220|404901
+Tanta|Egypt|Al Gharbiyah|30.790|31.000|404901
+Zanzibar|Tanzania|Zanzibar West|-6.160|39.200|403658
+Taubaté|Brazil|São Paulo|-23.020|-45.560|403560
+Bissau|Guinea Bissau|Bissau|11.865|-15.598|403339
+Pasay City|Philippines|Metropolitan Manila|14.550|121.000|403064
+Mbale|Uganda|Bungokho|1.090|34.170|402368
+Wichita|United States of America|Kansas|37.676|-97.328|401843
+Kassala|Sudan|Kassala|15.460|36.390|401477
+Sunchon|North Korea|P'yongan-namdo|39.424|125.939|400629
+Tver|Russia|Tver'|56.860|35.890|400212
+Jingmen|China|Hubei|31.031|112.201|400000
+Sikar|India|Rajasthan|27.610|75.140|400000
+Surgut|Russia|Khanty-Mansiy|61.260|73.425|400000
+Tumakuru|India|Karnataka|13.330|77.100|399606
+Gómez Palacio|Mexico|Durango|25.570|-103.500|399328
+Buraydah|Saudi Arabia|Al Quassim|26.366|43.963|398581
+Khmelnytskyy|Ukraine|Khmel'nyts'kyy|49.425|27.002|398346
+Columbia|United States of America|Missouri|38.952|-92.334|398093
+Columbia|United States of America|South Carolina|33.997|-81.031|398093
+Eindhoven|Netherlands|Noord-Brabant|51.430|5.500|398053
+Chiang Mai|Thailand|Chiang Mai|18.800|98.980|397211
+Piura|Peru|Piura|-5.210|-80.630|396932
+Horlivka|Ukraine|Donets'k|48.300|38.055|396885
+Ndola|Zambia|Copperbelt|-13.000|28.650|396339
+Yuxi|China|Yunnan|24.380|102.570|396325
+Kisumu|Kenya|Nyanza|-0.090|34.750|395615
+Metairie|United States of America|Louisiana|29.984|-90.153|394206
+Kollam|India|Kerala|8.900|76.570|394163
+Tallinn|Estonia|Harju|59.434|24.728|394024
+Wellington|New Zealand|Manawatu-Wanganui|-41.292|174.777|393400
+Al-Ubayyid|Sudan|North Kurdufan|13.183|30.217|393311
+Nyala|Sudan|South Darfur|12.060|24.890|392373
+Sandakan|Malaysia|Sabah|5.843|118.108|392288
+Ahmednagar|India|Maharashtra|19.082|74.746|391760
+Osh|Kyrgyzstan|Osh|40.540|72.790|391277
+Stoke|United Kingdom|Stoke-on-Trent|53.000|-2.180|390801
+Palm Springs|United States of America|California|33.777|-116.533|390115
+Bhilwara|India|Rajasthan|25.350|74.635|389911
+Elgin|United States of America|Illinois|42.039|-88.290|389514
+Comilla|Bangladesh|Chittagong|23.470|91.170|389411
+Samut Prakan|Thailand|Samut Prakan|13.607|100.611|388920
+Greensboro|United States of America|North Carolina|36.070|-79.800|388887
+Grenoble|France|Rhône-Alpes|45.180|5.720|388574
+Nampula|Mozambique|Nampula|-15.136|39.293|388526
+Nizamabad|India|Telangana|18.670|78.100|388505
+Granada‎|Spain|Andalucía|37.165|-3.585|388290
+Brno|Czechia|Kraj Vysocina|49.200|16.610|388277
+Coventry|United Kingdom|West Midlands|52.401|-1.503|388271
+Alajuela|Costa Rica|Alajuela|10.020|-84.230|387743
+Iloilo|Philippines|Iloilo|10.705|122.545|387681
+Campos|Brazil|Rio de Janeiro|-21.750|-41.320|387417
+Resistencia|Argentina|Chaco|-27.460|-58.990|387158
+Baicheng|China|Jilin|45.620|122.820|386861
+Qarshi|Uzbekistan|Kashkadarya|38.870|65.800|386361
+Misrata|Libya|Misratah|32.380|15.100|386120
+Hail|Saudi Arabia|Ha'il|27.524|41.700|385257
+Béjaïa|Algeria|Béjaïa|36.760|5.070|384937
+Southampton|United Kingdom|Southampton|50.900|-1.400|384417
+Celaya|Mexico|Guanajuato|20.530|-100.800|383697
+Pasto|Colombia|Nariño|1.214|-77.281|382236
+Caxias do Sul|Brazil|Rio Grande do Sul|-29.180|-51.170|381270
+Nizhny Tagil|Russia|Sverdlovsk|57.920|59.975|381116
+Des Moines|United States of America|Iowa|41.580|-93.620|380655
+Xichang|China|Sichuan|27.880|102.300|379993
+Dezhou|China|Shandong|37.450|116.300|379555
+Sevastopol|Russia|Crimea|44.604|33.524|379200
+Vigo|Spain|Galicia|42.220|-8.730|378952
+Las Palmas|Spain||28.100|-15.430|378495
+Parbhani|India|Maharashtra|19.270|76.760|378326
+Karlsruhe|Germany|Baden-Württemberg|49.000|8.400|377487
+Ogden|United States of America|Utah|41.232|-111.968|377224
+Zhoukou|China|Henan|33.630|114.630|377061
+Makiyivka|Ukraine|Donets'k|48.030|37.975|376610
+Putian|China|Fujian|25.430|119.020|376558
+Kahramanmaraş|Turkey|K. Maras|37.610|36.945|376045
+Manizales|Colombia|Caldas|5.060|-75.520|375848
+Palma|Spain|Islas Baleares|39.574|2.654|375773
+Manukau|New Zealand|Auckland|-37.000|174.885|375600
+Shillong|India|Meghalaya|25.570|91.880|375527
+Khorramabad|Iran|Lorestan|33.480|48.350|375198
+Villavicencio|Colombia|Meta|4.153|-73.635|374763
+São José do Rio Preto|Brazil|São Paulo|-20.800|-49.390|374699
+Kaunas|Lithuania|Kauno|54.950|23.880|374643
+Latur|India|Maharashtra|18.400|76.570|374394
+Seremban|Malaysia|Negeri Sembilan|2.710|101.940|372917
+Denizli|Turkey|Denizli|37.770|29.080|372344
+Van|Turkey|Van|38.495|43.400|371713
+La Coruña|Spain|Galicia|43.330|-8.420|370610
+Abadan|Iran|Khuzestan|30.331|48.280|370180
+Quzhou|China|Zhejiang|28.970|118.870|370000
+Rajapalaiyam|India|Tamil Nadu|9.420|77.580|369991
+Reading|United Kingdom|Oxfordshire|51.470|-0.980|369804
+Najran|Saudi Arabia|Najran|17.507|44.132|369609
+Mahilyow|Belarus|Mahilyow|53.899|30.325|369200
+Al-Qatif|Saudi Arabia|Ash Sharqiyah|26.520|50.012|368892
+Valletta|Malta||35.900|14.515|368250
+Mazatlán|Mexico|Sinaloa|23.221|-106.420|368204
+Longyan|China|Fujian|25.074|116.995|367896
+Hampton|United States of America|Virginia|37.030|-76.350|366766
+Trenton|United States of America|New Jersey|40.217|-74.743|366513
+Bydgoszcz|Poland|Kuyavian-Pomeranian|53.120|18.010|366452
+Kuantan|Malaysia|Pahang|3.830|103.320|366229
+Gorontalo|Indonesia|Gorontalo|0.550|123.070|365497
+Nakuru|Kenya|Rift Valley|-0.280|36.070|364727
+Vladikavkaz|Russia|North Ossetia|43.050|44.670|364630
+Larkana|Pakistan|Sind|27.562|68.207|364033
+McAllen|United States of America|Texas|26.203|-98.230|364004
+Christchurch|New Zealand|Canterbury|-43.535|172.630|363200
+Stavropol|Russia|Stavropol'|45.050|41.980|363064
+Sanya|China|Hainan|18.259|109.504|362689
+Bhagalpur|India|Bihar|25.230|86.980|361548
+Maseru|Lesotho|Maseru|-29.317|27.483|361324
+Sheikhu Pura|Pakistan|Punjab|31.720|73.990|361303
+Cusco|Peru|Cusco|-13.525|-71.972|361182
+Tamale|Ghana|Northern|9.400|-0.840|360579
+St. Charles|United States of America|Missouri|38.784|-90.506|360485
+Ulan-Ude|Russia|Buryat|51.825|107.625|360278
+Bobo Dioulasso|Burkina Faso|Houet|11.180|-4.290|360106
+Lublin|Poland|Lublin|51.250|22.573|360044
+Halifax|Canada|Nova Scotia|44.650|-63.600|359111
+Augsburg|Germany|Bayern|48.350|10.900|358989
+Sungai Petani|Malaysia|Kedah|5.650|100.479|358499
+Ad Diwaniyah|Iraq|Al-Qadisiyah|31.989|44.924|358408
+Taraz|Kazakhstan|Zhambyl|42.900|71.365|358153
+Simferopol|Russia|Crimea|44.949|34.099|358108
+Toulon|France|Provence-Alpes-Côte-d'Azur|43.134|5.919|357693
+Zanjan|Iran|Zanjan|36.670|48.500|357471
+San Sebastián|Spain|País Vasco|43.320|-1.980|357468
+Iwaki|Japan|Fukushima|37.055|140.890|357309
+Encarnación|Paraguay|Itapúa|-27.347|-55.874|357119
+Posadas|Argentina|Misiones|-27.358|-55.885|357119
+Provo|United States of America|Utah|40.249|-111.638|356712
+Cà Mau|Vietnam|Cà Mau|9.177|105.150|356636
+Asahikawa|Japan|Hokkaido|43.755|142.380|356612
+Mirpur Khas|Pakistan|Sind|25.532|69.012|356435
+Archangel|Russia|Arkhangel'sk|64.575|40.545|356051
+Wafangdian|China|Liaoning|39.626|121.996|355844
+Ambon|Indonesia|Maluku|-3.717|128.200|355596
+Orizaba|Mexico|Veracruz|18.850|-97.130|355333
+Longxi|China|Gansu|35.003|104.671|355037
+Santiago del Estero|Argentina|Santiago del Estero|-27.783|-64.267|354692
+Mito|Japan|Ibaraki|36.370|140.480|353892
+Safi|Morocco|Doukkala - Abda|32.320|-9.240|353476
+Eldoret|Kenya|Rift Valley|0.520|35.270|353381
+Rahim Yar Khan|Pakistan|Punjab|28.420|70.295|353203
+Neiva|Colombia|Huila|2.931|-75.330|352855
+Vinnytsya|Ukraine|Vinnytsya|49.225|28.482|352115
+Greenville|United States of America|South Carolina|34.853|-82.394|350954
+Hualien|Taiwan|Hualien|23.984|121.600|350468
+Kuala Terengganu|Malaysia|Trengganu|5.330|103.120|350210
+Aurora|United States of America|Illinois|41.765|-88.300|350000
+Evanston|United States of America|Illinois|42.048|-87.700|350000
+Long Xuyen|Vietnam|An Giang|10.380|105.420|350000
+Qoqon|Uzbekistan|Ferghana|40.540|70.940|350000
+Việt Trì|Vietnam|Phú Th?|21.330|105.430|350000
+Yumen|China|Gansu|39.830|97.730|350000
+Haarlem|Netherlands|Noord-Holland|52.380|4.630|349957
+Buon Me Thuot|Vietnam|Dak Lak|12.667|108.050|349945
+Chimbote|Peru|Ancash|-9.070|-78.570|349846
+Muzaffarnagar|India|Uttar Pradesh|29.485|77.695|349706
+Nuevo Laredo|Mexico|Tamaulipas|27.500|-99.550|349550
+Sanandaj|Iran|Kordestan|35.300|47.020|349176
+Linz|Austria|Oberösterreich|48.319|14.289|349161
+Mbombela|South Africa|Mpumalanga|-25.470|30.980|348138
+Spokane|United States of America|Washington|47.670|-117.420|347705
+Camagüey|Cuba|Camagüey|21.381|-77.917|347562
+Verona|Italy|Veneto|45.440|10.990|347459
+London|Canada|Ontario|42.970|-81.250|346765
+Nur-Sultan|Kazakhstan|Aqmola|51.181|71.428|345604
+Mérida|Venezuela|Mérida|8.570|-71.183|345489
+Charleroi|Belgium|Charleroi|50.420|4.450|345367
+Belgorod|Russia|Belgorod|50.630|36.600|345289
+Kosti|Sudan|White Nile|13.170|32.660|345068
+Al Amarah|Iraq|Maysan|31.842|47.151|345007
+Maebashi|Japan|Gunma|36.393|139.073|344871
+Kurgan|Russia|Kurgan|55.460|65.345|343129
+Kohat|Pakistan|N.W.F.P.|33.603|71.433|343027
+Vitsyebsk|Belarus|Vitsyebsk|55.189|30.185|342700
+Piracicaba|Brazil|São Paulo|-22.730|-47.641|342209
+Yeosu|South Korea|Gwangju|34.737|127.746|341994
+Jhang|Pakistan|Punjab|31.280|72.325|341210
+Pematangsiantar|Indonesia|Sumatera Utara|2.961|99.061|341200
+Arusha|Tanzania|Arusha|-3.360|36.670|341136
+Corrientes|Argentina|Corrientes|-27.490|-58.810|340823
+Kōriyama|Japan|Fukushima|37.410|140.380|340560
+Plovdiv|Bulgaria|Plovdiv|42.154|24.754|340494
+Chitungwiza|Zimbabwe|Harare|-18.000|31.100|340360
+Tieling|China|Liaoning|42.300|123.820|340000
+Yaan|China|Sichuan|29.980|103.080|340000
+Irapuato|Mexico|Guanajuato|20.676|-101.351|339554
+Kaluga|Russia|Kaluga|54.520|36.270|338978
+East London|South Africa|Eastern Cape|-32.970|27.870|338627
+Kaesong|North Korea|Kaesong|37.964|126.564|338155
+Boise|United States of America|Idaho|43.609|-116.227|338071
+Ciudad Bolívar|Venezuela|Bolívar|8.100|-63.600|338000
+Kawagoe|Japan|Saitama|35.918|139.491|337931
+Lalitpur|Nepal|Bhaktapur|27.667|85.333|337785
+Phan Thiet|Vietnam|Bình Thu?n|10.934|108.100|336846
+Alor Setar|Malaysia|Kedah|6.113|100.373|336475
+Santa Cruz de Tenerife|Spain||28.470|-16.250|336061
+Gijón|Spain|Principado de Asturias|43.530|-5.670|335972
+Kōchi|Japan|Kochi|33.562|133.538|335570
+Salem|United States of America|Massachusetts|42.522|-70.883|335509
+Bauru|Brazil|São Paulo|-22.330|-49.080|335024
+Nakhon Ratchasima|Thailand|Nakhon Ratchasima|15.000|102.100|334984
+Orel|Russia|Orel|52.970|36.070|334552
+Takamatsu|Japan|Kagawa|34.345|134.045|334223
+Sanford|United States of America|Florida|28.790|-81.280|333460
+Muzaffarpur|India|Bihar|26.120|85.380|333200
+Beni|Congo (Kinshasa)|Nord-Kivu|0.490|29.450|332903
+Toyama|Japan|Toyama|36.700|137.230|332812
+Hangu|China|Tianjin|39.232|117.777|332793
+Medani|Sudan|Gezira|14.400|33.520|332714
+Montes Claros|Brazil|Minas Gerais|-16.720|-43.860|332379
+Bielefeld|Germany|Nordrhein-Westfalen|52.030|8.530|331906
+Bujumbura|Burundi|Bujumbura Mairie|-3.376|29.360|331700
+Heyuan|China|Guangdong|23.730|114.680|330961
+Mathura|India|Uttar Pradesh|27.500|77.670|330511
+Mymensingh|Bangladesh|Dhaka|24.750|90.380|330126
+Baishan|China|Jilin|41.900|126.430|330000
+Patiala|India|Punjab|30.320|76.385|329224
+Wonsan|North Korea|Kangwon-do|39.160|127.431|329207
+Pavlodar|Kazakhstan|Pavlodar|52.300|76.950|329002
+Reno|United States of America|Nevada|39.530|-119.820|328585
+Maringá|Brazil|Paraná|-23.410|-51.930|328335
+Sagar|India|Madhya Pradesh|23.850|78.750|328240
+Canberra|Australia|Australian Capital Territory|-35.283|149.129|327700
+Sochi|Russia|Krasnodar|43.590|39.730|327608
+Madison|United States of America|Wisconsin|43.073|-89.401|327447
+Montpellier|France|Languedoc-Roussillon|43.610|3.870|327254
+Itajaí|Brazil|Santa Catarina|-26.900|-48.680|327126
+Sousse|Tunisia|Sousse|35.830|10.625|327004
+Iași|Romania|Iasi|47.168|27.575|325914
+Brahmapur|India|Orissa|19.320|84.800|324726
+Birjand|Iran|South Khorasan|32.880|59.220|324703
+Yoshkar Ola|Russia|Mariy-El|56.635|47.875|324406
+Miyazaki|Japan|Miyazaki|31.918|131.418|324384
+Modesto|United States of America|California|37.655|-120.990|323386
+Volzhskiy|Russia|Volgograd|48.795|44.774|323293
+Chenzhou|China|Hunan|25.800|113.030|322997
+Valladolid|Spain|Castilla y León|41.650|-4.750|322304
+Al Kut|Iraq|Wasit|32.491|45.830|321521
+Córdoba|Spain|Andalucía|37.880|-4.770|321376
+Smolensk|Russia|Smolensk|54.783|32.047|320991
+Ciudad del Este|Paraguay|Alto Paran|-25.517|-54.616|320872
+Pelotas|Brazil|Rio Grande do Sul|-31.750|-52.330|320674
+Podolsk|Russia|Moskovsskaya|55.380|37.530|320635
+Kherson|Ukraine|Crimea|46.633|32.601|320477
+Shahjahanpur|India|Uttar Pradesh|27.880|79.905|320434
+Itu|Brazil|São Paulo|-23.260|-47.300|320170
+Legazpi|Philippines|Albay|13.170|123.750|320081
+Akita|Japan|Akita|39.710|140.090|320069
+Maroua|Cameroon|Extrême-Nord|10.596|14.325|319941
+Anápolis|Brazil|Goiás|-16.320|-48.960|319587
+Pachuca|Mexico|Hidalgo|20.106|-98.736|319581
+Bukhara|Uzbekistan|Bukhoro|39.780|64.430|319476
+Murmansk|Russia|Murmansk|68.970|33.100|319263
+Windsor|Canada|Ontario|42.315|-83.037|319246
+Holguín|Cuba|Holguín|20.887|-76.263|319102
+Oskemen|Kazakhstan|East Kazakhstan|49.990|82.615|319067
+Tepic|Mexico|Nayarit|21.505|-104.880|318781
+Vladimir|Russia|Vladimir|56.130|40.410|318648
+Hat Yai|Thailand|Songkhla|6.996|100.471|317954
+Poltava|Ukraine|Poltava|49.574|34.570|317847
+New Delhi|India|Delhi|28.600|77.200|317797
+Cumaná|Venezuela|Sucre|10.450|-64.180|317603
+Hrodna|Belarus|Hrodna|53.678|23.834|317365
+Rohtak|India|Haryana|28.900|76.580|317245
+El Faiyum|Egypt|Al Fayyum|29.310|30.840|316772
+Cluj-Napoca|Romania|Cluj|46.788|23.598|316748
+Bauchi|Nigeria|Bauchi|10.310|9.840|316149
+Alicante|Spain|Comunidad Valenciana|38.351|-0.484|315863
+Dezful|Iran|Khuzestan|32.380|48.470|315482
+Maiquetía|Venezuela|Vargas|10.600|-66.970|315442
+Armenia|Colombia|Quindío|4.534|-75.681|315328
+Timișoara|Romania|Timis|45.759|21.223|315053
+Ljubljana|Slovenia|Osrednjeslovenska|46.055|14.515|314807
+Pescara|Italy|Abruzzo|42.455|14.219|314789
+Gdynia|Poland|Pomeranian|54.520|18.530|314664
+Angeles|Philippines|Pampanga|15.145|120.545|314493
+Ninde|China|Fujian|26.680|119.530|314077
+Aswan|Egypt|Aswan|24.088|32.899|313442
+Varna|Bulgaria|Varna|43.216|27.895|312770
+Koblenz|Germany|Rheinland-Pfalz|50.350|7.600|312633
+Youngstown|United States of America|Ohio|41.100|-80.650|311990
+Cherepovets|Russia|Vologda|59.140|37.910|311850
+Qurghonteppa|Tajikistan|Khatlon|37.837|68.771|311574
+Semey|Kazakhstan|East Kazakhstan|50.435|80.275|311353
+Galați|Romania|Galati|45.456|28.046|311156
+Brașov|Romania|Brasov|45.648|25.607|311044
+Sambalpur|India|Orissa|21.470|83.970|310852
+Pucallpa|Peru|Ucayali|-8.369|-74.535|310750
+Antofagasta|Chile|Antofagasta|-23.650|-70.400|309832
+Durham|United States of America|North Carolina|36.000|-78.920|309495
+Sapele|Nigeria|Delta|5.890|5.680|309162
+Dayr az Zawr|Syria|Dayr Az Zawr|35.330|40.130|309141
+Chita|Russia|Chita|52.055|113.465|308500
+Valledupar|Colombia|Cesar|10.480|-73.250|308237
+Vitória da Conquista|Brazil|Bahia|-14.850|-40.840|308204
+Antsirabe|Madagascar|Antananarivo|-19.850|47.033|307921
+Nalchik|Russia|Kabardin-Balkar|43.498|43.618|307866
+Chernihiv|Ukraine|Chernihiv|51.505|31.302|307684
+Ratlam|India|Madhya Pradesh|23.350|75.030|307229
+Ksar El Kebir|Morocco|Tanger - Tétouan|35.020|-5.910|306600
+Tawau|Malaysia|Sabah|4.271|117.896|306462
+Firozabad|India|Uttar Pradesh|27.150|78.395|306409
+Porto Velho|Brazil|Rondônia|-8.750|-63.900|306180
+San Salvador de Jujuy|Argentina|Jujuy|-24.183|-65.300|305891
+Franca|Brazil|São Paulo|-20.530|-47.390|305041
+Rajahmundry|India|Andhra Pradesh|17.030|81.790|304804
+Olongapo|Philippines|Zambales|14.830|120.283|304388
+Craiova|Romania|Dolj|44.326|23.826|304142
+Kom Ombo|Egypt|Aswan|24.470|32.950|303962
+Los Teques|Venezuela|Distrito Capital|10.420|-67.020|303470
+Constanța|Romania|Constanta|44.203|28.610|303399
+Saransk|Russia|Mordovia|54.170|45.180|303394
+Mengzi|China|Yunnan|23.362|103.406|303341
+Ganca|Azerbaijan|G?nc?|40.685|46.350|303268
+Hakodate|Japan|Hokkaido|41.795|140.740|302984
+Chemnitz|Germany|Sachsen|50.830|12.920|302643
+Kingston upon Hull|United Kingdom|Kingston upon Hull|53.750|-0.330|302296
+Batman|Turkey|Batman|37.890|41.140|302074
+Qena|Egypt|Qina|26.150|32.720|302027
+Barddhaman|India|West Bengal|23.250|87.865|301725
+Jinja|Uganda|Jinja|0.440|33.200|301619
+Gujrat|Pakistan|Punjab|32.580|74.080|301506
+Tambov|Russia|Tambov|52.730|41.430|301482
+Brest|Belarus|Brest|52.100|23.700|300715
+Mardan|Pakistan|N.W.F.P.|34.200|72.040|300424
+Bidar|India|Karnataka|17.923|77.518|300136
+Porto-Novo|Benin|Ouémé|6.483|2.617|300000
+Qyzylorda|Kazakhstan|Qyzylorda|44.800|65.465|300000
+Rạch Giá|Vietnam|Kiên Giang|10.015|105.091|300000
+Sóc Trăng|Vietnam|Sóc Trang|9.604|105.980|300000
+Curepipe|Mauritius||-20.316|57.517|299975
+Fort Wayne|United States of America|Indiana|41.080|-85.130|299871
+Kanggye|North Korea|Chagang-do|40.973|126.603|299514
+Baqubah|Iraq|Diyala|33.748|44.657|299479
+Dumyat|Egypt|Dumyat|31.420|31.820|299459
+Jember|Indonesia|Jawa Timur|-8.173|113.687|298585
+Al Mubarraz|Saudi Arabia|Ash Sharqiyah|25.429|49.566|298562
+Al Kharj|Saudi Arabia|Ar Riyad|24.156|47.312|298428
+Aomori|Japan|Aomori|40.825|140.710|298394
+Chernivtsi|Ukraine|Chernivtsi|48.305|25.922|298251
+İskenderun|Turkey|Hatay|36.580|36.170|297943
+Cherkasy|Ukraine|Cherkasy|49.435|32.071|297568
+Riverside|United States of America|California|33.942|-117.398|297554
+Bandar Seri Begawan|Brunei|Brunei and Muara|4.883|114.933|296500
+Rampur|India|Uttar Pradesh|28.815|79.025|296418
+Flint|United States of America|Michigan|43.013|-83.688|295212
+Morioka|Japan|Iwate|39.720|141.130|295172
+Ar Ramadi|Iraq|Al-Anbar|33.420|43.300|295121
+Port-of-Spain|Trinidad and Tobago|Port of Spain|10.652|-61.517|294934
+Vologda|Russia|Vologda|59.210|39.920|294889
+Sumy|Ukraine|Sumy|50.924|34.781|294456
+Swansea|United Kingdom|Swansea|51.630|-3.950|294339
+Fukushima|Japan|Fukushima|37.740|140.470|294237
+Blumenau|Brazil|Santa Catarina|-26.920|-49.090|293949
+Thiès|Senegal|Thiès|14.810|-16.930|293001
+Kakinada|India|Andhra Pradesh|16.967|82.238|292923
+Panipat|India|Haryana|29.400|76.970|292808
+Makurdi|Nigeria|Benue|7.730|8.530|292645
+Ponta Grossa|Brazil|Paraná|-25.090|-50.160|292177
+Minna|Nigeria|Niger|9.620|6.550|291905
+Białystok|Poland|Podlachian|53.132|23.182|291855
+Mbeya|Tanzania|Mbeya|-8.890|33.430|291649
+Cagliari|Italy|Sardegna|39.222|9.104|291511
+Mayagüez|Puerto Rico||18.202|-67.140|291339
+Khammam|India|Telangana|17.280|80.160|290839
+Bafoussam|Cameroon|Ouest|5.490|10.410|290768
+Kasur|Pakistan|Punjab|31.125|74.455|290643
+Hulan Ergi|China|Heilongjiang|47.210|123.610|289999
+Kassel|Germany|Hessen|51.300|9.500|289924
+Limeira|Brazil|São Paulo|-22.565|-47.402|289665
+Victoria|Canada|British Columbia|48.433|-123.350|289625
+Bhuj|India|Dadra and Nagar Haveli|23.234|69.674|289429
+Huizhou|China|Guangdong|23.080|114.400|289201
+Karimnagar|India|Telangana|18.460|79.110|288251
+Sinuiju|North Korea|P'yongan-bukto|40.086|124.421|288112
+Talcahuano|Chile|Bío-Bío|-36.717|-73.117|288074
+Ciudad Obregon|Mexico|Sonora|27.467|-109.925|288002
+Worcester|United States of America|Massachusetts|42.270|-71.800|287365
+Coatzacoalcos|Mexico|Veracruz|18.120|-94.420|287285
+Tirupati|India|Andhra Pradesh|13.650|79.420|287035
+Cuenca|Ecuador|Azuay|-2.900|-79.000|286878
+Sakarya|Turkey|Sakarya|40.767|30.400|286787
+Barlett|United States of America|Tennessee|35.223|-89.841|286423
+Butembo|Congo (Kinshasa)|Nord-Kivu|0.130|29.280|286403
+Sekondi|Ghana|Western|4.943|-1.704|286248
+Petrópolis|Brazil|Rio de Janeiro|-22.509|-43.200|286071
+Hosapete|India|Karnataka|15.280|76.375|286007
+Rangpur|Bangladesh|Rajshahi|25.750|89.280|285564
+Zagazig|Egypt|Ash Sharqiyah|30.583|31.517|285097
+Mandya|India|Karnataka|12.570|76.920|285034
+Bago|Myanmar|Bago|17.320|96.515|284318
+Barinas|Venezuela|Barinas|8.600|-70.250|284289
+Port Moresby|Papua New Guinea|Central|-9.465|147.193|283733
+Iksan|South Korea|Jeollabuk-do|35.941|126.945|283501
+Alwar|India|Rajasthan|27.545|76.605|283228
+Cadiz|Philippines|Negros Occidental|10.959|123.309|283157
+Cádiz|Spain|Andalucía|36.525|-6.286|283157
+Aizawl|India|Mizoram|23.710|92.720|283021
+Kupang|Indonesia|Nusa Tenggara Timur|-10.179|123.583|282396
+Tongchuan|China|Shaanxi|35.080|109.030|282258
+Zhytomyr|Ukraine|Zhytomyr|50.246|28.662|282192
+Jining|China|Nei Mongol|41.030|113.080|281716
+Winston-Salem|United States of America|North Carolina|36.105|-80.260|281683
+Bahía Blanca|Argentina|Ciudad de Buenos Aires|-38.740|-62.265|281536
+Cap-Haïtien|Haiti|Nord|19.759|-72.213|281487
+Ambato|Ecuador|Napo|-1.270|-78.620|281425
+Gorgan|Iran|Golestan|36.830|54.480|281023
+Batna|Algeria|Batna|35.570|6.170|280798
+Al Khalil|Palestine||31.541|35.096|280321
+Newark|United States of America|New Jersey|40.700|-74.170|280123
+Tacna|Peru|Tacna|-18.000|-70.250|280098
+Tacloban|Philippines|Leyte|11.250|125.000|280006
+Lansing|United States of America|Michigan|42.734|-84.547|279952
+Xinzhou|China|Shanxi|38.410|112.720|279607
+Cotabato|Philippines|Shariff Kabunsuan|7.217|124.248|279519
+Rize|Turkey|Rize|41.021|40.522|279450
+Ica|Peru|Ica|-14.068|-75.725|279420
+Sumqayt|Azerbaijan|Sumqayit|40.580|49.630|279159
+Taganrog|Russia|Rostov|47.230|38.920|279056
+Kaolack|Senegal|Kaolack|14.150|-16.100|277812
+Kostroma|Russia|Kostroma|57.770|40.940|277656
+Corpus Christi|United States of America|Texas|27.743|-97.402|277454
+Owo|Nigeria|Ondo|7.200|5.590|276574
+Sukabumi|Indonesia|Jawa Barat|-6.910|106.900|276414
+Komsomolsk na Amure|Russia|Khabarovsk|50.555|137.020|275908
+Prokopyevsk|Russia|Kemerovo|53.900|86.710|275615
+Bern|Switzerland|Bern|46.917|7.467|275329
+Montería|Colombia|Córdoba|8.758|-75.890|275198
+Mbandaka|Congo (Kinshasa)|Équateur|0.040|18.260|274996
+Ciudad Victoria|Mexico|Tamaulipas|23.720|-99.130|274900
+Sétif|Algeria|SZtif|36.180|5.400|274744
+Pamplona|Spain|Comunidad Foral de Navarra|42.820|-1.650|274545
+Jinshi|China|Hunan|29.632|111.852|274000
+Ubon Ratchathani|Thailand|Ubon Ratchathani|15.250|104.830|273893
+Crato|Brazil|Amazonas|-7.464|-63.040|273883
+Crato|Brazil|Ceará|-7.230|-39.420|273883
+Guantánamo|Cuba|Guantánamo|20.145|-75.206|272801
+Blackpool|United Kingdom|Lancashire|53.830|-3.050|272792
+Majene|Indonesia|Sulawesi Barat|-3.534|118.966|272377
+Yamagata|Japan|Yamagata|38.270|140.320|272209
+Pakalongan|Indonesia|Jawa Tengah|-6.880|109.670|272000
+Elâzığ|Turkey|Elazig|38.680|39.230|271492
+Sari|Iran|Mazandaran|36.550|53.100|271467
+Tasikmalaya|Indonesia|Jawa Barat|-7.325|108.215|271143
+Vijayapura|India|Karnataka|16.835|75.710|271064
+Little Rock|United States of America|Arkansas|34.736|-92.331|270893
+Venice|Italy|Veneto|45.439|12.335|270816
+Gombe|Nigeria|Gombe|10.290|11.170|270366
+Münster|Germany|Nordrhein-Westfalen|51.970|7.620|270184
+Thohoyandou|South Africa|Limpopo|-22.950|30.480|269707
+Kiel|Germany|Schleswig-Holstein|54.330|10.130|269427
+Malmö|Sweden|Skåne|55.599|13.023|269349
+Nancy|France|Lorraine|48.684|6.200|268976
+Mokpo|South Korea|Gwangju|34.807|126.396|268402
+Windhoek|Namibia|Khomas|-22.570|17.084|268132
+Tebingtinggi|Indonesia|Sumatera Utara|3.330|99.130|268043
+Yanbu al Bahr|Saudi Arabia|Al Madinah|24.094|38.049|267590
+Tshikapa|Congo (Kinshasa)|Kasaï-Occidental|-6.410|20.770|267462
+Sterlitamak|Russia|Bashkortostan|53.630|55.960|267231
+Padangsidempuan|Indonesia|Sumatera Utara|1.389|99.273|266882
+Myeik|Myanmar|Tanintharyi|12.454|98.611|266720
+Ann Arbor|United States of America|Michigan|42.300|-83.720|265976
+Temuco|Chile|La Araucanía|-38.730|-72.580|265901
+Lausanne|Switzerland|Vaud|46.530|6.650|265702
+Saint-Étienne|France|Rhône-Alpes|45.430|4.380|265684
+Melbourne|United States of America|Florida|28.083|-80.608|265414
+Petrozavodsk|Russia|Karelia|61.781|34.361|265025
+Imphal|India|Manipur|24.800|93.950|264986
+Umuahia|Nigeria|Abia|5.532|7.486|264662
+Lexington|United States of America|Kentucky|38.050|-84.500|264578
+Uruapan|Mexico|Michoacán|19.420|-102.070|264531
+Georgetown|Guyana|East Berbice-Corentyne|6.802|-58.167|264350
+Sivas|Turkey|Sivas|39.745|37.035|264022
+Tubruq|Libya|Al Butnan|32.080|23.960|263527
+Graz|Austria|Steiermark|47.078|15.410|263234
+Kindu|Congo (Kinshasa)|Maniema|-2.964|25.910|262914
+Aqtobe|Kazakhstan|Aqtöbe|50.280|57.170|262457
+Augusta|United States of America|Georgia|33.461|-81.985|262332
+Naples|United States of America|Florida|26.142|-81.795|262306
+Paraná|Argentina|Entre Ríos|-31.733|-60.533|262295
+Az Aubayr|Iraq|Al-Basrah|30.389|47.708|262219
+Cabo Frio|Brazil|Rio de Janeiro|-22.890|-42.040|261721
+Balıkesir|Turkey|Balikesir|39.650|27.890|261516
+Zhuanghe|China|Liaoning|39.682|122.962|261510
+Karamay|China|Xinjiang Uygur|45.590|84.860|261445
+Lakeville|United States of America|Minnesota|44.650|-93.243|261308
+Sincelejo|Colombia|Sucre|9.290|-75.380|261187
+Petrolina|Brazil|Pernambuco|-9.380|-40.510|260985
+Acarigua|Venezuela|Portuguesa|9.580|-69.200|260921
+Wollongong|Australia|New South Wales|-34.415|150.890|260914
+Uberaba|Brazil|Minas Gerais|-19.780|-47.950|260843
+Anchorage|United States of America|Alaska|61.214|-149.887|260283
+Adapazarı|Turkey|Sakarya|40.800|30.415|260109
+Konibodom|Tajikistan|Leninabad|40.292|70.427|259876
+Kondoz|Afghanistan|Kunduz|36.728|68.873|259809
+Tampere|Finland|Pirkanmaa|61.500|23.750|259279
+Popayán|Colombia|Cauca|2.420|-76.610|258750
+Canton|United States of America|Ohio|40.799|-81.379|258660
+Nonthaburi|Thailand|Nonthaburi|13.834|100.483|258550
+Al Mukalla|Yemen|Hadramawt|14.541|49.126|258132
+Rio Branco|Brazil|Acre|-9.967|-67.800|257642
+Chattanooga|United States of America|Tennessee|35.070|-85.250|257589
+Etawah|India|Uttar Pradesh|26.785|79.015|257448
+Mendefera|Eritrea|Maekel|14.886|38.816|257390
+Cascavel|Brazil|Paraná|-24.960|-53.460|257172
+Ondo|Nigeria|Ondo|7.090|4.840|257005
+Chimoio|Mozambique|Manica|-19.120|33.470|256936
+Ensenada|Mexico|Baja California|31.870|-116.620|256565
+Dzerzhinsk|Russia|Nizhegorod|56.250|43.460|256537
+Da Lat|Vietnam|Lâm Ð?ng|11.930|108.420|256019
+Rockford|United States of America|Illinois|42.270|-89.070|255978
+Damaturu|Nigeria|Yobe|11.749|11.966|255895
+Davenport|United States of America|Iowa|41.554|-90.588|255738
+Raichur|India|Karnataka|16.210|77.355|255240
+Daloa|Ivory Coast|Haut-Sassandra|6.890|-6.450|255168
+Rivne|Ukraine|Rivne|50.617|26.253|255106
+Freiburg|Germany|Baden-Württemberg|48.000|7.870|254889
+Poza Rica de Hidalgo|Mexico|Veracruz|20.526|-97.444|254481
+Chuxiong|China|Yunnan|25.036|101.546|254370
+Cirebon|Indonesia|Jawa Barat|-6.733|108.567|254298
+Paramaribo|Suriname|Paramaribo|5.835|-55.167|254169
+Fort-de-France|France|Martinique|14.610|-61.080|253995
+Pathankot|India|Himachal Pradesh|32.270|75.720|253987
+Mobile|United States of America|Alabama|30.680|-88.050|253466
+Chirala|India|Andhra Pradesh|15.860|80.340|253000
+Buenaventura|Colombia|Valle del Cauca|3.872|-77.050|252805
+El Fasher|Sudan|Northern Darfur|13.630|25.350|252609
+Dire Dawa|Ethiopia|Dire Dawa|9.590|41.860|252279
+Suihua|China|Heilongjiang|46.630|126.980|252245
+Messina|Italy|Sicily|38.200|15.550|252026
+Borujerd|Iran|Lorestan|33.920|48.800|251958
+Linhai|China|Zhejiang|28.850|121.120|251759
+Khon Kaen|Thailand|Khon Kaen|16.420|102.830|251056
+Jackson|United States of America|Mississippi|32.299|-90.185|250902
+Morogoro|Tanzania|Morogoro|-6.820|37.660|250902
+Governador Valadares|Brazil|Minas Gerais|-18.870|-41.970|250878
+Sonipat|India|Haryana|29.000|77.020|250521
+Santa Clara|Cuba|Villa Clara|22.400|-79.967|250512
+Iwo|Nigeria|Osun|7.630|4.180|250443
+Arua|Uganda|Arua Municipality|3.020|30.900|250000
+Caserta|Italy|Campania|41.060|14.337|250000
+Como|Italy|Lombardia|45.810|9.080|250000
+Coral Springs|United States of America|Florida|26.271|-80.271|250000
+Jaffna|Sri Lanka|Jaffna|9.675|80.005|250000
+Kashan|Iran|Esfahan|33.980|51.580|250000
+Laiyang|China|Shandong|36.968|120.708|250000
+Luzern|Switzerland|Lucerne|47.050|8.280|250000
+Niš|Serbia|Nišavski|43.330|21.900|250000
+Quảng Ngãi|Vietnam|Qu?ng Ngãi|15.150|108.830|250000
+Zumpango|Mexico|México|19.810|-99.110|250000
+Waukesha|United States of America|Wisconsin|43.012|-88.231|249912
+Várzea Grande|Brazil|Mato Grosso|-15.650|-56.140|249752
+Kirovohrad|Ukraine|Kirovohrad|48.504|32.260|249454
+Melun|France|Île-de-France|48.533|2.667|249432
+Mutare|Zimbabwe|Manicaland|-18.970|32.650|249365
+Santa Maria|Brazil|Rio Grande do Sul|-29.683|-53.800|249219
+Hafar al Batin|Saudi Arabia|Ash Sharqiyah|28.434|45.960|249194
+Los Mochis|Mexico|Sinaloa|25.790|-109.000|249047
+Jalal Abad|Kyrgyzstan|Jalal-Abad|40.943|73.003|248899
+Vung Tau|Vietnam|Bà R?a - Vung Tàu|10.355|107.085|248767
+Fukui|Japan|Fukui|36.070|136.220|248707
+Shreveport|United States of America|Louisiana|32.500|-93.770|248053
+Singkawang|Indonesia|Kalimantan Barat|0.912|108.965|248012
+Miskolc|Hungary|Borsod-Abaúj-Zemplén|48.100|20.780|247757
+Plymouth|United Kingdom|Plymouth|50.385|-4.160|247297
+Udon Thani|Thailand|Udon Thani|17.405|102.789|247231
+Kattaqorgon|Uzbekistan|Samarkand|39.901|66.261|247113
+Orsk|Russia|Orenburg|51.210|58.627|246836
+San Bernardo|Chile|Región Metropolitana de Santiago|-33.600|-70.700|246762
+Oruro|Bolivia|Oruro|-17.980|-67.130|246501
+Bratsk|Russia|Irkutsk|56.157|101.615|246348
+Lincoln|United States of America|Nebraska|40.820|-96.680|246220
+Matadi|Congo (Kinshasa)|Bas-Congo|-5.817|13.450|245862
+Mirzapur|India|Uttar Pradesh|25.145|82.570|245817
+Shimonoseki|Japan|Yamaguchi|33.965|130.945|245786
+Rzeszów|Poland|Subcarpathian|50.029|21.996|245686
+Juliaca|Peru|Callao|-15.500|-70.140|245675
+Qinzhou|China|Guangxi|21.950|108.620|245376
+Eugene|United States of America|Oregon|44.050|-123.100|245158
+Nizhenvartovsk|Russia|Khanty-Mansiy|60.935|76.580|244937
+Ternopil|Ukraine|Ternopil'|49.536|25.582|244768
+Braunschweig|Germany|Niedersachsen|52.250|10.500|244715
+Hebi|China|Henan|35.950|114.220|244662
+Thu Dau Mot|Vietnam|Bình Duong|10.969|106.653|244277
+Gunsan|South Korea|Jeollabuk-do|35.982|126.716|244080
+Jashore|Bangladesh|Khulna|23.170|89.200|243987
+Manisa|Turkey|Manisa|38.630|27.440|243971
+Wonju|South Korea|Gangwon-do|37.355|127.940|243387
+Fayetteville|United States of America|North Carolina|35.051|-78.887|243306
+Nam Định|Vietnam|Nam n?nh|20.420|106.200|243186
+Angarsk|Russia|Irkutsk|52.560|103.920|243158
+Hapur|India|Uttar Pradesh|28.744|77.763|242920
+Berbera|Somaliland||10.436|45.016|242344
+Le Havre|France|Haute-Normandie|49.505|0.105|242124
+Caruaru|Brazil|Pernambuco|-8.280|-35.980|242094
+Neuquén|Argentina|Neuquén|-38.950|-68.060|242092
+Ulan Hot|China|Nei Mongol|46.080|122.080|241894
+Novorossiysk|Russia|Krasnodar|44.730|37.770|241856
+Tehuacan|Mexico|Puebla|18.450|-97.380|241429
+Ivano-Frankivsk|Ukraine|Ivano-Frankivs'k|48.935|24.709|241239
+Linchuan|China|Jiangxi|27.970|116.360|241104
+San Pablo|Philippines|Laguna|14.070|121.323|240830
+South Bend|United States of America|Indiana|41.683|-86.250|239822
+Hachinohe|Japan|Aomori|40.510|141.540|239046
+Fürth|Germany|Bayern|49.470|11.000|237844
+Seeb|Oman|Muscat|23.680|58.183|237816
+Århus|Denmark|Midtjylland|56.157|10.211|237551
+Sasebo|Japan|Nagasaki|33.163|129.718|237444
+Al Jubayl|Saudi Arabia|Ash Sharqiyah|27.005|49.646|237274
+Taiping|Malaysia|Perak|4.865|100.720|237095
+Pathein|Myanmar|Ayeyarwady|16.770|94.750|237089
+Tegal|Indonesia|Jawa Tengah|-6.870|109.120|237084
+Zicheng|China|Hubei|30.300|111.500|237042
+Sylhet|Bangladesh|Sylhet|24.904|91.874|237000
+Oostanay|Kazakhstan|Qostanay|53.221|63.628|236901
+Košice|Slovakia|Košický|48.730|21.250|236563
+Monclova|Mexico|Coahuila|26.900|-101.420|236244
+Tours|France|Centre|47.380|0.700|236096
+Dera Ghazi Khan|Pakistan|Punjab|30.060|70.635|236093
+Springs|South Africa|Gauteng|-26.270|28.430|236083
+Luton|United Kingdom|Luton|51.880|-0.420|235958
+Sahiwal|Pakistan|Punjab|30.672|73.112|235695
+Oviedo|Spain|Principado de Asturias|43.350|-5.830|235651
+Yakutsk|Russia|Sakha (Yakutia)|62.035|129.735|235600
+Lübeck|Germany|Schleswig-Holstein|53.870|10.670|235390
+Jizzax|Uzbekistan|Jizzakh|40.100|67.830|235352
+Palmas|Brazil|Tocantins|-10.238|-48.288|235315
+Boa Vista|Brazil|Roraima|2.816|-60.666|235150
+Kediri|Indonesia|Jawa Timur|-7.790|112.000|235143
+Kismaayo|Somalia|Jubbada Hoose|-0.357|42.518|234852
+Ibb|Yemen|Ibb|13.976|44.171|234837
+Türkmenabat|Turkmenistan|Chardzhou|39.110|63.580|234817
+Punto Fijo|Venezuela|Falcón|11.720|-70.210|234736
+Porbandar|India|Dadra and Nagar Haveli|21.670|69.670|234684
+Zacatecas|Mexico|Zacatecas|22.770|-102.580|234481
+Santa Ana|Bolivia|El Beni|-13.760|-65.580|234478
+Santa Ana|El Salvador|Santa Ana|13.995|-89.560|234478
+Singaraja|Indonesia|Bali|-8.115|115.094|234468
+Pensacola|United States of America|Florida|30.421|-87.217|234384
+Dili|East Timor|Dili|-8.559|125.579|234331
+Nizhnekamsk|Russia|Tatarstan|55.640|51.820|234297
+Zabol|Iran|Sistan and Baluchestan|31.021|61.481|233968
+Rancagua|Chile|Libertador General Bernardo O'Higgins|-34.170|-70.740|233268
+Clermont-Ferrand|France|Auvergne|45.780|3.080|233050
+Kremenchuk|Ukraine|Poltava|49.084|33.430|232742
+Niamey|Niger|Maradi|13.492|7.096|232555
+Ploiești|Romania|Prahova|44.947|26.036|232542
+Nakhon Si Thammarat|Thailand|Nakhon Si Thammarat|8.400|99.970|232335
+Hetauda|Nepal|Narayani|27.417|85.033|232334
+Saidpur|Bangladesh|Rajshahi|25.800|89.000|232209
+Al Fallujah|Iraq|Al-Anbar|33.348|43.777|231819
+Santa Rosa|United States of America|California|38.450|-122.700|231792
+Shishou|China|Hubei|29.700|112.400|231787
+Ngaoundéré|Cameroon|Adamaoua|7.320|13.580|231357
+Debrecen|Hungary|Hajdú-Bihar|47.530|21.630|231286
+Osnabrück|Germany|Niedersachsen|52.280|8.050|231268
+Hailar|China|Nei Mongol|49.200|119.700|231171
+Syktyvkar|Russia|Komi|61.660|50.820|230910
+Zhangye|China|Gansu|38.930|100.450|230728
+Ilhéus|Brazil|Bahia|-14.780|-39.050|230622
+Santarém|Brazil|Pará|-2.433|-54.700|230428
+Zinder|Niger|Zinder|13.800|8.983|230358
+Nukus|Uzbekistan|Karakalpakstan|42.470|59.615|230006
+Magdeburg|Germany|Sachsen-Anhalt|52.130|11.620|229826
+Tlimcen|Algeria|Tlemcen|34.890|-1.320|229777
+Noginsk|Russia|Evenk|64.483|91.233|229731
+Noginsk|Russia|Moskovsskaya|55.870|38.480|229731
+Nawabshah|Pakistan|Sind|26.245|68.400|229504
+Bharatpur|India|Rajasthan|27.209|77.507|229384
+Salem|United States of America|Oregon|44.928|-123.024|229010
+Uitenhage|South Africa|Eastern Cape|-33.760|25.390|228912
+Beipiao|China|Liaoning|41.810|120.760|228515
+Er Rachidia|Morocco|Mekncs - Tafilalet|31.940|-4.450|228489
+Fort Collins|United States of America|Colorado|40.561|-105.059|228385
+Fort Pierce|United States of America|Florida|27.447|-80.326|228245
+Petropavlovsk|Kazakhstan|North Kazakhstan|54.880|69.220|228238
+Miri|Malaysia|Sarawak|4.400|113.985|228212
+Nassau|The Bahamas||25.083|-77.350|227940
+Iquique|Chile|Tarapacá|-20.250|-70.130|227499
+Hyeson|North Korea|Ryanggang|41.393|128.193|227461
+Puducherry|India|Puducherry|11.935|79.830|227411
+Quillacollo|Bolivia|Cochabamba|-17.400|-66.280|227052
+Starsy Oskol|Russia|Belgorod|51.300|37.840|226977
+Liaocheng|China|Shandong|36.430|115.970|226930
+Gusau|Nigeria|Zamfara|12.170|6.660|226857
+Tanjungpinang|Indonesia|Kepulauan Riau|0.917|104.471|226666
+Chon Buri|Thailand|Chon Buri|13.400|101.000|226618
+Chuncheon|South Korea|Gangwon-do|37.875|127.734|226509
+Monywa|Myanmar|Sagaing|22.105|95.150|226222
+Sabzewar|Iran|Razavi Khorasan|36.220|57.630|226183
+Grozny|Russia|Chechnya|43.319|45.699|226100
+Kolpino|Russia|City of St. Petersburg|59.730|30.650|225801
+Lancaster|United States of America|California|34.698|-118.136|225799
+Sikasso|Mali|Sikasso|11.320|-5.680|225753
+Mubi|Nigeria|Adamawa|10.270|13.270|225705
+Kissimmee|United States of America|Florida|28.292|-81.408|225494
+Novi Sad|Serbia|Južno-Backi|45.250|19.850|225457
+Juazeiro do Norte|Brazil|Ceará|-7.210|-39.320|225230
+Nyanza|Rwanda|Southern|-2.350|29.740|225209
+Skikda|Algeria|Skikda|36.880|6.900|225181
+Karnal|India|Haryana|29.680|76.970|225049
+Bạc Liêu|Vietnam|B?c Liêu|9.280|105.720|225000
+Matsumoto|Japan|Nagano|36.240|137.970|224926
+Tanga|Tanzania|Tanga|-5.070|39.090|224876
+Sucre|Bolivia|Chuquisaca|-19.041|-65.260|224838
+Nacala|Mozambique|Nampula|-14.519|40.715|224795
+Vitoria|Spain|País Vasco|42.850|-2.670|224578
+Nagercoil|India|Tamil Nadu|8.180|77.430|224329
+Nicosia|Cyprus||35.167|33.367|224300
+Haeju|North Korea|Hwanghae-namdo|38.039|125.714|224231
+Adıyaman|Turkey|Adiyaman|37.770|38.280|223744
+Okara|Pakistan|Punjab|30.810|73.450|223648
+Narayanganj|Bangladesh|Dhaka|23.620|90.500|223622
+Colima|Mexico|Colima|19.230|-103.720|223287
+Hancheng|China|Shaanxi|35.470|110.430|222135
+Arar|Saudi Arabia|Al Hudud ash Shamaliyah|30.990|41.021|222016
+Itabuna|Brazil|Bahia|-14.790|-39.280|221938
+Banja Luka|Bosnia and Herzegovina|Serbian Republic|44.780|17.180|221738
+Gueckedou|Guinea|Nzerekore|8.554|-10.151|221715
+Neyshabur|Iran|Razavi Khorasan|36.220|58.820|221700
+Amol|Iran|Mazandaran|36.471|52.363|221650
+Tapachula|Mexico|Chiapas|14.900|-92.270|221521
+Formosa|Argentina|Formosa|-26.173|-58.183|221383
+Shakhty|Russia|Rostov|47.720|40.270|221312
+Blagoveshchensk|Russia|Amur|50.267|127.533|221296
+Tallahassee|United States of America|Florida|30.450|-84.280|221222
+Saint-Louis|Mauritania|Trarza|16.020|-16.510|220792
+Córdoba|Mexico|Veracruz|18.920|-96.920|220563
+Babruysk|Belarus|Mahilyow|53.127|29.193|220517
+Cabanatuan|Philippines|Nueva Ecija|15.502|120.962|220250
+Polokwane|South Africa|Limpopo|-23.890|29.450|220045
+Lhasa|China|Xizang|29.645|91.100|219599
+Thanjavur|India|Tamil Nadu|10.770|79.150|219571
+Gabès|Tunisia|Gabès|33.900|10.100|219517
+Baghlan|Afghanistan|Baghlan|36.139|68.699|218748
+Velikiy Novgorod|Russia|Novgorod|58.500|31.330|218717
+Wuhai|China|Nei Mongol|39.665|106.812|218427
+Dodoma|Tanzania|Dodoma|-6.183|35.750|218269
+Bertoua|Cameroon|Est|4.580|13.680|218111
+Imperatriz|Brazil|Maranhão|-5.520|-47.490|218106
+Potsdam|Germany|Brandenburg|52.400|13.070|218095
+York|United States of America|Pennsylvania|39.963|-76.728|218010
+Columbus|United States of America|Georgia|32.470|-84.980|217980
+San Pedro de Macorís|Dominican Republic|San Pedro de Macorís|18.450|-69.300|217899
+Mallawi|Egypt|Al Minya|27.730|30.840|217365
+Sibolga|Indonesia|Sumatera Utara|1.750|98.800|217312
+Orléans|France|Centre|47.900|1.900|217301
+Denow|Uzbekistan|Surkhandarya|38.277|67.887|217274
+Colombo|Sri Lanka|Colombo|6.932|79.858|217000
+Daytona Beach|United States of America|Florida|29.211|-81.023|216890
+Gilgit|Pakistan|Northern Areas|35.917|74.300|216760
+Rybinsk|Russia|Yaroslavl'|58.050|38.820|216724
+Groningen|Netherlands|Groningen|53.220|6.580|216688
+Trieste|Italy|Friuli-Venezia Giulia|45.650|13.800|216035
+Nablus|Palestine||32.221|35.254|215981
+Kielce|Poland|Swietokrzyskie|50.890|20.660|215733
+Mulhouse|France|Alsace|47.750|7.350|215454
+Biysk|Russia|Altay|52.534|85.180|215430
+Owerri|Nigeria|Imo|5.493|7.026|215038
+Zamora|Mexico|Michoacán|19.980|-102.280|214947
+Navoi|Uzbekistan|Navoi|40.110|65.355|214828
+Split|Croatia|Splitsko-Dalmatinska|43.520|16.470|214741
+Oradea|Romania|Bihor|47.050|21.920|213830
+Lutsk|Ukraine|Volyn|50.747|25.333|213661
+Portoviejo|Ecuador|Manabi|-1.060|-80.460|213601
+Bergen|Norway|Hordaland|60.391|5.325|213585
+Brăila|Romania|Braila|45.292|27.969|213569
+Lubbock|United States of America|Texas|33.580|-101.880|213300
+Nanping|China|Fujian|26.630|118.170|213054
+Machala|Ecuador|El Oro|-3.260|-79.960|213034
+Huntsville|United States of America|Alabama|34.720|-86.610|212733
+Limbe|Cameroon|Sud-Ouest|4.030|9.190|212474
+Marília|Brazil|São Paulo|-22.210|-49.950|212218
+Kırıkkale|Turkey|Kinkkale|39.850|33.530|211138
+Springfield|United States of America|Missouri|37.180|-93.320|210939
+Abha|Saudi Arabia|`Asir|18.230|42.500|210886
+San-Pedro|Ivory Coast|Bas-Sassandra|4.770|-6.640|210273
+Toamasina|Madagascar|Toamasina|-18.182|49.405|210226
+Pali|India|Rajasthan|25.790|73.330|210103
+Thái Bình|Vietnam|ThMi Bmnh|20.450|106.333|210000
+Oral|Kazakhstan|West Kazakhstan|51.271|51.335|209788
+Presidente Prudente|Brazil|São Paulo|-22.120|-51.390|209502
+Lancaster|United States of America|Pennsylvania|40.038|-76.306|209489
+Sanming|China|Fujian|26.230|117.580|209444
+Rennes|France|Bretagne|48.100|-1.670|209375
+Ijebu Ode|Nigeria|Ogun|6.820|3.920|209175
+Tema|Ghana|Greater Accra|5.640|0.010|209000
+Santander|Spain|Cantabria|43.380|-3.800|208763
+Sidi bel Abbes|Algeria|Sidi Bel Abbès|35.190|-0.640|208604
+Bojnurd|Iran|North Khorasan|37.470|57.320|208582
+La Romana|Dominican Republic|La Romana|18.417|-68.967|208437
+Gaborone|Botswana|South-East|-24.646|25.912|208411
+Hajjah|Yemen|Hajjah|15.692|43.602|208287
+Waitakere|New Zealand|Auckland|-36.852|174.554|208100
+Lobito|Angola|Benguela|-12.370|13.541|207932
+Pingliang|China|Gansu|35.530|106.680|207256
+Laoag|Philippines|Ilocos Norte|18.199|120.594|207048
+Bahir Dar|Ethiopia|Amhara|11.600|37.383|206748
+Yamoussoukro|Ivory Coast|Lacs|6.818|-5.276|206499
+Beer Sheva|Israel|HaDarom|31.250|34.830|206408
+Salzburg|Austria|Salzburg|47.810|13.040|206279
+Kalemie|Congo (Kinshasa)|Katanga|-5.933|29.200|206257
+North Shore|New Zealand|Auckland|-36.791|174.776|205605
+Jiutai|China|Jilin|44.145|125.844|205399
+Campeche|Mexico|Campeche|19.830|-90.500|205212
+Puqi|China|Hubei|29.720|113.880|205164
+São Carlos|Brazil|São Paulo|-22.020|-47.890|205035
+Funchal|Portugal|Madeira|32.650|-16.880|204767
+Criciúma|Brazil|Santa Catarina|-28.680|-49.390|204217
+Lampang|Thailand|Lampang|18.292|99.481|204081
+Colón|Panama|Colón|9.365|-79.875|204000
+Salalah|Oman|Dhofar|17.025|54.085|203877
+Sibu|Malaysia|Sarawak|2.303|111.843|203832
+Las Tunas|Cuba|Las Tunas|20.960|-76.954|203684
+Appleton|United States of America|Wisconsin|44.269|-88.401|203665
+Lianxian|China|Guangdong|24.782|112.383|203639
+Guaratinguetá|Brazil|São Paulo|-22.820|-45.190|203580
+Pisa|Italy|Toscana|43.720|10.400|203336
+Agartala|India|Tripura|23.835|91.280|203264
+Erfurt|Germany|Thüringen|50.970|11.030|203254
+Timon|Brazil|Maranh|-5.115|-42.845|203157
+Edéa|Cameroon|Littoral|3.800|10.120|203149
+Rostock|Germany|Mecklenburg-Vorpommern|54.070|12.150|203080
+Ongole|India|Andhra Pradesh|15.506|80.058|202860
+Djougou|Benin|Donga|9.700|1.680|202810
+Khvoy|Iran|West Azarbaijan|38.530|44.970|202728
+Mossoró|Brazil|Rio Grande do Norte|-5.190|-37.340|202583
+Barishal|Bangladesh|Barisal|22.700|90.375|202242
+Biskra|Algeria|Biskra|34.860|5.730|202103
+Angren|Uzbekistan|Tashkent|41.030|70.155|202070
+Taranto|Italy|Apulia|40.508|17.230|202033
+Pskov|Russia|Pskov|57.830|28.330|201990
+Al Khums|Libya|Al Marqab|32.660|14.260|201943
+Minatitlán|Mexico|Veracruz|17.980|-94.530|201902
+Chiniot|Pakistan|Punjab|31.720|72.980|201781
+Pingzhen|Taiwan|Taoyuan|24.944|121.216|201632
+San Miguel|El Salvador|San Miguel|13.483|-88.183|201563
+Lashkar Gah|Afghanistan|Hilmand|31.583|64.360|201546
+Daşoguz|Turkmenistan|Tashauz|41.840|59.965|201424
+Sete Lagoas|Brazil|Minas Gerais|-19.450|-44.250|201334
+Gedaref|Sudan|Gedarif|14.040|35.380|201282
+Cartagena|Spain|Región de Murcia|37.600|-0.980|201274
+Puri|India|Orissa|19.820|85.900|201026
+Dindigul|India|Tamil Nadu|10.360|77.978|200797
+Haldia|India|West Bengal|22.026|88.058|200762
+Az Zawiyah|Libya|Az Zawiyah|32.760|12.720|200000
+Bergamo|Italy|Lombardia|45.700|9.670|200000
+Kasama|Zambia|Northern|-10.200|31.180|200000
+Moratuwa|Sri Lanka|Colombo|6.780|79.880|200000
+Nema|Mauritania|Hodh ech Chargui|16.617|-7.250|200000
+Pokhara|Nepal|Gorkha|28.204|84.006|200000
+Rivera|Uruguay|Rivera|-30.900|-55.560|200000
+Waukegan|United States of America|Illinois|42.364|-87.845|200000
+Zhubei|Taiwan|Hsinchu|24.833|121.012|200000
+Meymaneh|Afghanistan|Faryab|35.930|64.770|199795
+Bacău|Romania|Bacau|46.578|26.920|199668
+Taza|Morocco|Taza - Al Hoceima - Taounate|34.220|-4.020|199633
+Batu Pahat|Malaysia|Johor|1.850|102.933|199619
+Balakovo|Russia|Saratov|52.030|47.800|199572
+Armavir|Russia|Krasnodar|45.000|41.130|199548
+Rashid|Egypt|Kafr ash Shaykh|31.460|30.390|199509
+Bila Tserkva|Ukraine|Kiev|49.774|30.131|199163
+Saskatoon|Canada|Saskatchewan|52.170|-106.670|198958
+Aydın|Turkey|Aydin|37.850|27.850|198857
+Huangyan|China|Zhejiang|28.650|121.250|198713
+Bulandshahr|India|Uttar Pradesh|28.410|77.848|198612
+Green Bay|United States of America|Wisconsin|44.530|-88.000|198611
+Kushiro|Japan|Hokkaido|42.975|144.375|198566
+Purnia|India|Bihar|25.785|87.480|198453
+Montgomery|United States of America|Alabama|32.362|-86.279|198325
+Martapura|Indonesia|Kalimantan Selatan|-3.414|114.836|198239
+Roanoke|United States of America|Virginia|37.271|-79.942|198171
+Gemena|Congo (Kinshasa)|Équateur|3.260|19.770|198056
+Thanh Hóa|Vietnam|Thanh H|19.820|105.800|197551
+Mbanza-Ngungu|Congo (Kinshasa)|Bas-Congo|-5.250|14.860|197545
+Kōfu|Japan|Yamanashi|35.650|138.583|197540
+Salamanca|Mexico|Guanajuato|20.570|-101.200|197524
+Talca|Chile|Maule|-35.430|-71.666|197479
+Proddatur|India|Andhra Pradesh|14.750|78.570|197451
+El Tigre|Venezuela|Anzoátegui|8.890|-64.260|197440
+Gurgaon|India|Haryana|28.450|77.020|197340
+Burhanpur|India|Madhya Pradesh|21.285|76.172|197233
+Kure|Japan|Hiroshima|34.251|132.566|196991
+Cartago|Costa Rica|Cartago|9.870|-83.930|196946
+Porlamar|Venezuela|Nueva Esparta|10.960|-63.850|196934
+Manchester|United States of America|New Hampshire|42.996|-71.455|196566
+Reims|France|Champagne-Ardenne|49.250|4.030|196565
+Engels|Russia|Saratov|51.500|46.120|196011
+Burgas|Bulgaria|Burgas|42.515|27.475|195966
+Gandhinagar|India|Dadra and Nagar Haveli|23.219|72.644|195891
+Iskandar|Uzbekistan|Tashkent|41.551|69.681|195633
+Nagaoka|Japan|Niigata|37.450|138.860|195318
+Coro|Venezuela|Falcón|11.420|-69.680|195227
+Brikama|The Gambia|Banjul|13.280|-16.660|195136
+Severodvinsk|Russia|Arkhangel'sk|64.570|39.830|194292
+Al Jahra|Kuwait|Al Jahrah|29.337|47.658|194193
+Bongor|Chad|Mayo-Kebbi Est|10.286|15.387|193941
+Divinópolis|Brazil|Minas Gerais|-20.150|-44.900|193832
+Tarakan|Indonesia|Kalimantan Timur|3.300|117.633|193069
+Machilipatnam|India|Andhra Pradesh|16.200|81.180|192827
+Oxford|United Kingdom|Oxfordshire|51.752|-1.248|192796
+Ciudad Madero|Mexico|Tamaulipas|22.319|-97.836|192736
+Bayamo|Cuba|Granma|20.380|-76.643|192632
+Klaipėda|Lithuania|Klaipedos|55.720|21.120|192307
+Dunhua|China|Jilin|43.350|128.220|191870
+Ziguinchor|Senegal|Ziguinchor|12.590|-16.290|191716
+Barrancabermeja|Colombia|Santander|7.090|-73.850|191403
+Zlatoust|Russia|Chelyabinsk|55.175|59.650|191366
+Muar|Malaysia|Johor|2.034|102.567|191346
+Dhamar|Yemen|Dhamar|14.557|44.387|191259
+Valera|Venezuela|Trujillo|9.320|-70.620|191167
+Bridgetown|Barbados|Saint Michael|13.102|-59.617|191152
+Gainesville|United States of America|Florida|29.651|-82.325|191097
+Bhiwani|India|Haryana|28.810|76.125|190855
+Norwich|United Kingdom|Norfolk|52.630|1.300|190756
+Butuan|Philippines|Agusan del Norte|8.950|125.544|190557
+Caen|France|Basse-Normandie|49.184|-0.350|190099
+St.-Denis|France|La Réunion|-20.879|55.448|190047
+Sadiqabad|Pakistan|Punjab|28.301|70.130|189876
+La Paz|Mexico|Baja California Sur|24.140|-110.320|189767
+Sơn Tây|Vietnam|Hà Tây|21.138|105.505|189547
+Aberdeen|United Kingdom|Aberdeen|57.145|-2.105|189364
+Syzran|Russia|Samara|53.170|48.480|189338
+Đồng Hới|Vietnam|Qu?ng Bình|17.483|106.600|189265
+Mwene-Ditu|Congo (Kinshasa)|Kasaï-Oriental|-7.000|23.440|189177
+Kabwe|Zambia|Central|-14.440|28.450|188979
+Quelimane|Mozambique|Zambezia|-17.880|36.890|188964
+Cork|Ireland|Cork|51.893|-8.465|188907
+Parakou|Benin|Borgou|9.340|2.620|188853
+Catamarca|Argentina|Catamarca|-28.470|-65.780|188812
+Nandyal|India|Andhra Pradesh|15.464|78.487|188654
+Ft. Myers|United States of America|Florida|26.640|-81.860|188606
+Angers|France|Pays de la Loire|47.480|-0.530|188380
+Mostaganem|Algeria|Mostaganem|35.940|0.090|188354
+Laayoune|Morocco|Laâyoune - Boujdour - Sakia El Hamra|27.150|-13.200|188084
+Paarl|South Africa|Western Cape|-33.700|18.960|187865
+Rio Grande|Brazil|Rio Grande do Sul|-32.049|-52.120|187838
+Szeged|Hungary|Csongrád|46.250|20.150|187765
+Arapiraca|Brazil|Alagoas|-9.750|-36.670|187668
+Ternate|Indonesia|Maluku Utara|0.793|127.363|187521
+Petropavlovsk-Kamchatsky|Russia|Kamchatka|53.062|158.623|187282
+Kimchaek|North Korea|Hamgyong-bukto|40.672|129.203|187270
+Puerto Vallarta|Mexico|Jalisco|20.677|-105.245|187134
+Gibraltar|Gibraltar|Gibraltar|36.128|-5.346|187083
+Cachoeiro de Itapemirim|Brazil|Espírito Santo|-20.850|-41.130|187019
+Pinar del Rio|Cuba|Pinar del Río|22.418|-83.698|186990
+Manpo|North Korea|Chagang-do|41.145|126.296|186827
+Olsztyn|Poland|Warmian-Masurian|53.773|20.486|186670
+San Cristobal de Las Casas|Mexico|Chiapas|16.750|-92.633|186661
+Cienfuegos|Cuba|Cienfuegos|22.144|-80.440|186644
+Shendi|Sudan|River Nile|16.680|33.420|186611
+Pécs|Hungary|Baranya|46.080|18.220|186262
+Marbella|Spain|Andalucía|36.517|-4.883|186131
+Madiun|Indonesia|Jawa Timur|-7.635|111.515|186099
+Ad Damazīn|Sudan|Blue Nile|11.770|34.350|186051
+Arica|Chile|Arica y Parinacota|-18.500|-70.290|185999
+Jamaame|Somalia|Jubbada Hoose|0.072|42.751|185270
+Kütahya|Turkey|Kütahya|39.420|29.930|185008
+Yei|South Sudan|Central Equatoria|4.090|30.680|185000
+Mainz|Germany|Rheinland-Pfalz|49.982|8.273|184997
+Ruse|Bulgaria|Ruse|43.854|25.973|184270
+Tiarat|Algeria|Tiaret|35.380|1.320|184195
+Fianarantsoa|Madagascar|Fianarantsoa|-21.433|47.083|184184
+Kramatorsk|Ukraine|Donets'k|48.719|37.534|184105
+Kutaisi|Georgia|Imereti|42.250|42.730|183945
+Tarlac|Philippines|Tarlac|15.484|120.583|183930
+Dese|Ethiopia|Amhara|11.130|39.630|183802
+Corum|Turkey|Çorum|40.520|34.950|183418
+Kalamazoo|United States of America|Michigan|42.292|-85.587|183381
+Gweru|Zimbabwe|Midlands|-19.450|29.820|183358
+Mataró|Spain|Cataluña|41.540|2.450|183293
+Manta|Ecuador|Manabi|-0.980|-80.730|183166
+Bhusawal|India|Maharashtra|21.020|75.830|183001
+Shibin el Kom|Egypt|Al Minufiyah|30.554|31.007|182900
+Atyrau|Kazakhstan|Atyrau|47.113|51.920|182753
+Pinrang|Indonesia|Sulawesi Selatan|-3.786|119.652|182731
+Kamensk Uralskiy|Russia|Sverdlovsk|56.420|61.935|182500
+Chilpancingo|Mexico|Guerrero|17.550|-99.500|182387
+Biratnagar|Nepal|Bhojpur|26.484|87.283|182324
+Bahraich|India|Uttar Pradesh|27.567|81.606|182218
+Barrie|Canada|Ontario|44.384|-79.700|182041
+Chingola|Zambia|Copperbelt|-12.540|27.850|182015
+Amarillo|United States of America|Texas|35.230|-101.830|181766
+Tonk|India|Rajasthan|26.150|75.790|181734
+Probolinggo|Indonesia|Jawa Timur|-7.750|113.150|181656
+Sirsa|India|Haryana|29.490|75.030|181639
+Santa Barbara|United States of America|California|34.411|-119.717|181632
+Anda|China|Heilongjiang|46.400|125.320|181533
+Brownsville|United States of America|Texas|25.920|-97.500|181399
+Hinthada|Myanmar|Ayeyarwady|17.648|95.468|180728
+Gangneung|South Korea|Gangwon-do|37.756|128.896|180611
+Castello|Spain|Comunidad Valenciana|39.970|-0.050|180610
+Funtua|Nigeria|Katsina|11.520|7.320|180475
+El Jadida|Morocco|Doukkala - Abda|33.260|-8.510|180470
+Reggio di Calabria|Italy|Calabria|38.115|15.641|180353
+Zuwara|Libya|An Nuqat al Khams|32.934|12.079|180310
+Savannah|United States of America|Georgia|32.021|-81.110|180187
+Rio Claro|Brazil|São Paulo|-22.410|-47.560|180147
+Tangail|Bangladesh|Dhaka|24.250|89.920|180144
+Obuasi|Ghana|Ashanti|6.190|-1.660|180117
+Ceerigaabo|Somaliland||10.583|47.333|180000
+Zhaodong|China|Heilongjiang|46.080|125.980|179980
+Balkh|Afghanistan|Balkh|36.750|66.900|179969
+Potosí|Bolivia|Potosí|-19.570|-65.750|179901
+Phan Rang|Vietnam|Ninh Thu?n|11.567|108.983|179773
+Varamin|Iran|Tehran|35.317|51.647|179603
+Passo Fundo|Brazil|Rio Grande do Sul|-28.250|-52.420|179529
+Almería|Spain|Andalucía|36.830|-2.430|179405
+Vizianagaram|India|Andhra Pradesh|18.111|83.401|179358
+Sittwe|Myanmar|Rakhine|20.140|92.880|179032
+Klerksdorp|South Africa|North West|-26.880|26.620|178921
+Si Racha|Thailand|Chon Buri|13.159|100.929|178916
+Mary|Turkmenistan|Mary|37.600|61.833|178708
+El Arish|Egypt|Shamal Sina'|31.125|33.801|178651
+Boma|Congo (Kinshasa)|Bas-Congo|-5.830|13.050|178638
+Sangolquí|Ecuador|Pichincha|-0.310|-78.460|178582
+Erie|United States of America|Pennsylvania|42.130|-80.085|178182
+Nogales|Mexico|Sonora|31.305|-110.945|178097
+Teziutlán|Mexico|Puebla|19.820|-97.360|177796
+Korhogo|Ivory Coast|Savanes|9.460|-5.640|177711
+Termiz|Uzbekistan|Surkhandarya|37.233|67.273|177687
+Ar Raqqah|Syria|Ar Raqqah|35.930|39.020|177636
+El Oued|Algeria|Biskra|33.370|6.860|177497
+Treviso|Italy|Veneto|45.670|12.240|177309
+Vellore|India|Tamil Nadu|12.920|79.150|177081
+Kadugli|Sudan|South Kordufan|11.010|29.700|176931
+Denton|United States of America|Texas|33.216|-97.129|176930
+Nyíregyháza|Hungary|Szabolcs-Szatmár-Bereg|47.965|21.719|176880
+Alappuzha|India|Kerala|9.500|76.370|176783
+Malayer|Iran|Hamadan|34.320|48.850|176573
+Letpadan|Myanmar|Bago|17.782|95.741|176571
+Yuzhno Sakhalinsk|Russia|Sakhalin|46.965|142.740|176484
+Ouargla|Algeria|Ouargla|31.970|5.340|176271
+Regina|Canada|Saskatchewan|50.450|-104.617|176183
+Salatiga|Indonesia|Jawa Tengah|-7.310|110.490|176000
+Turku|Finland|Finland Proper|60.454|22.255|175945
+Saveh|Iran|Markazi|35.022|50.331|175533
+Modena|Italy|Emilia-Romagna|44.650|10.920|175502
+Les Cayes|Haiti|Sud|18.200|-73.750|175457
+Suva|Fiji|Central|-18.133|178.442|175399
+Bose|China|Guangxi|23.900|106.613|175282
+Entebbe|Uganda|Wakiso|0.060|32.460|175128
+Sirjan|Iran|Kerman|29.470|55.730|175000
+Taitung|Taiwan|Taitung|22.755|121.140|175000
+Yangmei|Taiwan|Taoyuan|24.917|121.150|175000
+Harar|Ethiopia|Addis Ababa|9.320|42.150|174994
+As Samawah|Iraq|Al-Muthannia|31.310|45.280|174978
+Hirosaki|Japan|Aomori|40.570|140.470|174972
+Tomakomai|Japan|Hokkaido|42.650|141.550|174806
+Wahiawa|United States of America|Hawaii|21.503|-158.024|174766
+Puerto Montt|Chile|Los Lagos|-41.470|-72.930|174629
+George|South Africa|Western Cape|-33.950|22.450|174582
+Bo|Sierra Leone|Southern|7.970|-11.740|174354
+Waterbury|United States of America|Connecticut|41.550|-73.050|174236
+Evansville|United States of America|Indiana|37.975|-87.556|174102
+Puerto Cabello|Venezuela|Carabobo|10.460|-68.007|174000
+Saida|Lebanon|South Lebanon|33.563|35.369|173894
+Obihiro|Japan|Hokkaido|42.930|143.170|173890
+Bida|Nigeria|Niger|9.080|6.010|173849
+Simla|India|Himachal Pradesh|31.100|77.167|173503
+Stavanger|Norway|Rogaland|58.970|5.680|173132
+Esmeraldas|Ecuador|Esmeraldas|0.930|-79.670|173101
+Bata|Equatorial Guinea|Litoral|1.870|9.770|173046
+Ulm|Germany|Baden-Württemberg|48.400|10.000|172955
+Hong Gai|Vietnam|Qu?ng Ninh|20.960|107.100|172915
+Lishui|China|Zhejiang|28.450|119.900|172777
+Riobamba|Ecuador|Chimborazo|-1.670|-78.650|172464
+Banyuwangi|Indonesia|Jawa Timur|-8.195|114.370|172424
+Isparta|Turkey|Isparta|37.770|30.530|172334
+Weinan|China|Shaanxi|34.500|109.500|172321
+Peoria|United States of America|Illinois|40.689|-89.579|172308
+Bade|Taiwan|Taoyuan|24.957|121.299|172065
+Nova Friburgo|Brazil|Rio de Janeiro|-22.260|-42.540|171991
+Tébessa|Algeria|TZbessa|35.410|8.120|171742
+Prizren|Kosovo|Prizren|42.229|20.750|171464
+Kragujevac|Serbia|Šumadijski|44.020|20.920|171197
+Pitești|Romania|Arges|44.856|24.876|171021
+Poughkeepsie|United States of America|New York|41.700|-73.921|170996
+Rijeka|Croatia|Primorsko-Goranska|45.330|14.450|170992
+Djelfa|Algeria|Djelfa|34.680|3.250|170901
+Cedar Rapids|United States of America|Iowa|41.970|-91.660|170621
+Temirtau|Kazakhstan|Qaraghandy|50.065|72.965|170600
+Uvira|Congo (Kinshasa)|Sud-Kivu|-3.370|29.140|170391
+Burgos|Spain|Castilla y León|42.350|-3.680|170183
+Takaoka|Japan|Toyama|36.670|137.000|170077
+Araçatuba|Brazil|São Paulo|-21.210|-50.450|170024
+Fuyang|China|Anhui|32.900|115.820|170023
+Čačak|Serbia|Moravicki|43.890|20.330|170000
+Dijon|France|Bourgogne|47.330|5.030|169946
+Keluang|Malaysia|Johor|2.038|103.318|169828
+Nîmes|France|Languedoc-Roussillon|43.830|4.350|169547
+Al Marj|Libya|Al Hizam Al Akhdar|32.500|20.830|169540
+Barra Mansa|Brazil|Rio de Janeiro|-22.560|-44.170|169386
+Jayapura|Indonesia|Papua|-2.533|140.700|169341
+Sarh|Chad|Mandoul|9.150|18.390|169196
+Medinipur|India|West Bengal|22.400|87.334|169127
+Arad|Romania|Arad|46.170|21.320|169065
+Bandar-e Bushehr|Iran|Bushehr|28.920|50.830|169060
+Sonsonate|El Salvador|Sonsonate|13.720|-89.730|168947
+Baranavichy|Belarus|Brest|53.137|26.013|168772
+Atbarah|Sudan|River Nile|17.710|33.980|168612
+Würzburg|Germany|Bayern|49.800|9.950|168561
+Hindupur|India|Andhra Pradesh|13.780|77.490|168312
+Nzérékoré|Guinea|Nzerekore|7.760|-8.830|168121
+Baramula|India|Jammu and Kashmir|34.200|74.350|167986
+Jamalpur|Bangladesh|Dhaka|24.900|89.950|167900
+Chirchiq|Uzbekistan|Tashkent|41.455|69.560|167842
+Berezniki|Russia|Perm'|59.420|56.760|167748
+Volgodonsk|Russia|Rostov|47.510|42.160|167731
+Ormac|Philippines|Leyte|11.064|124.608|167584
+Miass|Russia|Chelyabinsk|54.995|60.095|167500
+Oldenburg|Germany|Niedersachsen|53.130|8.220|167458
+Waco|United States of America|Texas|31.549|-97.146|167347
+Abakan|Russia|Krasnoyarsk|53.704|91.445|167289
+Benha|Egypt|Al Qalyubiyah|30.467|31.183|167029
+Novocherkassk|Russia|Rostov|47.420|40.080|166974
+Gonaïves|Haiti|L'Artibonite|19.450|-72.683|166678
+Fatehpur|India|Uttar Pradesh|25.880|80.800|166480
+Dibrugarh|India|Assam|27.483|94.900|166366
+Ayacucho|Peru|Ayacucho|-13.175|-74.220|166314
+Reykjavík|Iceland|Suðurnes|64.143|-21.937|166212
+Marabá|Brazil|Pará|-5.350|-49.116|166182
+Ocumare del Tuy|Venezuela|Miranda|10.120|-66.780|166072
+San Fernando|Trinidad and Tobago|San Fernando|10.280|-61.459|166039
+Parma|Italy|Emilia-Romagna|44.810|10.320|166011
+Rustenburg|South Africa|North West|-25.650|27.240|165976
+Norilsk|Russia|Taymyr|69.340|88.225|165873
+Rock Island|United States of America|Illinois|41.493|-90.535|165728
+Carpina|Brazil|Pernambuco|-7.847|-35.254|165579
+Tuluá|Colombia|Valle del Cauca|4.090|-76.210|165501
+Livingstone|Zambia|Southern|-17.860|25.860|165480
+Hà Tĩnh|Vietnam|Ha Tinh|18.334|105.900|165396
+Kendari|Indonesia|Sulawesi Tenggara|-3.955|122.597|165377
+Kimberley|South Africa|Northern Cape|-28.747|24.770|165264
+Elbasan|Albania|Elbasan|41.122|20.084|165010
+Nantou|Taiwan|Nantou|23.917|120.683|165000
+Serang|Indonesia|Banten|-6.110|106.150|164767
+Lajes|Brazil|Santa Catarina|-27.810|-50.310|164676
+León|Nicaragua|León|12.436|-86.879|164441
+Sitapur|India|Uttar Pradesh|27.552|80.683|164435
+Zenica|Bosnia and Herzegovina|Zenica-Doboj|44.220|17.920|164423
+Regensburg|Germany|Bayern|49.020|12.120|164359
+Kigoma|Tanzania|Kigoma|-4.880|29.610|164268
+Hawalli|Kuwait|Hawalli|29.333|48.000|164212
+Pizen|Czechia|Karlovarský|49.740|13.360|164180
+Phitsanulok|Thailand|Phitsanulok|16.828|100.273|164017
+Myingyan|Myanmar|Mandalay|21.462|95.391|163812
+Dagupan|Philippines|Pangasinan|16.048|120.341|163676
+Patra|Greece|Dytiki Ellada|38.230|21.730|163360
+Ingolstadt|Germany|Bayern|48.770|11.450|163325
+La Vega|Dominican Republic|La Vega|19.217|-70.517|163197
+Mostar|Bosnia and Herzegovina|Herzegovina-Neretva|43.350|17.820|163067
+Navsari|India|Dadra and Nagar Haveli|20.850|72.920|163000
+Geneina|Sudan|West Darfur|13.450|22.440|162981
+Tartus|Syria|Tartus|34.885|35.887|162980
+Fargo|United States of America|North Dakota|46.877|-96.789|162842
+Simao|China|Yunnan|22.781|100.978|162725
+La Rioja|Argentina|La Rioja|-29.410|-66.850|162620
+Lecce|Italy|Apulia|40.360|18.150|162582
+Mahabad|Iran|West Azarbaijan|36.770|45.720|162434
+Salamanca|Spain|Castilla y León|40.970|-5.670|162353
+Dourados|Brazil|Mato Grosso do Sul|-22.230|-54.810|162202
+Ash Shatrah|Iraq|Dhi-Qar|31.418|46.177|161949
+Settat|Morocco|Chaouia - Ouardigha|33.010|-7.620|161748
+Wilmington|United States of America|Delaware|39.746|-75.547|161560
+Wilmington|United States of America|North Carolina|34.226|-77.945|161560
+Budaun|India|Uttar Pradesh|28.030|79.090|161555
+Tunja|Colombia|Boyacá|5.550|-73.370|161412
+Coquimbo|Chile|Coquimbo|-29.953|-71.344|161317
+Rubtsovsk|Russia|Altay|51.520|81.210|161065
+Bhisho|South Africa|Eastern Cape|-32.870|27.390|160997
+Geelong|Australia|Victoria|-38.167|144.396|160991
+Ras al Khaymah|United Arab Emirates|Ras Al Khaymah|25.792|55.943|160849
+Sullana|Peru|Piura|-4.890|-80.680|160789
+Malakal|South Sudan|Upper Nile|9.537|31.656|160765
+Bumba|Congo (Kinshasa)|Équateur|2.190|22.460|160539
+Xiaogan|China|Hubei|30.920|113.900|160437
+Ponce|Puerto Rico||18.000|-66.617|160334
+Xapeco|Brazil|Santa Catarina|-27.100|-52.640|160157
+Taunggyi|Myanmar|Shan|20.782|97.038|160115
+Lázaro Cárdenas|Mexico|Michoacán|17.959|-102.200|160087
+Gonbad-e Kavus|Iran|Golestan|37.252|55.171|159982
+Salavat|Russia|Bashkortostan|53.370|55.930|159893
+Valdivia|Chile|Los Ríos|-39.822|-73.233|159599
+Pagadian|Philippines|Zamboanga Del Sur|7.853|123.507|159590
+Nakhodka|Russia|Primor'ye|42.837|132.887|159551
+Nakhodka|Russia|Yamal-Nenets|67.750|77.520|159551
+Tarija|Bolivia|Tarija|-21.517|-64.750|159269
+Zarzis|Tunisia|Médenine|33.510|11.100|159161
+Punta del Este|Uruguay|Maldonado|-34.970|-54.950|159000
+York|United Kingdom|York|53.951|-1.072|158947
+Wilkes-Barre|United States of America|Pennsylvania|41.249|-75.878|158913
+Cuddalore|India|Tamil Nadu|11.720|79.770|158569
+Rio Largo|Brazil|Alagoas|-9.480|-35.840|158545
+Samarra|Iraq|Sala ad-Din|34.194|43.875|158508
+Maykop|Russia|Adygey|44.610|40.120|158451
+Abéché|Chad|Ouaddaï|13.840|20.830|158317
+Barreiras|Brazil|Bahia|-12.140|-45.000|158292
+Odense|Denmark|Syddanmark|55.400|10.383|158222
+Lafayette|United States of America|Louisiana|30.200|-92.020|158214
+Huánuco|Peru|Huánuco|-9.920|-76.240|158145
+Hoshiarpur|India|Punjab|31.520|75.980|158142
+Albacete|Spain|Castilla-La Mancha|39.000|-1.870|158094
+Melitopol|Ukraine|Zaporizhzhya|46.838|35.377|158000
+Sobral|Brazil|Ceará|-3.690|-40.350|157996
+Sudbury|Canada|Ontario|46.500|-80.967|157857
+Surat Thani|Thailand|Surat Thani|9.150|99.340|157627
+Hurghada|Egypt|Al Bahr al Ahmar|27.230|33.830|157204
+Isiro|Congo (Kinshasa)|Orientale|2.760|27.620|157196
+Puerto Princesa|Philippines|Palawan|9.754|118.744|157144
+Kashmar|Iran|Razavi Khorasan|35.181|58.451|157135
+Ussuriysk|Russia|Primor'ye|43.800|132.020|157068
+Rustavi|Georgia|Kvemo Kartli|41.570|45.050|157063
+Tiraspol|Moldova|Bender|46.853|29.640|157000
+Afyon|Turkey|Afyon|38.750|30.550|156992
+Olympia|United States of America|Washington|47.038|-122.899|156984
+Zonguldak|Turkey|Zinguldak|41.430|31.780|156918
+Matsue|Japan|Shimane|35.467|133.067|156811
+Salinas|United States of America|California|36.682|-121.642|156784
+Moundou|Chad|Logone Oriental|8.550|16.090|156705
+Dali|China|Yunnan|25.594|100.250|156685
+Koforidua|Ghana|Eastern|6.090|-0.260|156653
+Uroteppa|Tajikistan|Leninabad|39.922|69.001|156621
+Livorno|Italy|Toscana|43.551|10.302|156274
+Gondar|Ethiopia|Amhara|12.610|37.460|156230
+Scranton|United States of America|Pennsylvania|41.409|-75.663|156196
+Ciudad del Carmen|Mexico|Campeche|18.654|-91.824|156195
+Malabo|Equatorial Guinea|Bioko Norte|3.750|8.783|155963
+Yulin|China|Shaanxi|38.283|109.733|155960
+Shkodër|Albania|Shkodër|42.068|19.519|155767
+Sioux Falls|United States of America|South Dakota|43.550|-96.730|155724
+Muroran|Japan|Hokkaido|42.350|140.980|155676
+Sibiu|Romania|Sibiu|45.797|24.137|155565
+Batumi|Georgia|Ajaria|41.600|41.630|155542
+Barysaw|Belarus|Minsk|54.226|28.492|155389
+Gyeongju|South Korea|Daegu|35.843|129.212|155237
+Innsbruck|Austria|Tirol|47.280|11.410|155214
+Foggia|Italy|Apulia|41.460|15.560|155203
+Ordu|Turkey|Ordu|41.000|37.870|155117
+Kanchipuram|India|Tamil Nadu|12.834|79.717|155029
+Sariwon|North Korea|Hwanghae-bukto|38.507|125.762|154942
+Bei'an|China|Heilongjiang|48.246|126.529|154936
+Antakya|Turkey|Hatay|36.233|36.117|154803
+Battambang|Cambodia|Batdâmbâng|13.100|103.200|154773
+Guangshui|China|Hubei|31.620|114.000|154771
+Middelburg|South Africa|Mpumalanga|-25.760|29.470|154706
+Mahajanga|Madagascar|Mahajanga|-15.670|46.345|154657
+La Serena|Chile|Coquimbo|-29.900|-71.250|154521
+Chetumal|Mexico|Quintana Roo|18.500|-88.300|154517
+Gandajika|Congo (Kinshasa)|Kasaï-Oriental|-6.740|23.960|154425
+Pathum Thani|Thailand|Pathum Thani|14.017|100.533|154412
+Cairns|Australia|Queensland|-16.888|145.763|154225
+Kovrov|Russia|Vladimir|56.360|41.330|154224
+Osorno|Chile|Los Lagos|-40.579|-73.131|154131
+Tottori|Japan|Tottori|35.500|134.233|154098
+San Cristóbal|Dominican Republic|San Cristóbal|18.416|-70.109|154040
+Lemosos|Cyprus|Limassol|34.675|33.033|154000
+Moanda|Congo (Kinshasa)|Bas-Congo|-5.923|12.355|153915
+Río Cuarto|Argentina|Córdoba|-33.130|-64.350|153757
+Masjed Soleyman|Iran|Khuzestan|31.980|49.300|153663
+Mufulira|Zambia|Copperbelt|-12.550|28.260|153624
+Niagara Falls|United States of America|New York|43.095|-79.037|153134
+Chincha Alta|Peru|Ica|-13.420|-76.140|153076
+Faizabad|India|Uttar Pradesh|26.750|82.170|153047
+Dingzhou|China|Hebei|38.500|115.000|152934
+Rondonópolis|Brazil|Mato Grosso|-16.470|-54.640|152912
+Ilam|Iran|Ilam|33.630|46.430|152894
+Uşak|Turkey|Usak|38.680|29.420|152862
+Nusaybin|Turkey|Mardin|37.075|41.218|152668
+San Francisco de Macorís|Dominican Republic|Duarte|19.300|-70.250|152538
+Zabīd|Yemen|Al Hudaydah|14.195|43.316|152504
+Silchar|India|Assam|24.790|92.790|152393
+Wenshan|China|Yunnan|23.372|104.250|152388
+Novokuybishevsk|Russia|Samara|53.120|49.920|152334
+Mudon|Myanmar|Mon|16.262|97.721|152300
+Limoges|France|Limousin|45.830|1.250|152199
+Kerch|Russia|Crimea|45.369|36.488|152195
+Deyang|China|Sichuan|31.133|104.400|152194
+Samalut|Egypt|Al Minya|28.300|30.710|152097
+Luanshya|Zambia|Copperbelt|-13.133|28.400|151993
+El Manaqil|Sudan|Gezira|14.250|32.980|151827
+Abbotsford|Canada|British Columbia|49.050|-122.300|151683
+Fayetteville|United States of America|Arkansas|36.063|-94.157|151671
+Guanare|Venezuela|Portuguesa|9.050|-69.750|151642
+Bintulu|Malaysia|Sarawak|3.166|113.036|151617
+Dundee|United Kingdom|Dundee|56.470|-3.000|151592
+Nazareth|Israel|HaZafon|32.704|35.296|151459
+Maragheh|Iran|East Azarbaijan|37.420|46.220|151385
+Bălți|Moldova|Balti|47.759|27.905|151355
+Suhar|Oman|Al Batnah|24.362|56.734|151349
+Benguela|Angola|Benguela|-12.578|13.407|151226
+Paterson|United States of America|New Jersey|40.920|-74.170|151205
+Guarapuava|Brazil|Paraná|-25.380|-51.480|150850
+Uzhgorod|Ukraine|Transcarpathia|48.630|22.250|150832
+Kitale|Kenya|Rift Valley|1.030|34.990|150495
+Chillán|Chile|Ñuble|-36.607|-72.111|150396
+Urgentch|Uzbekistan|Khorezm|41.560|60.640|150110
+Vryheid|South Africa|KwaZulu-Natal|-27.760|30.790|150012
+Coral Gables|United States of America|Florida|25.715|-80.291|150000
+Edinburg|United States of America|Texas|26.303|-98.160|150000
+Keren|Eritrea|Semenawi Keyih Bahri|15.781|38.454|150000
+M'sila|Algeria|M'Sila|35.700|4.545|150000
+Miaoli|Taiwan|Miaoli|24.570|120.820|150000
+National City|United States of America|California|32.672|-117.098|150000
+Pattani|Thailand|Pattani|6.864|101.250|150000
+Tororo|Uganda|Tororo|0.710|34.170|150000
+Yilan|Taiwan|Yilan|24.750|121.750|150000
+Podgorica|Montenegro|Podgorica|42.466|19.266|145850
+Moroni|Comoros||-11.704|43.240|128698
+Praia|Cape Verde||14.917|-23.517|113364
+Malé|Maldives||4.172|73.509|112927
+Juba|South Sudan|Central Equatoria|4.830|31.580|111975
+Luxembourg|Luxembourg|Luxembourg|49.612|6.130|107260
+Thimphu|Bhutan|Thimphu|27.473|89.639|98676
+Mbabane|eSwatini|Hhohho|-26.317|31.133|90138
+São Tomé|Sao Tome and Principe||0.337|6.730|88219
+Honiara|Solomon Islands|Guadalcanal|-9.438|159.950|76328
+Apia|Samoa||-13.836|-171.769|61916
+Andorra|Andorra||42.511|1.527|53998
+Kingstown|Saint Vincent and the Grenadines||13.156|-61.220|49485
+Port Vila|Vanuatu|Shefa|-17.733|168.317|44040
+Banjul|The Gambia|Banjul|13.454|-16.592|43094
+Nuku'alofa|Tonga||-21.139|-175.221|42620
+Castries|Saint Lucia||14.008|-60.993|37963
+Monaco|Monaco||43.740|7.407|36371
+Vaduz|Liechtenstein||47.134|9.517|36281
+Saint John's|Antigua and Barbuda||17.118|-61.850|35499
+Saint George's|Grenada||12.053|-61.742|33734
+Victoria|Seychelles||-4.617|55.450|33576
+San Marino|San Marino||43.936|12.442|29579
+Tarawa|Kiribati||1.338|173.018|28802
+Majuro|Marshall Islands||7.103|171.380|25400
+Roseau|Dominica|Saint George|15.301|-61.387|23336
+Basseterre|Saint Kitts and Nevis||17.302|-62.717|21887
+Belmopan|Belize|Cayo|17.252|-88.767|15220
+Melekeok|Palau||7.487|134.627|7026
+Funafuti|Tuvalu||-8.517|179.217|4749
+Palikir|Federated States of Micronesia||6.917|158.150|4645
+Vatican City|Vatican|Lazio|41.903|12.453|832

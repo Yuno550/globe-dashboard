@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: 0.2.100
+
+jobs:
+  linux:
+    name: Build and test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Tests
+        run: cargo test --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets
+      - name: Check the shaders
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
+          SHADER_OUT=$PWD/target/shaders cargo test -p globe write_shaders_for_ci
+          glslangValidator target/shaders/earth.vert
+          glslangValidator target/shaders/earth.frag
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build the page (WebAssembly)
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          ls -la web/pkg
+      - name: Smoke test (sample data)
+        run: |
+          cargo build -p server
+          ./target/debug/globe-dashboard --demo --port 8790 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/ | grep -q boot.js
+          curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
+          curl -sf http://127.0.0.1:8790/data/countries.txt | head -3
+          curl -sf http://127.0.0.1:8790/api/globe > demo.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("demo.json"))
+          assert d["demo"] is True, "demo flag"
+          assert d["events"], "no events"
+          assert all(e["sample"] and e["source"] for e in d["events"]), "every sample pin is marked"
+          print("events:", len(d["events"]), "alerts:", d["alerts"])
+          PY
+          curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
+          kill %1
+      - name: Live feeds check (allowed to fail)
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          ./target/debug/globe-dashboard --port 8791 &
+          sleep 45
+          curl -sf http://127.0.0.1:8791/api/globe > live.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("live.json"))
+          for k, s in d["sources"].items():
+              print(f'{k:10} {s["status"]:8} {s.get("note","")}')
+          print("events:", len(d["events"]), "sats:", len(d["sats"]), "planes:", len(d["planes"]), "textures:", d["textures"])
+          PY
+          kill %1
+
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p server
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/globe-dashboard
+          cp target/release/globe-dashboard.exe dist/globe-dashboard/
+          cp -r web dist/globe-dashboard/web
+          cp .env.example README.md CREDITS.md dist/globe-dashboard/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: globe-dashboard-windows
+          path: dist/globe-dashboard
+          retention-days: 14
