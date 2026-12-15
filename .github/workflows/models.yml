@@ -19,12 +19,14 @@ jobs:
     steps:
       - name: List the pinned model files
         run: |
-          set -e
           show() {
             echo "== $1 @ $2 /$3"
-            curl -sf "https://huggingface.co/api/models/$1/tree/$2/$3" | \
+            url="https://huggingface.co/api/models/$1/tree/$2"
+            [ -n "$3" ] && url="$url/$3"
+            curl -s "$url" -o t.json; head -c 300 t.json; echo
+            cat t.json | \
               jq -r '.[] | select(.type=="file") | "FILE \(.path) \(.size) \(.lfs.oid // "no-lfs")"' | grep -E "$4" || true
-            curl -sf "https://huggingface.co/api/models/$1" | jq -r '"LICENSE \(.cardData.license // "unknown") SHA \(.sha)"'
+            curl -s "https://huggingface.co/api/models/$1" | jq -r '"LICENSE \(.cardData.license // "unknown") SHA \(.sha)"'
           }
           show istupakov/parakeet-tdt-0.6b-v3-onnx 8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce "" 'int8|nemo128|vocab|config'
           show UsefulSensors/moonshine 48b4e427b587bcf67797a5be706d6ddc4a298149 "onnx/merged/base/float" '.'
