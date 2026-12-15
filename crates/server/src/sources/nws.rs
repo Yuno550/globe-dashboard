@@ -36,7 +36,8 @@ pub fn parse(raw: &Value, home: &Home) -> (Vec<Event>, Vec<SideItem>) {
         };
         let t = parse_time(&s(p, "sent")).or_else(|| parse_time(&s(p, "effective"))).unwrap_or(0.0);
         let text = clip(&format!("{} {}", s(p, "description"), s(p, "instruction")), 900);
-        let sub = clip(if s(p, "headline").is_empty() { &s(p, "areaDesc") } else { &s(p, "headline") }, 140);
+        let headline = s(p, "headline");
+        let sub = clip(if headline.is_empty() { s(p, "areaDesc") } else { headline }.as_str(), 140);
         side.push(SideItem {
             id: id.clone(),
             kind: "alert".into(),

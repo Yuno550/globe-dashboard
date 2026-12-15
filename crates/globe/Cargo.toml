@@ -23,5 +23,5 @@ features = [
   "MouseEvent", "PointerEvent", "WheelEvent", "KeyboardEvent", "FocusEvent", "CanvasRenderingContext2d", "TextMetrics",
   "WebGl2RenderingContext", "WebGlProgram", "WebGlShader", "WebGlBuffer", "WebGlTexture", "WebGlUniformLocation",
   "WebGlVertexArrayObject", "Performance", "Location", "History", "Storage", "Headers", "Request", "RequestInit",
-  "RequestMode", "Response", "Navigator", "Clipboard", "Url",
+  "RequestMode", "Response", "Navigator", "Clipboard", "console", "Url",
 ]

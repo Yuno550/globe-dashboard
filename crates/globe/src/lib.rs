@@ -100,7 +100,7 @@ fn canvas(class: &str) -> HtmlCanvasElement {
     c
 }
 
-fn listen<E: JsCast + 'static>(target: &web_sys::EventTarget, kind: &str, f: impl FnMut(E) + 'static) {
+fn listen<E: JsCast + wasm_bindgen::convert::FromWasmAbi + 'static>(target: &web_sys::EventTarget, kind: &str, f: impl FnMut(E) + 'static) {
     let cb = Closure::<dyn FnMut(E)>::new(f);
     target.add_event_listener_with_callback(kind, cb.as_ref().unchecked_ref()).ok();
     cb.forget();
@@ -656,7 +656,7 @@ async fn poll(app: Rc<RefCell<App>>) {
                 }
             }
             _ => {
-                let mut a = app.borrow_mut();
+                let a = app.borrow();
                 a.ui.live_chip.set_text_content(Some("SERVER UNREACHABLE"));
                 ui::set_class(&a.ui.live_chip, "sample", true);
             }
