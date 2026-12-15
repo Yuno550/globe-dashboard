@@ -228,3 +228,5 @@ label.btn { cursor: pointer; }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
 .tools .btn { padding: 4px 6px; font-size: 9px; letter-spacing: 0.14em; text-align: center; }
 @media (max-width: 1100px) { .tr .btnrow { flex-wrap: wrap; max-width: 420px; } .panel { top: 150px; } }
+.attrib { position: absolute; right: 18px; bottom: 6px; font-size: 8px; letter-spacing: 0.12em; color: var(--dim); z-index: 5; pointer-events: none; }
+.cam-btns { display: flex; gap: 4px; margin-top: 6px; }

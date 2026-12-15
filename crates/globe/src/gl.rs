@@ -145,7 +145,34 @@ fn compile(gl: &GL, kind: u32, src: &str) -> Result<WebGlShader, String> {
     }
 }
 
+/// Compiles and links a vertex and fragment shader pair.
+pub(crate) fn link(gl: &GL, vs: &str, fs: &str) -> Result<WebGlProgram, String> {
+    let v = compile(gl, GL::VERTEX_SHADER, vs)?;
+    let f = compile(gl, GL::FRAGMENT_SHADER, fs)?;
+    let p = gl.create_program().ok_or("no program")?;
+    gl.attach_shader(&p, &v);
+    gl.attach_shader(&p, &f);
+    gl.link_program(&p);
+    if !gl.get_program_parameter(&p, GL::LINK_STATUS).as_bool().unwrap_or(false) {
+        return Err(gl.get_program_info_log(&p).unwrap_or_default());
+    }
+    Ok(p)
+}
+
 impl EarthGl {
+    /// The shared GPU context, for the close-up 3D view.
+    pub fn context(&self) -> GL {
+        self.gl.clone()
+    }
+
+    pub fn day_texture(&self) -> Option<&WebGlTexture> {
+        self.day.as_ref()
+    }
+
+    pub fn night_texture(&self) -> Option<&WebGlTexture> {
+        self.night.as_ref()
+    }
+
     pub fn new(canvas: &HtmlCanvasElement) -> Result<Self, String> {
         let gl: GL =
             canvas.get_context("webgl2").map_err(|_| "WebGL2 refused")?.ok_or("no WebGL2")?.dyn_into().map_err(|_| "not WebGL2")?;

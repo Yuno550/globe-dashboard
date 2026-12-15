@@ -1,11 +1,15 @@
 //! The globe page, all in Rust. `boot.js` only loads this module and calls `start`.
 
+mod cam3;
 mod data;
 mod fmt;
 mod gl;
+mod ground;
 mod labels;
 mod layers;
+mod mesh;
 mod motion;
+mod mvt;
 mod net;
 mod render;
 mod search;
@@ -124,6 +128,9 @@ struct App {
     hits: Vec<search::Hit>,
     ui: Ui,
     earth: Option<gl::EarthGl>,
+    /// The close-up 3D view (same GPU canvas), and its map credit line.
+    ground: Option<ground::Ground>,
+    attrib: HtmlElement,
     tex_started: HashSet<String>,
     gl_canvas: HtmlCanvasElement,
     canvas: HtmlCanvasElement,
@@ -145,6 +152,8 @@ struct App {
     hud_boxes: Vec<[f64; 4]>,
     sel_ship: Option<String>,
     sel_misc: Option<String>,
+    /// Chase or cockpit camera on the tracked plane.
+    cam: Option<&'static str>,
     wind: layers::WindField,
     /// Cloud picture times asked for, and the one showing.
     clouds_started: HashSet<i64>,
@@ -408,6 +417,7 @@ impl App {
     }
 
     fn untrack(&mut self) {
+        self.end_cam();
         if self.target.take().is_some() {
             self.follow = false;
             self.refresh_card();
@@ -415,6 +425,31 @@ impl App {
             self.hash_dirty = true;
         }
         ui::set_class(&self.ui.track_chip, "hidden", true);
+    }
+
+    /// Rides along with the selected plane: "chase" sits behind it, "cockpit" at it.
+    fn start_cam(&mut self, mode: &str) {
+        let Some(id) = self.sel_plane.clone() else { return };
+        let Some(pl) = self.plane(&id).cloned() else { return };
+        let mode: &'static str = if mode == "cockpit" { "cockpit" } else { "chase" };
+        self.track(Target::Plane(id));
+        self.cam = Some(mode);
+        self.fly = None;
+        let (la, lo) = self.plane_pos(&pl, now());
+        self.view.alt = pl.alt_m.max(0.0);
+        self.view.dist_override = Some(if mode == "cockpit" { 2.0 } else { 260.0 });
+        self.view.set(la, lo, view::MAX_ZOOM / 2.0);
+        self.view.orient(pl.hdg, if mode == "cockpit" { 86.0 } else { 74.0 });
+        self.note(if mode == "cockpit" { "COCKPIT VIEW · ESC TO LEAVE" } else { "CHASE VIEW · ESC TO LEAVE" });
+    }
+
+    fn end_cam(&mut self) {
+        if self.cam.take().is_some() {
+            self.view.alt = 0.0;
+            self.view.dist_override = None;
+            let (la, lo) = (self.view.lat, self.view.lon);
+            self.view.set(la, lo, 40.0);
+        }
     }
 
     fn select_plane(&mut self, id: &str, fly: bool) {
@@ -466,6 +501,7 @@ impl App {
             lat,
             lon,
             links: vec![],
+            cams: self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d),
         }
     }
 
@@ -516,6 +552,7 @@ impl App {
             lat,
             lon,
             links: vec![],
+            cams: false,
         }
     }
 
@@ -546,7 +583,7 @@ impl App {
                     }
                     // Public shortwave receivers anyone can tune in a browser.
                     l.push(("https://www.receiverbook.de/map".to_string(), "OPENWEBRX RECEIVERS ↗".to_string()));
-                    l.push(("https://www.kiwisdr.com/".to_string(), "KIWISDR RECEIVERS ↗".to_string()));
+                    l.push(("https://rx.kiwisdr.com/".to_string(), "KIWISDR RECEIVERS ↗".to_string()));
                     l
                 },
                 ..Default::default()
@@ -630,6 +667,7 @@ impl App {
             lat,
             lon,
             links: vec![],
+            cams: false,
         };
         self.selected = None;
         self.sel_plane = None;
@@ -1091,6 +1129,8 @@ impl App {
 
     fn apply(&mut self, d: GlobeData) {
         let t = now();
+        let near = if d.city3d && self.ground.is_some() { view::MAX_ZOOM } else { view::THREE_D };
+        self.view.limit_zoom(near);
         self.prep_planes(&d, t);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
@@ -1308,6 +1348,15 @@ impl App {
                 self.fly = None;
             }
         } else if let (Some((la, lo)), None) = (tpos, self.drag) {
+            if self.cam.is_some() {
+                if let Some(Target::Plane(id)) = self.target.clone() {
+                    if let Some(pl) = self.plane(&id).cloned() {
+                        self.view.alt = pl.alt_m.max(0.0);
+                        let ti = self.view.tilt;
+                        self.view.orient(pl.hdg, ti);
+                    }
+                }
+            }
             let z = self.view.zoom;
             self.view.set(la, lo, z);
         } else if self.spin && self.drag.is_none() && self.target.is_none() && clock - self.last_input > 8000.0 {
@@ -1364,7 +1413,16 @@ impl App {
         let (slat, slon) = subsolar_point(clock);
         let sun = to_vec(slat, slon);
         let dpr = self.dpr;
-        if let Some(g) = &self.earth {
+        let three_d = self.view.is_3d() && self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d);
+        self.attrib.class_list().toggle_with_force("hidden", !three_d).ok();
+        if three_d {
+            if let (Some(gr), Some(c)) = (self.ground.as_mut(), self.view.c3.as_ref()) {
+                let mut c = c.clone();
+                c.resize(self.view.w * dpr, self.view.h * dpr);
+                let (day, night) = self.earth.as_ref().map(|g| (g.day_texture(), g.night_texture())).unwrap_or((None, None));
+                gr.draw(&c, self.gl_canvas.width(), self.gl_canvas.height(), sun, day, night, self.mode as i32, clock / 1000.0);
+            }
+        } else if let Some(g) = &self.earth {
             let v = &self.view;
             g.draw(
                 self.gl_canvas.width(),
@@ -1392,7 +1450,7 @@ impl App {
         if !has_photo && self.view.zoom < 3.5 {
             p.land_dots(&self.land);
         }
-        if !self.off.contains("grid") {
+        if !self.off.contains("grid") && !three_d {
             p.graticule();
         }
         if !self.off.contains("borders") {
@@ -1490,10 +1548,10 @@ impl App {
                         p.trail(&pts, "255,200,120", 2.0);
                     }
                 }
-                let marks: Vec<(f64, f64, f64, bool)> = plane_pts
+                let marks: Vec<(f64, f64, f64, bool, f64)> = plane_pts
                     .iter()
                     .map(|&(la, lo, h, pl)| {
-                        (la, lo, h, Some(pl.id.as_str()) == tracked_plane || self.sel_plane.as_deref() == Some(pl.id.as_str()))
+                        (la, lo, h, Some(pl.id.as_str()) == tracked_plane || self.sel_plane.as_deref() == Some(pl.id.as_str()), pl.alt_m)
                     })
                     .collect();
                 p.planes(&marks);
@@ -1747,7 +1805,7 @@ impl App {
         if !self.off.contains("planes") {
             for pl in &d.planes {
                 let (la, lo) = self.plane_pos(pl, t);
-                let (px, py, z) = self.view.project(to_vec(la, lo));
+                let (px, py, z) = self.view.project_alt(to_vec(la, lo), pl.alt_m);
                 consider(px, py, z, 10.0, 0.0, Pick::Plane(pl.id.clone()));
             }
         }
@@ -2042,6 +2100,10 @@ fn wire(app: &Rc<RefCell<App>>) {
             s.select_ship(&id, true);
             return;
         }
+        if let Some(m) = find_attr(ev, "data-cam") {
+            s.start_cam(&m);
+            return;
+        }
         if let Some(i) = find_attr(ev, "data-dossier") {
             if let Ok(i) = i.parse::<usize>() {
                 s.open_dossier(i);
@@ -2267,6 +2329,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                 s.ui.search.focus().ok();
             }
             "Escape" => {
+                if s.cam.is_some() {
+                    s.untrack();
+                    return;
+                }
                 s.close_card();
                 ui::set_class(&s.ui.credits, "hidden", true);
                 ui::set_class(&s.ui.drawer, "hidden", true);
@@ -2316,6 +2382,12 @@ pub fn start() -> Result<(), JsValue> {
     let root = ui::el("div", "hud-root", "");
     body.append_child(&root)?;
     let ui = Ui::build(&root);
+    let attrib = ui::el(
+        "div",
+        "attrib hidden",
+        "3D MAP © OPENSTREETMAP CONTRIBUTORS · OPENFREEMAP · OPENMAPTILES · TERRAIN: MAPZEN · USGS · NOAA · COPERNICUS AND OTHERS (SEE CREDITS) · IMAGERY: NASA GIBS",
+    );
+    root.append_child(&attrib)?;
     let ctx: CanvasRenderingContext2d = overlay.get_context("2d")?.ok_or("no 2d")?.dyn_into()?;
     let earth = match gl::EarthGl::new(&gl_canvas) {
         Ok(g) => Some(g),
@@ -2369,7 +2441,15 @@ pub fn start() -> Result<(), JsValue> {
         quiet,
         hits: vec![],
         ui,
+        ground: earth.as_ref().and_then(|g| match ground::Ground::new(g.context()) {
+            Ok(x) => Some(x),
+            Err(e) => {
+                web_sys::console::warn_1(&format!("3D close-up off: {e}").into());
+                None
+            }
+        }),
         earth,
+        attrib,
         tex_started: HashSet::new(),
         gl_canvas,
         canvas: overlay,
@@ -2391,6 +2471,7 @@ pub fn start() -> Result<(), JsValue> {
         hud_boxes: vec![],
         sel_ship: None,
         sel_misc: None,
+        cam: None,
         wind: layers::WindField::default(),
         clouds_started: HashSet::new(),
         cloud_at: None,

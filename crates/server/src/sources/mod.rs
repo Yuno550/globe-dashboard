@@ -4,6 +4,7 @@
 
 pub mod adsb;
 pub mod epss;
+pub mod floods;
 pub mod hazards;
 pub mod hibp;
 pub mod kev;
@@ -89,6 +90,7 @@ pub enum Id {
     Subway,
     Buses,
     Radio,
+    Floods,
 }
 
 pub const ALL: &[Id] = &[
@@ -114,6 +116,7 @@ pub const ALL: &[Id] = &[
     Id::Subway,
     Id::Buses,
     Id::Radio,
+    Id::Floods,
 ];
 
 /// The registry row for one feed.
@@ -406,6 +409,16 @@ impl Id {
                 refreshable: false,
                 ..base
             },
+            Id::Floods => Info {
+                key: "floods",
+                label: "Flood maps (Copernicus EMS)",
+                ttl_s: 3600,
+                retry_s: 900,
+                license: "Copernicus data policy: free reuse with the source named",
+                license_url: "https://mapping.emergency.copernicus.eu/terms-and-conditions/",
+                main: floods::URL,
+                ..base
+            },
         }
     }
 
@@ -430,6 +443,7 @@ impl Id {
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
+            Id::Floods => c.floods,
             _ => true,
         }
     }
@@ -459,6 +473,7 @@ impl Id {
             Id::Subway => transit::fetch_nyc(f).await,
             Id::Buses => transit::fetch_mbta(f).await,
             Id::Radio => radio::fetch(f).await,
+            Id::Floods => floods::fetch(f).await,
         }
     }
 }

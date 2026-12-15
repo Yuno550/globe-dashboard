@@ -161,7 +161,12 @@ jobs:
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events'] if not e['id'].startswith('sample')),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
-          for u in https://www.receiverbook.de/map https://www.kiwisdr.com/; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
+          echo "--- close-up 3D tiles through the app (New York)"
+          for t in vt/14/4824/6160 terrain/12/1206/1540 ground/8/75/96; do
+            echo "tile $t -> $(curl -s -o tile.bin -w '%{http_code} %{content_type}' -m 60 "http://127.0.0.1:8791/tiles/$t") $(stat -c %s tile.bin) bytes"
+          done
+          python3 -c "import json;d=json.load(open('live.json'));f=[e for e in d['events'] if e['kind']=='flood'];print('floods:', len(f), [x['title'][:50] for x in f[:3]], 'city3d:', d.get('city3d'))"
+          for u in https://www.receiverbook.de/map https://rx.kiwisdr.com/; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
           curl -sfD exp.h http://127.0.0.1:8791/api/export -o export.globe && grep -i content-disposition exp.h && python3 -c "import json;f=json.load(open('export.globe'));print('export', f['format'], len(f['data']['events']))"
           if python3 -c "import json,sys;sys.exit(0 if json.load(open('live.json'))['clouds'] else 1)"; then
             CT=$(curl -s http://127.0.0.1:8791/api/globe | jq -r '.clouds[-1] | floor'); curl -sfI http://127.0.0.1:8791/tex/clouds-$CT | grep -i "image/png"
@@ -173,6 +178,13 @@ jobs:
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
             --screenshot=shots/live-tilt.png "http://127.0.0.1:8791/#v=25.000,-40.000,1.60,0,20.0,25.0" 2>/dev/null || true
+          # Close-up 3D view over lower Manhattan.
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=40000 \
+            --screenshot=shots/live-3d.png "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" 2>/dev/null || true
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=40000 \
+            --screenshot=shots/live-3d-high.png "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" 2>/dev/null || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))

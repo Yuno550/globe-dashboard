@@ -267,6 +267,8 @@ pub struct Dossier {
 pub struct GlobeData {
     pub generated_at: f64,
     pub demo: bool,
+    /// True when the close-up 3D map (streets, buildings, terrain) can be served.
+    pub city3d: bool,
     pub home: Home,
     /// [lat, lon] of the point under the sun.
     pub sun: [f64; 2],

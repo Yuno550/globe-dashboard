@@ -39,3 +39,31 @@ pub async fn post(path: &str) -> Result<(u16, String), String> {
 pub fn encode(s: &str) -> String {
     js_sys::encode_uri_component(s).as_string().unwrap_or_default()
 }
+
+/// GET a same-site path as raw bytes (map tiles). Anything but 200 is an error.
+pub async fn get_bytes(path: &str) -> Result<Vec<u8>, String> {
+    let init = RequestInit::new();
+    init.set_method("GET");
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let req = Request::new_with_str_and_init(path, &init).map_err(err)?;
+    let win = web_sys::window().ok_or("no window")?;
+    let resp: Response = JsFuture::from(win.fetch_with_request(&req)).await.map_err(err)?.dyn_into().map_err(err)?;
+    if resp.status() != 200 {
+        return Err(format!("{} answered {}", path, resp.status()));
+    }
+    let buf = JsFuture::from(resp.array_buffer().map_err(err)?).await.map_err(err)?;
+    Ok(js_sys::Uint8Array::new(&buf).to_vec())
+}
+
+/// Loads a same-site picture and waits until it's ready.
+pub async fn load_image(path: &str) -> Result<web_sys::HtmlImageElement, String> {
+    let img = web_sys::HtmlImageElement::new().map_err(err)?;
+    let img2 = img.clone();
+    let p = js_sys::Promise::new(&mut |ok, bad| {
+        img2.set_onload(Some(&ok));
+        img2.set_onerror(Some(&bad));
+    });
+    img.set_src(path);
+    JsFuture::from(p).await.map_err(|_| format!("{path} didn't load"))?;
+    Ok(img)
+}

@@ -25,5 +25,5 @@ features = [
   "WebGlVertexArrayObject", "Performance", "Location", "History", "Storage", "Headers", "Request", "RequestInit",
   "RequestMode", "RequestCredentials", "Response", "Navigator", "Clipboard", "console", "Url",
   "AudioContext", "BaseAudioContext", "AudioNode", "AudioParam", "AudioDestinationNode", "AudioScheduledSourceNode",
-  "OscillatorNode", "OscillatorType", "GainNode", "File", "FileList", "Blob",
+  "OscillatorNode", "OscillatorType", "GainNode", "File", "FileList", "Blob", "ImageData",
 ]

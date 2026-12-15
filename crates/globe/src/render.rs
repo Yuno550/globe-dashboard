@@ -145,11 +145,11 @@ impl Painter<'_> {
     }
 
     /// Planes as small arrows along their heading. Marked ones are drawn white and larger.
-    pub fn planes(&self, planes: &[(f64, f64, f64, bool)]) {
+    pub fn planes(&self, planes: &[(f64, f64, f64, bool, f64)]) {
         let c = self.ctx;
         let base = (self.view.zoom.sqrt() * 2.6).clamp(2.6, 7.0);
-        for &(lat, lon, hdg, mark) in planes {
-            let (x, y, z) = self.view.project(to_vec(lat, lon));
+        for &(lat, lon, hdg, mark, alt) in planes {
+            let (x, y, z) = self.view.project_alt(to_vec(lat, lon), alt);
             if z <= 0.05 || x < -20.0 || y < -20.0 || x > self.view.w + 20.0 || y > self.view.h + 20.0 {
                 continue;
             }

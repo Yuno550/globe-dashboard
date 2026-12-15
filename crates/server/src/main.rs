@@ -14,6 +14,7 @@ mod registry;
 mod sample;
 mod sources;
 mod state;
+mod tiles;
 mod util;
 
 use axum::body::Body;
@@ -36,6 +37,7 @@ struct App {
     wake: Arc<Notify>,
     started: f64,
     history: Mutex<history::History>,
+    tiles: Arc<tiles::Tiles>,
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -55,9 +57,16 @@ async fn main() {
     let wake = Arc::new(Notify::new());
     let hist_path = cfg.data_dir.join("history.json");
     let hist = if cfg.demo { history::History::default() } else { history::load(&hist_path) };
-    let app =
-        Arc::new(App { cfg: cfg.clone(), store: store.clone(), wake: wake.clone(), started: util::now_ms(), history: Mutex::new(hist) });
     let fx = Fetcher::new(&cfg.contact);
+    let tiles = Arc::new(tiles::Tiles::new(&cfg, fx.clone()));
+    let app = Arc::new(App {
+        cfg: cfg.clone(),
+        store: store.clone(),
+        wake: wake.clone(),
+        started: util::now_ms(),
+        history: Mutex::new(hist),
+        tiles: tiles.clone(),
+    });
 
     if !cfg.demo {
         let cx = Ctx { fx: fx.clone(), cfg: cfg.clone(), store: store.clone() };
@@ -73,6 +82,7 @@ async fn main() {
         tokio::spawn(async move { gibs::ensure(&c2, &f2).await });
         tokio::spawn(gibs::clouds_loop(cfg.clone(), fx.clone()));
         tokio::spawn(history_loop(app.clone(), hist_path));
+        tokio::spawn(tiles::prune_loop(tiles.clone()));
     } else {
         // Demo: a made-up "while you were away" built from the sample items.
         let d = sample::build(&cfg.home, util::now_ms(), vec![]);
@@ -89,6 +99,7 @@ async fn main() {
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
         .route("/tex/{name}", get(texture))
+        .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(middleware::from_fn(security_headers))
@@ -168,6 +179,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
         data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
         data.clouds = gibs::cloud_ready(&app.cfg);
     }
+    data.city3d = app.tiles.on;
     data
 }
 
@@ -316,6 +328,22 @@ async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Respo
             res
         }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// One map tile for the close-up 3D view.
+async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, String, String, String)>) -> Response {
+    let Some(k) = tiles::Kind::parse(&kind) else { return StatusCode::NOT_FOUND.into_response() };
+    let Some((z, x, y)) = tiles::parse_zxy(k, &z, &x, &y) else { return StatusCode::NOT_FOUND.into_response() };
+    match app.tiles.get(k, z, x, y).await {
+        Ok(b) => {
+            let mut res = Response::new(Body::from(b));
+            let h = res.headers_mut();
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static(k.mime()));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800"));
+            res
+        }
+        Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
     }
 }
 

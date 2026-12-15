@@ -64,6 +64,27 @@ the linked official page.
 | World radio stations | [Radio Browser](https://www.radio-browser.info/) | No data license stated | No, opt-in (`RADIO=true`) |
 | Security news | BleepingComputer, Krebs on Security, The Hacker News RSS | Each publisher's terms; items link back | Yes |
 | Headlines | Each publisher's RSS feed | Publisher's terms; items link back | Yes |
+| Close-up 3D streets, land, water and buildings | [OpenFreeMap](https://openfreemap.org/) vector tiles, [OpenMapTiles](https://openmaptiles.org/) schema, [OpenStreetMap](https://www.openstreetmap.org/copyright) data | OSM data © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Credit shown on screen: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". No official backup address was found, so none is used. | Yes (`CITY_3D=true`) |
+| Close-up 3D ground height | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen / Tilezen Joerd), EU mirror as backup | Mixed open sources, see the terrain list below and [Tilezen's attribution page](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | Yes (`CITY_3D=true`) |
+| Close-up 3D ground colour | [NASA GIBS](https://www.earthdata.nasa.gov/gibs) Blue Marble Next Generation (Web Mercator, up to level 8) | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy): no restrictions | Yes (`CITY_3D=true`) |
+| Flood maps | [Copernicus Emergency Management Service, Rapid Mapping](https://rapidmapping.emergency.copernicus.eu/) | [Copernicus EMS terms](https://mapping.emergency.copernicus.eu/terms-and-conditions/): free reuse with the source named. Its own terms, not one of the standard licenses above. | Yes (`FLOODS=true`) |
+
+### Terrain sources (from Tilezen's attribution list)
+
+Ground height in the close-up 3D view comes from these, as listed by Tilezen:
+
+- Mapzen (hosted terrain tiles)
+- SRTM, GMTED2010 and 3DEP data courtesy of the U.S. Geological Survey (public domain)
+- Global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration (public domain in the US)
+- EU-DEM: produced using Copernicus data and information funded by the European Union
+- © Commonwealth of Australia (Geoscience Australia) 2017, CC BY 4.0
+- © offene Daten Österreichs, Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT
+- Contains information licensed under the Open Government Licence, Canada
+- Source: INEGI, Continental relief, 2016 (INEGI free use license)
+- Crown copyright (c) Land Information New Zealand and the New Zealand Government, CC BY 3.0 NZ
+- © Kartverket, CC BY 4.0
+- © Environment Agency copyright and/or database right 2015, Open Government Licence v3
+- ArcticDEM: DEMs created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691 and 1542736
 
 ## Rust libraries
 
@@ -77,6 +98,5 @@ wasm-bindgen, js-sys and web-sys.
 | What | Source | License or terms | On by default |
 |---|---|---|---|
 | Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin (not built yet) |
-| 3D buildings | OpenFreeMap (OpenStreetMap data, OpenMapTiles schema) | MIT code; data ODbL | Yes |
 | Speech to text | NVIDIA Parakeet | CC BY 4.0 | Yes |
 | Sharper imagery | Esri, Google, Cesium | Their own terms | No, opt-in plugin |

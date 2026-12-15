@@ -20,7 +20,7 @@ pub fn radius_km(kind: &str) -> f64 {
 }
 
 fn is_incident(e: &Event) -> bool {
-    e.level >= 2 && matches!(e.kind.as_str(), "quake" | "hazard" | "storm" | "alert")
+    e.level >= 2 && matches!(e.kind.as_str(), "quake" | "hazard" | "storm" | "alert" | "flood")
 }
 
 /// Words from a place worth matching in headlines ("Hilo, Hawaii" -> ["hilo", "hawaii"]).

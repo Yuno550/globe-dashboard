@@ -33,6 +33,7 @@ pub fn build(home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
         ev("h1", "hazard", "bad", 2, "Wildfire", "New South Wales, Australia", -33.1, 150.2, 300.0, now),
         ev("h2", "hazard", "bad", 1, "Volcano: raised activity", "Etna, Italy", 37.75, 14.99, 600.0, now),
         ev("s1", "storm", "bad", 3, "Tropical storm, 65 mph", "Western Pacific", 15.2, 131.0, 60.0, now),
+        ev("f1", "flood", "bad", 2, "Flood mapping (sample)", "Po valley, Italy", 45.05, 11.2, 400.0, now),
         ev("n1", "news", "good", 2, "City opens its largest solar park", "Nairobi, Kenya", -1.29, 36.82, 45.0, now),
         ev("n2", "news", "good", 1, "Rescued sea turtles go back to the ocean", "Florida, United States", 27.0, -80.1, 120.0, now),
         ev("n3", "news", "bad", 2, "Floods close main roads", "Dhaka, Bangladesh", 23.8, 90.4, 70.0, now),

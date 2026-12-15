@@ -53,6 +53,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("quake", "Earthquakes", "bad"),
     ("hazard", "Fires & volcanoes", "bad"),
     ("storm", "Hurricanes", "bad"),
+    ("flood", "Flood maps", "bad"),
     ("weather", "Weather", "weather"),
     ("alert", "Home alerts", "weather"),
     ("sats", "Satellites", "neutral"),
@@ -91,6 +92,8 @@ pub struct Inspect {
     pub lon: f64,
     /// Extra https links: (address, words).
     pub links: Vec<(String, String)>,
+    /// Offer the chase and cockpit cameras (planes, when the 3D view works).
+    pub cams: bool,
 }
 
 /// One row of the Nearby list: the attribute that opens it, its text, how far.
@@ -524,6 +527,13 @@ impl Ui {
         for (href, words) in &i.links {
             if href.starts_with("https://") {
                 add(&acts, &link(href, words));
+            }
+        }
+        if i.cams {
+            for (m, words) in [("chase", "CHASE CAM"), ("cockpit", "COCKPIT")] {
+                let b = el("button", "btn small", words);
+                b.set_attribute("data-cam", m).ok();
+                add(&acts, &b);
             }
         }
         if !i.raw.is_empty() {

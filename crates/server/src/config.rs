@@ -51,6 +51,9 @@ pub struct Config {
     pub subway: bool,
     pub buses: bool,
     pub radio: bool,
+    pub floods: bool,
+    /// Close-up 3D view tiles (terrain, streets, buildings).
+    pub city3d: bool,
     /// Optional NVD key from nvd.nist.gov; raises its rate limit.
     pub nvd_key: String,
     pub open_browser: bool,
@@ -185,6 +188,8 @@ impl Config {
             lightning: flag("LIGHTNING", true),
             wind: flag("WIND", true),
             clouds: flag("CLOUDS", true),
+            floods: flag("FLOODS", true),
+            city3d: flag("CITY_3D", true),
             osm: flag("OSM_PLACES", true),
             subway: flag("NYC_SUBWAY", false),
             buses: flag("BOSTON_BUSES", false),
