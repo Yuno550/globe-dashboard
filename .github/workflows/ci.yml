@@ -78,8 +78,7 @@ jobs:
           kill %1 || true
           # Also print small JPEGs into the log, for reviewers who can't download artifacts.
           for f in shots/*.png; do
-            convert "$f" -resize 1200x -quality 70 "${f%.png}.jpg" || continue
-            echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "${f%.png}.jpg"; echo; echo "=====SHOT END"
+            echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
           done
       - uses: actions/upload-artifact@v4
         with:
