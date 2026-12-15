@@ -17,6 +17,12 @@ pub struct Painter<'a> {
     pub ctx: &'a Ctx,
     pub view: &'a View,
     pub t: f64,
+    /// Label tags already drawn this frame, so new ones don't land on top.
+    pub tags: std::cell::RefCell<Vec<[f64; 4]>>,
+}
+
+fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
 impl Painter<'_> {
@@ -256,12 +262,38 @@ impl Painter<'_> {
         let w2 = if line2.is_empty() { 0.0 } else { c.measure_text(line2).map(|m| m.width()).unwrap_or(60.0) };
         let w = w1.max(w2) + 10.0;
         let h = if line2.is_empty() { 16.0 } else { 28.0 };
-        let (bx, by) = (x + s + 6.0, y - s - h);
+        // Right side first, then left, then below; if all are taken, brackets only.
+        let tries = [
+            (x + s + 6.0, y - s - h, x + s, y - s, 0.0),
+            (x - s - 6.0 - w, y - s - h, x - s, y - s, w),
+            (x + s + 6.0, y + s + 2.0, x + s, y + s, 0.0),
+            (x - s - 6.0 - w, y + s + 2.0, x - s, y + s, w),
+        ];
+        let mut spot = None;
+        {
+            let taken = self.tags.borrow();
+            for &(bx, by, ax, ay, edge) in &tries {
+                let r = [bx - 2.0, by - 2.0, w + 4.0, h + 4.0];
+                if !taken.iter().any(|&t| overlaps(t, r)) {
+                    spot = Some((bx, by, ax, ay, edge));
+                    break;
+                }
+            }
+        }
+        let Some((bx, by, ax, ay, edge)) = spot else {
+            return;
+        };
+        self.tags.borrow_mut().push([bx - 2.0, by - 2.0, w + 4.0, h + 4.0]);
+        if lock {
+            // Keep other tags off the lock-on brackets too.
+            self.tags.borrow_mut().push([x - s - 10.0, y - s - 10.0, 2.0 * s + 20.0, 2.0 * s + 20.0]);
+        }
+        let ly = if by > y { by } else { by + h };
         c.set_stroke_style_str(col);
         c.set_line_width(1.0);
         c.begin_path();
-        c.move_to(x + s, y - s);
-        c.line_to(bx, by + h);
+        c.move_to(ax, ay);
+        c.line_to(bx + edge, ly);
         c.stroke();
         c.set_fill_style_str("rgba(2,10,16,0.78)");
         c.fill_rect(bx, by, w, h);

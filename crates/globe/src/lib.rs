@@ -315,7 +315,7 @@ impl App {
     fn target_name(&self) -> String {
         match &self.target {
             Some(Target::Plane(id)) => {
-                self.plane(id).map(|p| if p.cs.is_empty() { p.id.clone() } else { p.cs.clone() }).unwrap_or_default()
+                self.plane(id).map(|p| if p.cs.is_empty() { p.id.to_uppercase() } else { p.cs.clone() }).unwrap_or_default()
             }
             Some(Target::Sat(id)) => {
                 self.data.as_ref().and_then(|d| d.sats.iter().find(|s| s.id == *id)).map(|s| s.name.clone()).unwrap_or_default()
@@ -393,7 +393,7 @@ impl App {
         ui::Inspect {
             kind: "PLANE · ADS-B".into(),
             mood: "plane".into(),
-            title: if pl.cs.is_empty() { format!("Unknown callsign ({})", pl.id) } else { pl.cs.clone() },
+            title: if pl.cs.is_empty() { format!("Unknown callsign ({})", pl.id.to_uppercase()) } else { pl.cs.clone() },
             sub: format!("Last report {}", fmt::ago(t, at)),
             fields,
             note: "Between reports the page moves it along its heading at its last speed, so it can drift a little.".into(),
@@ -504,7 +504,7 @@ impl App {
                         attr: "data-plane",
                         id: pl.id.clone(),
                         mood: "plane".into(),
-                        title: if pl.cs.is_empty() { pl.id.clone() } else { pl.cs.clone() },
+                        title: if pl.cs.is_empty() { pl.id.to_uppercase() } else { pl.cs.clone() },
                         sub: format!("PLANE · {} · {} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms), d.planes_source),
                         km,
                     });
@@ -737,7 +737,7 @@ impl App {
             let n = match key.as_str() {
                 "sats" => d.sats.len(),
                 "planes" => d.planes.len(),
-                "borders" | "labels" | "grid" => usize::MAX,
+                "borders" | "labels" | "grid" | "boxes" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
             };
             count.set_text_content(Some(&if n == usize::MAX { String::new() } else { n.to_string() }));
@@ -961,7 +961,7 @@ impl App {
             );
         }
 
-        let p = render::Painter { ctx: &self.ctx, view: &self.view, t: clock };
+        let p = render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: Default::default() };
         p.clear(dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
         if self.earth.is_none() {
@@ -1062,9 +1062,48 @@ impl App {
             p.events(&evs, if boxes { None } else { self.selected.as_deref() });
             p.home(d.home.lat, d.home.lon);
 
+            if let Some((la, lo)) = self.target_pos(clock) {
+                let (x, y, z) = self.view.project(to_vec(la, lo));
+                if z > 0.0 {
+                    let l2 = match &self.target {
+                        Some(Target::Plane(id)) => self
+                            .plane(id)
+                            .map(|pl| format!("{} · {} · {:03.0}°", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms), pl.hdg))
+                            .unwrap_or_default(),
+                        Some(Target::Sat(id)) => {
+                            d.sats.iter().find(|s| s.id == *id).map(|s| format!("{} UP", fmt::dist(s.alt_km, miles))).unwrap_or_default()
+                        }
+                        _ => globe_core::geo::format_lat_lon(la, lo),
+                    };
+                    p.tag_box(x, y, 16.0, "#ffffff", &format!("TRK · {}", short(&self.target_name(), 22).to_uppercase()), &l2, true);
+                }
+            }
             // Detection boxes: big events, nearby planes up close, the selected item and the lock-on.
             if boxes {
                 let on_screen = |x: f64, y: f64, z: f64| z > 0.0 && x > 0.0 && y > 0.0 && x < self.view.w && y < self.view.h;
+                // The selected item.
+                let sel: Option<(f64, f64, String, String)> = if let Some(id) = &self.selected {
+                    self.event(id).map(|e| (e.lat, e.lon, e.kind.to_uppercase(), short(&e.title, 26)))
+                } else if let Some(id) = &self.sel_plane {
+                    plane_pts.iter().find(|p| &p.3.id == id).map(|&(la, lo, _, pl)| {
+                        (
+                            la,
+                            lo,
+                            format!("SEL · {}", if pl.cs.is_empty() { pl.id.to_uppercase() } else { pl.cs.clone() }),
+                            format!("{} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms)),
+                        )
+                    })
+                } else if let Some(id) = self.sel_sat {
+                    sat_now.iter().find(|s| s.0 == id).map(|s| (s.2, s.3, "SEL · SAT".to_string(), s.1.clone()))
+                } else {
+                    None
+                };
+                if let Some((la, lo, l1, l2)) = sel {
+                    let (x, y, z) = self.view.project(to_vec(la, lo));
+                    if z > 0.0 && self.target.is_none() {
+                        p.tag_box(x, y, 14.0, render::CYAN, &l1, &l2, false);
+                    }
+                }
                 let mut big: Vec<&&Event> = evs.iter().filter(|e| e.level >= 2 && e.kind != "weather").collect();
                 big.sort_by_key(|e| std::cmp::Reverse(e.level));
                 let mut n = 0;
@@ -1106,40 +1145,6 @@ impl App {
                             false,
                         );
                     }
-                }
-                // The selected item.
-                let sel: Option<(f64, f64, String, String)> = if let Some(id) = &self.selected {
-                    self.event(id).map(|e| (e.lat, e.lon, e.kind.to_uppercase(), short(&e.title, 26)))
-                } else if let Some(id) = &self.sel_plane {
-                    plane_pts.iter().find(|p| &p.3.id == id).map(|&(la, lo, _, pl)| {
-                        (la, lo, format!("SEL · {}", pl.cs), format!("{} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms)))
-                    })
-                } else if let Some(id) = self.sel_sat {
-                    sat_now.iter().find(|s| s.0 == id).map(|s| (s.2, s.3, "SEL · SAT".to_string(), s.1.clone()))
-                } else {
-                    None
-                };
-                if let Some((la, lo, l1, l2)) = sel {
-                    let (x, y, z) = self.view.project(to_vec(la, lo));
-                    if z > 0.0 && self.target.is_none() {
-                        p.tag_box(x, y, 14.0, render::CYAN, &l1, &l2, false);
-                    }
-                }
-            }
-            if let Some((la, lo)) = self.target_pos(clock) {
-                let (x, y, z) = self.view.project(to_vec(la, lo));
-                if z > 0.0 {
-                    let l2 = match &self.target {
-                        Some(Target::Plane(id)) => self
-                            .plane(id)
-                            .map(|pl| format!("{} · {} · {:03.0}°", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms), pl.hdg))
-                            .unwrap_or_default(),
-                        Some(Target::Sat(id)) => {
-                            d.sats.iter().find(|s| s.id == *id).map(|s| format!("{} UP", fmt::dist(s.alt_km, miles))).unwrap_or_default()
-                        }
-                        _ => globe_core::geo::format_lat_lon(la, lo),
-                    };
-                    p.tag_box(x, y, 16.0, "#ffffff", &format!("TRK · {}", short(&self.target_name(), 22).to_uppercase()), &l2, true);
                 }
             }
         }
