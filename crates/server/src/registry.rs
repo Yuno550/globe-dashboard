@@ -36,6 +36,16 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
     if let Some(slot) = cached {
         cx.store.restore(id, slot, due > now);
     }
+    // EPSS and NVD score the KEV bugs, so they wait for the KEV list (up to 3 minutes).
+    if matches!(id, Id::Epss | Id::Nvd) && due <= now {
+        for _ in 0..90 {
+            if cx.store.get(Id::Kev).is_some_and(|s| !s.out.side.is_empty()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+    let now = now_ms();
     // Spread the start so every feed doesn't call out in the same second.
     due = due.max(now + jitter() * 3000.0);
     cx.store.set_next(id, due);
