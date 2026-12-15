@@ -154,7 +154,9 @@ pub fn read_stations(csv: &str) -> HashMap<String, (f64, f64, String)> {
             let c = split_csv(l);
             let lat: f64 = c.get(la)?.parse().ok()?;
             let lon: f64 = c.get(lo)?.parse().ok()?;
-            valid_lat_lon(lat, lon).then(|| (c.get(id)?.to_string(), (lat, lon, c.get(nm)?.to_string())))
+            let key = c.get(id)?.to_string();
+            let name = c.get(nm)?.to_string();
+            valid_lat_lon(lat, lon).then_some((key, (lat, lon, name)))
         })
         .collect()
 }

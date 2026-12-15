@@ -4,7 +4,7 @@
 use crate::http::Fetcher;
 use crate::sources::Out;
 use globe_core::geo::{from_vec, gmst_rad};
-use globe_core::model::Sat;
+use globe_core::model::{Pass, Sat};
 
 /// CelesTrak group, our type name, label, and how many to keep from it.
 pub const GROUPS: &[(&str, &str, &str, usize)] = &[

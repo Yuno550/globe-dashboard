@@ -40,7 +40,7 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
         let slot = store.get(*id).unwrap_or_default();
         data.sources.insert(id.key().to_string(), status(*id, &slot));
         let stale = slot.status == "stale";
-        for mut e in slot.out.events {
+        for mut e in slot.out.events.iter().cloned() {
             if !(e.lat.is_finite() && e.lon.is_finite()) || !ids.insert(e.id.clone()) {
                 continue;
             }
@@ -48,13 +48,13 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
             e.stale = stale;
             events.push(e);
         }
-        for mut s in slot.out.side {
+        for mut s in slot.out.side.iter().cloned() {
             s.fetched_at = slot.updated_at;
             s.stale = stale;
             data.side.push(s);
         }
         if matches!(id, Id::Planes | Id::OpenSky) && !slot.out.planes.is_empty() {
-            for p in slot.out.planes {
+            for p in slot.out.planes.iter().cloned() {
                 if p.id.is_empty() || plane_ids.insert(p.id.clone()) {
                     data.planes.push(p);
                 }
