@@ -119,7 +119,7 @@ jobs:
           ls -la shots
           kill %1 || true
       - name: Live feeds check
-        timeout-minutes: 6
+        timeout-minutes: 14
         env:
           OPEN_BROWSER: "false"
           # Opt-in feeds are switched on here only to check that their addresses work.
@@ -178,14 +178,11 @@ jobs:
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
             --screenshot=shots/live-tilt.png "http://127.0.0.1:8791/#v=25.000,-40.000,1.60,0,20.0,25.0" 2>/dev/null || true
-          # Close-up 3D view over lower Manhattan.
-          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
-            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=40000 --enable-logging=stderr --v=0 \
-            --screenshot=shots/live-3d.png "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" 2> chrome3d.log || true
-          grep -E "3D (view|tile)|ERROR|panicked" chrome3d.log | head -40 || true
-          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
-            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=40000 \
-            --screenshot=shots/live-3d-high.png "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" 2>/dev/null || true
+          # Close-up 3D views, waiting for the map tiles to arrive.
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" shots/live-3d.png || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.748,-73.985,30000.00,0,200.0,62.0" shots/live-3d-midtown.png || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" shots/live-3d-high.png 40 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))

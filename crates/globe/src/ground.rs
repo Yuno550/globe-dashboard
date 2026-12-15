@@ -244,6 +244,7 @@ pub struct Ground {
     loading: Rc<RefCell<HashSet<Key>>>,
     failed: Rc<RefCell<HashSet<Key>>>,
     tick: u64,
+    last_log: f64,
     /// Tiles drawn and tiles wanted in the last frame (shown in the HUD).
     pub shown: (usize, usize),
 }
@@ -289,6 +290,7 @@ impl Ground {
             loading: Rc::new(RefCell::new(HashSet::new())),
             failed: Rc::new(RefCell::new(HashSet::new())),
             tick: 0,
+            last_log: 0.0,
             shown: (0, 0),
         })
     }
@@ -522,7 +524,9 @@ impl Ground {
         gl.disable(GL::DEPTH_TEST);
         gl.bind_vertex_array(Some(&self.empty));
         self.shown = (drawn, wanted.len());
-        if self.tick % 240 == 1 {
+        let now = js_sys::Date::now();
+        if now - self.last_log > 3000.0 {
+            self.last_log = now;
             web_sys::console::log_1(
                 &format!(
                     "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m",
