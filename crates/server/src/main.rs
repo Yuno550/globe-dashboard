@@ -2,6 +2,8 @@
 //! globe page on this computer. One program with the page built in: run it and
 //! it opens your browser. Run with `--demo` to see sample data only.
 
+#[cfg(feature = "ask")]
+mod ask;
 mod build;
 mod cache;
 mod config;
@@ -10,12 +12,16 @@ mod embed;
 mod gibs;
 mod history;
 mod http;
+mod mcp;
+mod models;
 mod registry;
 mod sample;
 mod sources;
 mod state;
 mod tiles;
 mod util;
+#[cfg(feature = "voice")]
+mod voice;
 
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
@@ -100,6 +106,16 @@ async fn main() {
         .route("/api/export", get(export))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
+        .route("/api/voice/status", get(voice_status))
+        .route("/api/voice/download", post(voice_download))
+        .route("/api/voice/delete", post(voice_delete))
+        .route("/api/voice/use", post(voice_use))
+        .route("/api/voice/stt", post(voice_stt))
+        .route("/api/ask/status", get(ask_status))
+        .route("/api/ask/download", post(ask_download))
+        .route("/api/ask/delete", post(ask_delete))
+        .route("/api/ask", post(ask_post))
+        .route("/mcp", post(mcp::handle))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(middleware::from_fn(security_headers))
@@ -309,6 +325,176 @@ async fn refresh(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
     }
     app.wake.notify_waiters();
     no_store(Json(serde_json::json!({"ok": true})).into_response())
+}
+
+fn from_page(headers: &HeaderMap) -> bool {
+    headers.get("x-requested-with").map(|v| v.as_bytes()) == Some(b"globe")
+}
+
+fn query_str(uri: &Uri, key: &str) -> String {
+    uri.query()
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(&format!("{key}=")))
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.' || *c == '_')
+        .take(40)
+        .collect()
+}
+
+/// Memory in GB, for suggesting a model that fits. 0 when unknown.
+fn ram_gb() -> f64 {
+    #[cfg(any(feature = "voice", feature = "ask"))]
+    {
+        let mut s = sysinfo::System::new();
+        s.refresh_memory();
+        s.total_memory() as f64 / 1_073_741_824.0
+    }
+    #[cfg(not(any(feature = "voice", feature = "ask")))]
+    {
+        0.0
+    }
+}
+
+const VOICE_BUILT: bool = cfg!(feature = "voice");
+const ASK_BUILT: bool = cfg!(feature = "ask");
+
+async fn voice_status(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    let lang = query_str(&uri, "lang");
+    no_store(Json(models::status_json(&app.cfg.data_dir, models::Kind::Speech, VOICE_BUILT, ram_gb(), &lang)).into_response())
+}
+
+async fn ask_status(State(app): State<Arc<App>>) -> Response {
+    no_store(Json(models::status_json(&app.cfg.data_dir, models::Kind::Ask, ASK_BUILT, ram_gb(), "")).into_response())
+}
+
+fn model_for(uri: &Uri, kind: models::Kind) -> Option<&'static models::Model> {
+    match kind {
+        models::Kind::Speech => models::find(&query_str(uri, "id")).filter(|m| m.kind == kind),
+        models::Kind::Ask => models::CATALOG.iter().find(|m| m.kind == kind),
+    }
+}
+
+fn fail(code: StatusCode, msg: &str) -> Response {
+    let mut r = (code, msg.to_string()).into_response();
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    r
+}
+
+async fn model_download(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::Kind, built: bool) -> Response {
+    if !from_page(headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    if !built {
+        return fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without that feature.");
+    }
+    let Some(m) = model_for(uri, kind) else { return fail(StatusCode::NOT_FOUND, "unknown model") };
+    match models::start_download(app.cfg.data_dir.clone(), m) {
+        Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
+        Err(e) => fail(StatusCode::CONFLICT, &e),
+    }
+}
+
+async fn model_delete(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::Kind) -> Response {
+    if !from_page(headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let Some(m) = model_for(uri, kind) else { return fail(StatusCode::NOT_FOUND, "unknown model") };
+    #[cfg(feature = "voice")]
+    voice::unload();
+    #[cfg(feature = "ask")]
+    ask::unload();
+    match models::delete(&app.cfg.data_dir, m) {
+        Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
+        Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+async fn voice_download(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_download(&app, &headers, &uri, models::Kind::Speech, VOICE_BUILT).await
+}
+
+async fn voice_delete(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_delete(&app, &headers, &uri, models::Kind::Speech).await
+}
+
+async fn ask_download(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_download(&app, &headers, &uri, models::Kind::Ask, ASK_BUILT).await
+}
+
+async fn ask_delete(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_delete(&app, &headers, &uri, models::Kind::Ask).await
+}
+
+async fn voice_use(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    match models::set_active(&app.cfg.data_dir, &query_str(&uri, "id")) {
+        Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
+        Err(e) => fail(StatusCode::BAD_REQUEST, &e),
+    }
+}
+
+/// 16 kHz mono f32 (little-endian) in, text out. At most 30 seconds.
+async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, body: axum::body::Bytes) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    if body.len() % 4 != 0 || body.len() > 30 * 16_000 * 4 {
+        return fail(StatusCode::BAD_REQUEST, "audio must be up to 30 seconds of 16 kHz samples");
+    }
+    #[cfg(feature = "voice")]
+    {
+        let samples: Vec<f32> = body
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 })
+            .collect();
+        let lang = query_str(&uri, "lang");
+        let data = app.cfg.data_dir.clone();
+        match tokio::task::spawn_blocking(move || voice::transcribe(&data, &samples, &lang)).await {
+            Ok(Ok(text)) => no_store(Json(serde_json::json!({"text": text})).into_response()),
+            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the speech model stopped"),
+        }
+    }
+    #[cfg(not(feature = "voice"))]
+    {
+        let _ = (app, uri);
+        fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without local voice.")
+    }
+}
+
+/// The Ask box's local model. Plain text out; the page adds "may be wrong".
+async fn ask_post(State(app): State<Arc<App>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let q = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| v.get("q").and_then(|q| q.as_str()).map(String::from))
+        .unwrap_or_default();
+    if q.trim().is_empty() || q.len() > 2000 {
+        return fail(StatusCode::BAD_REQUEST, "empty question");
+    }
+    #[cfg(feature = "ask")]
+    {
+        let data = app.cfg.data_dir.clone();
+        match tokio::task::spawn_blocking(move || ask::answer(&data, &q)).await {
+            Ok(Ok(text)) => {
+                no_store(Json(serde_json::json!({"text": text, "source": "Qwen3 1.7B, running on this computer"})).into_response())
+            }
+            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the model stopped"),
+        }
+    }
+    #[cfg(not(feature = "ask"))]
+    {
+        let _ = (app, q);
+        fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without the Ask model.")
+    }
 }
 
 async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {

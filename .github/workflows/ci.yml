@@ -80,6 +80,16 @@ jobs:
           print("events:", len(d["events"]), "alerts:", d["alerts"], "version:", h["version"])
           PY
           curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
+          # Voice and Ask are off in this build; the status says so instead of failing.
+          curl -sf http://127.0.0.1:8790/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False and len(d["models"])==3, d; print("voice:", d["recommended"])'
+          curl -sf http://127.0.0.1:8790/api/ask/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False, d; print("ask:", d["name"])'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' 'http://127.0.0.1:8790/api/voice/download?id=parakeet')" = 501
+          # Local MCP endpoint: read-only tools, and other sites are refused.
+          curl -sf -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' http://127.0.0.1:8790/mcp | grep -q globe-dashboard
+          curl -sf -X POST -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' http://127.0.0.1:8790/mcp | grep -q count_near
+          curl -sf -X POST -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"count_near","arguments":{"lat":40.7,"lon":-74,"km":300,"what":"planes"}}}' http://127.0.0.1:8790/mcp | tee mcp.json
+          grep -q '\\"count\\"' mcp.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: https://evil.example' -d '{}' http://127.0.0.1:8790/mcp)" = 403
           kill %1
       - name: Token lock test
         env:
@@ -255,4 +265,114 @@ jobs:
         with:
           name: globe-dashboard-windows
           path: dist/globe-dashboard
+          retention-days: 14
+
+  # The full program: local voice (Parakeet, Moonshine, Whisper) and the Ask model.
+  # Checks that a spoken sentence comes back as text and that the Ask model answers.
+  full-linux:
+    name: Full build (voice + ask, Linux)
+    runs-on: ubuntu-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: full
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq cmake clang libclang-dev espeak-ng sox
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo test --release -p globe-server --features full
+          cargo build --release -p globe-server --features full
+          ls -la target/release/globe-dashboard
+      - name: Speech and Ask, end to end
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/full && cp target/release/globe-dashboard /tmp/full/ && cd /tmp/full
+          ./globe-dashboard --demo --no-browser --port 8791 > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health > /dev/null && break; sleep 1; done
+          H='x-requested-with: globe'
+          U=http://127.0.0.1:8791
+          curl -sf $U/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d; print(d["hardware"], "recommended:", d["recommended"])'
+          # A test sentence, spoken by espeak-ng (a CI tool only, not shipped), as 16 kHz float samples.
+          espeak-ng -w say.wav "fly to Tokyo"
+          sox say.wav -r 16000 -c 1 -e floating-point -b 32 -t raw say.f32
+          wait_model () {
+            for i in $(seq 1 240); do
+              s=$(curl -sf "$U/api/$1/status")
+              echo "$s" | python3 -c "import json,sys; d=json.load(sys.stdin); p=d.get('downloading'); print(p['pct'] if p else '-', end=' ')"
+              if echo "$s" | python3 -c "import json,sys; d=json.load(sys.stdin); m=[x for x in d.get('models',[d]) if x['id']=='$2']; sys.exit(0 if m and m[0]['installed'] else 1)"; then echo; return 0; fi
+              sleep 5
+            done
+            echo; tail -20 server.log; return 1
+          }
+          for id in moonshine parakeet whisper; do
+            echo "== $id"
+            curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
+            wait_model voice $id
+            curl -sf -X POST -H "$H" "$U/api/voice/use?id=$id"
+            curl -sf -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @say.f32 "$U/api/voice/stt?lang=en" | tee heard.json; echo
+            grep -qi tokyo heard.json || { echo "$id did not hear Tokyo"; tail -20 server.log; exit 1; }
+            curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"
+          done
+          echo "== ask"
+          curl -sf -X POST -H "$H" $U/api/ask/download
+          wait_model ask qwen3-1.7b
+          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
+          grep -qi paris answer.json
+          kill %1
+
+  full-windows:
+    name: Full build (voice + ask, Windows)
+    runs-on: windows-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: full
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p globe-server --features full
+      - name: Run it on Windows (sample data)
+        shell: bash
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe /tmp/winfull/ && cd /tmp/winfull
+          ./globe-dashboard.exe --demo --no-browser --port 8791 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8791/api/voice/status | grep -q '"built":true'
+          curl -sf http://127.0.0.1:8791/api/ask/status | grep -q '"built":true'
+          kill %1 || true
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/globe-dashboard-full
+          cp target/release/globe-dashboard.exe dist/globe-dashboard-full/
+          # Any runtime libraries the speech engine needs sit next to the program.
+          cp target/release/*.dll dist/globe-dashboard-full/ 2>/dev/null || true
+          cp .env.example README.md CREDITS.md dist/globe-dashboard-full/
+          ls -la dist/globe-dashboard-full
+      - uses: actions/upload-artifact@v4
+        with:
+          name: globe-dashboard-windows-full
+          path: dist/globe-dashboard-full
           retention-days: 14
