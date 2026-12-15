@@ -74,6 +74,8 @@ struct App {
     toasts: Vec<(HtmlElement, f64)>,
     more: Option<HtmlElement>,
     since: Vec<String>,
+    /// Screen boxes the HUD covers, so place names stay out from under panels.
+    hud_boxes: Vec<[f64; 4]>,
 }
 
 fn now() -> f64 {
@@ -462,7 +464,8 @@ impl App {
             self.ctx.arc(self.view.cx, self.view.cy, self.view.r(), 0.0, std::f64::consts::TAU).ok();
             self.ctx.fill();
         }
-        if !has_photo {
+        // Dots stand in for the photo; up close they only add noise, and borders take over.
+        if !has_photo && self.view.zoom < 3.5 {
             p.land_dots(&self.land);
         }
         if !self.off.contains("grid") {
@@ -475,7 +478,20 @@ impl App {
             }
         }
         if !self.off.contains("labels") {
-            let l = labels::plan(&self.view, &self.countries, &self.states, &self.cities, &[], 220);
+            let mut taken = self.hud_boxes.clone();
+            if let Some(d) = &self.data {
+                for e in d.events.iter().filter(|e| self.visible(e)) {
+                    let (x, y, z) = self.view.project(to_vec(e.lat, e.lon));
+                    if z > 0.0 {
+                        taken.push([x - 8.0, y - 8.0, x + 8.0, y + 8.0]);
+                    }
+                }
+                let (x, y, z) = self.view.project(to_vec(d.home.lat, d.home.lon));
+                if z > 0.0 {
+                    taken.push([x - 9.0, y - 9.0, x + 44.0, y + 9.0]);
+                }
+            }
+            let l = labels::plan(&self.view, &self.countries, &self.states, &self.cities, &taken, 220);
             p.labels(&l);
         }
         if let Some(d) = &self.data {
@@ -527,6 +543,7 @@ impl App {
         if clock - self.last_hud > 250.0 {
             self.last_hud = clock;
             self.hud(clock);
+            self.hud_boxes = hud_boxes(&self.ui.root);
         }
     }
 
@@ -592,6 +609,21 @@ impl App {
         }
         best.map(|b| b.1)
     }
+}
+
+/// Where the panels, corners, cards and alerts sit on screen right now.
+fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
+    let mut out = Vec::new();
+    let Ok(list) = root.query_selector_all(".panel, .hud > *, .status, .card:not(.hidden), .toast") else { return out };
+    for i in 0..list.length() {
+        if let Some(el) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
+            let r = el.get_bounding_client_rect();
+            if r.width() > 0.0 && r.height() > 0.0 {
+                out.push([r.left() - 4.0, r.top() - 4.0, r.right() + 4.0, r.bottom() + 4.0]);
+            }
+        }
+    }
+    out
 }
 
 fn load_texture(name: &str) {
@@ -887,14 +919,16 @@ pub fn start() -> Result<(), JsValue> {
             None
         }
     };
-    let (lat, lon, zoom, mode) = read_hash().unwrap_or((25.0, -40.0, 1.0, 0));
+    let shared = read_hash();
+    let (lat, lon, zoom, mode) = shared.unwrap_or((25.0, -40.0, 1.0, 0));
     let off: HashSet<String> =
         storage_get("gd_layers_off").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {
         view: View::new(lat, lon, zoom),
         fly: None,
-        spin: true,
+        // A shared view stays put; a fresh start turns slowly.
+        spin: shared.is_none(),
         last_input: 0.0,
         data: None,
         got_at: 0.0,
@@ -931,6 +965,7 @@ pub fn start() -> Result<(), JsValue> {
         toasts: vec![],
         more: None,
         since: vec![],
+        hud_boxes: vec![],
     }));
     {
         let mut a = app.borrow_mut();
@@ -939,8 +974,9 @@ pub fn start() -> Result<(), JsValue> {
         for (k, row, _) in &a.ui.layer_rows {
             ui::set_class(row, "on", !off.contains(k));
         }
+        let spin = a.spin;
         if let Some(b) = a.ui.button("spin") {
-            ui::set_class(b, "on", true);
+            ui::set_class(b, "on", spin);
         }
         if let Some(b) = a.ui.button("quiet") {
             ui::set_class(b, "on", quiet);

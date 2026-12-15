@@ -88,7 +88,7 @@ void main() {
   vec3 col = mix(dark, lit, dayMix);
   // A cool rim of atmosphere and a thin terminator glow.
   col += vec3(0.08, 0.5, 0.85) * pow(1.0 - z, 3.0) * 0.9;
-  col += vec3(1.0, 0.45, 0.2) * exp(-abs(sunD) * 30.0) * 0.06;
+  col += vec3(1.0, 0.45, 0.2) * exp(-abs(sunD) * 14.0) * 0.035 * u_has_day;
   o = vec4(grade(col, f), 1.0);
 }
 "#;

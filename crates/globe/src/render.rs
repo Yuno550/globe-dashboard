@@ -298,14 +298,22 @@ impl Painter<'_> {
         c.set_fill_style_str("rgba(54,220,255,0.75)");
         c.set_text_align("center");
         c.set_text_baseline("middle");
-        let spin = self.t / 1000.0 * 0.035;
+        // It turns slowly; on the lower half the letters run the other way so they never read upside down.
         let chars: Vec<char> = caption.chars().collect();
         let step = 7.2 / (r + 18.0);
+        let span = chars.len() as f64 * step;
+        let mid = (self.t / 1000.0 * 0.035 - std::f64::consts::FRAC_PI_2).rem_euclid(std::f64::consts::TAU);
+        let lower = mid.sin() > 0.0;
         for (i, ch) in chars.iter().enumerate() {
-            let a = spin + i as f64 * step - std::f64::consts::FRAC_PI_2;
+            let k = (i as f64 + 0.5) * step;
+            let (a, turn) = if lower {
+                (mid + span / 2.0 - k, -std::f64::consts::FRAC_PI_2)
+            } else {
+                (mid - span / 2.0 + k, std::f64::consts::FRAC_PI_2)
+            };
             c.save();
             c.translate(cx + a.cos() * (r + 18.0), cy + a.sin() * (r + 18.0)).ok();
-            c.rotate(a + std::f64::consts::FRAC_PI_2).ok();
+            c.rotate(a + turn).ok();
             c.fill_text(&ch.to_string(), 0.0, 0.0).ok();
             c.restore();
         }
