@@ -67,3 +67,20 @@ pub async fn load_image(path: &str) -> Result<web_sys::HtmlImageElement, String>
     JsFuture::from(p).await.map_err(|_| format!("{path} didn't load"))?;
     Ok(img)
 }
+
+/// POST a body (JSON text or raw audio) to a same-site path.
+pub async fn post_body(path: &str, content_type: &str, body: &[u8]) -> Result<(u16, String), String> {
+    let init = RequestInit::new();
+    init.set_method("POST");
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let arr = js_sys::Uint8Array::from(body);
+    init.set_body(&arr);
+    let req = Request::new_with_str_and_init(path, &init).map_err(err)?;
+    req.headers().set("x-requested-with", "globe").map_err(err)?;
+    req.headers().set("content-type", content_type).map_err(err)?;
+    let win = web_sys::window().ok_or("no window")?;
+    let resp: Response = JsFuture::from(win.fetch_with_request(&req)).await.map_err(err)?.dyn_into().map_err(err)?;
+    let status = resp.status();
+    let body = JsFuture::from(resp.text().map_err(err)?).await.map_err(err)?;
+    Ok((status, body.as_string().unwrap_or_default()))
+}

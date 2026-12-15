@@ -346,6 +346,30 @@ impl Painter<'_> {
         c.stroke();
         c.set_line_dash(&js_sys::Array::new()).ok();
     }
+
+    /// Notes pinned on the map by voice or typing. Plain text on the canvas.
+    pub fn notes(&self, notes: &[(f64, f64, &str)]) {
+        let c = self.ctx;
+        c.set_font("11px ui-monospace, Menlo, Consolas, monospace");
+        for &(lat, lon, text) in notes {
+            let (x, y, z) = self.view.project(to_vec(lat, lon));
+            if !on_screen(self, x, y, z) {
+                continue;
+            }
+            let w = c.measure_text(text).map(|m| m.width()).unwrap_or(60.0) + 12.0;
+            c.set_fill_style_str("rgba(255,214,102,0.92)");
+            c.begin_path();
+            c.arc(x, y, 3.0, 0.0, std::f64::consts::TAU).ok();
+            c.fill();
+            c.set_fill_style_str("rgba(20,16,4,0.85)");
+            c.fill_rect(x + 6.0, y - 20.0, w, 17.0);
+            c.set_stroke_style_str("rgba(255,214,102,0.8)");
+            c.set_line_width(1.0);
+            c.stroke_rect(x + 6.0, y - 20.0, w, 17.0);
+            c.set_fill_style_str("#ffd666");
+            c.fill_text(text, x + 12.0, y - 8.0).ok();
+        }
+    }
 }
 
 #[cfg(test)]

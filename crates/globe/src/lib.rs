@@ -13,6 +13,7 @@ mod mvt;
 mod net;
 mod render;
 mod search;
+mod talk;
 mod track;
 mod ui;
 mod view;
@@ -167,6 +168,8 @@ struct App {
     /// A .globe file is open: no live updates until the page is reloaded.
     file_mode: bool,
     dossier_ring: Option<(f64, f64, f64)>,
+    /// Command bar, Ask box, voice, notes and scenes.
+    talk: talk::Talk,
 }
 
 fn now() -> f64 {
@@ -1475,6 +1478,10 @@ impl App {
             let l = labels::plan(&self.view, &self.countries, &self.states, &self.cities, &taken, 220);
             p.labels(&l);
         }
+        if !self.talk.notes.is_empty() {
+            let notes: Vec<(f64, f64, &str)> = self.talk.notes.iter().map(|n| (n.lat, n.lon, n.text.as_str())).collect();
+            p.notes(&notes);
+        }
         if let Some(n) = &self.near {
             let ring = motion::ring(n.lat, n.lon, n.km, 96);
             p.ring(&ring, &format!("NEARBY · {}", fmt::dist(n.km, self.miles())));
@@ -1692,6 +1699,7 @@ impl App {
                 i += 1;
             }
         }
+        self.tick_scenes(clock);
         if clock - self.last_hud > 250.0 {
             self.last_hud = clock;
             self.hud(clock);
@@ -1870,14 +1878,20 @@ thread_local! {
 }
 
 async fn load_places(app: Rc<RefCell<App>>) {
-    let files = ["countries", "admin1", "cities", "land", "borders", "states"];
+    let files = ["countries", "admin1", "cities", "land", "borders", "states", "facts"];
+    let mut city_text = String::new();
     for f in files {
         if let Ok((200, t)) = net::get_text(&format!("/data/{f}.txt")).await {
             let mut a = app.borrow_mut();
             match f {
                 "countries" => a.countries = data::countries(&t),
                 "admin1" => a.states = data::admin1(&t),
-                "cities" => a.cities = data::cities(&t),
+                "cities" => {
+                    a.cities = data::cities(&t);
+                    city_text = t;
+                }
+                // Country facts for the Ask box (Natural Earth, public domain).
+                "facts" => a.talk.facts = Some(globe_core::facts::Facts::parse(&t, &city_text)),
                 "land" => a.land = data::land(&t),
                 "borders" => a.borders = data::lines(&t),
                 _ => a.state_lines = data::lines(&t),
@@ -2061,7 +2075,72 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.close_near();
                 }
                 "close-health" => ui::set_class(&s.ui.health, "hidden", true),
+                "close-answer" => s.ui.hide_answer(),
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
+            }
+            return;
+        }
+        if let Some(act) = find_attr(ev, "data-talk") {
+            let id = find_attr(ev, "data-id").unwrap_or_default();
+            match act.as_str() {
+                "ask-on" | "ask-off" => {
+                    let on = act == "ask-on";
+                    s.talk.ask_on = on;
+                    storage_set("gd_ask_on", if on { "1" } else { "0" });
+                    s.note(if on { "ASK BOX ON" } else { "ASK BOX OFF" });
+                    s.ui.hide_answer();
+                    if !s.ui.drawer.class_list().contains("hidden") {
+                        drop(s);
+                        wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
+                    }
+                }
+                "voice-panel" => {
+                    drop(s);
+                    wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
+                }
+                "webspeech-ok" => {
+                    storage_set("gd_webspeech_ok", "1");
+                    drop(s);
+                    talk::web_speech(a.clone());
+                }
+                "scenes-play" | "scenes-stop" | "scene-save" | "scene-go" | "scene-del" => {
+                    match act.as_str() {
+                        "scenes-play" => {
+                            drop(s);
+                            talk::submit(&a, "play scenes", false);
+                        }
+                        "scenes-stop" => {
+                            drop(s);
+                            talk::submit(&a, "stop scenes", false);
+                        }
+                        "scene-save" => {
+                            drop(s);
+                            talk::submit(&a, "save scene", false);
+                        }
+                        "scene-go" => {
+                            if let Some(sc) = id.parse::<usize>().ok().and_then(|i| s.talk.scenes.get(i).cloned()) {
+                                s.set_mode(sc.mode);
+                                s.fly_full(sc.lat, sc.lon, sc.zoom, sc.hdg, sc.tilt);
+                            }
+                            drop(s);
+                        }
+                        _ => {
+                            if let Ok(i) = id.parse::<usize>() {
+                                if i < s.talk.scenes.len() {
+                                    s.talk.scenes.remove(i);
+                                    s.talk.save();
+                                }
+                            }
+                            drop(s);
+                        }
+                    }
+                    let s = a.borrow();
+                    s.ui.show_scenes(&s.talk.scenes, s.talk.playing.is_some());
+                }
+                _ => {
+                    drop(s);
+                    wasm_bindgen_futures::spawn_local(talk::model_action(a.clone(), act, id));
+                }
             }
             return;
         }
@@ -2197,6 +2276,12 @@ fn wire(app: &Rc<RefCell<App>>) {
                     wasm_bindgen_futures::spawn_local(refresh_now(a.clone()));
                 }
                 "passes" => s.open_passes(),
+                "voice" => {
+                    drop(s);
+                    wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
+                    return;
+                }
+                "scenes" => s.ui.show_scenes(&s.talk.scenes, s.talk.playing.is_some()),
                 "dossiers" => s.open_dossiers(),
                 "away" => {
                     if s.file_mode {
@@ -2293,15 +2378,18 @@ fn wire(app: &Rc<RefCell<App>>) {
     });
     let a = app.clone();
     listen::<web_sys::KeyboardEvent>(input.as_ref(), "keydown", move |e| {
-        let mut s = a.borrow_mut();
         if e.key() == "Enter" {
-            if let Some(h) = s.hits.first().cloned() {
-                s.fly_to(h.lat, h.lon, h.zoom);
-                ui::clear(&s.ui.results);
-                s.hits.clear();
-                s.ui.search.blur().ok();
-            }
-        } else if e.key() == "Escape" {
+            // Commands first ("fly to Tokyo", "switch to thermal"), then plain place search.
+            let q = a.borrow().ui.search.value();
+            talk::submit(&a, &q, false);
+            let mut s = a.borrow_mut();
+            ui::clear(&s.ui.results);
+            s.hits.clear();
+            s.ui.search.blur().ok();
+            return;
+        }
+        let mut s = a.borrow_mut();
+        if e.key() == "Escape" {
             ui::clear(&s.ui.results);
             s.hits.clear();
             s.ui.search.blur().ok();
@@ -2330,6 +2418,11 @@ fn wire(app: &Rc<RefCell<App>>) {
                 s.ui.search.focus().ok();
             }
             "Escape" => {
+                if s.talk.playing.take().is_some() {
+                    s.note("SCENES STOPPED");
+                    return;
+                }
+                s.ui.hide_answer();
                 if s.cam.is_some() {
                     s.untrack();
                     return;
@@ -2484,6 +2577,7 @@ pub fn start() -> Result<(), JsValue> {
         away_since: 0.0,
         file_mode: false,
         dossier_ring: None,
+        talk: talk::Talk::load(),
     }));
     {
         let mut a = app.borrow_mut();
@@ -2507,7 +2601,12 @@ pub fn start() -> Result<(), JsValue> {
     }
     APP.with(|s| *s.borrow_mut() = Some(app.clone()));
     wire(&app);
+    talk::wire(&app);
     wasm_bindgen_futures::spawn_local(load_places(app.clone()));
+    {
+        let a = app.clone();
+        wasm_bindgen_futures::spawn_local(async move { talk::refresh_voice(&a).await });
+    }
     wasm_bindgen_futures::spawn_local(poll(app.clone()));
 
     // The draw loop.

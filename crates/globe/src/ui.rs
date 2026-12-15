@@ -118,6 +118,9 @@ pub struct Ui {
     pub credit_btn: HtmlElement,
     pub search: HtmlInputElement,
     pub results: HtmlElement,
+    /// Plain-text answers to commands and Ask box questions.
+    pub answer: HtmlElement,
+    pub mic: HtmlElement,
     pub clock: HtmlElement,
     pub coords: HtmlElement,
     pub buttons: Vec<(String, HtmlElement)>,
@@ -169,13 +172,22 @@ impl Ui {
         let tc = el("div", "hud tc", "");
         let search: HtmlInputElement = doc().create_element("input").unwrap().dyn_into().unwrap();
         search.set_class_name("search");
-        search.set_placeholder("SEARCH PLACE OR LAT, LON   ( / )");
-        search.set_attribute("aria-label", "Search a place or coordinates").ok();
+        search.set_placeholder("SEARCH, OR TYPE A COMMAND: FLY TO TOKYO   ( / )");
+        search.set_attribute("aria-label", "Search a place, or type a command like fly to Tokyo").ok();
         search.set_attribute("autocomplete", "off").ok();
         search.set_attribute("spellcheck", "false").ok();
-        add(&tc, search.unchecked_ref());
+        let bar = el("div", "bar", "");
+        add(&bar, search.unchecked_ref());
+        let mic = el("button", "mic", "🎙");
+        mic.set_title("Talk to the globe");
+        mic.set_attribute("aria-label", "Talk to the globe").ok();
+        add(&bar, &mic);
+        add(&tc, &bar);
         let results = el("div", "results", "");
         add(&tc, &results);
+        let answer = el("div", "answer hidden", "");
+        answer.set_attribute("aria-live", "polite").ok();
+        add(&tc, &answer);
         add(root, &tc);
 
         // Top right: clock, coordinates, buttons.
@@ -205,7 +217,9 @@ impl Ui {
         add(&tr, &row);
         // Second row: the Phase 3 drawers and the replay file.
         let row2 = el("div", "tools", "");
-        for (key, text) in [("passes", "PASSES"), ("dossiers", "DOSSIERS"), ("away", "WHILE AWAY")] {
+        for (key, text) in
+            [("passes", "PASSES"), ("dossiers", "DOSSIERS"), ("away", "WHILE AWAY"), ("voice", "VOICE & ASK"), ("scenes", "SCENES")]
+        {
             let b = el("button", "btn", text);
             b.set_attribute("data-key", key).ok();
             add(&row2, &b);
@@ -336,6 +350,8 @@ impl Ui {
             credit_btn,
             search,
             results,
+            answer,
+            mic,
             clock,
             coords,
             buttons,
@@ -357,6 +373,222 @@ impl Ui {
             time_range,
             file_input,
             replay_chip,
+        }
+    }
+
+    /// Shows an answer card under the command bar. Everything is plain text.
+    pub fn show_answer(&self, text: &str, source: &str, acts: &[(&str, &str)]) {
+        clear(&self.answer);
+        set_class(&self.answer, "hidden", false);
+        let x = el("button", "x", "✕");
+        x.set_attribute("data-act", "close-answer").ok();
+        x.set_attribute("aria-label", "Close").ok();
+        add(&self.answer, &x);
+        add(&self.answer, &el("p", "atext", text));
+        if !source.is_empty() {
+            add(&self.answer, &el("div", "asrc", &format!("SOURCE · {}", source.to_uppercase())));
+        }
+        if !acts.is_empty() {
+            let row = el("div", "arow", "");
+            for (act, label) in acts {
+                let b = el("button", "btn small", label);
+                b.set_attribute("data-talk", act).ok();
+                add(&row, &b);
+            }
+            add(&self.answer, &row);
+        }
+    }
+
+    pub fn hide_answer(&self) {
+        set_class(&self.answer, "hidden", true);
+    }
+
+    /// Voice and Ask: local speech models, the Ask box switch and its optional model.
+    pub fn show_voice_panel(&self, voice: Option<&serde_json::Value>, ask: Option<&serde_json::Value>, ask_on: bool) {
+        self.drawer_head("VOICE AND ASK");
+        add(&self.drawer, &el("p", "dim", "Everything here runs on this computer. Models download once from Hugging Face, are checked against a fingerprint, and can be deleted any time. No account, no key."));
+        let built = voice.and_then(|v| v.get("built")).and_then(|v| v.as_bool()) == Some(true);
+        add(&self.drawer, &el("div", "dhead", "SPEECH TO TEXT"));
+        if !built {
+            add(&self.drawer, &el("p", "", "This copy of the app was built without local voice. The mic button can still use the browser's speech service (it asks first, because Chrome sends audio to Google), and typed commands always work. The full Windows download includes local voice."));
+        } else if let Some(v) = voice {
+            if let Some(hw) = v.get("hardware").and_then(|h| h.as_str()) {
+                add(&self.drawer, &el("p", "dim", hw));
+            }
+            let rec = v.get("recommended").and_then(|r| r.as_str()).unwrap_or("");
+            let active = v.get("active").and_then(|r| r.as_str()).unwrap_or("");
+            let dl = v.get("downloading").and_then(|d| d.as_object());
+            for m in v.get("models").and_then(|m| m.as_array()).cloned().unwrap_or_default() {
+                let s = |k: &str| m.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let id = s("id");
+                let installed = m.get("installed").and_then(|x| x.as_bool()) == Some(true);
+                let r = el("div", &format!("crow {}", if id == active { "good" } else { "neutral" }), "");
+                let top = el("div", "ttitle", "");
+                let tag = if id == active {
+                    "IN USE"
+                } else if id == rec {
+                    "SUGGESTED"
+                } else {
+                    ""
+                };
+                add(&top, &el("span", "dist", tag));
+                add(&top, &el("span", "", &s("name")));
+                add(&r, &top);
+                add(
+                    &r,
+                    &el(
+                        "div",
+                        "prov",
+                        &format!(
+                            "{} · {} MB · {} · {}",
+                            s("langs"),
+                            m.get("size_mb").and_then(|x| x.as_f64()).unwrap_or(0.0).round(),
+                            s("license"),
+                            s("note")
+                        ),
+                    ),
+                );
+                let row = el("div", "arow", "");
+                let busy = dl.and_then(|d| d.get("id")).and_then(|x| x.as_str()) == Some(id.as_str());
+                if busy {
+                    let pct = dl.and_then(|d| d.get("pct")).and_then(|x| x.as_f64()).unwrap_or(0.0);
+                    add(&row, &el("span", "dim", &format!("DOWNLOADING · {pct:.0}%")));
+                } else if installed {
+                    if id != active {
+                        let b = el("button", "btn small", "USE");
+                        b.set_attribute("data-talk", "voice-use").ok();
+                        b.set_attribute("data-id", &id).ok();
+                        add(&row, &b);
+                    }
+                    let b = el("button", "btn small", "DELETE");
+                    b.set_attribute("data-talk", "voice-del").ok();
+                    b.set_attribute("data-id", &id).ok();
+                    add(&row, &b);
+                } else {
+                    let b = el("button", "btn small", "DOWNLOAD");
+                    b.set_attribute("data-talk", "voice-get").ok();
+                    b.set_attribute("data-id", &id).ok();
+                    add(&row, &b);
+                }
+                let lic = s("license_url");
+                if lic.starts_with("https://") {
+                    let a = el("a", "btn small", "LICENSE ↗");
+                    a.set_attribute("href", &lic).ok();
+                    a.set_attribute("target", "_blank").ok();
+                    a.set_attribute("rel", "noopener noreferrer").ok();
+                    add(&row, &a);
+                }
+                add(&r, &row);
+                add(&self.drawer, &r);
+            }
+            if let Some(e) = dl.and_then(|d| d.get("error")).and_then(|x| x.as_str()) {
+                add(&self.drawer, &el("p", "bad", e));
+            }
+            if !active.is_empty() {
+                let b = el("button", "btn", "3-SECOND MIC TEST");
+                b.set_attribute("data-talk", "voice-test").ok();
+                add(&self.drawer, &b);
+            }
+        }
+        add(&self.drawer, &el("div", "dhead", "VOICE OUT"));
+        add(&self.drawer, &el("p", "dim", "Spoken answers use your browser's own voice. Typed commands answer in text only."));
+
+        add(&self.drawer, &el("div", "dhead", "ASK BOX"));
+        add(&self.drawer, &el("p", "", "Ask questions like \"how many people live in Japan\". Answers come first from bundled country facts (Natural Earth, public domain) and what's on the globe, with the source shown."));
+        let b = el("button", if ask_on { "btn on" } else { "btn" }, if ask_on { "ASK BOX ON" } else { "ASK BOX OFF" });
+        b.set_attribute("data-talk", if ask_on { "ask-off" } else { "ask-on" }).ok();
+        add(&self.drawer, &b);
+        let ask_built = ask.and_then(|v| v.get("built")).and_then(|v| v.as_bool()) == Some(true);
+        if ask_built {
+            let a = ask.unwrap();
+            let s = |k: &str| a.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let installed = a.get("installed").and_then(|x| x.as_bool()) == Some(true);
+            let r = el("div", "crow neutral", "");
+            let top = el("div", "ttitle", "");
+            add(&top, &el("span", "dist", "OPTIONAL"));
+            add(&top, &el("span", "", &s("name")));
+            add(&r, &top);
+            add(
+                &r,
+                &el(
+                    "div",
+                    "prov",
+                    &format!(
+                        "{} MB · {} · ANSWERS MAY BE WRONG · NO INTERNET USED",
+                        a.get("size_mb").and_then(|x| x.as_f64()).unwrap_or(0.0).round(),
+                        s("license")
+                    ),
+                ),
+            );
+            let row = el("div", "arow", "");
+            if let Some(pct) = a.get("downloading").and_then(|d| d.get("pct")).and_then(|x| x.as_f64()) {
+                add(&row, &el("span", "dim", &format!("DOWNLOADING · {pct:.0}%")));
+            } else if installed {
+                let b = el("button", "btn small", "DELETE");
+                b.set_attribute("data-talk", "ask-del").ok();
+                add(&row, &b);
+            } else {
+                let b = el("button", "btn small", "DOWNLOAD");
+                b.set_attribute("data-talk", "ask-get").ok();
+                add(&row, &b);
+            }
+            add(&r, &row);
+            add(&self.drawer, &r);
+            if let Some(e) = a.get("downloading").and_then(|d| d.get("error")).and_then(|x| x.as_str()) {
+                add(&self.drawer, &el("p", "bad", e));
+            }
+        } else {
+            add(
+                &self.drawer,
+                &el(
+                    "p",
+                    "dim",
+                    "This copy has no local model for other questions. The full Windows download includes one you can add here.",
+                ),
+            );
+        }
+    }
+
+    /// Director mode: saved camera spots, played in order.
+    pub fn show_scenes(&self, scenes: &[crate::talk::Scene], playing: bool) {
+        self.drawer_head("SCENES · DIRECTOR MODE");
+        add(
+            &self.drawer,
+            &el(
+                "p",
+                "dim",
+                "Say or type \"save scene\" and a name to keep the current view. Play moves through them every 8 seconds. Esc stops.",
+            ),
+        );
+        let row = el("div", "arow", "");
+        let b = el("button", "btn small", if playing { "STOP" } else { "PLAY" });
+        b.set_attribute("data-talk", if playing { "scenes-stop" } else { "scenes-play" }).ok();
+        add(&row, &b);
+        let b = el("button", "btn small", "SAVE THIS VIEW");
+        b.set_attribute("data-talk", "scene-save").ok();
+        add(&row, &b);
+        add(&self.drawer, &row);
+        if scenes.is_empty() {
+            add(&self.drawer, &el("div", "empty", "NO SCENES SAVED YET"));
+        }
+        for (i, s) in scenes.iter().enumerate() {
+            let r = el("div", "crow neutral", "");
+            let top = el("div", "ttitle", "");
+            add(&top, &el("span", "dist", &format!("{}", i + 1)));
+            add(&top, &el("span", "", &s.name));
+            add(&r, &top);
+            add(&r, &el("div", "prov", &format!("{} · {}", globe_core::geo::format_lat_lon(s.lat, s.lon), MODES[s.mode.min(4)])));
+            let row = el("div", "arow", "");
+            let b = el("button", "btn small", "GO");
+            b.set_attribute("data-talk", "scene-go").ok();
+            b.set_attribute("data-id", &i.to_string()).ok();
+            add(&row, &b);
+            let b = el("button", "btn small", "DELETE");
+            b.set_attribute("data-talk", "scene-del").ok();
+            b.set_attribute("data-id", &i.to_string()).ok();
+            add(&row, &b);
+            add(&r, &row);
+            add(&self.drawer, &r);
         }
     }
 
@@ -616,7 +848,7 @@ impl Ui {
         }
     }
 
-    fn drawer_head(&self, title: &str) {
+    pub fn drawer_head(&self, title: &str) {
         clear(&self.drawer);
         set_class(&self.drawer, "hidden", false);
         let head = el("div", "chead", "");

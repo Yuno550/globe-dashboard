@@ -40,7 +40,7 @@ canvas.overlay:active { cursor: grabbing; }
 /* Corners */
 .hud { position: absolute; display: flex; flex-direction: column; gap: 8px; }
 .tl { top: 16px; left: 18px; }
-.tc { top: 16px; left: 50%; transform: translateX(-50%); width: min(420px, 40vw); }
+.tc { top: 16px; left: 50%; transform: translateX(-50%); width: min(460px, 40vw); }
 .tr { top: 16px; right: 18px; align-items: flex-end; }
 .brand { display: flex; gap: 8px; align-items: baseline; font-size: 18px; font-weight: 700; letter-spacing: 0.22em; color: var(--cyan); text-shadow: var(--glow); }
 .brand .logo { font-size: 16px; }
@@ -64,6 +64,19 @@ canvas.overlay:active { cursor: grabbing; }
 .search { width: 100%; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); color: var(--text); font: inherit; letter-spacing: 0.12em; outline: none; backdrop-filter: blur(6px); }
 .search:focus { border-color: var(--cyan); box-shadow: var(--glow); }
 .search::placeholder { color: var(--dim); }
+.bar { display: flex; gap: 6px; }
+.bar .search { flex: 1; }
+.mic { width: 38px; flex: none; background: var(--panel); border: 1px solid var(--line); color: var(--text); font-size: 15px; backdrop-filter: blur(6px); }
+.mic:hover, .mic:focus-visible { border-color: var(--cyan); }
+.mic.on { border-color: #ff5f6d; color: #ff5f6d; box-shadow: 0 0 12px rgba(255, 95, 109, 0.6); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 2px rgba(255, 95, 109, 0.2); } }
+.answer { position: relative; margin-top: 6px; padding: 10px 34px 10px 12px; background: rgba(4, 14, 20, 0.92); border: 1px solid var(--cyan); box-shadow: var(--glow); backdrop-filter: blur(8px); }
+.answer .x { position: absolute; top: 6px; right: 6px; }
+.answer .atext { margin: 0; color: var(--text); line-height: 1.5; letter-spacing: 0.02em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer .asrc { margin-top: 6px; color: var(--dim); font-size: 10px; letter-spacing: 0.14em; }
+.arow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.dhead { margin: 16px 0 6px; color: var(--cyan); font-size: 11px; letter-spacing: 0.18em; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.drawer p.bad { color: #ff8a80; }
 .results { display: flex; flex-direction: column; background: var(--panel); backdrop-filter: blur(8px); }
 .res { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border: 1px solid var(--line); border-top: 0; text-align: left; }
 .res:hover { background: rgba(54, 220, 255, 0.14); }

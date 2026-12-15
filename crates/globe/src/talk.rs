@@ -1,0 +1,768 @@
+//! The command bar, the Ask box, voice in and out, map notes and saved scenes.
+//!
+//! Typed and spoken commands go through the same plain-Rust parser
+//! (globe_core::command). Nothing here guesses with AI: the only AI is the
+//! optional local model behind the Ask box, and only when the user turns it on.
+//! Every answer is shown as plain text with where it came from.
+
+use crate::{distance_km, listen, net, now, search, sleep, storage_get, storage_set, ui, window, App, Target};
+use globe_core::command::{self, Command, Thing};
+use globe_core::facts::{self, Facts};
+use std::cell::RefCell;
+use std::rc::Rc;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+
+/// One saved camera spot for director mode.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scene {
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub zoom: f64,
+    pub hdg: f64,
+    pub tilt: f64,
+    pub mode: usize,
+}
+
+/// A note pinned on the map (the voice whiteboard).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub lat: f64,
+    pub lon: f64,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub struct Talk {
+    pub facts: Option<Facts>,
+    /// The Ask box answers questions. Off until the user turns it on.
+    pub ask_on: bool,
+    pub scenes: Vec<Scene>,
+    /// Director mode: which scene is showing and when to move on.
+    pub playing: Option<(usize, f64)>,
+    pub notes: Vec<Note>,
+    /// Recording from the microphone right now.
+    pub listening: bool,
+    pub stop_rec: bool,
+    /// The server's voice and Ask status, as last read.
+    pub voice: Option<serde_json::Value>,
+    pub ask_model: Option<serde_json::Value>,
+}
+
+const SCENE_MS: f64 = 8000.0;
+
+fn clean(s: &str, n: usize) -> String {
+    s.chars().filter(|c| !c.is_control() && *c != '|').take(n).collect::<String>().trim().to_string()
+}
+
+impl Talk {
+    pub fn load() -> Talk {
+        let mut t = Talk { ask_on: storage_get("gd_ask_on").as_deref() == Some("1"), ..Default::default() };
+        for line in storage_get("gd_scenes").unwrap_or_default().lines() {
+            let p: Vec<&str> = line.split('|').collect();
+            if p.len() == 7 {
+                let n: Vec<f64> = p[1..6].iter().filter_map(|x| x.parse().ok()).collect();
+                if n.len() == 5 && n.iter().all(|x| x.is_finite()) {
+                    t.scenes.push(Scene {
+                        name: clean(p[0], 40),
+                        lat: n[0],
+                        lon: n[1],
+                        zoom: n[2],
+                        hdg: n[3],
+                        tilt: n[4],
+                        mode: p[6].parse().unwrap_or(0).min(4),
+                    });
+                }
+            }
+        }
+        for line in storage_get("gd_notes").unwrap_or_default().lines() {
+            let p: Vec<&str> = line.splitn(3, '|').collect();
+            if let [la, lo, text] = p[..] {
+                if let (Ok(lat), Ok(lon)) = (la.parse::<f64>(), lo.parse::<f64>()) {
+                    t.notes.push(Note { lat, lon, text: clean(text, 120) });
+                }
+            }
+        }
+        t
+    }
+
+    pub(crate) fn save(&self) {
+        let s: Vec<String> = self
+            .scenes
+            .iter()
+            .map(|s| format!("{}|{:.5}|{:.5}|{:.3}|{:.1}|{:.1}|{}", s.name, s.lat, s.lon, s.zoom, s.hdg, s.tilt, s.mode))
+            .collect();
+        storage_set("gd_scenes", &s.join("\n"));
+        let n: Vec<String> = self.notes.iter().map(|n| format!("{:.5}|{:.5}|{}", n.lat, n.lon, n.text)).collect();
+        storage_set("gd_notes", &n.join("\n"));
+    }
+}
+
+/// Short names people say for big cities that the place list spells out.
+const NICKNAMES: &[(&str, &str)] = &[
+    ("nyc", "new york"),
+    ("new york city", "new york"),
+    ("la", "los angeles"),
+    ("sf", "san francisco"),
+    ("dc", "washington"),
+    ("philly", "philadelphia"),
+    ("vegas", "las vegas"),
+    ("rio", "rio de janeiro"),
+    ("uk", "united kingdom"),
+    ("usa", "united states"),
+    ("us", "united states"),
+    ("the us", "united states"),
+    ("america", "united states"),
+    ("uae", "united arab emirates"),
+];
+
+impl App {
+    /// A place by name or "lat, lon": where it is, a good zoom, and its name.
+    fn find_place(&self, q: &str) -> Option<(f64, f64, f64, String)> {
+        let q = q.trim().trim_end_matches(['?', '.', '!']).trim();
+        let q = NICKNAMES.iter().find(|(k, _)| *k == q.to_lowercase()).map(|(_, v)| *v).unwrap_or(q);
+        let hit = search::find(q, &self.countries, &self.states, &self.cities, 1).into_iter().next()?;
+        Some((hit.lat, hit.lon, hit.zoom, hit.name))
+    }
+
+    fn home(&self) -> (f64, f64, String) {
+        self.data.as_ref().map(|d| (d.home.lat, d.home.lon, d.home.name.clone())).unwrap_or((40.71, -74.01, "home".into()))
+    }
+
+    /// Shows an answer under the command bar, and says it out loud if it was asked out loud.
+    pub(crate) fn answer(&mut self, text: &str, source: &str, spoken: bool) {
+        self.ui.show_answer(text, source, &[]);
+        if spoken {
+            speak(text);
+        }
+    }
+
+    fn answer_with(&mut self, text: &str, source: &str, acts: &[(&str, &str)], spoken: bool) {
+        self.ui.show_answer(text, source, acts);
+        if spoken {
+            speak(text);
+        }
+    }
+
+    /// Runs a parsed command. Returns false when it needs the server (the Ask model).
+    fn run(&mut self, cmd: Command, spoken: bool) -> Option<String> {
+        let say = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+        match cmd {
+            Command::FlyTo(place) => match self.find_place(&place) {
+                Some((lat, lon, zoom, name)) => {
+                    self.fly_to(lat, lon, zoom);
+                    self.answer(&format!("Flying to {name}."), "", spoken);
+                }
+                None => self.answer(&format!("I couldn't find \"{}\" in the place list.", clean(&place, 60)), "", spoken),
+            },
+            Command::CountNear { what, place, km } => {
+                let (lat, lon, name) = match &place {
+                    Some(p) => match self.find_place(p) {
+                        Some((la, lo, _, n)) => (la, lo, n),
+                        None => {
+                            self.answer(&format!("I couldn't find \"{}\" in the place list.", clean(p, 60)), "", spoken);
+                            return None;
+                        }
+                    },
+                    None => self.home(),
+                };
+                let Some(d) = self.data.clone() else {
+                    self.answer("The live data hasn't arrived yet.", "", spoken);
+                    return None;
+                };
+                let near = |la: f64, lo: f64| distance_km(lat, lon, la, lo) <= km;
+                let t = now();
+                let (n, noun, src) = match what {
+                    Thing::Planes => (d.planes.iter().filter(|p| near(p.lat, p.lon)).count(), ("plane", "planes"), d.planes_source.clone()),
+                    Thing::Ships => (d.ships.iter().filter(|s| near(s.lat, s.lon)).count(), ("ship", "ships"), d.ships_source.clone()),
+                    Thing::Quakes => (
+                        d.events.iter().filter(|e| e.kind == "quake" && near(e.lat, e.lon)).count(),
+                        ("earthquake in the last day", "earthquakes in the last day"),
+                        "USGS".to_string(),
+                    ),
+                    Thing::Lightning => (
+                        d.strikes.iter().filter(|s| t - s[0] < 15.0 * 60_000.0 && near(s[1], s[2])).count(),
+                        ("lightning flash in the last 15 minutes", "lightning flashes in the last 15 minutes"),
+                        "NOAA GOES lightning".to_string(),
+                    ),
+                    Thing::Fires => (
+                        d.events
+                            .iter()
+                            .filter(|e| e.kind == "hazard" && e.title.to_lowercase().contains("fire") && near(e.lat, e.lon))
+                            .count(),
+                        ("wildfire", "wildfires"),
+                        "NASA EONET".to_string(),
+                    ),
+                };
+                let dist = crate::fmt::dist(km, self.miles());
+                let mut text = format!("{} within {dist} of {name} right now.", say(n, noun.0, noun.1));
+                if d.demo {
+                    text.push_str(" This is sample data.");
+                }
+                self.open_near(lat, lon, &name, km);
+                self.fly_to(lat, lon, self.view.zoom.max(5.0));
+                self.answer(&text, &src, spoken);
+            }
+            Command::BiggestQuake { hours } => {
+                let Some(d) = &self.data else { return None };
+                let since = now() - hours * 3_600_000.0;
+                let best = d
+                    .events
+                    .iter()
+                    .filter(|e| e.kind == "quake" && e.t >= since)
+                    .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap_or(std::cmp::Ordering::Equal))
+                    .cloned();
+                let span = if hours <= 24.0 { "today".to_string() } else { format!("in the last {} days", (hours / 24.0).round()) };
+                match best {
+                    Some(e) => {
+                        let mag = e.value.map(|m| format!("M{m:.1}")).unwrap_or_default();
+                        let ago = crate::fmt::ago(now(), e.t);
+                        let text = format!("The biggest quake {span} is {mag}, {}, {ago}.", e.place.trim());
+                        let src = e.source.clone();
+                        self.select(&e.id, true);
+                        self.answer(&text, &src, spoken);
+                    }
+                    None => self.answer(&format!("No earthquakes on the globe {span}."), "USGS", spoken),
+                }
+            }
+            Command::LatestKev => {
+                let Some(d) = &self.data else { return None };
+                let kev = d.side.iter().filter(|s| s.source == "CISA KEV").max_by(|a, b| a.t.partial_cmp(&b.t).unwrap()).cloned();
+                match kev {
+                    Some(k) => {
+                        let text =
+                            format!("Newest on CISA's must-fix list: {}, {}. Added {}.", k.title, k.sub, crate::fmt::ago(now(), k.t));
+                        self.answer(&text, "CISA KEV", spoken);
+                    }
+                    None => self.answer("Nothing new on CISA's must-fix list this week.", "CISA KEV", spoken),
+                }
+            }
+            Command::Mode(m) => {
+                self.set_mode(m as usize);
+                self.answer(&format!("Switched to {}.", ui::MODES[self.mode].to_lowercase()), "", spoken);
+            }
+            Command::Layer { key, on } => {
+                if self.off.contains(key) == on {
+                    self.toggle_layer(key);
+                }
+                let name = ui::LAYERS.iter().find(|l| l.0 == key).map(|l| l.1).unwrap_or(key);
+                self.answer(&format!("{} {}.", name, if on { "on" } else { "off" }), "", spoken);
+            }
+            Command::Zoom(f) => {
+                let (la, lo, z) = (self.view.lat, self.view.lon, self.view.zoom);
+                self.fly_to(la, lo, z * f);
+                self.ui.hide_answer();
+            }
+            Command::Reset => {
+                self.reset();
+                self.ui.hide_answer();
+            }
+            Command::Home => {
+                let (la, lo, _) = self.home();
+                self.fly_to(la, lo, self.view.zoom.max(6.0));
+                self.ui.hide_answer();
+            }
+            Command::Spin(on) => {
+                self.spin = on;
+                if let Some(b) = self.ui.button("spin") {
+                    ui::set_class(b, "on", on);
+                }
+                self.ui.hide_answer();
+            }
+            Command::Quiet(q) => {
+                self.set_quiet(q);
+                self.ui.hide_answer();
+            }
+            Command::Track(name) => {
+                let q = name.trim().to_lowercase().replace(' ', "");
+                let Some(d) = &self.data else { return None };
+                let plane = d.planes.iter().find(|p| p.cs.trim().to_lowercase() == q || p.id.to_lowercase() == q).map(|p| p.id.clone());
+                let ship = d.ships.iter().find(|s| s.name.trim().to_lowercase().replace(' ', "") == q || s.id == q).map(|s| s.id.clone());
+                if let Some(id) = plane {
+                    self.select_plane(&id, false);
+                    self.track(Target::Plane(id));
+                    self.ui.hide_answer();
+                } else if let Some(id) = ship {
+                    self.select_ship(&id, false);
+                    self.track(Target::Ship(id));
+                    self.ui.hide_answer();
+                } else {
+                    self.answer(&format!("No plane or ship called \"{}\" on the globe right now.", clean(&name, 30)), "", spoken);
+                }
+            }
+            Command::StopTracking => {
+                self.untrack();
+                self.ui.hide_answer();
+            }
+            Command::Cam(mode) => {
+                if self.sel_plane.is_none() {
+                    if let Some(Target::Plane(id)) = self.target.clone() {
+                        self.sel_plane = Some(id);
+                    }
+                }
+                if self.sel_plane.is_some() {
+                    self.start_cam(mode);
+                    self.ui.hide_answer();
+                } else {
+                    self.answer("Pick a plane first, or say \"track\" and its call sign.", "", spoken);
+                }
+            }
+            Command::SaveScene(name) => {
+                let v = &self.view;
+                let name = if name.trim().is_empty() { format!("Scene {}", self.talk.scenes.len() + 1) } else { clean(&name, 40) };
+                let sc = Scene { name: name.clone(), lat: v.lat, lon: v.lon, zoom: v.zoom, hdg: v.hdg, tilt: v.tilt, mode: self.mode };
+                self.talk.scenes.retain(|s| s.name.to_lowercase() != name.to_lowercase());
+                self.talk.scenes.push(sc);
+                self.talk.scenes.truncate(30);
+                self.talk.save();
+                let n = self.talk.scenes.len();
+                self.answer(&format!("Saved \"{name}\". {n} scene{} saved.", if n == 1 { "" } else { "s" }), "", spoken);
+            }
+            Command::PlayScenes => {
+                if self.talk.scenes.is_empty() {
+                    self.answer("No scenes saved yet. Say \"save scene\" and a name.", "", spoken);
+                } else {
+                    self.talk.playing = Some((usize::MAX, 0.0));
+                    self.answer("Playing your scenes. Say \"stop scenes\" or press Esc to stop.", "", spoken);
+                }
+            }
+            Command::StopScenes => {
+                self.talk.playing = None;
+                self.ui.hide_answer();
+            }
+            Command::Note(text) => {
+                let (la, lo) = (self.view.lat, self.view.lon);
+                self.talk.notes.push(Note { lat: la, lon: lo, text: clean(&text, 120) });
+                if self.talk.notes.len() > 50 {
+                    self.talk.notes.remove(0);
+                }
+                self.talk.save();
+                self.answer("Pinned your note here. Say \"clear notes\" to remove them.", "", spoken);
+            }
+            Command::ClearNotes => {
+                self.talk.notes.clear();
+                self.talk.save();
+                self.answer("Notes cleared.", "", spoken);
+            }
+            Command::Help => {
+                let text = format!("Try: {}.", command::HELP.join(" · "));
+                self.answer(&text, "", false);
+            }
+            Command::Ask(q) => return self.ask(&q, spoken),
+            Command::Unknown(q) => {
+                // Not a command: treat it as a place search, like before.
+                if let Some(h) = self
+                    .hits
+                    .first()
+                    .cloned()
+                    .or_else(|| search::find(&q, &self.countries, &self.states, &self.cities, 1).into_iter().next())
+                {
+                    self.fly_to(h.lat, h.lon, h.zoom);
+                    self.ui.hide_answer();
+                } else if self.talk.ask_on {
+                    return self.ask(&q, spoken);
+                } else {
+                    self.answer("I didn't catch that. Type \"help\" to see what I understand.", "", spoken);
+                }
+            }
+        }
+        None
+    }
+
+    /// Layer 1 of the Ask box: bundled facts. Returns the question when it
+    /// should go on to the local model (Layer 2), if that's switched on.
+    fn ask(&mut self, q: &str, spoken: bool) -> Option<String> {
+        if !self.talk.ask_on {
+            self.answer_with(
+                "The Ask box is off. Turn it on to get answers from country facts, and from a small local model if you add one.",
+                "",
+                &[("ask-on", "TURN ON")],
+                spoken,
+            );
+            return None;
+        }
+        if let Some(a) = self.talk.facts.as_ref().and_then(|f| f.answer(q)) {
+            self.answer(&a.text, &a.source, spoken);
+            return None;
+        }
+        let model_ready = self.talk.ask_model.as_ref().and_then(|v| v.get("ready")).and_then(|v| v.as_bool()) == Some(true);
+        if model_ready {
+            self.ui.show_answer("Thinking on this computer…", "", &[]);
+            return Some(q.to_string());
+        }
+        self.answer_with(
+            "I only know country facts and what's on the globe. Add the small local model in Voice and Ask to answer other questions.",
+            facts::SOURCE,
+            &[("voice-panel", "VOICE AND ASK")],
+            spoken,
+        );
+        None
+    }
+
+    /// Director mode: moves to the next saved scene every few seconds.
+    pub(crate) fn tick_scenes(&mut self, t: f64) {
+        let Some((i, next)) = self.talk.playing else { return };
+        if t < next {
+            return;
+        }
+        let n = self.talk.scenes.len();
+        if n == 0 {
+            self.talk.playing = None;
+            return;
+        }
+        let i = if i == usize::MAX { 0 } else { (i + 1) % n };
+        let s = self.talk.scenes[i].clone();
+        self.set_mode(s.mode);
+        self.fly_full(s.lat, s.lon, s.zoom, s.hdg, s.tilt);
+        self.note(&format!("SCENE {} OF {} · {}", i + 1, n, s.name.to_uppercase()));
+        self.talk.playing = Some((i, t + SCENE_MS));
+    }
+}
+
+/// Runs what was typed or said. Async only when the local model has to answer.
+pub fn submit(app: &Rc<RefCell<App>>, text: &str, spoken: bool) {
+    let text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let cmd = command::parse(text);
+    let pending = app.borrow_mut().run(cmd, spoken);
+    if let Some(q) = pending {
+        wasm_bindgen_futures::spawn_local(ask_model(app.clone(), q, spoken));
+    }
+}
+
+async fn ask_model(app: Rc<RefCell<App>>, q: String, spoken: bool) {
+    let body = serde_json::json!({ "q": q }).to_string();
+    let r = net::post_body("/api/ask", "application/json", body.as_bytes()).await;
+    let mut a = app.borrow_mut();
+    match r {
+        Ok((200, b)) => {
+            let v: serde_json::Value = serde_json::from_str(&b).unwrap_or_default();
+            let text = v.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string();
+            let src = v.get("source").and_then(|t| t.as_str()).unwrap_or("local model").to_string();
+            let text = if text.is_empty() { "The local model gave no answer.".to_string() } else { text };
+            // Plain text only, with the warning the model's answers always carry.
+            a.answer(&format!("{text} (May be wrong: a small model on this computer wrote this.)"), &src, spoken);
+        }
+        _ => a.answer("The local model didn't answer. Check Voice and Ask in Tools.", "", spoken),
+    }
+}
+
+/// Says text with the browser's own voice (on this computer for most systems).
+pub fn speak(text: &str) {
+    let Ok(synth) = window().speech_synthesis() else { return };
+    let Ok(u) = web_sys::SpeechSynthesisUtterance::new_with_text(text) else { return };
+    u.set_rate(1.05);
+    synth.cancel();
+    synth.speak(&u);
+}
+
+// ---------------------------------------------------------------- voice in
+
+/// Linear resampling to 16 kHz mono, which the speech models expect.
+pub fn to_16k(input: &[f32], rate: f64) -> Vec<f32> {
+    if (rate - 16_000.0).abs() < 1.0 || input.is_empty() {
+        return input.to_vec();
+    }
+    let step = rate / 16_000.0;
+    let n = (input.len() as f64 / step) as usize;
+    (0..n)
+        .map(|i| {
+            let x = i as f64 * step;
+            let j = x.floor() as usize;
+            let f = (x - j as f64) as f32;
+            let a = input[j.min(input.len() - 1)];
+            let b = input[(j + 1).min(input.len() - 1)];
+            a + (b - a) * f
+        })
+        .collect()
+}
+
+/// Records from the microphone until `max_ms` passes or the user presses
+/// the mic again. Audio stays in memory and goes only to our own server.
+pub async fn record(app: &Rc<RefCell<App>>, max_ms: f64) -> Result<Vec<f32>, String> {
+    let err = |e: JsValue| e.as_string().unwrap_or_else(|| "microphone error".into());
+    let md = window().navigator().media_devices().map_err(|_| "This browser can't use a microphone here.".to_string())?;
+    let c = web_sys::MediaStreamConstraints::new();
+    c.set_audio(&JsValue::TRUE);
+    let p = md.get_user_media_with_constraints(&c).map_err(err)?;
+    let stream: web_sys::MediaStream =
+        wasm_bindgen_futures::JsFuture::from(p).await.map_err(|_| "The microphone wasn't allowed.".to_string())?.dyn_into().map_err(err)?;
+    let ctx = web_sys::AudioContext::new().map_err(err)?;
+    let rate = ctx.sample_rate() as f64;
+    let src = ctx.create_media_stream_source(&stream).map_err(err)?;
+    let proc =
+        ctx.create_script_processor_with_buffer_size_and_number_of_input_channels_and_number_of_output_channels(4096, 1, 1).map_err(err)?;
+    let buf = Rc::new(RefCell::new(Vec::<f32>::new()));
+    let b2 = buf.clone();
+    let cb = Closure::<dyn FnMut(web_sys::AudioProcessingEvent)>::new(move |e: web_sys::AudioProcessingEvent| {
+        if let Ok(ib) = e.input_buffer() {
+            if let Ok(ch) = ib.get_channel_data(0) {
+                b2.borrow_mut().extend_from_slice(&ch);
+            }
+        }
+    });
+    proc.set_onaudioprocess(Some(cb.as_ref().unchecked_ref()));
+    let s_node: &web_sys::AudioNode = src.as_ref();
+    s_node.connect_with_audio_node(proc.as_ref()).map_err(err)?;
+    let p_node: &web_sys::AudioNode = proc.as_ref();
+    p_node.connect_with_audio_node(ctx.destination().as_ref()).map_err(err)?;
+    let t0 = now();
+    app.borrow_mut().talk.stop_rec = false;
+    while now() - t0 < max_ms && !app.borrow().talk.stop_rec {
+        sleep(100).await;
+    }
+    proc.set_onaudioprocess(None);
+    drop(cb);
+    for t in stream.get_tracks().iter() {
+        if let Ok(t) = t.dyn_into::<web_sys::MediaStreamTrack>() {
+            t.stop();
+        }
+    }
+    ctx.close().ok();
+    let samples = buf.borrow().clone();
+    Ok(to_16k(&samples, rate))
+}
+
+fn f32_bytes(s: &[f32]) -> Vec<u8> {
+    s.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// Sends 16 kHz audio to the server's local speech model and returns the words.
+pub async fn transcribe(samples: &[f32]) -> Result<String, String> {
+    match net::post_body("/api/voice/stt", "application/octet-stream", &f32_bytes(samples)).await? {
+        (200, b) => {
+            let v: serde_json::Value = serde_json::from_str(&b).map_err(|_| "bad answer".to_string())?;
+            Ok(v.get("text").and_then(|t| t.as_str()).unwrap_or("").trim().to_string())
+        }
+        (_, b) => Err(if b.len() < 200 { b } else { "The speech model failed.".into() }),
+    }
+}
+
+/// The mic button: local model if one is installed, otherwise the browser's
+/// speech service (after a one-time warning), otherwise the typed bar.
+pub async fn listen_once(app: Rc<RefCell<App>>) {
+    if app.borrow().talk.listening {
+        app.borrow_mut().talk.stop_rec = true;
+        return;
+    }
+    refresh_voice(&app).await;
+    let local = app.borrow().talk.voice.as_ref().and_then(|v| v.get("ready")).and_then(|v| v.as_bool()) == Some(true);
+    if local {
+        set_listening(&app, true);
+        let r = record(&app, 8000.0).await;
+        set_listening(&app, false);
+        match r {
+            Ok(s) if s.len() > 4000 => {
+                app.borrow().ui.show_answer("Listening done. Working out the words on this computer…", "", &[]);
+                match transcribe(&s).await {
+                    Ok(t) if !t.is_empty() => {
+                        app.borrow().ui.search.set_value(&t);
+                        submit(&app, &t, true);
+                    }
+                    Ok(_) => app.borrow_mut().answer("I didn't hear any words.", "", false),
+                    Err(e) => app.borrow_mut().answer(&format!("Speech model error: {e}"), "", false),
+                }
+            }
+            Ok(_) => app.borrow_mut().answer("That was too short. Press the mic, talk, then press it again.", "", false),
+            Err(e) => app.borrow_mut().answer(&e, "", false),
+        }
+        return;
+    }
+    if !has_web_speech() {
+        app.borrow_mut().answer_with(
+            "No speech model is installed and this browser has no speech service. You can type commands, or add a free local model in Voice and Ask.",
+            "",
+            &[("voice-panel", "VOICE AND ASK")],
+            false,
+        );
+        return;
+    }
+    if storage_get("gd_webspeech_ok").as_deref() != Some("1") {
+        app.borrow_mut().answer_with(
+            "No local speech model yet. The browser's speech service can listen instead, but Chrome sends your voice to Google (Safari to Apple). A free local model keeps it on this computer.",
+            "",
+            &[("webspeech-ok", "USE BROWSER SPEECH"), ("voice-panel", "GET LOCAL MODEL")],
+            false,
+        );
+        return;
+    }
+    web_speech(app);
+}
+
+fn has_web_speech() -> bool {
+    let w = window();
+    ["SpeechRecognition", "webkitSpeechRecognition"]
+        .iter()
+        .any(|k| js_sys::Reflect::get(&w, &JsValue::from_str(k)).is_ok_and(|v| v.is_function()))
+}
+
+/// The browser's speech service (not on this computer in most browsers).
+pub fn web_speech(app: Rc<RefCell<App>>) {
+    let w = window();
+    let ctor = ["SpeechRecognition", "webkitSpeechRecognition"]
+        .iter()
+        .find_map(|k| js_sys::Reflect::get(&w, &JsValue::from_str(k)).ok().filter(|v| v.is_function()));
+    let Some(ctor) = ctor else { return };
+    let Ok(rec) = js_sys::Reflect::construct(ctor.unchecked_ref(), &js_sys::Array::new()) else { return };
+    let set = |k: &str, v: &JsValue| {
+        js_sys::Reflect::set(&rec, &JsValue::from_str(k), v).ok();
+    };
+    set("lang", &JsValue::from_str(&window().navigator().language().unwrap_or_else(|| "en-US".into())));
+    set("interimResults", &JsValue::FALSE);
+    set("maxAlternatives", &JsValue::from_f64(1.0));
+    let a = app.clone();
+    let on_result = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| {
+        // event.results[0][0].transcript
+        let text = js_sys::Reflect::get(&e, &"results".into())
+            .and_then(|r| js_sys::Reflect::get(&r, &0.into()))
+            .and_then(|r| js_sys::Reflect::get(&r, &0.into()))
+            .and_then(|r| js_sys::Reflect::get(&r, &"transcript".into()))
+            .ok()
+            .and_then(|t| t.as_string())
+            .unwrap_or_default();
+        if !text.is_empty() {
+            a.borrow().ui.search.set_value(&text);
+            submit(&a, &text, true);
+        }
+    });
+    let a = app.clone();
+    let on_end = Closure::<dyn FnMut(JsValue)>::new(move |_| set_listening(&a, false));
+    set("onresult", on_result.as_ref());
+    set("onend", on_end.as_ref());
+    set("onerror", on_end.as_ref());
+    on_result.forget();
+    on_end.forget();
+    if let Ok(start) = js_sys::Reflect::get(&rec, &"start".into()) {
+        if let Ok(f) = start.dyn_into::<js_sys::Function>() {
+            if f.call0(&rec).is_ok() {
+                set_listening(&app, true);
+            }
+        }
+    }
+}
+
+fn set_listening(app: &Rc<RefCell<App>>, on: bool) {
+    let mut a = app.borrow_mut();
+    a.talk.listening = on;
+    ui::set_class(&a.ui.mic, "on", on);
+    a.ui.mic.set_title(if on { "Listening… press again to stop" } else { "Talk to the globe" });
+    if on {
+        a.ui.show_answer("Listening…", "", &[]);
+    }
+}
+
+/// Reads what the server can do for voice and the Ask model.
+pub async fn refresh_voice(app: &Rc<RefCell<App>>) {
+    let v = match net::get_text("/api/voice/status").await {
+        Ok((200, b)) => serde_json::from_str(&b).ok(),
+        _ => None,
+    };
+    let m = match net::get_text("/api/ask/status").await {
+        Ok((200, b)) => serde_json::from_str(&b).ok(),
+        _ => None,
+    };
+    let mut a = app.borrow_mut();
+    a.talk.voice = v;
+    a.talk.ask_model = m;
+}
+
+/// The Voice and Ask drawer.
+pub async fn open_panel(app: Rc<RefCell<App>>) {
+    refresh_voice(&app).await;
+    let a = app.borrow();
+    a.ui.show_voice_panel(a.talk.voice.as_ref(), a.talk.ask_model.as_ref(), a.talk.ask_on);
+}
+
+/// Model download, delete and the 3-second mic test, then redraws the panel.
+pub async fn model_action(app: Rc<RefCell<App>>, act: String, id: String) {
+    let path = match act.as_str() {
+        "voice-get" => format!("/api/voice/download?id={}", net::encode(&id)),
+        "voice-del" => format!("/api/voice/delete?id={}", net::encode(&id)),
+        "voice-use" => format!("/api/voice/use?id={}", net::encode(&id)),
+        "ask-get" => "/api/ask/download".to_string(),
+        "ask-del" => "/api/ask/delete".to_string(),
+        "voice-test" => {
+            app.borrow().ui.show_answer("Mic test: say something for 3 seconds…", "", &[]);
+            set_listening(&app, true);
+            let r = record(&app, 3000.0).await;
+            set_listening(&app, false);
+            let msg = match r {
+                Ok(s) => {
+                    let peak = s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+                    if peak < 0.01 {
+                        "Mic test: I heard almost nothing. Check the microphone in your system settings.".to_string()
+                    } else {
+                        match transcribe(&s).await {
+                            Ok(t) if !t.is_empty() => format!("Mic test heard: \"{}\"", clean(&t, 200)),
+                            Ok(_) => "Mic test: sound came through, but no words were recognised.".into(),
+                            Err(e) => format!("Mic test: sound came through. The speech model said: {e}"),
+                        }
+                    }
+                }
+                Err(e) => format!("Mic test: {e}"),
+            };
+            app.borrow_mut().answer(&msg, "", false);
+            return;
+        }
+        _ => return,
+    };
+    if act.ends_with("-del") && !window().confirm_with_message("Delete this model from this computer?").unwrap_or(false) {
+        return;
+    }
+    let r = net::post(&path).await;
+    if let Ok((code, body)) = r {
+        if code != 200 {
+            app.borrow_mut().note(&clean(&body.to_uppercase(), 90));
+        }
+    }
+    // Downloads run on the server; keep the panel fresh while one is going.
+    for _ in 0..600 {
+        open_panel(app.clone()).await;
+        let busy = {
+            let a = app.borrow();
+            let dl = |v: &Option<serde_json::Value>| v.as_ref().and_then(|v| v.get("downloading")).is_some_and(|d| !d.is_null());
+            dl(&a.talk.voice) || dl(&a.talk.ask_model)
+        };
+        if !busy || a_panel_closed(&app) {
+            break;
+        }
+        sleep(1500).await;
+    }
+}
+
+fn a_panel_closed(app: &Rc<RefCell<App>>) -> bool {
+    app.borrow().ui.drawer.class_list().contains("hidden")
+}
+
+/// Wires the mic button.
+pub fn wire(app: &Rc<RefCell<App>>) {
+    let mic = app.borrow().ui.mic.clone();
+    let a = app.clone();
+    listen::<web_sys::MouseEvent>(mic.as_ref(), "click", move |e| {
+        e.stop_propagation();
+        wasm_bindgen_futures::spawn_local(listen_once(a.clone()));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resamples_48k_to_16k() {
+        let x: Vec<f32> = (0..48_000).map(|i| (i as f32 / 48_000.0)).collect();
+        let y = to_16k(&x, 48_000.0);
+        assert_eq!(y.len(), 16_000);
+        assert!((y[8000] - 0.5).abs() < 0.001);
+        assert_eq!(to_16k(&x[..10], 16_000.0).len(), 10);
+    }
+
+    #[test]
+    fn notes_and_scenes_drop_bars_and_control_characters() {
+        assert_eq!(clean("a|b\nc", 10), "abc");
+        assert_eq!(clean("  x  ", 10), "x");
+    }
+}
