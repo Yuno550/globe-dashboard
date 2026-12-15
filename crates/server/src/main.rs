@@ -54,7 +54,7 @@ async fn main() {
     let store = Arc::new(Store::default());
     let wake = Arc::new(Notify::new());
     let hist_path = cfg.data_dir.join("history.json");
-    let hist = if cfg.demo { history::History::default() } else { history::History::load(&hist_path) };
+    let hist = if cfg.demo { history::History::default() } else { history::load(&hist_path) };
     let app =
         Arc::new(App { cfg: cfg.clone(), store: store.clone(), wake: wake.clone(), started: util::now_ms(), history: Mutex::new(hist) });
     let fx = Fetcher::new(&cfg.contact);

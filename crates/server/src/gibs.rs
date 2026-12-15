@@ -163,11 +163,10 @@ pub fn cloud_ready(c: &Config) -> Vec<f64> {
     v
 }
 
-/// One cloud picture by its index in GlobeData.clouds ("clouds-3").
+/// One cloud picture by its time in ms ("clouds-1765800000000"). Only saved frames are served.
 pub fn cloud_by_name(c: &Config, name: &str) -> Option<PathBuf> {
-    let i: usize = name.strip_prefix("clouds-")?.parse().ok()?;
-    let t = *cloud_ready(c).get(i)?;
-    Some(cloud_path(c, t))
+    let t: i64 = name.strip_prefix("clouds-")?.parse().ok()?;
+    cloud_ready(c).iter().any(|x| *x as i64 == t).then(|| cloud_path(c, t as f64))
 }
 
 /// Fetches missing frames and deletes old ones while someone is looking. A frame

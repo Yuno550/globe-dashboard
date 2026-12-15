@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod breaker;
 pub mod geo;
 pub mod model;
+pub mod replay;
 
 #[cfg(feature = "feeds")]
 pub mod countries;

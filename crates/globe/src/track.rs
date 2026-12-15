@@ -17,6 +17,7 @@ pub enum Target {
     Plane(String),
     Sat(u64),
     Event(String),
+    Ship(String),
 }
 
 impl Target {
@@ -26,6 +27,7 @@ impl Target {
             Target::Plane(id) => format!("plane:{id}"),
             Target::Sat(id) => format!("sat:{id}"),
             Target::Event(id) => format!("event:{id}"),
+            Target::Ship(id) => format!("ship:{id}"),
         }
     }
 
@@ -38,6 +40,7 @@ impl Target {
             "plane" => Some(Target::Plane(id.to_string())),
             "sat" => id.parse().ok().map(Target::Sat),
             "event" => Some(Target::Event(id.to_string())),
+            "ship" => Some(Target::Ship(id.to_string())),
             _ => None,
         }
     }
@@ -70,12 +73,13 @@ impl Trails {
     }
 
     /// Drops trails that stopped updating, keeping the one being followed.
-    pub fn prune(&mut self, now: f64, keep: Option<&str>) {
-        self.map.retain(|k, v| Some(k.as_str()) == keep || v.last().is_some_and(|p| now - p.0 < TRAIL_TTL_MS));
-    }
-
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.map.len()
+    }
+
+    pub fn prune(&mut self, now: f64, keep: Option<&str>) {
+        self.map.retain(|k, v| Some(k.as_str()) == keep || v.last().is_some_and(|p| now - p.0 < TRAIL_TTL_MS));
     }
 }
 
@@ -125,6 +129,7 @@ mod tests {
         }
         assert_eq!(Target::parse("sat:abc"), None);
         assert_eq!(Target::parse("boat:1"), None);
+        assert_eq!(Target::parse("ship:230123000"), Some(Target::Ship("230123000".into())));
         assert_eq!(Target::parse("plane:"), None);
     }
 

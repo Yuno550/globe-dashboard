@@ -4,6 +4,7 @@ mod data;
 mod fmt;
 mod gl;
 mod labels;
+mod layers;
 mod motion;
 mod net;
 mod render;
@@ -14,7 +15,8 @@ mod view;
 
 use globe_core::alerts::Gate;
 use globe_core::geo::{distance_km, subsolar_point, to_vec, wrap_lon, Vec3};
-use globe_core::model::{Event, GlobeData, Plane};
+use globe_core::model::{Event, GlobeData, Plane, Ship};
+use globe_core::replay::{GlobeFile, History, Seen};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -42,6 +44,25 @@ enum Pick {
     Event(String),
     Sat(u64),
     Plane(String),
+    Ship(String),
+    /// "radio:ID", "poi:ID" or "vehicle:ID": shown on a card, not tracked.
+    Misc(String),
+}
+
+/// Playing back what showed up over a stretch of time.
+struct Replay {
+    events: Vec<(f64, Event)>,
+    from: f64,
+    to: f64,
+    t0: f64,
+    dur: f64,
+}
+
+impl Replay {
+    fn clock(&self, t: f64) -> f64 {
+        let k = ((t - self.t0) / self.dur).clamp(0.0, 1.0);
+        self.from + (self.to - self.from) * k
+    }
 }
 
 /// The Nearby circle: centre, size and what it is around.
@@ -122,6 +143,21 @@ struct App {
     since: Vec<String>,
     /// Screen boxes the HUD covers, so place names stay out from under panels.
     hud_boxes: Vec<[f64; 4]>,
+    sel_ship: Option<String>,
+    sel_misc: Option<String>,
+    wind: layers::WindField,
+    /// Cloud picture times asked for, and the one showing.
+    clouds_started: HashSet<i64>,
+    cloud_at: Option<i64>,
+    cloud_follow_latest: bool,
+    cloud_play: bool,
+    cloud_step_at: f64,
+    replay: Option<Replay>,
+    away: Vec<Seen>,
+    away_since: f64,
+    /// A .globe file is open: no live updates until the page is reloaded.
+    file_mode: bool,
+    dossier_ring: Option<(f64, f64, f64)>,
 }
 
 fn now() -> f64 {
@@ -229,6 +265,14 @@ fn short(s: &str, n: usize) -> String {
 }
 
 /// The raw-payload id for a plane: live ones are stored as "plane-HEX".
+fn ship_name(s: &Ship) -> String {
+    if s.name.trim().is_empty() {
+        format!("MMSI {}", s.id.trim_start_matches("sample-"))
+    } else {
+        s.name.trim().to_string()
+    }
+}
+
 fn plane_raw_id(id: &str) -> String {
     if id.starts_with("sample-") {
         id.to_string()
@@ -243,7 +287,17 @@ impl App {
     }
 
     fn event(&self, id: &str) -> Option<&Event> {
-        self.data.as_ref()?.events.iter().find(|e| e.id == id)
+        self.data
+            .as_ref()?
+            .events
+            .iter()
+            .find(|e| e.id == id)
+            .or_else(|| self.replay.as_ref()?.events.iter().map(|(_, e)| e).find(|e| e.id == id))
+            .or_else(|| self.away.iter().map(|s| &s.event).find(|e| e.id == id))
+    }
+
+    fn ship(&self, id: &str) -> Option<&Ship> {
+        self.data.as_ref()?.ships.iter().find(|s| s.id == id)
     }
 
     fn input(&mut self) {
@@ -280,6 +334,8 @@ impl App {
         self.hash_dirty = true;
         self.sel_sat = None;
         self.sel_plane = None;
+        self.sel_ship = None;
+        self.sel_misc = None;
         let tracking = self.target == Some(Target::Event(e.id.clone()));
         self.ui.show_event(&e, now(), tracking);
         if fly {
@@ -309,6 +365,7 @@ impl App {
             Target::Plane(id) => self.plane(id).map(|p| self.plane_pos(p, t)),
             Target::Sat(id) => d.sats.iter().find(|s| s.id == *id).and_then(|s| motion::along_track(&s.track, t)),
             Target::Event(id) => self.event(id).map(|e| (e.lat, e.lon)),
+            Target::Ship(id) => self.ship(id).map(|s| layers::ship_pos(s, t)),
         }
     }
 
@@ -321,6 +378,7 @@ impl App {
                 self.data.as_ref().and_then(|d| d.sats.iter().find(|s| s.id == *id)).map(|s| s.name.clone()).unwrap_or_default()
             }
             Some(Target::Event(id)) => self.event(id).map(|e| short(&e.title, 28)).unwrap_or_default(),
+            Some(Target::Ship(id)) => self.ship(id).map(|s| ship_name(s)).unwrap_or_default(),
             None => String::new(),
         }
     }
@@ -339,6 +397,7 @@ impl App {
                 Target::Plane(_) => self.view.zoom.max(7.0),
                 Target::Sat(_) => self.view.zoom.max(3.0),
                 Target::Event(_) => self.view.zoom.max(5.0),
+                Target::Ship(_) => self.view.zoom.max(7.0),
             };
             self.fly_to(lat, lon, z);
         }
@@ -362,6 +421,8 @@ impl App {
         let Some(pl) = self.plane(id).cloned() else { return };
         self.selected = None;
         self.sel_sat = None;
+        self.sel_ship = None;
+        self.sel_misc = None;
         self.sel_plane = Some(pl.id.clone());
         self.hash_dirty = true;
         self.ui.show_inspect(&self.inspect_plane(&pl));
@@ -404,7 +465,129 @@ impl App {
             tracking: self.target == Some(Target::Plane(pl.id.clone())),
             lat,
             lon,
+            links: vec![],
         }
+    }
+
+    fn select_ship(&mut self, id: &str, fly: bool) {
+        let Some(sh) = self.ship(id).cloned() else { return };
+        self.selected = None;
+        self.sel_sat = None;
+        self.sel_plane = None;
+        self.sel_misc = None;
+        self.sel_ship = Some(sh.id.clone());
+        self.hash_dirty = true;
+        self.ui.show_inspect(&self.inspect_ship(&sh));
+        if fly {
+            let (lat, lon) = layers::ship_pos(&sh, now());
+            let z = self.view.zoom.max(6.0);
+            self.fly_to(lat, lon, z);
+        }
+    }
+
+    fn inspect_ship(&self, sh: &Ship) -> ui::Inspect {
+        let t = now();
+        let (lat, lon) = layers::ship_pos(sh, t);
+        let miles = self.miles();
+        let home = self.data.as_ref().map(|d| (d.home.lat, d.home.lon)).unwrap_or_default();
+        let mut fields = vec![
+            ("TYPE".to_string(), sh.kind.to_uppercase()),
+            ("SPEED".to_string(), format!("{:.1} KT", sh.sog)),
+            ("COURSE".to_string(), format!("{:03.0}°", sh.cog.rem_euclid(360.0))),
+            ("MMSI".to_string(), sh.id.trim_start_matches("sample-").to_string()),
+            ("FROM HOME".to_string(), fmt::dist(distance_km(home.0, home.1, lat, lon), miles)),
+            ("POSITION".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
+        ];
+        if !sh.dest.is_empty() {
+            fields.push(("HEADED TO".to_string(), sh.dest.to_uppercase()));
+        }
+        ui::Inspect {
+            kind: "SHIP · AIS".into(),
+            mood: "plane".into(),
+            title: ship_name(sh),
+            sub: format!("Last report {}", fmt::ago(t, sh.t)),
+            fields,
+            note: "Between reports the page moves it along its course at its last speed, for up to 20 minutes.".into(),
+            prov: fmt::provenance(&sh.source, sh.t, false, t),
+            sample: sh.id.starts_with("sample-"),
+            raw: String::new(),
+            track: Target::Ship(sh.id.clone()).key(),
+            tracking: self.target == Some(Target::Ship(sh.id.clone())),
+            lat,
+            lon,
+            links: vec![],
+        }
+    }
+
+    /// A radio station, place near home, or train or bus: a card with no tracking.
+    fn select_misc(&mut self, key: &str) {
+        let Some(d) = &self.data else { return };
+        let Some((kind, id)) = key.split_once(':') else { return };
+        let t = now();
+        let info = match kind {
+            "radio" => d.radios.iter().find(|r| r.id == id).map(|r| ui::Inspect {
+                kind: "RADIO STATION".into(),
+                mood: "good".into(),
+                title: r.name.clone(),
+                sub: r.country.clone(),
+                fields: vec![
+                    ("TAGS".to_string(), short(&r.tags, 60).to_uppercase()),
+                    ("POSITION".to_string(), globe_core::geo::format_lat_lon(r.lat, r.lon)),
+                ],
+                note: "Listed in the Radio Browser directory. The globe only links to the station's own page; it never plays streams."
+                    .into(),
+                prov: fmt::provenance("Radio Browser", d.generated_at, false, t),
+                lat: r.lat,
+                lon: r.lon,
+                links: {
+                    let mut l = vec![];
+                    if r.link.starts_with("https://") {
+                        l.push((r.link.clone(), "STATION PAGE ↗".to_string()));
+                    }
+                    l
+                },
+                ..Default::default()
+            }),
+            "poi" => d.pois.iter().find(|p| p.id == id).map(|p| ui::Inspect {
+                kind: format!("{} · OPENSTREETMAP", p.kind.to_uppercase()),
+                mood: "neutral".into(),
+                title: if p.name.is_empty() { p.kind.clone() } else { p.name.clone() },
+                fields: vec![("POSITION".to_string(), globe_core::geo::format_lat_lon(p.lat, p.lon))],
+                prov: "© OpenStreetMap contributors (ODbL)".into(),
+                sample: p.id.starts_with("sample-"),
+                lat: p.lat,
+                lon: p.lon,
+                ..Default::default()
+            }),
+            "vehicle" => d.vehicles.iter().find(|v| v.id == id).map(|v| ui::Inspect {
+                kind: if v.system.to_lowercase().contains("subway") { "NYC SUBWAY · MTA".into() } else { "BOSTON BUS · MBTA".into() },
+                mood: "plane".into(),
+                title: if v.label.is_empty() { format!("Route {}", v.route) } else { v.label.clone() },
+                sub: v.status.clone(),
+                fields: vec![
+                    ("ROUTE".to_string(), v.route.to_uppercase()),
+                    ("POSITION".to_string(), globe_core::geo::format_lat_lon(v.lat, v.lon)),
+                ],
+                prov: fmt::provenance(
+                    if v.system.to_lowercase().contains("subway") { "MTA" } else { "MBTA" },
+                    v.t,
+                    v.id.starts_with("sample-"),
+                    t,
+                ),
+                sample: v.id.starts_with("sample-"),
+                lat: v.lat,
+                lon: v.lon,
+                ..Default::default()
+            }),
+            _ => None,
+        };
+        let Some(info) = info else { return };
+        self.selected = None;
+        self.sel_sat = None;
+        self.sel_plane = None;
+        self.sel_ship = None;
+        self.sel_misc = Some(key.to_string());
+        self.ui.show_inspect(&info);
     }
 
     fn select_sat(&mut self, id: u64) {
@@ -424,6 +607,11 @@ impl App {
         if let Some(v) = speed {
             fields.push(("GROUND SPEED".to_string(), format!("{v:.1} KM/S")));
         }
+        fields.push(("TYPE".to_string(), layers::sat_type(&s.group).to_string()));
+        if let Some(p) = d.passes.iter().find(|p| p.sat == s.id && p.set > t) {
+            let when = if p.rise <= t { "UP NOW".to_string() } else { format!("IN {}", fmt::until(t, p.rise).to_uppercase()) };
+            fields.push(("NEXT PASS".to_string(), format!("{when} · {:.0}° HIGH", p.max_el)));
+        }
         let info = ui::Inspect {
             kind: "SATELLITE · ORBIT".into(),
             mood: "neutral".into(),
@@ -438,9 +626,12 @@ impl App {
             tracking: self.target == Some(Target::Sat(s.id)),
             lat,
             lon,
+            links: vec![],
         };
         self.selected = None;
         self.sel_plane = None;
+        self.sel_ship = None;
+        self.sel_misc = None;
         self.sel_sat = Some(id);
         self.hash_dirty = true;
         self.ui.show_inspect(&info);
@@ -459,6 +650,10 @@ impl App {
             }
         } else if let Some(id) = self.sel_sat {
             self.select_sat(id);
+        } else if let Some(id) = self.sel_ship.clone() {
+            if let Some(sh) = self.ship(&id).cloned() {
+                self.ui.show_inspect(&self.inspect_ship(&sh));
+            }
         }
     }
 
@@ -511,6 +706,22 @@ impl App {
                 }
             }
         }
+        if !self.off.contains("ships") {
+            for sh in &d.ships {
+                let (la, lo) = layers::ship_pos(sh, t);
+                let km = distance_km(n.lat, n.lon, la, lo);
+                if km <= n.km {
+                    rows.push(ui::NearRow {
+                        attr: "data-ship",
+                        id: sh.id.clone(),
+                        mood: "plane".into(),
+                        title: ship_name(sh),
+                        sub: format!("SHIP · {} · {:.1} KT · {}", sh.kind.to_uppercase(), sh.sog, sh.source),
+                        km,
+                    });
+                }
+            }
+        }
         if !self.off.contains("sats") {
             for s in &d.sats {
                 if let Some((la, lo)) = motion::along_track(&s.track, t) {
@@ -543,6 +754,8 @@ impl App {
         self.selected = None;
         self.sel_sat = None;
         self.sel_plane = None;
+        self.sel_ship = None;
+        self.sel_misc = None;
         self.ui.hide_card();
     }
 
@@ -711,6 +924,8 @@ impl App {
         }
         let open = if let Some(id) = &self.sel_plane {
             Some(Target::Plane(id.clone()))
+        } else if let Some(id) = &self.sel_ship {
+            Some(Target::Ship(id.clone()))
         } else if let Some(id) = self.sel_sat {
             Some(Target::Sat(id))
         } else {
@@ -729,6 +944,148 @@ impl App {
         self.last_hash = now();
     }
 
+    /// Events to draw now: during a replay, only what had shown up by the replay clock.
+    fn shown_events(&self, t: f64) -> Vec<&Event> {
+        if let Some(r) = &self.replay {
+            let at = r.clock(t);
+            return r.events.iter().filter(|(seen, e)| *seen <= at && self.visible(e)).map(|(_, e)| e).collect();
+        }
+        match &self.data {
+            Some(d) => d.events.iter().filter(|e| self.visible(e)).collect(),
+            None => vec![],
+        }
+    }
+
+    /// The cloud slider and its label.
+    fn update_timebar(&self, d: &GlobeData) {
+        let u = &self.ui;
+        let show = !d.clouds.is_empty() && !self.off.contains("clouds") && self.earth.is_some();
+        ui::set_class(&u.timebar, "hidden", !show);
+        if !show {
+            return;
+        }
+        let n = d.clouds.len();
+        u.time_range.set_max(&(n - 1).to_string());
+        let i = self.cloud_at.and_then(|k| d.clouds.iter().position(|t| *t as i64 == k)).unwrap_or(n - 1);
+        u.time_range.set_value(&i.to_string());
+        let t = d.clouds[i];
+        let tag = if d.demo { "SAMPLE · " } else { "" };
+        u.time_label.set_text_content(Some(&format!(
+            "{tag}CLOUDS {} UTC · {} · NASA GIBS",
+            fmt::utc_clock(t).get(..5).unwrap_or(""),
+            fmt::ago(now(), t).to_uppercase()
+        )));
+        if let Some(b) = u.button("cloud-play") {
+            b.set_text_content(Some(if self.cloud_play { "❚❚" } else { "▶" }));
+        }
+    }
+
+    fn set_cloud_index(&mut self, i: usize) {
+        let Some(d) = self.data.clone() else { return };
+        if let Some(t) = d.clouds.get(i) {
+            self.cloud_at = Some(*t as i64);
+            self.cloud_follow_latest = i + 1 == d.clouds.len();
+            self.update_timebar(&d);
+        }
+    }
+
+    fn open_passes(&mut self) {
+        let Some(d) = &self.data else { return };
+        let ids: HashSet<u64> = d.sats.iter().map(|s| s.id).collect();
+        self.ui.show_passes(&d.passes, now(), &|id| ids.contains(&id));
+    }
+
+    fn open_dossiers(&mut self) {
+        self.dossier_ring = None;
+        if let Some(d) = &self.data {
+            self.ui.show_dossiers(&d.dossiers);
+        }
+    }
+
+    fn open_dossier(&mut self, i: usize) {
+        let Some(dos) = self.data.as_ref().and_then(|d| d.dossiers.get(i)).cloned() else { return };
+        self.ui.show_dossier(&dos, now(), self.miles());
+        self.dossier_ring = Some((dos.lat, dos.lon, dos.km));
+        let z = (self.view.zoom).max(3.0);
+        self.fly_to(dos.lat, dos.lon, z);
+    }
+
+    /// Opens a "kind:ID" item from a dossier.
+    fn open_key(&mut self, key: &str) {
+        let Some((kind, id)) = key.split_once(':') else { return };
+        match kind {
+            "event" => self.select(id, true),
+            "plane" => self.select_plane(id, true),
+            "ship" => self.select_ship(id, true),
+            "radio" | "poi" | "vehicle" => {
+                self.select_misc(key);
+                let at = self.data.as_ref().and_then(|d| match kind {
+                    "radio" => d.radios.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                    "poi" => d.pois.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                    _ => d.vehicles.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                });
+                if let Some((la, lo)) = at {
+                    let z = self.view.zoom.max(5.0);
+                    self.fly_to(la, lo, z);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Plays what showed up, in order, over about 40 seconds.
+    fn start_replay(&mut self) {
+        if self.away.is_empty() {
+            self.note("NOTHING TO REPLAY YET");
+            return;
+        }
+        let mut events: Vec<(f64, Event)> = self.away.iter().map(|s| (s.first_seen, s.event.clone())).collect();
+        events.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let from = events.first().map(|e| e.0).unwrap_or(0.0) - 60_000.0;
+        let to = events.last().map(|e| e.0).unwrap_or(0.0) + 60_000.0;
+        self.close_card();
+        self.untrack();
+        self.replay = Some(Replay { events, from, to, t0: now(), dur: 40_000.0 });
+        ui::set_class(&self.ui.replay_chip, "hidden", false);
+        let z = self.view.zoom.min(1.4);
+        let (la, lo) = (self.view.lat, self.view.lon);
+        self.fly_to(la, lo, z);
+    }
+
+    fn stop_replay(&mut self) {
+        self.replay = None;
+        ui::set_class(&self.ui.replay_chip, "hidden", true);
+        if self.file_mode {
+            self.note("STILL SHOWING THE FILE · RELOAD THE PAGE FOR LIVE DATA");
+        }
+    }
+
+    /// Opens a saved .globe file: the page stops asking the server and shows the file.
+    fn open_file(&mut self, text: &str) {
+        let f: GlobeFile = match serde_json::from_str(text) {
+            Ok(f) => f,
+            Err(_) => {
+                self.note("THAT FILE ISN'T A .GLOBE FILE THIS PAGE CAN READ");
+                return;
+            }
+        };
+        if f.format != globe_core::replay::FORMAT {
+            self.note("THAT FILE ISN'T A .GLOBE FILE");
+            return;
+        }
+        self.file_mode = true;
+        self.cloud_follow_latest = false;
+        self.cloud_at = None;
+        self.replay = None;
+        self.away = f.history.events.clone();
+        self.away_since = f.history.span().map(|s| s.0).unwrap_or(0.0);
+        self.apply(f.data);
+        self.ui.live_chip.set_text_content(Some(&format!("REPLAY FILE · SAVED {} UTC · NOT LIVE", fmt::utc_clock(f.exported_at))));
+        ui::set_class(&self.ui.live_chip, "sample", true);
+        self.ui.show_away(&self.away, self.away_since, f.exported_at, true);
+        self.start_replay();
+    }
+
     fn apply(&mut self, d: GlobeData) {
         let t = now();
         self.prep_planes(&d, t);
@@ -737,7 +1094,14 @@ impl App {
             let n = match key.as_str() {
                 "sats" => d.sats.len(),
                 "planes" => d.planes.len(),
-                "borders" | "labels" | "grid" | "boxes" => usize::MAX,
+                "ships" => d.ships.len(),
+                "lightning" => d.strikes.len(),
+                "clouds" => d.clouds.len(),
+                "cones" => d.cones.len(),
+                "transit" => d.vehicles.len(),
+                "places" => d.pois.len(),
+                "radio" => d.radios.len(),
+                "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
             };
             count.set_text_content(Some(&if n == usize::MAX { String::new() } else { n.to_string() }));
@@ -753,6 +1117,19 @@ impl App {
                 load_texture(name);
             }
         }
+        // Cloud pictures, once each; the newest shows unless you've picked another.
+        if self.earth.is_some() && !self.file_mode {
+            for t in &d.clouds {
+                let k = *t as i64;
+                if self.clouds_started.insert(k) {
+                    load_cloud(k);
+                }
+            }
+        }
+        if self.cloud_follow_latest {
+            self.cloud_at = d.clouds.last().map(|t| *t as i64);
+        }
+        self.update_timebar(&d);
         if !self.primed {
             self.primed = true;
             if !self.quiet {
@@ -766,6 +1143,9 @@ impl App {
             self.gate.prime(&d.events, t);
             // "Since you last looked."
             let last: f64 = storage_get("gd_last_seen").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            if !self.file_mode {
+                self.away_since = last;
+            }
             if last > 0.0 {
                 let mut new: Vec<&Event> = d.events.iter().filter(|e| e.t > last && e.level >= 1 && e.kind != "weather").collect();
                 new.sort_by_key(|e| std::cmp::Reverse(e.level));
@@ -805,6 +1185,7 @@ impl App {
                 Target::Plane(id) => self.select_plane(&id, false),
                 Target::Sat(id) => self.select_sat(id),
                 Target::Event(id) => self.select(&id, false),
+                Target::Ship(id) => self.select_ship(&id, false),
             }
         }
         if let Some(km) = self.pending_near.take() {
@@ -943,6 +1324,40 @@ impl App {
             }
         }
 
+        // Cloud loop: a new picture every 0.6 s while playing.
+        if self.cloud_play && clock - self.cloud_step_at > 600.0 {
+            self.cloud_step_at = clock;
+            if let Some(d) = self.data.clone() {
+                let n = d.clouds.len();
+                if n > 0 {
+                    let i = self.cloud_at.and_then(|k| d.clouds.iter().position(|t| *t as i64 == k)).map(|i| (i + 1) % n).unwrap_or(0);
+                    self.cloud_at = Some(d.clouds[i] as i64);
+                    self.cloud_follow_latest = false;
+                    self.update_timebar(&d);
+                }
+            }
+        }
+        if let Some(r) = &self.replay {
+            let at = r.clock(clock);
+            let done = clock - r.t0 > r.dur;
+            self.ui.replay_chip.set_text_content(Some(&format!(
+                "{} · {} UTC · {}",
+                if done { "REPLAY DONE" } else { "▶ REPLAY" },
+                fmt::utc_clock(at).get(..5).unwrap_or(""),
+                if done { "BACK TO NOW" } else { "STOP" }
+            )));
+        }
+        let show_clouds = !self.off.contains("clouds");
+        let cloud_at = self.cloud_at;
+        if let Some(g) = &mut self.earth {
+            g.cloud = if show_clouds { cloud_at } else { None };
+        }
+        if !self.off.contains("wind") {
+            if let Some(w) = self.data.as_ref().and_then(|d| d.wind.clone()) {
+                self.wind.step(&w, dt / 1000.0);
+            }
+        }
+
         let (slat, slon) = subsolar_point(clock);
         let sun = to_vec(slat, slon);
         let dpr = self.dpr;
@@ -1007,6 +1422,49 @@ impl App {
         let boxes = !self.off.contains("boxes");
         let miles = self.miles();
         if let Some(d) = &self.data {
+            // Phase 3 layers, under the planes and pins.
+            if !self.off.contains("cones") {
+                p.cones(&d.cones);
+            }
+            if !self.off.contains("wind") {
+                if let Some(w) = &d.wind {
+                    self.wind.draw(&p, w);
+                }
+            }
+            if !self.off.contains("lightning") {
+                p.strikes(&d.strikes);
+            }
+            if !self.off.contains("radio") {
+                p.radios(&d.radios);
+            }
+            if !self.off.contains("places") {
+                p.pois(&d.pois);
+            }
+            if !self.off.contains("transit") {
+                let mark = self.sel_misc.as_deref().and_then(|k| k.strip_prefix("vehicle:"));
+                p.vehicles(&d.vehicles, mark);
+            }
+            if !self.off.contains("ships") {
+                let tracked_ship = match &self.target {
+                    Some(Target::Ship(id)) => Some(id.as_str()),
+                    _ => None,
+                };
+                let pts: Vec<(f64, f64, f64, &str, bool)> = d
+                    .ships
+                    .iter()
+                    .map(|sh| {
+                        let (la, lo) = layers::ship_pos(sh, clock);
+                        let mark = Some(sh.id.as_str()) == tracked_ship || self.sel_ship.as_deref() == Some(sh.id.as_str());
+                        (la, lo, sh.cog, sh.kind.as_str(), mark)
+                    })
+                    .collect();
+                p.ships(&pts);
+            }
+            if let Some((la, lo, km)) = self.dossier_ring {
+                if !self.ui.drawer.class_list().contains("hidden") {
+                    p.dossier_ring(la, lo, km);
+                }
+            }
             let tracked_plane = match &self.target {
                 Some(Target::Plane(id)) => Some(id.as_str()),
                 _ => None,
@@ -1047,18 +1505,19 @@ impl App {
                     Some(Target::Sat(id)) => Some(*id),
                     _ => None,
                 };
-                let pts: Vec<(String, f64, f64, bool)> = sat_now
+                let pts: Vec<(String, f64, f64, bool, &str)> = sat_now
                     .iter()
                     .map(|(id, name, la, lo)| {
                         let station = name.contains("ISS") || name.contains("TIANHE") || name.contains("CSS");
-                        (name.clone(), *la, *lo, station || self.sel_sat == Some(*id) || tracked_sat == Some(*id))
+                        let group = d.sats.iter().find(|s| s.id == *id).map(|s| s.group.as_str()).unwrap_or("");
+                        (name.clone(), *la, *lo, station || self.sel_sat == Some(*id) || tracked_sat == Some(*id), layers::sat_color(group))
                     })
                     .collect();
                 let show = self.sel_sat.or(tracked_sat);
                 let track = show.and_then(|id| d.sats.iter().find(|s| s.id == id)).map(|s| s.track.as_slice());
                 p.sats(&pts, track);
             }
-            let evs: Vec<&Event> = d.events.iter().filter(|e| self.visible(e)).collect();
+            let evs: Vec<&Event> = self.shown_events(clock);
             p.events(&evs, if boxes { None } else { self.selected.as_deref() });
             p.home(d.home.lat, d.home.lon);
 
@@ -1073,6 +1532,10 @@ impl App {
                         Some(Target::Sat(id)) => {
                             d.sats.iter().find(|s| s.id == *id).map(|s| format!("{} UP", fmt::dist(s.alt_km, miles))).unwrap_or_default()
                         }
+                        Some(Target::Ship(id)) => self
+                            .ship(id)
+                            .map(|s| format!("{} · {:.1} KT · {:03.0}°", s.kind.to_uppercase(), s.sog, s.cog))
+                            .unwrap_or_default(),
                         _ => globe_core::geo::format_lat_lon(la, lo),
                     };
                     p.tag_box(x, y, 16.0, "#ffffff", &format!("TRK · {}", short(&self.target_name(), 22).to_uppercase()), &l2, true);
@@ -1095,6 +1558,9 @@ impl App {
                     })
                 } else if let Some(id) = self.sel_sat {
                     sat_now.iter().find(|s| s.0 == id).map(|s| (s.2, s.3, "SEL · SAT".to_string(), s.1.clone()))
+                } else if let Some(sh) = self.sel_ship.as_deref().and_then(|id| d.ships.iter().find(|x| x.id == id)) {
+                    let (la, lo) = layers::ship_pos(sh, clock);
+                    Some((la, lo, format!("SEL · {}", ship_name(sh)), format!("{} · {:.1} KT", sh.kind.to_uppercase(), sh.sog)))
                 } else {
                     None
                 };
@@ -1204,7 +1670,7 @@ impl App {
         if let Some(d) = &self.data {
             pins = d.events.len();
             sats = d.sats.len();
-            planes = d.planes.len();
+            planes = d.planes.len() + d.ships.len();
             u.set_tele("BAD", &d.counts.get("bad").copied().unwrap_or(0).to_string());
             u.set_tele("GOOD", &d.counts.get("good").copied().unwrap_or(0).to_string());
             u.set_tele("PINS", &pins.to_string());
@@ -1238,9 +1704,34 @@ impl App {
                 best = Some((dist + bias, what));
             }
         };
-        for e in d.events.iter().filter(|e| self.visible(e)) {
+        for e in self.shown_events(t) {
             let (px, py, z) = self.view.project(to_vec(e.lat, e.lon));
             consider(px, py, z, 14.0, -3.0, Pick::Event(e.id.clone()));
+        }
+        if !self.off.contains("ships") {
+            for sh in &d.ships {
+                let (la, lo) = layers::ship_pos(sh, t);
+                let (px, py, z) = self.view.project(to_vec(la, lo));
+                consider(px, py, z, 9.0, 1.0, Pick::Ship(sh.id.clone()));
+            }
+        }
+        if !self.off.contains("transit") {
+            for v in &d.vehicles {
+                let (px, py, z) = self.view.project(to_vec(v.lat, v.lon));
+                consider(px, py, z, 8.0, 2.0, Pick::Misc(format!("vehicle:{}", v.id)));
+            }
+        }
+        if !self.off.contains("radio") {
+            for r in &d.radios {
+                let (px, py, z) = self.view.project(to_vec(r.lat, r.lon));
+                consider(px, py, z, 6.0, 4.0, Pick::Misc(format!("radio:{}", r.id)));
+            }
+        }
+        if !self.off.contains("places") && self.view.zoom >= 4.0 {
+            for r in &d.pois {
+                let (px, py, z) = self.view.project(to_vec(r.lat, r.lon));
+                consider(px, py, z, 8.0, 3.0, Pick::Misc(format!("poi:{}", r.id)));
+            }
         }
         if !self.off.contains("sats") {
             for s in &d.sats {
@@ -1294,6 +1785,24 @@ fn load_texture(name: &str) {
     img.set_src(&format!("/tex/{name}"));
 }
 
+/// Loads one cloud picture by its time.
+fn load_cloud(t: i64) {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    let img = HtmlImageElement::new().expect("image");
+    let img2 = img.clone();
+    let onload = Closure::<dyn FnMut()>::new(move || {
+        let mut a = app.borrow_mut();
+        if let Some(g) = a.earth.as_mut() {
+            if let Err(e) = g.set_cloud(t, &img2) {
+                web_sys::console::warn_1(&format!("Cloud picture {t}: {e}").into());
+            }
+        }
+    });
+    img.set_onload(Some(onload.as_ref().unchecked_ref()));
+    onload.forget();
+    img.set_src(&format!("/tex/clouds-{t}"));
+}
+
 thread_local! {
     static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
 }
@@ -1343,8 +1852,27 @@ async fn fetch_globe(app: &Rc<RefCell<App>>) {
 
 async fn poll(app: Rc<RefCell<App>>) {
     loop {
-        fetch_globe(&app).await;
+        if !app.borrow().file_mode {
+            fetch_globe(&app).await;
+        }
         sleep(REFRESH_MS).await;
+    }
+}
+
+/// "While you were away": what the server saw since this browser last looked.
+async fn fetch_away(app: Rc<RefCell<App>>) {
+    let since = app.borrow().away_since;
+    match net::get_text(&format!("/api/history?since={}", since as i64)).await {
+        Ok((200, body)) => match serde_json::from_str::<History>(&body) {
+            Ok(h) => {
+                let mut a = app.borrow_mut();
+                a.away = h.events;
+                let (items, since) = (a.away.clone(), a.away_since);
+                a.ui.show_away(&items, since, now(), false);
+            }
+            Err(_) => app.borrow_mut().note("THE SERVER SENT HISTORY THIS PAGE CAN'T READ"),
+        },
+        _ => app.borrow_mut().note("COULDN'T REACH THE SERVER FOR HISTORY"),
     }
 }
 
@@ -1429,6 +1957,8 @@ fn wire(app: &Rc<RefCell<App>>) {
                 Some(Pick::Event(id)) => s.select(&id, false),
                 Some(Pick::Sat(sat)) => s.select_sat(sat),
                 Some(Pick::Plane(id)) => s.select_plane(&id, false),
+                Some(Pick::Ship(id)) => s.select_ship(&id, false),
+                Some(Pick::Misc(key)) => s.select_misc(&key),
                 None => s.close_card(),
             }
         }
@@ -1503,6 +2033,24 @@ fn wire(app: &Rc<RefCell<App>>) {
         }
         if let Some(id) = find_attr(ev, "data-plane") {
             s.select_plane(&id, true);
+            return;
+        }
+        if let Some(id) = find_attr(ev, "data-ship") {
+            s.select_ship(&id, true);
+            return;
+        }
+        if let Some(i) = find_attr(ev, "data-dossier") {
+            if let Ok(i) = i.parse::<usize>() {
+                s.open_dossier(i);
+            }
+            return;
+        }
+        if let Some(key) = find_attr(ev, "data-open") {
+            s.open_key(&key);
+            return;
+        }
+        if let Some(id) = find_attr(ev, "data-replay-id") {
+            s.select(&id, true);
             return;
         }
         if let Some(id) = find_attr(ev, "data-sat") {
@@ -1582,6 +2130,31 @@ fn wire(app: &Rc<RefCell<App>>) {
                 "refresh" => {
                     wasm_bindgen_futures::spawn_local(refresh_now(a.clone()));
                 }
+                "passes" => s.open_passes(),
+                "dossiers" => s.open_dossiers(),
+                "away" => {
+                    if s.file_mode {
+                        let (a2, since) = (s.away.clone(), s.away_since);
+                        s.ui.show_away(&a2, since, now(), true);
+                    } else {
+                        wasm_bindgen_futures::spawn_local(fetch_away(a.clone()));
+                    }
+                }
+                "replay" => s.start_replay(),
+                "replay-stop" => s.stop_replay(),
+                "cloud-play" => {
+                    s.cloud_play = !s.cloud_play;
+                    s.cloud_step_at = 0.0;
+                    if !s.cloud_play {
+                        if let Some(d) = s.data.clone() {
+                            s.update_timebar(&d);
+                        }
+                    }
+                    let on = s.cloud_play;
+                    if let Some(b) = s.ui.button("cloud-play") {
+                        b.set_text_content(Some(if on { "❚❚" } else { "▶" }));
+                    }
+                }
                 "spin" => {
                     s.spin = !s.spin;
                     let on = s.spin;
@@ -1608,6 +2181,38 @@ fn wire(app: &Rc<RefCell<App>>) {
                 ui::set_class(&s.ui.health, "hidden", true);
             }
         }
+    });
+
+    // The cloud time slider.
+    let range = app.borrow().ui.time_range.clone();
+    let a = app.clone();
+    listen::<web_sys::Event>(range.as_ref(), "input", move |_| {
+        let mut s = a.borrow_mut();
+        s.cloud_play = false;
+        let i = s.ui.time_range.value().parse::<usize>().unwrap_or(0);
+        s.set_cloud_index(i);
+    });
+
+    // Opening a .globe file.
+    let file_input = app.borrow().ui.file_input.clone();
+    let a = app.clone();
+    listen::<web_sys::Event>(file_input.as_ref(), "change", move |_| {
+        let file = a.borrow().ui.file_input.files().and_then(|l| l.get(0));
+        let Some(file) = file else { return };
+        if file.size() > 60.0 * 1024.0 * 1024.0 {
+            a.borrow_mut().note("THAT FILE IS TOO BIG FOR A .GLOBE FILE");
+            return;
+        }
+        let a2 = a.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let text = wasm_bindgen_futures::JsFuture::from(file.text()).await.ok().and_then(|v| v.as_string());
+            let mut s = a2.borrow_mut();
+            match text {
+                Some(t) => s.open_file(&t),
+                None => s.note("COULDN'T READ THAT FILE"),
+            }
+            s.ui.file_input.set_value("");
+        });
     });
 
     // Search as you type; Enter picks the first match.
@@ -1781,6 +2386,19 @@ pub fn start() -> Result<(), JsValue> {
         more: None,
         since: vec![],
         hud_boxes: vec![],
+        sel_ship: None,
+        sel_misc: None,
+        wind: layers::WindField::default(),
+        clouds_started: HashSet::new(),
+        cloud_at: None,
+        cloud_follow_latest: true,
+        cloud_play: false,
+        cloud_step_at: 0.0,
+        replay: None,
+        away: vec![],
+        away_since: 0.0,
+        file_mode: false,
+        dossier_ring: None,
     }));
     {
         let mut a = app.borrow_mut();

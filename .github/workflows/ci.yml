@@ -163,7 +163,7 @@ jobs:
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
           curl -sfD exp.h http://127.0.0.1:8791/api/export -o export.globe && grep -i content-disposition exp.h && python3 -c "import json;f=json.load(open('export.globe'));print('export', f['format'], len(f['data']['events']))"
           if python3 -c "import json,sys;sys.exit(0 if json.load(open('live.json'))['clouds'] else 1)"; then
-            curl -sfI http://127.0.0.1:8791/tex/clouds-0 | grep -i "image/png"
+            CT=$(curl -s http://127.0.0.1:8791/api/globe | jq -r '.clouds[-1] | floor'); curl -sfI http://127.0.0.1:8791/tex/clouds-$CT | grep -i "image/png"
           fi
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \

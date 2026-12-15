@@ -312,7 +312,7 @@ impl Painter<'_> {
 
     /// Satellites: a dot each, names for the space stations, and the
     /// selected one's path for the next hour and a half.
-    pub fn sats(&self, sats: &[(String, f64, f64, bool)], track: Option<&[[f64; 3]]>) {
+    pub fn sats(&self, sats: &[(String, f64, f64, bool, &str)], track: Option<&[[f64; 3]]>) {
         let c = self.ctx;
         if let Some(tr) = track {
             // Where it has been in the last half hour, fading; where it goes next, dashed.
@@ -328,12 +328,12 @@ impl Painter<'_> {
         self.font(9.5, "500");
         c.set_text_align("left");
         c.set_text_baseline("middle");
-        for (name, lat, lon, station) in sats {
+        for (name, lat, lon, station, col) in sats {
             let (x, y, z) = self.view.project(to_vec(*lat, *lon));
             if z <= 0.0 {
                 continue;
             }
-            c.set_fill_style_str(if *station { "#e8fbff" } else { "rgba(54,220,255,0.8)" });
+            c.set_fill_style_str(if *station { "#e8fbff" } else { col });
             c.set_shadow_color("rgba(0,212,255,0.9)");
             c.set_shadow_blur(if *station { 10.0 } else { 4.0 });
             c.begin_path();

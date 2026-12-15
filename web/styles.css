@@ -212,3 +212,15 @@ pre.raw { margin: 10px 0 0; max-height: 34vh; overflow: auto; white-space: pre-w
 .kmrow { display: flex; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
 .crow .dist { display: inline-block; min-width: 64px; color: var(--cyan); margin-right: 8px; font-size: 10px; letter-spacing: 0.1em; }
 .hud-root.mode-tactical .panel, .hud-root.mode-tactical .card, .hud-root.mode-tactical .drawer { background: rgba(6, 9, 6, 0.9); }
+/* Phase 3: layers, cloud time scrub, replay. */
+.dot.ship { background: #5fd0ff; }
+.dot.bolt { background: #fff09a; }
+.timebar { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 12px; border: 1px solid var(--line); background: var(--panel); font-size: 10px; letter-spacing: 0.14em; z-index: 5; }
+.timebar .btn.small { min-width: 28px; }
+.trange { width: 220px; accent-color: var(--cyan); }
+.tlabel { color: var(--dim); white-space: nowrap; }
+.hidden-file { display: none; }
+label.btn { cursor: pointer; }
+.chip.replay { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); color: var(--amber); border-color: rgba(255, 181, 71, 0.6); cursor: pointer; z-index: 6; }
+.chip.replay.hidden { display: none; }
+@media (max-width: 720px) { .timebar { bottom: 56px; } .trange { width: 120px; } }

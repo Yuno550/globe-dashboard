@@ -2,7 +2,8 @@
 //! strings) and styled by styles.css.
 
 use crate::fmt;
-use globe_core::model::{Event, SideItem, SourceStatus};
+use globe_core::model::{Dossier, Event, Pass, SideItem, SourceStatus};
+use globe_core::replay::Seen;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsCast;
 use web_sys::{Document, HtmlElement, HtmlInputElement};
@@ -56,6 +57,14 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("alert", "Home alerts", "weather"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
+    ("ships", "Ships", "ship"),
+    ("lightning", "Lightning", "bolt"),
+    ("clouds", "Clouds", "weather"),
+    ("wind", "Wind", "neutral"),
+    ("cones", "Storm cones", "bad"),
+    ("transit", "Trains & buses", "plane"),
+    ("places", "Places near home", "neutral"),
+    ("radio", "Radio stations", "good"),
     ("boxes", "Detection boxes", "neutral"),
     ("borders", "Borders", "neutral"),
     ("labels", "Place names", "neutral"),
@@ -80,6 +89,8 @@ pub struct Inspect {
     pub tracking: bool,
     pub lat: f64,
     pub lon: f64,
+    /// Extra https links: (address, words).
+    pub links: Vec<(String, String)>,
 }
 
 /// One row of the Nearby list: the attribute that opens it, its text, how far.
@@ -120,6 +131,11 @@ pub struct Ui {
     pub credits: HtmlElement,
     pub drawer: HtmlElement,
     pub health: HtmlElement,
+    pub timebar: HtmlElement,
+    pub time_label: HtmlElement,
+    pub time_range: HtmlInputElement,
+    pub file_input: HtmlInputElement,
+    pub replay_chip: HtmlElement,
 }
 
 impl Ui {
@@ -184,6 +200,28 @@ impl Ui {
             buttons.push((key.to_string(), b));
         }
         add(&tr, &row);
+        // Second row: the Phase 3 drawers and the replay file.
+        let row2 = el("div", "btnrow", "");
+        for (key, text) in [("passes", "PASSES"), ("dossiers", "DOSSIERS"), ("away", "WHILE AWAY")] {
+            let b = el("button", "btn", text);
+            b.set_attribute("data-key", key).ok();
+            add(&row2, &b);
+            buttons.push((key.to_string(), b));
+        }
+        let export = el("a", "btn", "EXPORT .GLOBE");
+        export.set_attribute("href", "/api/export").ok();
+        export.set_attribute("download", "").ok();
+        export.set_title("Save the current globe and the last week into one file that replays offline");
+        add(&row2, &export);
+        let open = el("label", "btn", "OPEN .GLOBE");
+        open.set_title("Replay a saved .globe file, offline");
+        let file_input: HtmlInputElement = doc().create_element("input").unwrap().dyn_into().unwrap();
+        file_input.set_type("file");
+        file_input.set_accept(".globe,application/json");
+        file_input.set_class_name("hidden-file");
+        add(&open, file_input.unchecked_ref());
+        add(&row2, &open);
+        add(&tr, &row2);
         add(root, &tr);
 
         // Left: layers and sensor looks.
@@ -264,6 +302,26 @@ impl Ui {
         add(root, &drawer);
         let health = el("div", "modal health hidden", "");
         add(root, &health);
+        // Bottom centre: the cloud time scrub, and the replay clock.
+        let timebar = el("div", "timebar hidden", "");
+        let play = el("button", "btn small", "▶");
+        play.set_attribute("data-key", "cloud-play").ok();
+        add(&timebar, &play);
+        buttons.push(("cloud-play".to_string(), play.clone()));
+        let time_range: HtmlInputElement = doc().create_element("input").unwrap().dyn_into().unwrap();
+        time_range.set_type("range");
+        time_range.set_min("0");
+        time_range.set_max("0");
+        time_range.set_value("0");
+        time_range.set_class_name("trange");
+        time_range.set_attribute("aria-label", "Cloud picture time").ok();
+        add(&timebar, time_range.unchecked_ref());
+        let time_label = el("span", "tlabel", "CLOUDS");
+        add(&timebar, &time_label);
+        add(root, &timebar);
+        let replay_chip = el("button", "chip replay hidden", "");
+        replay_chip.set_attribute("data-key", "replay-stop").ok();
+        add(root, &replay_chip);
 
         Ui {
             root: root.clone(),
@@ -290,6 +348,11 @@ impl Ui {
             credits,
             drawer,
             health,
+            timebar,
+            time_label,
+            time_range,
+            file_input,
+            replay_chip,
         }
     }
 
@@ -411,9 +474,11 @@ impl Ui {
 
     fn track_buttons(&self, key: &str, tracking: bool, lat: f64, lon: f64, label: &str) {
         let row = el("div", "cacts", "");
-        let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "TRACKING ✓" } else { "TRACK" });
-        t.set_attribute("data-track", key).ok();
-        add(&row, &t);
+        if !key.is_empty() {
+            let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "TRACKING ✓" } else { "TRACK" });
+            t.set_attribute("data-track", key).ok();
+            add(&row, &t);
+        }
         let n = el("button", "btn small", "NEARBY");
         n.set_attribute("data-near", &format!("{lat:.4},{lon:.4}")).ok();
         n.set_attribute("data-near-label", label).ok();
@@ -455,9 +520,16 @@ impl Ui {
         add(&p, &el("span", "", &i.prov));
         add(&self.card, &p);
         let acts = el("div", "cacts", "");
-        let raw = el("button", "btn small", "RAW PAYLOAD");
-        raw.set_attribute("data-raw", &i.raw).ok();
-        add(&acts, &raw);
+        for (href, words) in &i.links {
+            if href.starts_with("https://") {
+                add(&acts, &link(href, words));
+            }
+        }
+        if !i.raw.is_empty() {
+            let raw = el("button", "btn small", "RAW PAYLOAD");
+            raw.set_attribute("data-raw", &i.raw).ok();
+            add(&acts, &raw);
+        }
         add(&self.card, &acts);
         self.track_buttons(&i.track, i.tracking, i.lat, i.lon, &i.title);
     }
@@ -529,6 +601,129 @@ impl Ui {
             r.set_attribute("data-id", &e.id).ok();
             add(&r, &el("div", "ttitle", &e.title));
             add(&r, &el("div", "prov", &format!("{} · {}", e.place, fmt::provenance(&e.source, e.fetched_at, e.sample, now))));
+            add(&self.drawer, &r);
+        }
+    }
+
+    fn drawer_head(&self, title: &str) {
+        clear(&self.drawer);
+        set_class(&self.drawer, "hidden", false);
+        let head = el("div", "chead", "");
+        add(&head, &el("span", "ckind", title));
+        let close = el("button", "x", "✕");
+        close.set_attribute("data-act", "close-drawer").ok();
+        close.set_attribute("aria-label", "Close").ok();
+        add(&head, &close);
+        add(&self.drawer, &head);
+    }
+
+    /// The next times the space stations and the brightest satellites cross the sky at home.
+    pub fn show_passes(&self, passes: &[Pass], now: f64, have: &dyn Fn(u64) -> bool) {
+        self.drawer_head("PASSES OVER HOME · NEXT 24 H");
+        add(&self.drawer, &el("p", "dim", "Worked out on this computer from the orbit data. Higher passes are easier to see; the best are just after dusk or before dawn."));
+        let next: Vec<&Pass> = passes.iter().filter(|p| p.set > now).collect();
+        if next.is_empty() {
+            add(&self.drawer, &el("div", "empty", "NO PASSES ABOVE 10° IN THE NEXT DAY"));
+        }
+        for p in next.iter().take(40) {
+            let r = el("button", &format!("crow {}", if p.max_el >= 45.0 { "good" } else { "neutral" }), "");
+            if have(p.sat) {
+                r.set_attribute("data-sat", &p.sat.to_string()).ok();
+            }
+            let top = el("div", "ttitle", "");
+            let when = if p.rise <= now { "UP NOW".to_string() } else { format!("IN {}", fmt::until(now, p.rise).to_uppercase()) };
+            add(&top, &el("span", "dist", &when));
+            add(&top, &el("span", "", &p.name));
+            add(&r, &top);
+            add(
+                &r,
+                &el(
+                    "div",
+                    "prov",
+                    &format!(
+                        "{} UTC · HIGHEST {:.0}° · RISES {} · SETS {} · {}",
+                        fmt::utc_clock(p.rise),
+                        p.max_el,
+                        compass(p.az_rise),
+                        compass(p.az_set),
+                        fmt::span((p.set - p.rise) / 1000.0).to_uppercase()
+                    ),
+                ),
+            );
+            add(&self.drawer, &r);
+        }
+    }
+
+    /// The list of incident dossiers.
+    pub fn show_dossiers(&self, list: &[Dossier]) {
+        self.drawer_head("INCIDENT DOSSIERS");
+        add(
+            &self.drawer,
+            &el(
+                "p",
+                "dim",
+                "When something big happens, the planes, ships, lightning, radio, places and news near it are put on one timeline.",
+            ),
+        );
+        if list.is_empty() {
+            add(&self.drawer, &el("div", "empty", "NOTHING BIG ENOUGH RIGHT NOW"));
+        }
+        for (i, d) in list.iter().enumerate() {
+            let r = el("button", "crow bad", "");
+            r.set_attribute("data-dossier", &i.to_string()).ok();
+            add(&r, &el("div", "ttitle", &d.title));
+            let counts: Vec<String> = d.counts.iter().filter(|(_, n)| **n > 0).map(|(k, n)| format!("{n} {}", k.to_uppercase())).collect();
+            add(&r, &el("div", "prov", &format!("WITHIN {:.0} KM · {}", d.km, counts.join(" · "))));
+            add(&self.drawer, &r);
+        }
+    }
+
+    /// One dossier's timeline, newest first.
+    pub fn show_dossier(&self, d: &Dossier, now: f64, miles: bool) {
+        self.drawer_head("DOSSIER");
+        add(&self.drawer, &el("div", "ctitle", &d.title));
+        let back = el("button", "btn small", "‹ ALL DOSSIERS");
+        back.set_attribute("data-key", "dossiers").ok();
+        add(&self.drawer, &back);
+        let counts: Vec<String> = d.counts.iter().filter(|(_, n)| **n > 0).map(|(k, n)| format!("{n} {}", k.to_uppercase())).collect();
+        add(&self.drawer, &el("div", "prov", &counts.join(" · ")));
+        for it in &d.items {
+            let r = el("button", &format!("crow {}", item_mood(&it.kind)), "");
+            if !it.open.is_empty() {
+                r.set_attribute("data-open", &it.open).ok();
+            }
+            let top = el("div", "ttitle", "");
+            add(&top, &el("span", "dist", &if it.t > 0.0 { fmt::ago(now, it.t).to_uppercase() } else { "NOW".into() }));
+            add(&top, &el("span", "", &it.text));
+            add(&r, &top);
+            add(&r, &el("div", "prov", &format!("{} · {} AWAY", it.kind.to_uppercase(), fmt::dist(it.km, miles))));
+            add(&self.drawer, &r);
+        }
+    }
+
+    /// What showed up since you last looked, with a replay.
+    pub fn show_away(&self, items: &[Seen], since: f64, now: f64, from_file: bool) {
+        self.drawer_head(if from_file { "REPLAY FILE" } else { "WHILE YOU WERE AWAY" });
+        let span =
+            if since > 0.0 { format!("Since {} UTC ({}).", fmt::utc_clock(since), fmt::ago(now, since)) } else { "The last week.".into() };
+        add(
+            &self.drawer,
+            &el("p", "dim", &format!("{span} {} new items. REPLAY plays them back on the globe in the order they showed up.", items.len())),
+        );
+        let play = el("button", "btn small on", "▶ REPLAY");
+        play.set_attribute("data-key", "replay").ok();
+        add(&self.drawer, &play);
+        let mut list: Vec<&Seen> = items.iter().collect();
+        list.sort_by(|a, b| b.event.level.cmp(&a.event.level).then(b.first_seen.total_cmp(&a.first_seen)));
+        for s in list.iter().take(80) {
+            let e = &s.event;
+            let r = el("button", &format!("crow {}", e.mood), "");
+            r.set_attribute("data-replay-id", &e.id).ok();
+            let top = el("div", "ttitle", "");
+            add(&top, &el("span", "dist", &fmt::ago(now, s.first_seen).to_uppercase()));
+            add(&top, &el("span", "", &e.title));
+            add(&r, &top);
+            add(&r, &el("div", "prov", &format!("{} · {} · {}", e.kind.to_uppercase(), e.place, e.source)));
             add(&self.drawer, &r);
         }
     }
@@ -703,6 +898,22 @@ pub fn host(url: &str) -> Option<String> {
     (!h.is_empty()).then(|| h.to_string())
 }
 
+/// Compass word for a bearing.
+pub fn compass(az: f64) -> &'static str {
+    const W: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    W[(((az.rem_euclid(360.0) + 22.5) / 45.0) as usize) % 8]
+}
+
+fn item_mood(kind: &str) -> &'static str {
+    match kind {
+        "plane" | "ship" => "plane",
+        "radio" | "place" => "neutral",
+        "lightning" => "bad",
+        "news" => "neutral",
+        _ => "bad",
+    }
+}
+
 fn word_chips(parent: &HtmlElement, words: &[String]) {
     if words.is_empty() {
         return;
@@ -751,5 +962,7 @@ mod tests {
     fn host_of_url() {
         assert_eq!(super::host("https://earthquake.usgs.gov/a/b?x=1").as_deref(), Some("earthquake.usgs.gov"));
         assert_eq!(super::host("nothing"), None);
+        assert_eq!(super::compass(350.0), "N");
+        assert_eq!(super::compass(225.0), "SW");
     }
 }

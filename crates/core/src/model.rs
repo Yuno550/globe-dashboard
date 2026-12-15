@@ -296,6 +296,6 @@ pub struct GlobeData {
     /// Next passes over home for space stations and the brightest satellites.
     pub passes: Vec<Pass>,
     pub dossiers: Vec<Dossier>,
-    /// Times (ms) of the saved cloud pictures, oldest first; the picture is /tex/clouds-<i>.
+    /// Times (ms) of the saved cloud pictures, oldest first; the picture is /tex/clouds-<ms>.
     pub clouds: Vec<f64>,
 }

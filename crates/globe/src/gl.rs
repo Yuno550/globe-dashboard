@@ -28,6 +28,8 @@ uniform sampler2D u_day;
 uniform sampler2D u_night;
 uniform float u_has_day;
 uniform float u_has_night;
+uniform sampler2D u_clouds;
+uniform float u_has_clouds;
 uniform float u_time;
 uniform int u_mode;
 out vec4 o;
@@ -98,6 +100,14 @@ void main() {
   vec3 cities = pow(nightc, vec3(1.25)) * vec3(1.0, 0.76, 0.46) * (1.7 + 1.3 * smoothstep(0.35, 0.9, glowL));
   vec3 dark = dayc * 0.06 + cities;
   vec3 col = mix(dark, lit, dayMix);
+  // Clouds from the infrared satellite pictures: cold, bright tops show white,
+  // lit by the sun on the day side and dim grey at night.
+  if (u_has_clouds > 0.5) {
+    vec4 cc = texture(u_clouds, uv);
+    float cl = smoothstep(0.32, 0.82, dot(cc.rgb, vec3(0.333))) * cc.a;
+    vec3 cloudc = vec3(0.93, 0.95, 0.97) * (0.05 + 0.95 * smoothstep(-0.12, 0.3, sunD));
+    col = mix(col, cloudc, cl * 0.82);
+  }
   // Sun glint on open water.
   vec3 sv = vec3(dot(u_row0, u_sun), dot(u_row1, u_sun), dot(u_row2, u_sun));
   vec3 hv = normalize(sv + vec3(0.0, 0.0, 1.0));
@@ -118,6 +128,9 @@ pub struct EarthGl {
     u: Vec<(String, WebGlUniformLocation)>,
     day: Option<WebGlTexture>,
     night: Option<WebGlTexture>,
+    /// Cloud pictures by time (ms), and the one to show.
+    clouds: Vec<(i64, WebGlTexture)>,
+    pub cloud: Option<i64>,
     max_tex: u32,
 }
 
@@ -157,6 +170,8 @@ impl EarthGl {
             "u_night",
             "u_has_day",
             "u_has_night",
+            "u_clouds",
+            "u_has_clouds",
             "u_time",
             "u_mode",
         ];
@@ -164,7 +179,7 @@ impl EarthGl {
         let vao = gl.create_vertex_array();
         gl.bind_vertex_array(vao.as_ref());
         let max_tex = gl.get_parameter(GL::MAX_TEXTURE_SIZE).ok().and_then(|v| v.as_f64()).unwrap_or(4096.0) as u32;
-        Ok(EarthGl { gl, prog, u, day: None, night: None, max_tex: max_tex.min(16384) })
+        Ok(EarthGl { gl, prog, u, day: None, night: None, clouds: vec![], cloud: None, max_tex: max_tex.min(16384) })
     }
 
     fn loc(&self, n: &str) -> Option<&WebGlUniformLocation> {
@@ -206,6 +221,32 @@ impl EarthGl {
         Ok(())
     }
 
+    /// Uploads one cloud picture (with its see-through parts). Keeps the newest 12.
+    pub fn set_cloud(&mut self, t: i64, img: &HtmlImageElement) -> Result<(), String> {
+        let gl = &self.gl;
+        let tex = gl.create_texture().ok_or("no texture")?;
+        gl.bind_texture(GL::TEXTURE_2D, Some(&tex));
+        gl.tex_image_2d_with_u32_and_u32_and_html_image_element(GL::TEXTURE_2D, 0, GL::RGBA as i32, GL::RGBA, GL::UNSIGNED_BYTE, img)
+            .map_err(|_| "upload")?;
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::REPEAT as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        self.clouds.retain(|(k, _)| *k != t);
+        self.clouds.push((t, tex));
+        self.clouds.sort_by_key(|(k, _)| *k);
+        while self.clouds.len() > 12 {
+            let (_, old) = self.clouds.remove(0);
+            gl.delete_texture(Some(&old));
+        }
+        Ok(())
+    }
+
+    /// Cloud times already on the GPU.
+    pub fn cloud_times(&self) -> Vec<i64> {
+        self.clouds.iter().map(|(k, _)| *k).collect()
+    }
+
     pub fn has_day(&self) -> bool {
         self.day.is_some()
     }
@@ -236,6 +277,11 @@ impl EarthGl {
         gl.uniform1i(self.loc("u_night"), 1);
         gl.uniform1f(self.loc("u_has_day"), if self.day.is_some() { 1.0 } else { 0.0 });
         gl.uniform1f(self.loc("u_has_night"), if self.night.is_some() { 1.0 } else { 0.0 });
+        let cloud = self.cloud.and_then(|t| self.clouds.iter().find(|(k, _)| *k == t)).map(|(_, x)| x);
+        gl.active_texture(GL::TEXTURE2);
+        gl.bind_texture(GL::TEXTURE_2D, cloud);
+        gl.uniform1i(self.loc("u_clouds"), 2);
+        gl.uniform1f(self.loc("u_has_clouds"), if cloud.is_some() { 1.0 } else { 0.0 });
         gl.draw_arrays(GL::TRIANGLES, 0, 3);
     }
 }
