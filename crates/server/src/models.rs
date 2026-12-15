@@ -52,11 +52,6 @@ macro_rules! moonshine {
         concat!("https://huggingface.co/moonshine-ai/moonshine/resolve/48b4e427b587bcf67797a5be706d6ddc4a298149/onnx/merged/base/float", $f)
     };
 }
-macro_rules! whisper {
-    ($f:literal) => {
-        concat!("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1", $f)
-    };
-}
 macro_rules! qwen {
     ($f:literal) => {
         concat!("https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077", $f)
@@ -133,21 +128,6 @@ pub const CATALOG: &[Model] = &[
                 sha256: "ad3a2ceb0e84e4da57451d86fa337f8116dcff5f5d106434f8aa0b0de89718b9",
             },
         ],
-    },
-    Model {
-        id: "whisper",
-        kind: Kind::Speech,
-        name: "Whisper Small (OpenAI, whisper.cpp build)",
-        langs: "ABOUT 100 LANGUAGES",
-        license: "MIT",
-        license_url: "https://github.com/openai/whisper/blob/main/LICENSE",
-        note: "FOR LANGUAGES PARAKEET DOESN'T COVER · SLOWER",
-        files: &[File {
-            name: "ggml-small-q5_1.bin",
-            url: whisper!("/ggml-small-q5_1.bin"),
-            size: 190_085_487,
-            sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
-        }],
     },
     Model {
         id: "qwen3-1.7b",
@@ -320,8 +300,9 @@ const PARAKEET_LANGS: &[&str] = &[
 /// The suggested speech model for this computer's memory and the browser's language.
 pub fn recommend(ram_gb: f64, lang: &str) -> &'static str {
     let lang = lang.split(['-', '_']).next().unwrap_or("en").to_lowercase();
+    // Languages Parakeet doesn't cover use the browser's speech (it asks first).
     if !PARAKEET_LANGS.contains(&lang.as_str()) {
-        "whisper"
+        "browser"
     } else if ram_gb > 0.0 && ram_gb < 6.0 && lang == "en" {
         "moonshine"
     } else {
@@ -384,7 +365,7 @@ mod tests {
         assert_eq!(recommend(16.0, "en-US"), "parakeet");
         assert_eq!(recommend(4.0, "en-US"), "moonshine");
         assert_eq!(recommend(4.0, "de-DE"), "parakeet");
-        assert_eq!(recommend(16.0, "ja"), "whisper");
+        assert_eq!(recommend(16.0, "ja"), "browser");
     }
 
     #[test]

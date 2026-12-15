@@ -61,3 +61,27 @@ cd /tmp && tar czf preview.tgz preview && ls -la preview.tgz
 echo "=====PREVIEW BEGIN"
 base64 -w 120 preview.tgz
 echo "=====PREVIEW END"
+
+# 3. Put the static preview together and check it starts with no program behind it,
+#    served from a sub-folder the way the preview host serves it.
+python3 $GITHUB_WORKSPACE/tools/preview/build_site.py /tmp/preview $GITHUB_WORKSPACE/web /tmp/site/sub/preview > /dev/null
+(cd /tmp/site && python3 -m http.server 8899 > /dev/null 2>&1) &
+SRV=$!
+sleep 2
+mkdir -p /tmp/pshots
+google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+  --window-size=1400,850 --virtual-time-budget=20000 --dump-dom "http://127.0.0.1:8899/sub/preview/index.html" > /tmp/pdom.html 2>/dev/null || true
+if grep -q "COULD NOT START" /tmp/pdom.html; then grep -o "COULD NOT START[^<]*" /tmp/pdom.html; exit 1; fi
+grep -q "SAMPLE DATA" /tmp/pdom.html || { echo "preview did not show the SAMPLE DATA chip"; exit 1; }
+n=0
+for v in "" "#v=40.712,-74.006,7.00,0,30.0,50.0"; do
+  n=$((n+1))
+  google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+    --hide-scrollbars --window-size=1400,850 --virtual-time-budget=25000 \
+    --screenshot=/tmp/pshots/preview$n.png "http://127.0.0.1:8899/sub/preview/index.html$v" 2>/dev/null || true
+done
+kill $SRV || true
+for f in /tmp/pshots/*.png; do
+  echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
+done
+echo "static preview starts and shows sample data"

@@ -86,7 +86,7 @@ jobs:
           PY
           curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
           # Voice and Ask are off in this build; the status says so instead of failing.
-          curl -sf http://127.0.0.1:8790/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False and len(d["models"])==3, d; print("voice:", d["recommended"])'
+          curl -sf http://127.0.0.1:8790/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False and len(d["models"])==2, d; print("voice:", d["recommended"])'
           curl -sf http://127.0.0.1:8790/api/ask/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False, d; print("ask:", d["name"])'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' 'http://127.0.0.1:8790/api/voice/download?id=parakeet')" = 501
           # Local MCP endpoint: read-only tools, and other sites are refused.
@@ -295,7 +295,7 @@ jobs:
       - name: Bundle
         run: tools/ci/preview.sh
 
-  # The full program: local voice (Parakeet, Moonshine, Whisper) and the Ask model.
+  # The full program: local voice (Parakeet, Moonshine) and the Ask model.
   # Checks that a spoken sentence comes back as text and that the Ask model answers.
   full-linux:
     name: Full build (voice + ask, Linux)
@@ -342,7 +342,7 @@ jobs:
             done
             echo; tail -20 server.log; return 1
           }
-          for id in moonshine parakeet whisper; do
+          for id in moonshine parakeet; do
             echo "== $id"
             curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
             wait_model voice $id
@@ -378,13 +378,19 @@ jobs:
         run: |
           cargo build --release -p globe --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          # ort-sys copies DirectML.dll to its guess at the target folder, which is one
+          # level off with Cargo's newer build-folder layout; make the folders it expects.
+          mkdir -p target/release/build/examples target/release/build/deps
           cargo build --release -p globe-server --features full
+          find target/release -maxdepth 2 -name "*.dll" | head
       - name: Run it on Windows (sample data)
         shell: bash
         env:
           OPEN_BROWSER: "false"
         run: |
-          mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe /tmp/winfull/ && cd /tmp/winfull
+          mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe /tmp/winfull/
+          cp target/release/*.dll target/release/build/*.dll /tmp/winfull/ 2>/dev/null || true
+          cd /tmp/winfull
           ./globe-dashboard.exe --demo --no-browser --port 8791 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8791/api/voice/status | grep -q '"built":true'
@@ -396,7 +402,7 @@ jobs:
           mkdir -p dist/globe-dashboard-full
           cp target/release/globe-dashboard.exe dist/globe-dashboard-full/
           # Any runtime libraries the speech engine needs sit next to the program.
-          cp target/release/*.dll dist/globe-dashboard-full/ 2>/dev/null || true
+          cp target/release/*.dll target/release/build/*.dll dist/globe-dashboard-full/ 2>/dev/null || true
           cp .env.example README.md CREDITS.md dist/globe-dashboard-full/
           ls -la dist/globe-dashboard-full
       - uses: actions/upload-artifact@v4

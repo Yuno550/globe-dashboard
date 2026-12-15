@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Globe dashboard preview</title>
+<meta name="claude:search" content="A clickable preview of a 3D globe dashboard built in Rust and WebAssembly. Spin the Earth, open earthquakes, planes, ships and news pins, switch sensor looks and fly into a 3D close-up of New York with buildings and vehicle models. Every pin is sample data, marked as such; live feeds, voice and the Ask box need the downloaded program.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./styles.css">
+<style>
+#pv{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;
+  max-width:min(92vw,720px);padding:8px 10px 8px 14px;border-radius:999px;background:rgba(8,14,22,.88);color:#e8f1ff;
+  border:1px solid rgba(120,200,255,.35);font:13px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#pv b{color:#7fd6ff;font-weight:600}
+#pv button{flex:none;min-width:32px;min-height:32px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer}
+#pv button:focus-visible{outline:2px solid #7fd6ff;outline-offset:2px}
+</style>
+<script>
+{
+  // Preview only: the real page, fed from files saved here instead of the program.
+  const base = new URL("./", location.href);
+  const realNow = Date.now.bind(Date);
+  const t0 = realNow();
+  // The sample was made at one moment; the page's clock runs on from that moment.
+  const cap = __CAPTURED_AT__;
+  Date.now = () => cap + (realNow() - t0);
+  let apiP = null, packs = {};
+  const loadApi = () => apiP ||= fetchReal(new URL("api.json", base)).then(r => r.json());
+  const fetchReal = window.fetch.bind(window);
+  // Binary packs are stored as base64 text, the only way this host serves them.
+  const loadPack = name => packs[name] ||= fetchReal(new URL(name + ".b64.txt", base)).then(r => r.text()).then(t => {
+    const s = atob(t.trim()), b = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    return b.buffer;
+  });
+  const types = { pbf: "application/x-protobuf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
+  const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
+  const text = (v, status = 200) => new Response(v, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+  // The app path ("/api/globe") of a URL the page asked for, or null for this preview's own files.
+  function appPath(u) {
+    let url;
+    try { url = new URL(u, location.href); } catch { return null; }
+    if (url.origin !== location.origin) return null;
+    const p = url.pathname + url.search;
+    if (base.pathname !== "/" && url.pathname.startsWith(base.pathname)) return null;
+    return /^\/(api|tiles|models|data|tex|mcp)(\/|$)/.test(p) ? p : null;
+  }
+
+  async function packed(pack, key) {
+    const a = await loadApi();
+    const at = a.packs[pack][key];
+    if (!at) return null;
+    const buf = await loadPack(pack);
+    return buf.slice(at[0], at[0] + at[1]);
+  }
+
+  async function answer(p, method) {
+    const a = await loadApi();
+    const path = p.split("?")[0];
+    if (path === "/api/globe") return json(a.globe);
+    if (path === "/api/health") return json({ ok: true, preview: true });
+    if (path === "/api/history") return json(a.history);
+    if (path === "/api/voice/status") return json(a.voice);
+    if (path === "/api/ask/status") return json(a.ask);
+    if (path.startsWith("/api/raw/")) {
+      const id = decodeURIComponent(path.slice(9));
+      return id in a.raw ? text(a.raw[id]) : text("Not in this preview.", 404);
+    }
+    if (path === "/api/refresh") return json({ ok: true });
+    if (path === "/api/export") return text(JSON.stringify(a.globe, null, 1));
+    if (path.startsWith("/api/voice/") || path.startsWith("/api/ask"))
+      return text("Voice and the Ask box run in the downloaded program, not in this preview.", 501);
+    if (path.startsWith("/models/")) {
+      const b = await packed("models", path.slice(8).replace(/\.gmesh$/, ""));
+      return b ? new Response(b, { headers: { "content-type": "application/octet-stream" } }) : text("", 404);
+    }
+    if (path.startsWith("/tiles/")) {
+      const key = path.slice(7);
+      const b = await packed("tiles", key);
+      return b ? new Response(b, { headers: { "content-type": types[key.split(".").pop()] || "application/octet-stream" } })
+               : text("Not saved in this preview.", 404);
+    }
+    if (path.startsWith("/data/")) return fetchReal(new URL("." + path, base));
+    return text("Not in this preview.", 404);
+  }
+
+  window.fetch = function (input, init) {
+    const u = input instanceof Request ? input.url : String(input);
+    const p = appPath(u);
+    if (!p) return fetchReal(input, init);
+    const method = (init && init.method) || (input instanceof Request ? input.method : "GET");
+    return answer(p, method);
+  };
+
+  // Pictures: Earth images are files here; 3D map pictures come out of the tile pack.
+  const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  Object.defineProperty(HTMLImageElement.prototype, "src", {
+    configurable: true,
+    get() { return desc.get.call(this); },
+    set(v) {
+      const p = appPath(v);
+      if (!p) return desc.set.call(this, v);
+      const path = p.split("?")[0];
+      if (path.startsWith("/tex/")) {
+        const n = path.slice(5);
+        return desc.set.call(this, new URL("tex/" + n + (n.startsWith("clouds-") ? ".png" : ".jpg"), base).href);
+      }
+      if (path.startsWith("/tiles/")) {
+        const img = this;
+        packed("tiles", path.slice(7)).then(b => {
+          if (!b) return desc.set.call(img, "data:,");
+          const type = types[path.split(".").pop()] || "image/png";
+          desc.set.call(img, URL.createObjectURL(new Blob([b], { type })));
+        }, () => desc.set.call(img, "data:,"));
+        return;
+      }
+      return desc.set.call(this, "data:,");
+    },
+  });
+  loadApi();
+}
+</script>
+<script type="module" src="./boot.js"></script>
+</head>
+<body>
+<noscript><p class="noscript">This dashboard needs JavaScript and WebAssembly turned on.</p></noscript>
+<div id="boot" class="boot"><span class="boot-ring"></span><span class="boot-text">LINKING SENSORS…</span></div>
+<div id="pv" role="note"><span><b>Preview with SAMPLE data.</b> Click and fly around. Live feeds, voice and the Ask box run in the Windows download.</span><button type="button" id="pvx" aria-label="Hide this note">✕</button></div>
+<script>
+{ const b = document.getElementById("pvx"); b.addEventListener("click", () => document.getElementById("pv").remove()); }
+</script>
+</body>
+</html>

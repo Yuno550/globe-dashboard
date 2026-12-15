@@ -29,7 +29,8 @@ The look and feature ideas are inspired by **God's Eye View** by Bilawal Sidhu
 
 This project is its own Rust code with its own name. "God's Eye View" is the
 original author's name for their project; this project is not affiliated with it.
-No images from the original project or its posts are included.
+No images from the original project or its posts are included. Its 3D fleet models
+are included (see below), under the same MIT License.
 
 ## Data and assets
 
@@ -67,6 +68,7 @@ the linked official page.
 | Close-up 3D streets, land, water and buildings | [OpenFreeMap](https://openfreemap.org/) vector tiles, [OpenMapTiles](https://openmaptiles.org/) schema, [OpenStreetMap](https://www.openstreetmap.org/copyright) data | OSM data © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Credit shown on screen: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". No official backup address was found, so none is used. | Yes (`CITY_3D=true`) |
 | Close-up 3D ground height | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen / Tilezen Joerd), EU mirror as backup | Mixed open sources, see the terrain list below and [Tilezen's attribution page](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | Yes (`CITY_3D=true`) |
 | Close-up 3D ground colour | [NASA GIBS](https://www.earthdata.nasa.gov/gibs) Blue Marble Next Generation (Web Mercator, up to level 8) | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy): no restrictions | Yes (`CITY_3D=true`) |
+| 3D planes, ships, trains and buses in the close-up view | The fleet models from [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) (commit 8b12d48), unpacked into plain `.gmesh` files in `web/models` by `tools/convert_models.mjs` | [MIT](https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE), Copyright (c) 2026 Bilawal Sidhu; a copy is in `web/models/LICENSE-GEV.txt`. The ISS and Tiangong models are left out: nothing draws them yet and the ISS alone is 16 MB. | Yes |
 | Flood maps | [Copernicus Emergency Management Service, Rapid Mapping](https://rapidmapping.emergency.copernicus.eu/) | [Copernicus EMS terms](https://mapping.emergency.copernicus.eu/terms-and-conditions/): free reuse with the source named. Its own terms, not one of the standard licenses above. | Yes (`FLOODS=true`) |
 
 ### Terrain sources (from Tilezen's attribution list)
@@ -96,14 +98,18 @@ is checked against its SHA-256 fingerprint before use. DELETE removes it.
 |---|---|---|---|
 | Speech to text (default) | [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), ONNX int8 copy by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Download on request |
 | Speech to text, English on low memory | [Moonshine base](https://huggingface.co/moonshine-ai/moonshine) by Moonshine AI (formerly Useful Sensors) | [MIT](https://huggingface.co/moonshine-ai/moonshine) | Download on request |
-| Speech to text, other languages | [Whisper small](https://github.com/openai/whisper) (OpenAI), ggml copy from [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) | [MIT](https://github.com/openai/whisper/blob/main/LICENSE) | Download on request |
 | Browser speech fallback | Your browser's own speech service | Your browser's terms. Chrome sends audio to Google and Safari to Apple; the app asks before using it. | Only after you agree |
 | Read-aloud answers | Your browser's own voices (speechSynthesis) | Built into the browser | Yes |
 | Ask box model | [Qwen3 1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) by the Qwen team, Alibaba Cloud | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) | No. Ask box is off until you turn it on, and the model downloads only on request |
 | Country facts for the Ask box | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) admin-0 countries (population, GDP estimate, capital, continent, with the year the figure is from) | Public domain | Yes (bundled) |
 | Unusual activity flags | Counted on your computer from the feeds above (30-day baselines) | Nothing new | Yes |
 
-Left out on purpose: **Kokoro-82M** offline voices. The model itself is
+Left out on purpose: **Whisper** speech to text. whisper.cpp and llama.cpp (used by the
+Ask model) each carry their own copy of the ggml library, and the two can't be linked
+into one program. Languages Parakeet doesn't cover use the browser's speech service,
+which asks first.
+
+Also left out: **Kokoro-82M** offline voices. The model itself is
 Apache-2.0, but its text-to-sound step falls back to
 [eSpeak NG](https://github.com/espeak-ng/espeak-ng), which is GPL-3.0
 ([Debian's copyright record](https://metadata.ftp-master.debian.org/changelogs/main/e/espeak-ng/stable_copyright)),
@@ -119,7 +125,7 @@ axum, tokio, reqwest (rustls), serde, serde_json, chrono, sgp4, rust-embed (MIT)
 zip, netcdf-reader (MIT or Apache-2.0), sha2,
 wasm-bindgen, js-sys and web-sys. The full download adds
 [transcribe-rs](https://crates.io/crates/transcribe-rs) (MIT), which runs the
-speech models through ONNX Runtime (MIT) and whisper.cpp (MIT),
+speech models through ONNX Runtime (MIT),
 [llama-cpp-2](https://crates.io/crates/llama-cpp-2) (MIT or Apache-2.0) around
 llama.cpp (MIT), and sysinfo (MIT) for the memory check.
 

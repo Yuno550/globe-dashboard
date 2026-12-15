@@ -416,6 +416,9 @@ impl Ui {
                 add(&self.drawer, &el("p", "dim", hw));
             }
             let rec = v.get("recommended").and_then(|r| r.as_str()).unwrap_or("");
+            if rec == "browser" {
+                add(&self.drawer, &el("p", "dim", "Your browser's language isn't one these models cover (Parakeet knows 25 European languages, Moonshine English). For other languages the mic uses the browser's speech service, which asks first."));
+            }
             let active = v.get("active").and_then(|r| r.as_str()).unwrap_or("");
             let dl = v.get("downloading").and_then(|d| d.as_object());
             for m in v.get("models").and_then(|m| m.as_array()).cloned().unwrap_or_default() {
@@ -1030,9 +1033,10 @@ impl Ui {
             ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
             ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
+            ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
             ("Country facts", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
-            ("Speech to text (download on request)", "NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0); Moonshine base (MIT); Whisper small (MIT)", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Speech to text (download on request)", "NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0); Moonshine base (MIT)", "https://creativecommons.org/licenses/by/4.0/"),
             ("Ask box model (off, download on request)", "Qwen3 1.7B by the Qwen team (Apache-2.0)", "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF"),
             ("Fonts", "Your system's monospace font", ""),
         ];
