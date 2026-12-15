@@ -267,6 +267,29 @@ jobs:
           path: dist/globe-dashboard
           retention-days: 14
 
+  # A static, clickable preview: the real page with sample data (marked SAMPLE),
+  # the Earth pictures and New York's 3D tiles. Printed into the log as one block.
+  preview:
+    name: Preview bundle (sample data)
+    runs-on: ubuntu-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p globe-server
+      - name: Bundle
+        run: tools/ci/preview.sh
+
   # The full program: local voice (Parakeet, Moonshine, Whisper) and the Ask model.
   # Checks that a spoken sentence comes back as text and that the Ask model answers.
   full-linux:
