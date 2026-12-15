@@ -4,7 +4,7 @@
 use crate::http::Fetcher;
 use crate::sources::Out;
 use crate::util::{arr, f, parse_time, s, valid_lat_lon};
-use globe_core::model::Event;
+use globe_core::model::{Cone, Event};
 use serde_json::Value;
 
 pub const URL: &str = "https://www.nhc.noaa.gov/CurrentStorms.json";
@@ -78,10 +78,62 @@ pub fn parse(raw: &Value) -> Vec<Event> {
         .collect()
 }
 
+/// Each storm's forecast cone file (KMZ), if the NHC lists one: (storm id, name, link).
+pub fn cone_links(raw: &Value) -> Vec<(String, String, String)> {
+    arr(raw, "activeStorms")
+        .iter()
+        .filter_map(|st| {
+            let link = st.get("trackCone").map(|c| s(c, "kmzFile")).unwrap_or_default();
+            (link.starts_with("https://www.nhc.noaa.gov/")).then(|| (format!("storm-{}", s(st, "id")), s(st, "name"), link))
+        })
+        .take(8)
+        .collect()
+}
+
+/// The first outline in a KML file: [lat, lon] points.
+pub fn kml_ring(kml: &str) -> Vec<[f64; 2]> {
+    let Some(start) = kml.find("<coordinates>") else { return vec![] };
+    let rest = &kml[start + 13..];
+    let body = rest.split("</coordinates>").next().unwrap_or("");
+    body.split_whitespace()
+        .filter_map(|p| {
+            let mut it = p.split(',');
+            let lon: f64 = it.next()?.parse().ok()?;
+            let lat: f64 = it.next()?.parse().ok()?;
+            valid_lat_lon(lat, lon).then_some([lat, lon])
+        })
+        .take(2000)
+        .collect()
+}
+
+/// The KML inside a KMZ (a zip file).
+pub fn kmz_text(bytes: &[u8]) -> Option<String> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).ok()?;
+        if f.name().to_ascii_lowercase().ends_with(".kml") && f.size() < 8 * 1024 * 1024 {
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut f, &mut s).ok()?;
+            return Some(s);
+        }
+    }
+    None
+}
+
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
-    let events = parse(&fx.json_from(&[URL], crate::http::has_list("activeStorms")).await?.0);
-    let note = if events.is_empty() { "No active storms right now.".to_string() } else { String::new() };
-    Ok(Out { events, note, ..Default::default() })
+    let raw = fx.json_from(&[URL], crate::http::has_list("activeStorms")).await?.0;
+    let events = parse(&raw);
+    let mut cones = Vec::new();
+    for (storm, name, link) in cone_links(&raw) {
+        if let Ok(b) = fx.bytes(&link, "application/vnd.google-earth.kmz", 4 * 1024 * 1024).await {
+            let ring = kmz_text(&b).map(|k| kml_ring(&k)).unwrap_or_default();
+            if ring.len() >= 3 {
+                cones.push(Cone { storm, name, ring });
+            }
+        }
+    }
+    let note = if events.is_empty() { "No active storms right now.".to_string() } else { format!("{} forecast cones", cones.len()) };
+    Ok(Out { events, cones, note, ..Default::default() })
 }
 
 #[cfg(test)]
@@ -100,5 +152,30 @@ mod tests {
         assert_eq!(ev[0].level, 3);
         assert_eq!(ev[0].why, "Hurricane, winds 138 mph");
         assert!(parse(&serde_json::json!({"activeStorms": []})).is_empty());
+    }
+
+    #[test]
+    fn cones() {
+        let raw = serde_json::json!({"activeStorms": [
+            {"id": "al092026", "name": "Ida", "trackCone": {"kmzFile": "https://www.nhc.noaa.gov/storm_graphics/api/AL092026_CONE_latest.kmz"}},
+            {"id": "al102026", "name": "X", "trackCone": {"kmzFile": "http://example.com/x.kmz"}}
+        ]});
+        let l = cone_links(&raw);
+        assert_eq!(l.len(), 1, "only https links from the NHC");
+        assert_eq!(l[0].0, "storm-al092026");
+        let kml = "<kml><Polygon><coordinates>-80.1,25.0,0 -81.0,26.5,0 -79.0,27.0,0 -80.1,25.0,0</coordinates></Polygon></kml>";
+        let r = kml_ring(kml);
+        assert_eq!(r.len(), 4);
+        assert_eq!(r[1], [26.5, -81.0]);
+        // A real zip with the KML inside.
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            w.start_file("cone.kml", zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut w, kml.as_bytes()).unwrap();
+            w.finish().unwrap();
+        }
+        assert_eq!(kmz_text(buf.get_ref()).as_deref(), Some(kml));
+        assert!(kmz_text(b"nope").is_none());
     }
 }

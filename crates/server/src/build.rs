@@ -65,15 +65,50 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
         }
         if *id == Id::Sats && !slot.out.sat_json.is_empty() {
             data.sats = sats::tracks(&slot.out.sat_json, now, slot.updated_at);
+            data.passes = passes_cached(&slot.out.sat_json, home, now, slot.updated_at);
+        }
+        let o = &slot.out;
+        if !o.ships.is_empty() {
+            data.ships.extend(o.ships.iter().cloned());
+            data.ships_at = data.ships_at.max(slot.updated_at);
+            data.ships_source = "Fintraffic Digitraffic".into();
+        }
+        if !o.strikes.is_empty() {
+            data.strikes.extend(o.strikes.iter().copied());
+            data.strikes_at = data.strikes_at.max(slot.updated_at);
+        }
+        data.vehicles.extend(o.vehicles.iter().cloned());
+        data.pois.extend(o.pois.iter().cloned());
+        data.radios.extend(o.radios.iter().cloned());
+        data.cones.extend(o.cones.iter().cloned());
+        if o.wind.is_some() {
+            data.wind = o.wind.clone();
         }
         if !slot.out.tags.is_empty() {
             tags.insert(*id, slot.out.tags);
         }
     }
     enrich_kev(&mut data, &tags);
+    data.dossiers = crate::dossier::build(&events, &data, now);
     data.side.sort_by(|a, b| b.level.cmp(&a.level).then(b.t.partial_cmp(&a.t).unwrap_or(std::cmp::Ordering::Equal)));
     finish(&mut data, events, now);
     data
+}
+
+/// Passes over home take a moment to work out, so they're kept for 10 minutes.
+fn passes_cached(groups: &[String], home: &Home, now: f64, fetched: f64) -> Vec<globe_core::model::Pass> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<(f64, f64, f64, f64, Vec<globe_core::model::Pass>)> = Mutex::new((0.0, 0.0, 0.0, 0.0, Vec::new()));
+    if let Ok(c) = CACHE.lock() {
+        if now - c.0 < 600_000.0 && c.1 == fetched && c.2 == home.lat && c.3 == home.lon {
+            return c.4.iter().filter(|p| p.set > now).cloned().collect();
+        }
+    }
+    let p = sats::passes(groups, (home.lat, home.lon), now, 24.0);
+    if let Ok(mut c) = CACHE.lock() {
+        *c = (now, fetched, home.lat, home.lon, p.clone());
+    }
+    p
 }
 
 /// Adds each exploited bug's EPSS chance and NVD severity to its row.

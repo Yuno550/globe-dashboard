@@ -7,6 +7,19 @@ pub fn now_ms() -> f64 {
     Utc::now().timestamp_millis() as f64
 }
 
+static LAST_VIEW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A page asked for data just now.
+pub fn seen_viewer() {
+    LAST_VIEW.store(now_ms() as u64, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Has a page asked for data in the last 15 minutes?
+pub fn watched(now: f64) -> bool {
+    let t = LAST_VIEW.load(std::sync::atomic::Ordering::Relaxed) as f64;
+    t > 0.0 && now - t < 15.0 * 60_000.0
+}
+
 /// Milliseconds since 1970 from an RFC 3339 or RFC 2822 date.
 pub fn parse_time(s: &str) -> Option<f64> {
     let s = s.trim();

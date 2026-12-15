@@ -117,7 +117,8 @@ impl Store {
         // Satellites: the orbit record for that NORAD number.
         let norad: u64 = item.strip_prefix("sat-")?.parse().ok()?;
         let slot = m.get(&Id::Sats)?;
-        for text in &slot.out.sat_json {
+        for (i, group) in slot.out.sat_json.iter().enumerate() {
+            let (_, text) = crate::sources::sats::split_group(group, i);
             let Ok(list) = serde_json::from_str::<Vec<serde_json::Value>>(text) else { continue };
             if let Some(v) = list.iter().find(|v| v.get("NORAD_CAT_ID").and_then(serde_json::Value::as_u64) == Some(norad)) {
                 return Some((Id::Sats, crate::util::raw_json(v)));

@@ -53,6 +53,15 @@ the linked official page.
 | Attack chance | [EPSS by FIRST](https://www.first.org/epss/) | Free to use; FIRST asks for credit. FIRST's own terms, not one of the standard licenses above. | Yes |
 | Bug scores | [NVD](https://nvd.nist.gov/developers/terms-of-use) | This product uses the NVD API but is not endorsed or certified by the NVD. | Yes |
 | Latest breach | [Have I Been Pwned](https://haveibeenpwned.com/) | [CC BY 4.0](https://haveibeenpwned.com/API/v3), with a visible link in the Cyber panel | Yes |
+| Clouds over time | GOES-East, GOES-West and Himawari infrared (Band 13) through [NASA GIBS](https://www.earthdata.nasa.gov/gibs) | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy); NOAA and JMA imagery served by GIBS with no restrictions on use | Yes |
+| Ships (Baltic) | [Fintraffic Digitraffic](https://www.digitraffic.fi/en/terms-of-service/) marine AIS | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY" | Yes |
+| Lightning | [NOAA GOES-19 and GOES-18 GLM](https://registry.opendata.aws/noaa-goes/) on the NOAA Open Data Dissemination program | US public domain; NOAA open data | Yes |
+| Wind | [Open-Meteo](https://open-meteo.com/en/license) | CC BY 4.0 data; the free API is for non-commercial use. Labeled in the app. | Yes |
+| Hurricane forecast cones | [NOAA NHC](https://www.nhc.noaa.gov/gis/) | [US public domain](https://www.weather.gov/disclaimer) | Yes |
+| Airports, power plants, hospitals near home | [OpenStreetMap](https://www.openstreetmap.org/copyright) through the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Asked once a week, cached. | Yes |
+| NYC subway trains | [MTA GTFS-realtime](https://www.mta.info/developers/terms-and-conditions); stations from [data.ny.gov](https://data.ny.gov/) | MTA's own developer terms, not a standard license | No, opt-in (`NYC_SUBWAY=true`) |
+| Boston buses | [MBTA V3 API](https://www.mbta.com/developers/v3-api) | MassDOT Developers License Agreement, not a standard license | No, opt-in (`BOSTON_BUSES=true`) |
+| World radio stations | [Radio Browser](https://www.radio-browser.info/) | No data license stated | No, opt-in (`RADIO=true`) |
 | Security news | BleepingComputer, Krebs on Security, The Hacker News RSS | Each publisher's terms; items link back | Yes |
 | Headlines | Each publisher's RSS feed | Publisher's terms; items link back | Yes |
 
@@ -60,14 +69,14 @@ the linked official page.
 
 The program is built from open-source crates under MIT or Apache-2.0, including
 axum, tokio, reqwest (rustls), serde, serde_json, chrono, sgp4, rust-embed (MIT),
+zip, netcdf-reader (MIT or Apache-2.0),
 wasm-bindgen, js-sys and web-sys.
 
 ## Planned for later phases
 
 | What | Source | License or terms | On by default |
 |---|---|---|---|
-| Ships | Fintraffic Digitraffic | CC BY 4.0 | Yes |
-| Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin |
+| Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin (not built yet) |
 | 3D buildings | OpenFreeMap (OpenStreetMap data, OpenMapTiles schema) | MIT code; data ODbL | Yes |
 | Speech to text | NVIDIA Parakeet | CC BY 4.0 | Yes |
 | Sharper imagery | Esri, Google, Cesium | Their own terms | No, opt-in plugin |

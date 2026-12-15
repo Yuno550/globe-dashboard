@@ -61,6 +61,12 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
         if woke && now - last_try < MIN_GAP_MS {
             continue;
         }
+        // Heavy feeds rest while nobody has the page open.
+        if info.watched_only && !crate::util::watched(now) {
+            due = now + 60_000.0;
+            cx.store.set_next(id, due);
+            continue;
+        }
         if !br.allow(now) {
             due = br.open_until;
             cx.store.set_next(id, due);

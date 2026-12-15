@@ -52,6 +52,8 @@ pub struct Event {
 pub struct Sat {
     pub id: u64,
     pub name: String,
+    /// stations, brightest, weather, navigation, science, imaging
+    pub group: String,
     pub alt_km: f64,
     pub source: String,
     pub fetched_at: f64,
@@ -134,6 +136,132 @@ pub struct Home {
     pub miles: bool,
 }
 
+/// A ship's last AIS report (Fintraffic Digitraffic by default).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Ship {
+    /// MMSI number.
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// Speed over ground in knots, course and heading in degrees.
+    pub sog: f64,
+    pub cog: f64,
+    pub hdg: f64,
+    pub t: f64,
+    /// cargo, tanker, passenger, fishing, tug, pleasure, other
+    pub kind: String,
+    pub dest: String,
+    pub source: String,
+}
+
+/// A bus or train position (NYC subway, Boston buses; both opt-in).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Vehicle {
+    pub id: String,
+    pub system: String,
+    pub route: String,
+    pub label: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub brg: f64,
+    pub t: f64,
+    pub status: String,
+}
+
+/// A place from OpenStreetMap (airport, power plant, hospital...).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Poi {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// An internet radio station with a known location (Radio Browser, opt-in).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Radio {
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub country: String,
+    pub tags: String,
+    /// The station's own https page, when it has one.
+    pub link: String,
+}
+
+/// A hurricane's forecast cone (outline) and track points.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Cone {
+    pub storm: String,
+    pub name: String,
+    /// [lat, lon] around the cone.
+    pub ring: Vec<[f64; 2]>,
+}
+
+/// Surface wind on a coarse world grid. u is toward the east, v toward the north, m/s.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Wind {
+    pub at: f64,
+    pub lat0: f64,
+    pub lon0: f64,
+    pub step: f64,
+    pub nlat: usize,
+    pub nlon: usize,
+    pub u: Vec<f32>,
+    pub v: Vec<f32>,
+}
+
+/// One pass of a satellite over home.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Pass {
+    pub sat: u64,
+    pub name: String,
+    pub group: String,
+    pub rise: f64,
+    pub peak: f64,
+    pub set: f64,
+    /// Highest point above the horizon in degrees, and compass bearings.
+    pub max_el: f64,
+    pub az_rise: f64,
+    pub az_set: f64,
+}
+
+/// One line of an incident dossier's timeline.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct DossierItem {
+    pub t: f64,
+    /// event, news, plane, ship, radio, quake...
+    pub kind: String,
+    pub text: String,
+    /// Opens the item: "event:ID", "plane:ID", "ship:ID".
+    pub open: String,
+    pub km: f64,
+}
+
+/// Everything near a big incident, linked into one timeline.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Dossier {
+    pub id: String,
+    pub title: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub km: f64,
+    pub counts: BTreeMap<String, u32>,
+    pub items: Vec<DossierItem>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct GlobeData {
@@ -154,4 +282,20 @@ pub struct GlobeData {
     pub sources: BTreeMap<String, SourceStatus>,
     /// Earth pictures the server has saved: "day", "night".
     pub textures: Vec<String>,
+    pub ships: Vec<Ship>,
+    pub ships_at: f64,
+    pub ships_source: String,
+    /// Lightning flashes: [time ms, lat, lon].
+    pub strikes: Vec<[f64; 3]>,
+    pub strikes_at: f64,
+    pub vehicles: Vec<Vehicle>,
+    pub pois: Vec<Poi>,
+    pub radios: Vec<Radio>,
+    pub cones: Vec<Cone>,
+    pub wind: Option<Wind>,
+    /// Next passes over home for space stations and the brightest satellites.
+    pub passes: Vec<Pass>,
+    pub dossiers: Vec<Dossier>,
+    /// Times (ms) of the saved cloud pictures, oldest first; the picture is /tex/clouds-<i>.
+    pub clouds: Vec<f64>,
 }

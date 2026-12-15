@@ -5,8 +5,10 @@
 mod build;
 mod cache;
 mod config;
+mod dossier;
 mod embed;
 mod gibs;
+mod history;
 mod http;
 mod registry;
 mod sample;
@@ -25,7 +27,7 @@ use config::Config;
 use http::Fetcher;
 use sources::{Ctx, ALL};
 use state::Store;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
 struct App {
@@ -33,6 +35,7 @@ struct App {
     store: Arc<Store>,
     wake: Arc<Notify>,
     started: f64,
+    history: Mutex<history::History>,
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -50,7 +53,10 @@ async fn main() {
     }
     let store = Arc::new(Store::default());
     let wake = Arc::new(Notify::new());
-    let app = Arc::new(App { cfg: cfg.clone(), store: store.clone(), wake: wake.clone(), started: util::now_ms() });
+    let hist_path = cfg.data_dir.join("history.json");
+    let hist = if cfg.demo { history::History::default() } else { history::History::load(&hist_path) };
+    let app =
+        Arc::new(App { cfg: cfg.clone(), store: store.clone(), wake: wake.clone(), started: util::now_ms(), history: Mutex::new(hist) });
     let fx = Fetcher::new(&cfg.contact);
 
     if !cfg.demo {
@@ -65,6 +71,14 @@ async fn main() {
         }
         let (c2, f2) = (cfg.clone(), fx.clone());
         tokio::spawn(async move { gibs::ensure(&c2, &f2).await });
+        tokio::spawn(gibs::clouds_loop(cfg.clone(), fx.clone()));
+        tokio::spawn(history_loop(app.clone(), hist_path));
+    } else {
+        // Demo: a made-up "while you were away" built from the sample items.
+        let d = sample::build(&cfg.home, util::now_ms(), vec![]);
+        if let Ok(mut h) = app.history.lock() {
+            h.record(&d, util::now_ms() - 2.0 * 3_600_000.0);
+        }
     }
 
     let router = Router::new()
@@ -72,6 +86,8 @@ async fn main() {
         .route("/api/health", get(health))
         .route("/api/raw/{id}", get(raw))
         .route("/api/refresh", post(refresh))
+        .route("/api/history", get(history_since))
+        .route("/api/export", get(export))
         .route("/tex/{name}", get(texture))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
@@ -149,12 +165,68 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     };
     if !app.cfg.demo {
         data.sources.insert("imagery".into(), gibs::status(&app.cfg));
+        data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
+        data.clouds = gibs::cloud_ready(&app.cfg);
     }
     data
 }
 
 async fn globe(State(app): State<Arc<App>>) -> Response {
+    util::seen_viewer();
     no_store(Json(globe_data(&app)).into_response())
+}
+
+/// Notes new items and a few counts every 5 minutes, and saves them for a week.
+async fn history_loop(app: Arc<App>, path: std::path::PathBuf) {
+    // Let the feeds load first.
+    tokio::time::sleep(std::time::Duration::from_secs(90)).await;
+    loop {
+        let d = globe_data(&app);
+        if !d.demo {
+            let copy = app.history.lock().ok().map(|mut h| {
+                h.record(&d, util::now_ms());
+                h.clone()
+            });
+            if let Some(h) = copy {
+                history::save(&path, &h).await;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(history::EVERY_MS)).await;
+    }
+}
+
+fn query_num(uri: &Uri, key: &str) -> Option<f64> {
+    uri.query()?.split('&').find_map(|kv| kv.strip_prefix(&format!("{key}="))?.parse().ok())
+}
+
+/// What showed up since a time (ms): new items and the counts over time.
+async fn history_since(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    let since = query_num(&uri, "since").unwrap_or(0.0);
+    let h = app.history.lock().map(|h| h.since(since)).unwrap_or_default();
+    no_store(Json(h).into_response())
+}
+
+/// One .globe file with the current data and the last week, for offline replay.
+async fn export(State(app): State<Arc<App>>) -> Response {
+    let now = util::now_ms();
+    let f = history::GlobeFile {
+        format: history::FORMAT.into(),
+        version: 1,
+        exported_at: now,
+        data: globe_data(&app),
+        history: app.history.lock().map(|h| h.clone()).unwrap_or_default(),
+    };
+    let Ok(body) = serde_json::to_vec(&f) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    let name = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now as i64)
+        .map(|d| d.format("globe-%Y%m%d-%H%M.globe").to_string())
+        .unwrap_or_else(|| "globe.globe".into());
+    let mut res = Response::new(Body::from(body));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, v);
+    }
+    no_store(res)
 }
 
 /// Every feed's health: status, age, latency, address in use, license, breaker.
@@ -228,13 +300,18 @@ async fn refresh(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
 }
 
 async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
-    let name = name.trim_end_matches(".jpg");
-    let Some(p) = gibs::path(&app.cfg, name) else { return StatusCode::NOT_FOUND.into_response() };
+    let name = name.trim_end_matches(".jpg").trim_end_matches(".png");
+    let (p, kind) = if name.starts_with("clouds-") {
+        (gibs::cloud_by_name(&app.cfg, name), "image/png")
+    } else {
+        (gibs::path(&app.cfg, name), "image/jpeg")
+    };
+    let Some(p) = p else { return StatusCode::NOT_FOUND.into_response() };
     match tokio::fs::read(&p).await {
         Ok(b) => {
             let mut res = Response::new(Body::from(b));
             let h = res.headers_mut();
-            h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
             h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
             res
         }

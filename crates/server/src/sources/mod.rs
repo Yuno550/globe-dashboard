@@ -7,20 +7,26 @@ pub mod epss;
 pub mod hazards;
 pub mod hibp;
 pub mod kev;
+pub mod lightning;
 pub mod news;
 pub mod nvd;
 pub mod nws;
 pub mod opensky;
+pub mod osm;
 pub mod quakes;
+pub mod radio;
 pub mod sats;
 pub mod secnews;
+pub mod ships;
 pub mod storms;
+pub mod transit;
 pub mod weather;
+pub mod wind;
 
 use crate::config::Config;
 use crate::http::Fetcher;
 use crate::state::Store;
-use globe_core::model::{Event, Plane, SideItem};
+use globe_core::model::{Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -41,6 +47,14 @@ pub struct Out {
     pub note: String,
     /// The address the data came from, when a feed has more than one.
     pub url: String,
+    pub ships: Vec<Ship>,
+    /// Lightning flashes: [time ms, lat, lon].
+    pub strikes: Vec<[f64; 3]>,
+    pub vehicles: Vec<Vehicle>,
+    pub pois: Vec<Poi>,
+    pub radios: Vec<Radio>,
+    pub cones: Vec<Cone>,
+    pub wind: Option<Wind>,
 }
 
 /// Everything a fetch may need.
@@ -68,6 +82,13 @@ pub enum Id {
     Nvd,
     Hibp,
     SecNews,
+    Ships,
+    Lightning,
+    Wind,
+    Osm,
+    Subway,
+    Buses,
+    Radio,
 }
 
 pub const ALL: &[Id] = &[
@@ -86,6 +107,13 @@ pub const ALL: &[Id] = &[
     Id::Nvd,
     Id::Hibp,
     Id::SecNews,
+    Id::Ships,
+    Id::Lightning,
+    Id::Wind,
+    Id::Osm,
+    Id::Subway,
+    Id::Buses,
+    Id::Radio,
 ];
 
 /// The registry row for one feed.
@@ -110,6 +138,8 @@ pub struct Info {
     pub optin: bool,
     /// A manual refresh also fetches this feed now.
     pub refreshable: bool,
+    /// Heavy feeds only fetch while a page has asked for data in the last 15 minutes.
+    pub watched_only: bool,
 }
 
 const PD_US: &str = "US public domain";
@@ -133,6 +163,7 @@ impl Id {
             backup: "",
             optin: false,
             refreshable: true,
+            watched_only: false,
         };
         match self {
             Id::Quakes => Info {
@@ -286,6 +317,95 @@ impl Id {
                 main: secnews::FEEDS[0].1,
                 ..base
             },
+            Id::Ships => Info {
+                key: "ships",
+                label: "Ships, Baltic Sea (Fintraffic Digitraffic)",
+                group: "sky",
+                ttl_s: 180,
+                retry_s: 120,
+                license: "CC BY 4.0, source: Fintraffic / digitraffic.fi",
+                license_url: "https://www.digitraffic.fi/en/terms-of-service/",
+                main: ships::URL,
+                backup: ships::VESSELS,
+                watched_only: true,
+                ..base
+            },
+            Id::Lightning => Info {
+                key: "lightning",
+                label: "Lightning, Americas (NOAA GOES GLM)",
+                group: "sky",
+                ttl_s: 300,
+                retry_s: 300,
+                license: PD_US,
+                license_url: "https://registry.opendata.aws/noaa-goes/",
+                main: lightning::URL,
+                backup: "https://noaa-goes18.s3.amazonaws.com/",
+                watched_only: true,
+                ..base
+            },
+            Id::Wind => Info {
+                key: "wind",
+                label: "Wind (Open-Meteo)",
+                ttl_s: 10_800,
+                retry_s: 600,
+                license: "CC BY 4.0 data; free API is for non-commercial use",
+                license_url: "https://open-meteo.com/en/license",
+                main: wind::URL,
+                ..base
+            },
+            Id::Osm => Info {
+                key: "osm",
+                label: "Places near home (OpenStreetMap via Overpass)",
+                group: "home",
+                ttl_s: 604_800,
+                retry_s: 3600,
+                max_retry_s: 86_400,
+                license: "ODbL 1.0, © OpenStreetMap contributors",
+                license_url: "https://www.openstreetmap.org/copyright",
+                main: osm::URL,
+                refreshable: false,
+                ..base
+            },
+            Id::Subway => Info {
+                key: "subway",
+                label: "NYC subway (MTA, opt-in)",
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: "MTA's own terms (free); not an open license, so opt-in",
+                license_url: transit::MTA_TERMS,
+                main: "https://api-endpoint.mta.info/",
+                backup: transit::MTA_STATIONS,
+                optin: true,
+                watched_only: true,
+                ..base
+            },
+            Id::Buses => Info {
+                key: "buses",
+                label: "Boston buses (MBTA, opt-in)",
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: "MassDOT developer license (free); not an open license, so opt-in",
+                license_url: transit::MBTA_TERMS,
+                main: transit::MBTA_URL,
+                optin: true,
+                watched_only: true,
+                ..base
+            },
+            Id::Radio => Info {
+                key: "radio",
+                label: "World radio (Radio Browser, opt-in)",
+                ttl_s: 86_400,
+                retry_s: 1800,
+                license: "No data license stated, so opt-in; links to each station's own page",
+                license_url: radio::ABOUT,
+                main: radio::SERVERS[0],
+                backup: radio::SERVERS[1],
+                optin: true,
+                refreshable: false,
+                ..base
+            },
         }
     }
 
@@ -303,6 +423,13 @@ impl Id {
             Id::OpenSky => c.opensky,
             Id::Sats => c.sats,
             Id::Kev | Id::Epss | Id::Nvd | Id::Hibp | Id::SecNews => c.cyber,
+            Id::Ships => c.ships,
+            Id::Lightning => c.lightning,
+            Id::Wind => c.wind,
+            Id::Osm => c.osm,
+            Id::Subway => c.subway,
+            Id::Buses => c.buses,
+            Id::Radio => c.radio,
             _ => true,
         }
     }
@@ -325,6 +452,13 @@ impl Id {
             Id::Nvd => nvd::fetch(f, c, &cx.store).await,
             Id::Hibp => hibp::fetch(f).await,
             Id::SecNews => secnews::fetch(f).await,
+            Id::Ships => ships::fetch(f).await,
+            Id::Lightning => lightning::fetch(f).await,
+            Id::Wind => wind::fetch(f).await,
+            Id::Osm => osm::fetch(f, c).await,
+            Id::Subway => transit::fetch_nyc(f).await,
+            Id::Buses => transit::fetch_mbta(f).await,
+            Id::Radio => radio::fetch(f).await,
         }
     }
 }
@@ -347,5 +481,9 @@ mod tests {
         }
         assert!(!Id::Kev.info().refreshable, "KEV never refetches on a manual refresh");
         assert!(Id::OpenSky.info().optin);
+        for id in [Id::Subway, Id::Buses, Id::Radio] {
+            assert!(id.info().optin, "{} has its own terms, so it's opt-in", id.key());
+        }
+        assert!(!Id::Ships.info().optin && !Id::Lightning.info().optin);
     }
 }
