@@ -9,7 +9,6 @@ use std::path::Path;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/"]
-#[exclude = "*.map"]
 struct Web;
 
 pub fn content_type(path: &str) -> &'static str {
