@@ -46,6 +46,24 @@ pub fn valid_lat_lon(lat: f64, lon: f64) -> bool {
     lat.is_finite() && lon.is_finite() && (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)
 }
 
+/// One item as the source sent it, pretty-printed and capped, for the Raw payload view.
+pub fn raw_json(v: &Value) -> String {
+    let t = serde_json::to_string_pretty(v).unwrap_or_default();
+    cap(&t, 16_000)
+}
+
+/// Cuts long text at a character boundary and says so.
+pub fn cap(t: &str, max: usize) -> String {
+    if t.len() <= max {
+        return t.to_string();
+    }
+    let mut end = max;
+    while !t.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}\n… (cut at {max} bytes)", &t[..end])
+}
+
 pub fn https_only(url: &str) -> String {
     let l = globe_core::text::safe_link(url);
     if l.starts_with("https://") {
@@ -66,5 +84,13 @@ mod tests {
         assert_eq!(parse_time("Tue, 15 Dec 2026 05:00:00 -0500"), Some(1_797_328_800_000.0));
         assert!(parse_time("2026-12-15").is_some());
         assert_eq!(parse_time("soon"), None);
+    }
+
+    #[test]
+    fn caps_on_char_boundary() {
+        assert_eq!(cap("abc", 10), "abc");
+        let c = cap("ééé", 3);
+        assert!(c.starts_with('é') && c.contains("cut at 3 bytes"));
+        assert!(raw_json(&serde_json::json!({"a": 1})).contains("\"a\": 1"));
     }
 }

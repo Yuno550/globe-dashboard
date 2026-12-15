@@ -5,6 +5,7 @@
 //! The `feeds` feature adds the headline readers the server uses.
 
 pub mod alerts;
+pub mod breaker;
 pub mod geo;
 pub mod model;
 

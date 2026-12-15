@@ -52,6 +52,7 @@ pub fn parse(raw: &Value, home: &Home) -> (Vec<Event>, Vec<SideItem>) {
         });
         events.push(Event {
             id,
+            raw: crate::util::raw_json(ft),
             kind: "alert".into(),
             mood: "bad".into(),
             level: lv,
@@ -73,7 +74,7 @@ pub fn parse(raw: &Value, home: &Home) -> (Vec<Event>, Vec<SideItem>) {
 
 pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
     let url = format!("https://api.weather.gov/alerts/active?point={:.4},{:.4}", c.home.lat, c.home.lon);
-    let raw = fx.json(&url).await?;
+    let (raw, _) = fx.json_from(&[url.as_str()], crate::http::has_list("features")).await?;
     let (events, side) = parse(&raw, &c.home);
     let note = if events.is_empty() { "No weather alerts at home.".to_string() } else { String::new() };
     Ok(Out { events, side, note, ..Default::default() })

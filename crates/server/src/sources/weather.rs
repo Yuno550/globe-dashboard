@@ -126,6 +126,7 @@ pub fn parse(raw: &Value, cities: &[(String, f64, f64)], celsius: bool, now: f64
             let slug: String = city.0.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
             Some(Event {
                 id: format!("wx-{}", if i == 0 { "home".to_string() } else { slug }),
+                raw: crate::util::raw_json(r),
                 kind: "weather".into(),
                 mood: "weather".into(),
                 level: lv,
@@ -151,7 +152,11 @@ pub fn parse(raw: &Value, cities: &[(String, f64, f64)], celsius: bool, now: f64
 pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
     let cities = city_list(&c.home);
     let raw = fx.json(&url(&cities, c.celsius)).await?;
-    Ok(Out { events: parse(&raw, &cities, c.celsius, now_ms()), ..Default::default() })
+    let events = parse(&raw, &cities, c.celsius, now_ms());
+    if events.is_empty() {
+        return Err("Open-Meteo's answer had no current weather".into());
+    }
+    Ok(Out { events, ..Default::default() })
 }
 
 #[cfg(test)]

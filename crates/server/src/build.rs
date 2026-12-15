@@ -1,48 +1,100 @@
 //! Turns every source's latest data into the one JSON the globe reads.
 
-use crate::sources::{sats, Id, ALL};
-use crate::state::Store;
+use crate::sources::{epss, sats, Id, ALL};
+use crate::state::{Slot, Store};
 use globe_core::alerts::opening_picks;
 use globe_core::geo::subsolar_point;
 use globe_core::model::{Event, GlobeData, Home, SourceStatus};
 use std::collections::{BTreeMap, HashSet};
 
+/// One feed's row for the Sources list and Feed Health.
+pub fn status(id: Id, slot: &Slot) -> SourceStatus {
+    let i = id.info();
+    SourceStatus {
+        label: i.label.into(),
+        status: if slot.status.is_empty() { "loading".into() } else { slot.status.clone() },
+        updated_at: slot.updated_at,
+        note: slot.note.clone(),
+        group: i.group.into(),
+        license: i.license.into(),
+        license_url: i.license_url.into(),
+        url: if slot.out.url.is_empty() { i.main.into() } else { slot.out.url.clone() },
+        backup: i.backup.into(),
+        latency_ms: slot.latency_ms.round(),
+        fails: slot.fails,
+        breaker: if slot.breaker.is_empty() { "closed".into() } else { slot.breaker.clone() },
+        next_at: slot.next_at,
+        ttl_s: i.ttl_s as f64,
+        cached: slot.cached,
+        optin: i.optin,
+    }
+}
+
 pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
     let mut events: Vec<Event> = Vec::new();
     let mut ids = HashSet::new();
     let mut data = GlobeData { generated_at: now, home: home.clone(), textures, ..Default::default() };
+    let mut tags: BTreeMap<Id, BTreeMap<String, String>> = BTreeMap::new();
+    let mut plane_ids = HashSet::new();
     for id in ALL {
         let slot = store.get(*id).unwrap_or_default();
-        data.sources.insert(
-            id.key().to_string(),
-            SourceStatus {
-                label: id.label().into(),
-                status: if slot.status.is_empty() { "loading".into() } else { slot.status.clone() },
-                updated_at: slot.updated_at,
-                note: slot.note.clone(),
-            },
-        );
+        data.sources.insert(id.key().to_string(), status(*id, &slot));
+        let stale = slot.status == "stale";
         for mut e in slot.out.events {
             if !(e.lat.is_finite() && e.lon.is_finite()) || !ids.insert(e.id.clone()) {
                 continue;
             }
             e.fetched_at = slot.updated_at;
+            e.stale = stale;
             events.push(e);
         }
         for mut s in slot.out.side {
             s.fetched_at = slot.updated_at;
+            s.stale = stale;
             data.side.push(s);
         }
-        if *id == Id::Planes {
-            data.planes = slot.out.planes;
-            data.planes_at = slot.updated_at;
+        if matches!(id, Id::Planes | Id::OpenSky) && !slot.out.planes.is_empty() {
+            for p in slot.out.planes {
+                if p.id.is_empty() || plane_ids.insert(p.id.clone()) {
+                    data.planes.push(p);
+                }
+            }
+            data.planes_at = data.planes_at.max(slot.updated_at);
+            let name = if *id == Id::Planes { "adsb.lol" } else { "OpenSky" };
+            data.planes_source = if data.planes_source.is_empty() { name.into() } else { format!("{} + {name}", data.planes_source) };
         }
         if *id == Id::Sats && !slot.out.sat_json.is_empty() {
             data.sats = sats::tracks(&slot.out.sat_json, now, slot.updated_at);
         }
+        if !slot.out.tags.is_empty() {
+            tags.insert(*id, slot.out.tags);
+        }
     }
+    enrich_kev(&mut data, &tags);
+    data.side.sort_by(|a, b| b.level.cmp(&a.level).then(b.t.partial_cmp(&a.t).unwrap_or(std::cmp::Ordering::Equal)));
     finish(&mut data, events, now);
     data
+}
+
+/// Adds each exploited bug's EPSS chance and NVD severity to its row.
+fn enrich_kev(data: &mut GlobeData, tags: &BTreeMap<Id, BTreeMap<String, String>>) {
+    for s in data.side.iter_mut().filter(|s| s.kind == "cyber") {
+        let Some(cve) = s.id.strip_prefix("kev-") else { continue };
+        let mut extra = Vec::new();
+        if let Some(sev) = tags.get(&Id::Nvd).and_then(|t| t.get(cve)) {
+            extra.push(format!("CVSS {sev} (NVD)"));
+            if sev.contains("CRITICAL") {
+                s.level = s.level.max(2);
+            }
+        }
+        if let Some(w) = tags.get(&Id::Epss).and_then(|t| t.get(cve)).and_then(|t| epss::words(t)) {
+            extra.push(w);
+        }
+        if !extra.is_empty() {
+            s.detail = format!("{} {}.", s.detail, extra.join(". "));
+            s.sub = format!("{} · {}", s.sub, extra.iter().map(|e| e.split(" (").next().unwrap_or(e)).collect::<Vec<_>>().join(" · "));
+        }
+    }
 }
 
 /// Counts, alerts and the sun, shared with the sample build.
@@ -65,21 +117,47 @@ pub fn finish(data: &mut GlobeData, events: Vec<Event>, now: f64) {
 mod tests {
     use super::*;
     use crate::sources::Out;
+    use globe_core::model::SideItem;
 
     #[test]
     fn stamps_source_time_and_dedupes() {
         let store = Store::default();
         let e = Event { id: "a".into(), kind: "quake".into(), mood: "bad".into(), level: 3, source: "USGS".into(), ..Default::default() };
-        store.set_ok(Id::Quakes, Out { events: vec![e.clone(), e], ..Default::default() }, 42.0);
-        store.set_err(Id::News, "down".into());
+        store.set_ok(Id::Quakes, Out { events: vec![e.clone(), e], ..Default::default() }, 42.0, 100.0, 642.0);
+        store.set_err(Id::News, "down".into(), 1, "closed", 0.0);
         let home = Home { name: "Home".into(), lat: 1.0, lon: 2.0 };
         let d = build(&store, &home, 100.0, vec![]);
         assert_eq!(d.events.len(), 1);
         assert_eq!(d.events[0].fetched_at, 42.0);
         assert_eq!(d.events[0].source, "USGS");
+        assert!(!d.events[0].stale);
         assert_eq!(d.alerts, vec!["a"]);
         assert_eq!(d.sources["news"].status, "error");
         assert_eq!(d.sources["quakes"].status, "ok");
+        assert_eq!(d.sources["quakes"].latency_ms, 100.0);
+        assert!(d.sources["quakes"].license.contains("public domain"));
         assert_eq!(d.counts["bad"], 1);
+    }
+
+    #[test]
+    fn stale_feed_marks_items_and_kev_gets_scores() {
+        let store = Store::default();
+        let e = Event { id: "q".into(), kind: "quake".into(), lat: 1.0, lon: 1.0, ..Default::default() };
+        store.set_ok(Id::Quakes, Out { events: vec![e], ..Default::default() }, 1.0, 1.0, 2.0);
+        store.set_err(Id::Quakes, "timeout".into(), 1, "closed", 9.0);
+        let k = SideItem { id: "kev-CVE-2026-1".into(), kind: "cyber".into(), level: 1, sub: "CVE-2026-1".into(), ..Default::default() };
+        store.set_ok(Id::Kev, Out { side: vec![k], ..Default::default() }, 1.0, 1.0, 2.0);
+        let mut t = Out::default();
+        t.tags.insert("CVE-2026-1".into(), "9.8 CRITICAL".into());
+        store.set_ok(Id::Nvd, t, 1.0, 1.0, 2.0);
+        let mut t = Out::default();
+        t.tags.insert("CVE-2026-1".into(), "0.5|0.9".into());
+        store.set_ok(Id::Epss, t, 1.0, 1.0, 2.0);
+        let d = build(&store, &Home::default(), 10.0, vec![]);
+        assert!(d.events[0].stale);
+        assert_eq!(d.sources["quakes"].status, "stale");
+        let row = d.side.iter().find(|s| s.id == "kev-CVE-2026-1").unwrap();
+        assert_eq!(row.level, 2);
+        assert!(row.sub.contains("CVSS 9.8 CRITICAL") && row.sub.contains("EPSS 50%"), "{}", row.sub);
     }
 }

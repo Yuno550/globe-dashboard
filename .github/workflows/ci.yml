@@ -44,31 +44,71 @@ jobs:
           cargo build --release -p globe --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           ls -la web/pkg
-      - name: Smoke test (sample data)
+      - name: Build the one-file program (page built in)
         run: |
-          cargo build -p globe-server
-          ./target/debug/globe-dashboard --demo --port 8790 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health && break; sleep 1; done
+          cargo build --release -p globe-server
+          ls -la target/release/globe-dashboard
+      - name: Smoke test (sample data, built-in page)
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          B=./target/release/globe-dashboard
+          # Move the program away from the web folder, to prove the page is inside it.
+          mkdir -p /tmp/solo && cp $B /tmp/solo/ && cd /tmp/solo
+          ./globe-dashboard --demo --no-browser --port 8790 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health > health.json && break; sleep 1; done
           curl -sf http://127.0.0.1:8790/ | grep -q boot.js
           curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
+          curl -sfI http://127.0.0.1:8790/pkg/globe_bg.wasm | grep -i "application/wasm"
           curl -sf http://127.0.0.1:8790/data/countries.txt | head -3
           curl -sf http://127.0.0.1:8790/api/globe > demo.json
+          curl -sfD raw.h http://127.0.0.1:8790/api/raw/sample-q1 > raw.txt
+          grep -i "text/plain" raw.h
+          head -5 raw.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8790/api/refresh)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' http://127.0.0.1:8790/api/refresh)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/../../etc/passwd)" = 404
           python3 - <<'PY'
           import json
           d = json.load(open("demo.json"))
           assert d["demo"] is True, "demo flag"
           assert d["events"], "no events"
           assert all(e["sample"] and e["source"] for e in d["events"]), "every sample pin is marked"
-          print("events:", len(d["events"]), "alerts:", d["alerts"])
+          assert all("raw" not in e for e in d["events"]), "raw payload never goes out with the globe data"
+          h = json.load(open("health.json"))
+          assert h["page_built_in"] is True, "page is built into the program"
+          print("events:", len(d["events"]), "alerts:", d["alerts"], "version:", h["version"])
           PY
           curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
           kill %1
+      - name: Token lock test
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          B=$PWD/target/release/globe-dashboard
+          cd /tmp/solo
+          # Off this computer with no token: refuses to start.
+          if HOST=0.0.0.0 DASH_TOKEN= $B --demo --no-browser --port 8793; then echo "started without a token"; exit 1; fi
+          if HOST=0.0.0.0 DASH_TOKEN=short $B --demo --no-browser --port 8793; then echo "started with a short token"; exit 1; fi
+          HOST=0.0.0.0 DASH_TOKEN=ci-token-0123456789abcdef $B --demo --no-browser --port 8793 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8793/ && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/api/globe)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/pkg/globe.js)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-dash-token: ci-token-0123456789abcdef' http://127.0.0.1:8793/api/globe)" = 200
+          curl -s -D h.txt -o /dev/null "http://127.0.0.1:8793/?token=ci-token-0123456789abcdef"
+          grep -i "^location: /" h.txt
+          grep -i "set-cookie: gd_token=.*HttpOnly; SameSite=Strict" h.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b 'gd_token=ci-token-0123456789abcdef' http://127.0.0.1:8793/api/globe)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b 'gd_token=wrong-token-0123456789' http://127.0.0.1:8793/api/globe)" = 401
+          kill %1
+          echo "token lock works"
       - name: Screenshots of the page (sample data)
         run: |
-          ./target/debug/globe-dashboard --demo --port 8792 &
+          ./target/release/globe-dashboard --demo --no-browser --port 8792 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health && break; sleep 1; done
           mkdir -p shots
-          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,1"; do
+          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4"; do
             n=$((n+1))
             google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
               --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
@@ -76,30 +116,47 @@ jobs:
           done
           ls -la shots
           kill %1 || true
-          # Also print small JPEGs into the log, for reviewers who can't download artifacts.
+      - name: Live feeds check
+        timeout-minutes: 6
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          ./target/release/globe-dashboard --no-browser --port 8791 &
+          sleep 75
+          curl -sf http://127.0.0.1:8791/api/health > health.json
+          curl -sf http://127.0.0.1:8791/api/globe > live.json
+          echo "--- Earth pictures in use"
+          for f in target/release/data/tex/*.txt; do echo "$f: $(cat "$f")"; done || true
+          python3 - <<'PY'
+          import json
+          h = json.load(open("health.json"))
+          d = json.load(open("live.json"))
+          print(f'{"feed":10} {"status":7} {"ms":>6} {"breaker":9} url')
+          for f in h["feeds"]:
+              print(f'{f["id"]:10} {f["status"]:7} {f["latency_ms"]:6.0f} {f["breaker"]:9} {f["url"]}  {f["note"][:90]}')
+          print("events:", len(d["events"]), "sats:", len(d["sats"]), "planes:", len(d["planes"]), "planes from:", d.get("planes_source"), "textures:", d["textures"])
+          print("side:", [(s["kind"], s["title"][:50], s.get("sub","")[:60]) for s in d["side"][:10]])
+          ok = [f["id"] for f in h["feeds"] if f["status"] == "ok"]
+          print("ok feeds:", ok)
+          assert not d["demo"], "live mode"
+          assert len(ok) >= 5, "at least five live feeds loaded"
+          PY
+          first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events'] if not e['id'].startswith('sample')),''))")
+          if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
+            --screenshot=shots/live.png "http://127.0.0.1:8791/" 2>/dev/null || true
+          kill %1 || true
+          # Print the pictures into the log, for reviewers who can't download artifacts.
           for f in shots/*.png; do
             echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
           done
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: screenshots
           path: shots
           retention-days: 7
-      - name: Live feeds check (allowed to fail)
-        continue-on-error: true
-        timeout-minutes: 4
-        run: |
-          ./target/debug/globe-dashboard --port 8791 &
-          sleep 45
-          curl -sf http://127.0.0.1:8791/api/globe > live.json
-          python3 - <<'PY'
-          import json
-          d = json.load(open("live.json"))
-          for k, s in d["sources"].items():
-              print(f'{k:10} {s["status"]:8} {s.get("note","")}')
-          print("events:", len(d["events"]), "sats:", len(d["sats"]), "planes:", len(d["planes"]), "textures:", d["textures"])
-          PY
-          kill %1
 
   windows:
     name: Windows build
@@ -120,13 +177,24 @@ jobs:
           cargo build --release -p globe --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           cargo build --release -p globe-server
+      - name: Run it on Windows (sample data)
+        shell: bash
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/winsolo && cp target/release/globe-dashboard.exe /tmp/winsolo/ && cd /tmp/winsolo
+          ./globe-dashboard.exe --demo --no-browser --port 8790 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/ | grep -q boot.js
+          curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
+          kill %1 || true
       - name: Package
         shell: bash
         run: |
           mkdir -p dist/globe-dashboard
           cp target/release/globe-dashboard.exe dist/globe-dashboard/
-          cp -r web dist/globe-dashboard/web
           cp .env.example README.md CREDITS.md dist/globe-dashboard/
+          ls -la dist/globe-dashboard
       - uses: actions/upload-artifact@v4
         with:
           name: globe-dashboard-windows

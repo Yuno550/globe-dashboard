@@ -57,6 +57,7 @@ pub fn parse(raw: &Value) -> Vec<Event> {
             let mag = f(last, "magnitudeValue").map(|m| format!(" {m} {}.", s(last, "magnitudeUnit"))).unwrap_or_default();
             Some(Event {
                 id: format!("hazard-{}", hash_id(&[&s(ev, "id")])),
+                raw: crate::util::raw_json(ev),
                 kind: "hazard".into(),
                 mood: "bad".into(),
                 level: lv,
@@ -79,7 +80,7 @@ pub fn parse(raw: &Value) -> Vec<Event> {
 }
 
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
-    Ok(Out { events: parse(&fx.json(URL).await?), ..Default::default() })
+    Ok(Out { events: parse(&fx.json_from(&[URL], crate::http::has_list("events")).await?.0), ..Default::default() })
 }
 
 #[cfg(test)]

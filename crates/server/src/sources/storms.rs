@@ -55,6 +55,7 @@ pub fn parse(raw: &Value) -> Vec<Event> {
             };
             Some(Event {
                 id: format!("storm-{id}"),
+                raw: crate::util::raw_json(st),
                 kind: "storm".into(),
                 mood: "bad".into(),
                 level,
@@ -78,7 +79,7 @@ pub fn parse(raw: &Value) -> Vec<Event> {
 }
 
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
-    let events = parse(&fx.json(URL).await?);
+    let events = parse(&fx.json_from(&[URL], crate::http::has_list("activeStorms")).await?.0);
     let note = if events.is_empty() { "No active storms right now.".to_string() } else { String::new() };
     Ok(Out { events, note, ..Default::default() })
 }

@@ -59,7 +59,14 @@ pub fn build(home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
     let mut data = GlobeData { generated_at: now, demo: true, home: home.clone(), side, textures, ..Default::default() };
     data.sources.insert(
         "sample".into(),
-        SourceStatus { label: "Sample data".into(), status: "ok".into(), updated_at: now, note: "Demo mode: nothing here is real.".into() },
+        SourceStatus {
+            label: "Sample data".into(),
+            status: "ok".into(),
+            updated_at: now,
+            note: "Demo mode: nothing here is real.".into(),
+            group: "Demo".into(),
+            ..Default::default()
+        },
     );
     for e in &mut events {
         e.fetched_at = now;

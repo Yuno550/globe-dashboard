@@ -9,6 +9,8 @@ use globe_core::text::clip;
 use serde_json::Value;
 
 pub const URL: &str = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
+/// CISA's own mirror on GitHub (CC0), used when the main address fails.
+pub const MIRROR: &str = "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json";
 
 pub fn parse(raw: &Value, now: f64, days: f64, limit: usize) -> Vec<SideItem> {
     let mut rows: Vec<(f64, &Value)> = arr(raw, "vulnerabilities")
@@ -23,6 +25,7 @@ pub fn parse(raw: &Value, now: f64, days: f64, limit: usize) -> Vec<SideItem> {
             let cve = s(v, "cveID");
             let ransomware = s(v, "knownRansomwareCampaignUse") == "Known";
             SideItem {
+                raw: crate::util::raw_json(v),
                 id: format!("kev-{cve}"),
                 kind: "cyber".into(),
                 level: if ransomware { 2 } else { 1 },
@@ -45,10 +48,17 @@ pub fn parse(raw: &Value, now: f64, days: f64, limit: usize) -> Vec<SideItem> {
         .collect()
 }
 
+/// The CVE ids in a KEV result, newest first.
+pub fn cves(side: &[SideItem]) -> Vec<String> {
+    side.iter().filter_map(|s| s.id.strip_prefix("kev-")).filter(|c| c.starts_with("CVE-")).map(String::from).collect()
+}
+
+/// Fetched once a day (and never on a manual refresh), from CISA or its mirror.
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
-    let side = parse(&fx.json(URL).await?, now_ms(), 7.0, 8);
-    let note = if side.is_empty() { "No new exploited bugs this week.".to_string() } else { String::new() };
-    Ok(Out { side, note, ..Default::default() })
+    let (raw, url) = fx.json_from(&[URL, MIRROR], crate::http::has_list("vulnerabilities")).await?;
+    let side = parse(&raw, now_ms(), 14.0, 10);
+    let note = if side.is_empty() { "No new exploited bugs in the last two weeks.".to_string() } else { String::new() };
+    Ok(Out { side, note, url, ..Default::default() })
 }
 
 #[cfg(test)]
@@ -66,5 +76,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].level, 2);
         assert_eq!(rows[0].link, "https://nvd.nist.gov/vuln/detail/CVE-2026-1");
+        assert!(rows[0].raw.contains("Acme"));
+        assert_eq!(cves(&rows), vec!["CVE-2026-1".to_string()]);
     }
 }

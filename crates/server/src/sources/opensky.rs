@@ -1,4 +1,5 @@
-//! Planes in the air from the OpenSky Network (free, anonymous, non-commercial).
+//! Planes worldwide from the OpenSky Network. Off by default: OpenSky's terms
+//! allow non-commercial use only. Turn it on with OPENSKY=true in .env.
 //! Anonymous use is limited, so this runs every 20 minutes and keeps a sample.
 
 use crate::http::Fetcher;
@@ -21,6 +22,7 @@ pub fn parse(raw: &Value) -> Vec<Plane> {
                 return None;
             }
             Some(Plane {
+                id: s.first().and_then(Value::as_str).unwrap_or("").chars().filter(|c| c.is_ascii_hexdigit()).take(8).collect(),
                 cs: s.get(1).and_then(Value::as_str).unwrap_or("").trim().chars().filter(|c| c.is_ascii_alphanumeric()).take(10).collect(),
                 country: s.get(2).and_then(Value::as_str).unwrap_or("").chars().take(40).collect(),
                 lat,
@@ -39,6 +41,9 @@ pub fn parse(raw: &Value) -> Vec<Plane> {
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     let raw = fx.json(URL).await?;
     let planes = parse(&raw);
+    if raw.get("states").is_none() {
+        return Err("OpenSky's answer had no \"states\" list".into());
+    }
     Ok(Out { note: format!("Showing {} planes, a sample of what OpenSky sees", planes.len()), planes, ..Default::default() })
 }
 
@@ -57,5 +62,6 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].cs, "DAL123");
         assert_eq!(p[0].hdg, 90.0);
+        assert_eq!(p[0].id, "abc123");
     }
 }

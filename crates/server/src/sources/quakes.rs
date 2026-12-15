@@ -51,6 +51,7 @@ pub fn parse(raw: &Value, min: f64) -> Vec<Event> {
             let felt = f(p, "felt").map(|n| format!(" {} people reported feeling it.", n as i64)).unwrap_or_default();
             Some(Event {
                 id: format!("quake-{}", s(ft, "id")),
+                raw: crate::util::raw_json(ft),
                 kind: "quake".into(),
                 mood: "bad".into(),
                 level: lv,
@@ -78,7 +79,7 @@ pub fn parse(raw: &Value, min: f64) -> Vec<Event> {
 }
 
 pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
-    Ok(Out { events: parse(&fx.json(URL).await?, c.quake_min), ..Default::default() })
+    Ok(Out { events: parse(&fx.json_from(&[URL], crate::http::has_list("features")).await?.0, c.quake_min), ..Default::default() })
 }
 
 #[cfg(test)]

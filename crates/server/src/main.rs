@@ -1,68 +1,80 @@
 //! Globe dashboard server: fetches free public feeds on a timer and serves the
-//! globe page on this computer. Run with `--demo` to see sample data only.
+//! globe page on this computer. One program with the page built in: run it and
+//! it opens your browser. Run with `--demo` to see sample data only.
 
 mod build;
+mod cache;
 mod config;
+mod embed;
+mod gibs;
 mod http;
+mod registry;
 mod sample;
 mod sources;
 mod state;
-mod textures;
 mod util;
 
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use config::Config;
 use http::Fetcher;
-use sources::{Id, ALL};
+use sources::{Ctx, ALL};
 use state::Store;
 use std::sync::Arc;
-use std::time::Duration;
-use tower_http::services::ServeDir;
+use tokio::sync::Notify;
 
 struct App {
     cfg: Config,
-    store: Store,
+    store: Arc<Store>,
+    wake: Arc<Notify>,
+    started: f64,
 }
 
-const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; \
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
 connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+
+const COOKIE: &str = "gd_token";
 
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cfg = Config::load(&args);
-    if !cfg.is_local() && cfg.token.is_empty() {
-        eprintln!("HOST is {}, which other computers can reach. Set DASH_TOKEN in .env first, or use HOST=127.0.0.1.", cfg.host);
+    if let Err(why) = check_host(&cfg) {
+        eprintln!("{why}");
         std::process::exit(1);
     }
-    let app = Arc::new(App { cfg: cfg.clone(), store: Store::default() });
+    let store = Arc::new(Store::default());
+    let wake = Arc::new(Notify::new());
+    let app = Arc::new(App { cfg: cfg.clone(), store: store.clone(), wake: wake.clone(), started: util::now_ms() });
     let fx = Fetcher::new(&cfg.contact);
 
     if !cfg.demo {
+        let cx = Ctx { fx: fx.clone(), cfg: cfg.clone(), store: store.clone() };
         for id in ALL {
             if id.enabled(&cfg) {
-                tokio::spawn(run_source(*id, app.clone(), fx.clone()));
+                tokio::spawn(registry::run(*id, cx.clone(), wake.clone()));
             } else {
-                app.store.set_off(*id, "Turned off in settings");
+                let why = if id.info().optin { "Off by default (opt-in): turn it on in .env" } else { "Turned off in .env" };
+                store.set_off(*id, why);
             }
         }
         let (c2, f2) = (cfg.clone(), fx.clone());
-        tokio::spawn(async move { textures::ensure(&c2, &f2).await });
+        tokio::spawn(async move { gibs::ensure(&c2, &f2).await });
     }
 
     let router = Router::new()
         .route("/api/globe", get(globe))
-        .route("/api/health", get(|| async { "ok" }))
-        .layer(middleware::from_fn_with_state(app.clone(), guard))
-        // Earth pictures are public NASA images, so they need no token (an <img> can't send one).
+        .route("/api/health", get(health))
+        .route("/api/raw/{id}", get(raw))
+        .route("/api/refresh", post(refresh))
         .route("/tex/{name}", get(texture))
-        .fallback_service(ServeDir::new(&cfg.web_dir))
+        .fallback(page)
+        .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(middleware::from_fn(security_headers))
         .with_state(app.clone());
 
@@ -77,6 +89,9 @@ async fn main() {
     let shown = if cfg.host == "0.0.0.0" { "127.0.0.1" } else { cfg.host.as_str() };
     let url = format!("http://{shown}:{}/", cfg.port);
     println!("Globe dashboard is running at {url}{}", if cfg.demo { "  (demo: sample data only)" } else { "" });
+    if !cfg.token.is_empty() {
+        println!("Access token is on. Open {url}?token=<your DASH_TOKEN> once in each browser.");
+    }
     println!("Press Ctrl+C to stop.");
     if cfg.open_browser {
         open_browser(&url);
@@ -89,33 +104,36 @@ async fn main() {
         .await;
 }
 
-/// Fetches one source forever: waits its fresh time after a good fetch, and
-/// backs off (1, 2, 4... minutes, never past the fresh time) after a bad one.
-async fn run_source(id: Id, app: Arc<App>, fx: Fetcher) {
-    let ttl = Duration::from_secs(id.ttl_minutes() * 60);
-    let mut fails: u32 = 0;
-    loop {
-        match id.fetch(&fx, &app.cfg).await {
-            Ok(out) => {
-                app.store.set_ok(id, out, util::now_ms());
-                fails = 0;
-                tokio::time::sleep(ttl).await;
-            }
-            Err(e) => {
-                eprintln!("{}: {e}", id.label());
-                app.store.set_err(id, e);
-                let wait = Duration::from_secs(60u64 << fails.min(6)).min(ttl);
-                fails += 1;
-                tokio::time::sleep(wait).await;
-            }
+/// Anything other than this computer must have a long token.
+fn check_host(cfg: &Config) -> Result<(), String> {
+    if cfg.is_local() {
+        if !cfg.token.is_empty() && cfg.token.len() < config::MIN_TOKEN {
+            return Err(format!("DASH_TOKEN is too short. Use at least {} characters.", config::MIN_TOKEN));
         }
+        return Ok(());
     }
+    if cfg.token.is_empty() {
+        return Err(format!(
+            "HOST is {}, which other computers can reach. Set DASH_TOKEN in .env first (at least {} random characters), or use HOST=127.0.0.1.",
+            cfg.host,
+            config::MIN_TOKEN
+        ));
+    }
+    if cfg.token.len() < config::MIN_TOKEN {
+        return Err(format!("DASH_TOKEN is too short for HOST={}. Use at least {} random characters.", cfg.host, config::MIN_TOKEN));
+    }
+    Ok(())
 }
 
-async fn globe(State(app): State<Arc<App>>) -> Response {
+fn no_store(mut res: Response) -> Response {
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
+}
+
+fn globe_data(app: &App) -> globe_core::model::GlobeData {
     let now = util::now_ms();
-    let tex = textures::ready(&app.cfg);
-    let data = if app.cfg.demo {
+    let tex = gibs::ready(&app.cfg);
+    let mut data = if app.cfg.demo {
         sample::build(&app.cfg.home, now, tex)
     } else {
         let live = build::build(&app.store, &app.cfg.home, now, tex.clone());
@@ -129,36 +147,151 @@ async fn globe(State(app): State<Arc<App>>) -> Response {
             live
         }
     };
-    let mut res = Json(data).into_response();
-    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    res
+    if !app.cfg.demo {
+        data.sources.insert("imagery".into(), gibs::status(&app.cfg));
+    }
+    data
+}
+
+async fn globe(State(app): State<Arc<App>>) -> Response {
+    no_store(Json(globe_data(&app)).into_response())
+}
+
+/// Every feed's health: status, age, latency, address in use, license, breaker.
+async fn health(State(app): State<Arc<App>>) -> Response {
+    let d = globe_data(&app);
+    let now = util::now_ms();
+    let feeds: Vec<serde_json::Value> = d
+        .sources
+        .iter()
+        .map(|(k, s)| {
+            serde_json::json!({
+                "id": k, "label": s.label, "group": s.group, "status": s.status, "note": s.note,
+                "age_s": if s.updated_at > 0.0 { ((now - s.updated_at) / 1000.0).round() } else { -1.0 },
+                "latency_ms": s.latency_ms, "url": s.url, "backup": s.backup, "license": s.license, "license_url": s.license_url,
+                "fails": s.fails, "breaker": s.breaker, "next_in_s": if s.next_at > 0.0 { ((s.next_at - now) / 1000.0).max(0.0).round() } else { -1.0 },
+                "ttl_s": s.ttl_s, "from_disk": s.cached, "opt_in": s.optin,
+            })
+        })
+        .collect();
+    let ok = d.sources.values().filter(|s| s.status == "ok").count();
+    let body = serde_json::json!({
+        "ok": true,
+        "version": env!("CARGO_PKG_VERSION"),
+        "demo": app.cfg.demo,
+        "page_built_in": embed::has_page() && app.cfg.web_dir.is_none(),
+        "uptime_s": ((now - app.started) / 1000.0).round(),
+        "feeds_ok": ok,
+        "feeds": feeds,
+    });
+    no_store(Json(body).into_response())
+}
+
+/// The item as its source sent it, as plain text.
+async fn raw(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let id: String = id.chars().take(120).collect();
+    let text = if app.cfg.demo || id.starts_with("sample-") {
+        let d = sample::build(&app.cfg.home, util::now_ms(), vec![]);
+        d.events
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| format!("Source: Sample data (made up, not real)\n\n{}", serde_json::to_string_pretty(e).unwrap_or_default()))
+    } else {
+        app.store.raw(&id).map(|(src, r)| {
+            let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);
+            let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(when as i64)
+                .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
+                .unwrap_or_default();
+            format!("Source: {}\nFetched: {at}\n\n{r}", src.label())
+        })
+    };
+    match text {
+        Some(t) => {
+            let mut res = Response::new(Body::from(t));
+            res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+            no_store(res)
+        }
+        None => (StatusCode::NOT_FOUND, "No raw copy for that item (it may have been replaced by a newer fetch).").into_response(),
+    }
+}
+
+/// Fetches feeds again now. KEV, EPSS, NVD and satellites never refetch this way.
+async fn refresh(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if headers.get("x-requested-with").map(|v| v.as_bytes()) != Some(b"globe") {
+        return (StatusCode::FORBIDDEN, "missing header").into_response();
+    }
+    app.wake.notify_waiters();
+    no_store(Json(serde_json::json!({"ok": true})).into_response())
 }
 
 async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
     let name = name.trim_end_matches(".jpg");
-    let Some(p) = textures::path(&app.cfg, name) else { return StatusCode::NOT_FOUND.into_response() };
+    let Some(p) = gibs::path(&app.cfg, name) else { return StatusCode::NOT_FOUND.into_response() };
     match tokio::fs::read(&p).await {
         Ok(b) => {
             let mut res = Response::new(Body::from(b));
             let h = res.headers_mut();
             h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
-            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("max-age=86400"));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
             res
         }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
-/// With DASH_TOKEN set, every /api call needs it in x-dash-token.
+async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response {
+    if method != Method::GET && method != Method::HEAD {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    embed::serve(uri.path(), app.cfg.web_dir.as_deref()).await
+}
+
+fn cookie_token(headers: &HeaderMap) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    raw.split(';').map(str::trim).find_map(|kv| kv.strip_prefix(&format!("{COOKIE}="))).map(String::from)
+}
+
+fn query_token(uri: &Uri) -> Option<String> {
+    uri.query()?.split('&').find_map(|kv| kv.strip_prefix("token=")).map(String::from)
+}
+
+/// With DASH_TOKEN set, every request needs it: the page, its files, the Earth
+/// pictures and the API. Open the page once with ?token=… and the browser
+/// keeps it in a cookie that scripts can't read.
 async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
     let want = app.cfg.token.as_bytes();
-    if !want.is_empty() {
-        let got = req.headers().get("x-dash-token").map(|v| v.as_bytes()).unwrap_or(b"");
-        if !same(got, want) {
-            return (StatusCode::UNAUTHORIZED, "token needed").into_response();
+    if want.is_empty() {
+        return next.run(req).await;
+    }
+    let h = req.headers();
+    let header_ok = h.get("x-dash-token").is_some_and(|v| same(v.as_bytes(), want));
+    let cookie_ok = cookie_token(h).is_some_and(|c| same(c.as_bytes(), want));
+    if header_ok || cookie_ok {
+        return next.run(req).await;
+    }
+    if let Some(q) = query_token(req.uri()) {
+        if same(q.as_bytes(), want) && req.method() == Method::GET {
+            // Swap the token in the address for a cookie, and drop it from the address.
+            let mut res = Response::new(Body::empty());
+            *res.status_mut() = StatusCode::SEE_OTHER;
+            let path = req.uri().path().to_string();
+            if let Ok(v) = HeaderValue::from_str(&path) {
+                res.headers_mut().insert(header::LOCATION, v);
+            }
+            let c = format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000", app.cfg.token);
+            if let Ok(v) = HeaderValue::from_str(&c) {
+                res.headers_mut().insert(header::SET_COOKIE, v);
+            }
+            return no_store(res);
         }
     }
-    next.run(req).await
+    let mut res = (
+        StatusCode::UNAUTHORIZED,
+        "This dashboard needs its access token. Open the address once with ?token=YOUR_TOKEN at the end (DASH_TOKEN in .env).",
+    )
+        .into_response();
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    no_store(res)
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -172,7 +305,8 @@ async fn security_headers(req: Request, next: Next) -> Response {
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
-    h.insert("permissions-policy", HeaderValue::from_static("camera=(), geolocation=(), microphone=(self)"));
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    h.insert("permissions-policy", HeaderValue::from_static("camera=(), geolocation=(), microphone=()"));
     res
 }
 
@@ -182,15 +316,41 @@ fn open_browser(url: &str) {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    let _ = std::process::Command::new("xdg-open").arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn token_compare() {
-        assert!(super::same(b"abc", b"abc"));
-        assert!(!super::same(b"abd", b"abc"));
-        assert!(!super::same(b"ab", b"abc"));
+        assert!(same(b"abc", b"abc"));
+        assert!(!same(b"abd", b"abc"));
+        assert!(!same(b"ab", b"abc"));
+    }
+
+    #[test]
+    fn reads_token_from_cookie_and_query() {
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, HeaderValue::from_static("a=1; gd_token=secret-secret-123; b=2"));
+        assert_eq!(cookie_token(&h).as_deref(), Some("secret-secret-123"));
+        let u: Uri = "/?x=1&token=abc".parse().unwrap();
+        assert_eq!(query_token(&u).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn host_rules() {
+        let mut c = Config::load(&[]);
+        c.host = "0.0.0.0".into();
+        c.token = String::new();
+        assert!(check_host(&c).is_err());
+        c.token = "short".into();
+        assert!(check_host(&c).is_err());
+        c.token = "a-long-enough-token-1234".into();
+        assert!(check_host(&c).is_ok());
+        c.host = "127.0.0.1".into();
+        c.token = String::new();
+        assert!(check_host(&c).is_ok());
     }
 }

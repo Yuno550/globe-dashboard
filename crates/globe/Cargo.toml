@@ -23,5 +23,7 @@ features = [
   "MouseEvent", "PointerEvent", "WheelEvent", "KeyboardEvent", "FocusEvent", "CanvasRenderingContext2d", "TextMetrics",
   "WebGl2RenderingContext", "WebGlProgram", "WebGlShader", "WebGlBuffer", "WebGlTexture", "WebGlUniformLocation",
   "WebGlVertexArrayObject", "Performance", "Location", "History", "Storage", "Headers", "Request", "RequestInit",
-  "RequestMode", "Response", "Navigator", "Clipboard", "console", "Url",
+  "RequestMode", "RequestCredentials", "Response", "Navigator", "Clipboard", "console", "Url",
+  "AudioContext", "BaseAudioContext", "AudioNode", "AudioParam", "AudioDestinationNode", "AudioScheduledSourceNode",
+  "OscillatorNode", "OscillatorType", "GainNode",
 ]

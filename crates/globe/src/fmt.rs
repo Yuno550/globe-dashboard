@@ -53,6 +53,25 @@ pub fn mood_color(mood: &str) -> &'static str {
     }
 }
 
+/// A length of time in seconds as "45s", "12m", "3h" or "2d".
+pub fn span(secs: f64) -> String {
+    let s = secs.max(0.0);
+    if s < 60.0 {
+        format!("{:.0}s", s)
+    } else if s < 3600.0 {
+        format!("{:.0}m", (s / 60.0).round())
+    } else if s < 86_400.0 {
+        format!("{:.0}h", (s / 3600.0).round())
+    } else {
+        format!("{:.0}d", (s / 86_400.0).round())
+    }
+}
+
+/// How long until `t`, as `span` words.
+pub fn until(now: f64, t: f64) -> String {
+    span((t - now) / 1000.0)
+}
+
 pub fn km(n: f64) -> String {
     if n >= 10_000.0 {
         format!("{:.0}K KM", n / 1000.0)
@@ -76,5 +95,9 @@ mod tests {
         assert_eq!(provenance("USGS", now - 240_000.0, false, now), "USGS · fetched 4m ago");
         assert!(provenance("", now, true, now).ends_with("SAMPLE, not live"));
         assert_eq!(km(14_000.0), "14K KM");
+        assert_eq!(span(30.0), "30s");
+        assert_eq!(span(1800.0), "30m");
+        assert_eq!(span(86_400.0), "1d");
+        assert_eq!(until(now, now + 120_000.0), "2m");
     }
 }

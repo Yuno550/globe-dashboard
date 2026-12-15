@@ -36,6 +36,14 @@ pub struct Event {
     pub icon: String,
     pub night: bool,
     pub home: bool,
+    /// The words that made a headline good or bad, shown on its card.
+    pub words: Vec<String>,
+    /// Its feed is failing, so this is the last good copy.
+    pub stale: bool,
+    /// The item as the source sent it. Kept on the server for the Raw payload
+    /// view and never sent with the globe data.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub raw: String,
 }
 
 /// A satellite with where it is over the next while: [time ms, lat, lon].
@@ -50,10 +58,12 @@ pub struct Sat {
     pub track: Vec<[f64; 3]>,
 }
 
-/// A plane from OpenSky, as last reported.
+/// A plane as last reported (adsb.lol, or OpenSky when turned on).
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct Plane {
+    /// Transponder code (ICAO hex), used for the Raw payload view.
+    pub id: String,
     pub cs: String,
     pub country: String,
     pub lat: f64,
@@ -78,8 +88,14 @@ pub struct SideItem {
     pub sample: bool,
     pub link: String,
     pub detail: String,
+    /// Mood words for security headlines.
+    pub words: Vec<String>,
+    pub stale: bool,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub raw: String,
 }
 
+/// One feed's health, for the Sources list and the Feed Health panel.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct SourceStatus {
@@ -88,6 +104,24 @@ pub struct SourceStatus {
     pub status: String,
     pub updated_at: f64,
     pub note: String,
+    /// world, sky, cyber, home
+    pub group: String,
+    pub license: String,
+    pub license_url: String,
+    /// The address the last good fetch came from (main or backup).
+    pub url: String,
+    pub backup: String,
+    pub latency_ms: f64,
+    /// Failures in a row, and the breaker's state: closed, open, half-open.
+    pub fails: u32,
+    pub breaker: String,
+    /// When the next try is due.
+    pub next_at: f64,
+    pub ttl_s: f64,
+    /// Data loaded from the disk cache at start-up, not fetched yet this run.
+    pub cached: bool,
+    /// Off by default; turned on in .env.
+    pub optin: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -110,6 +144,7 @@ pub struct GlobeData {
     pub sats: Vec<Sat>,
     pub planes: Vec<Plane>,
     pub planes_at: f64,
+    pub planes_source: String,
     pub side: Vec<SideItem>,
     pub counts: BTreeMap<String, u32>,
     /// The few ids that may pop when the page opens.

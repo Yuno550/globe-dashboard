@@ -12,7 +12,7 @@ pub const DEFAULT_NEWS_FEEDS: &[&str] = &[
 ];
 pub const DEFAULT_GOOD_FEEDS: &[&str] = &["https://www.positive.news/feed/", "https://www.goodnewsnetwork.org/feed/"];
 
-/// NASA Visible Earth pictures (public domain). Downloaded once on first run.
+/// NASA Visible Earth pictures (public domain): the backup when NASA GIBS doesn't answer.
 pub const DEFAULT_DAY_TEXTURE: &str =
     "https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73909/world.topo.bathy.200412.3x5400x2700.jpg";
 pub const DEFAULT_NIGHT_TEXTURE: &str = "https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg";
@@ -31,11 +31,50 @@ pub struct Config {
     pub good_feeds: Vec<String>,
     pub day_texture: String,
     pub night_texture: String,
+    pub tex_width: u32,
+    /// adsb.lol planes (open data, on by default).
     pub planes: bool,
+    pub adsb_radius_nm: u32,
+    /// Extra circles for adsb.lol besides home.
+    pub adsb_points: Vec<(String, f64, f64)>,
+    /// OpenSky worldwide planes: non-commercial terms, so off unless turned on.
+    pub opensky: bool,
     pub sats: bool,
+    /// The Cyber panel feeds (KEV, EPSS, NVD, HIBP, security news).
+    pub cyber: bool,
+    /// Optional NVD key from nvd.nist.gov; raises its rate limit.
+    pub nvd_key: String,
     pub open_browser: bool,
-    pub web_dir: PathBuf,
+    /// Serve page files from this folder instead of the copies inside the
+    /// program (for working on the page). Empty means the built-in copies.
+    pub web_dir: Option<PathBuf>,
     pub data_dir: PathBuf,
+}
+
+/// The shortest DASH_TOKEN accepted.
+pub const MIN_TOKEN: usize = 16;
+
+/// "Name:lat:lon; Name:lat:lon", or "none".
+pub fn parse_points(t: &str) -> Option<Vec<(String, f64, f64)>> {
+    let t = t.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if t.eq_ignore_ascii_case("none") {
+        return Some(vec![]);
+    }
+    Some(
+        t.split(';')
+            .filter_map(|p| {
+                let mut it = p.split(':').map(str::trim);
+                let name = it.next()?.to_string();
+                let lat: f64 = it.next()?.parse().ok()?;
+                let lon: f64 = it.next()?.parse().ok()?;
+                ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) && !name.is_empty()).then_some((name, lat, lon))
+            })
+            .take(12)
+            .collect(),
+    )
 }
 
 /// Reads KEY=VALUE lines. Values may be quoted. Real environment variables win.
@@ -56,15 +95,6 @@ pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
 
 fn app_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Looks for `name` next to the program, then in the working folder.
-fn find_dir(name: &str) -> PathBuf {
-    let beside = app_dir().join(name);
-    if beside.is_dir() {
-        return beside;
-    }
-    PathBuf::from(name)
 }
 
 impl Config {
@@ -101,10 +131,12 @@ impl Config {
         };
         let mut port = num("PORT", 8788.0) as u16;
         let mut demo = flag("DEMO", false);
+        let mut no_browser = false;
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--demo" => demo = true,
+                "--no-browser" => no_browser = true,
                 "--port" => {
                     if let Some(p) = it.next().and_then(|p| p.parse().ok()) {
                         port = p;
@@ -126,10 +158,17 @@ impl Config {
             good_feeds: list("GOOD_FEEDS", DEFAULT_GOOD_FEEDS),
             day_texture: get("DAY_TEXTURE_URL", DEFAULT_DAY_TEXTURE),
             night_texture: get("NIGHT_TEXTURE_URL", DEFAULT_NIGHT_TEXTURE),
+            tex_width: (num("TEXTURE_WIDTH", 4096.0) as u32).clamp(1024, 8192),
             planes: flag("PLANES", true),
+            adsb_radius_nm: (num("ADSB_RADIUS_NM", 250.0) as u32).clamp(10, 250),
+            adsb_points: parse_points(&get("ADSB_POINTS", ""))
+                .unwrap_or_else(|| crate::sources::adsb::HUBS.iter().map(|(n, a, b)| (n.to_string(), *a, *b)).collect()),
+            opensky: flag("OPENSKY", false),
             sats: flag("SATELLITES", true),
-            open_browser: flag("OPEN_BROWSER", cfg!(windows)),
-            web_dir: find_dir("web"),
+            cyber: flag("CYBER", true),
+            nvd_key: get("NVD_API_KEY", ""),
+            open_browser: flag("OPEN_BROWSER", true) && !no_browser,
+            web_dir: Some(get("WEB_DIR", "")).filter(|d| !d.is_empty()).map(PathBuf::from),
             data_dir: app_dir().join("data"),
         }
     }
@@ -147,5 +186,12 @@ mod tests {
     fn env_file() {
         let v = parse_env_file("# c\nPORT=9000\nexport HOME_NAME=\"Queens, NY\"\n\nBAD LINE\nUNITS='celsius'\n");
         assert_eq!(v, vec![("PORT".into(), "9000".into()), ("HOME_NAME".into(), "Queens, NY".into()), ("UNITS".into(), "celsius".into())]);
+    }
+
+    #[test]
+    fn points() {
+        assert_eq!(parse_points(""), None);
+        assert_eq!(parse_points("none"), Some(vec![]));
+        assert_eq!(parse_points("Lima:-12.0:-77.1; bad; Far:95:0"), Some(vec![("Lima".into(), -12.0, -77.1)]));
     }
 }

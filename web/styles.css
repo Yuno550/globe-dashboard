@@ -159,10 +159,32 @@ canvas.overlay:active { cursor: grabbing; }
 .ck { color: var(--cyan); }
 .cv { color: var(--text); letter-spacing: 0.02em; }
 
+/* Feed health, cyber, raw payload, More drawer */
+.plink { float: right; color: var(--cyan); font-size: 9px; letter-spacing: 0.18em; }
+.btn.small { font-size: 9px; padding: 3px 8px; border: 1px solid var(--line); }
+.btn.small:hover { border-color: var(--cyan); color: var(--cyan); }
+.badge.stale { background: var(--red); color: var(--text); }
+.words { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.word { font-size: 9px; letter-spacing: 0.12em; padding: 1px 6px; border: 1px solid var(--line); color: var(--dim); }
+.cacts { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.rawbtn { margin-left: 8px; color: var(--cyan); font-size: 9px; letter-spacing: 0.16em; }
+pre.raw { margin: 10px 0 0; max-height: 34vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 10px/1.45 var(--mono); letter-spacing: 0; color: var(--text); background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); padding: 8px; user-select: text; }
+.siderow.k-breach { border-left-color: var(--amber); }
+.siderow.k-secnews { border-left-style: dashed; }
+.cfoot { font-size: 9px; color: var(--dim); letter-spacing: 0.04em; margin-top: 4px; }
+.mbox.wide { width: min(820px, 96vw); }
+.health .ptitle { margin-top: 14px; }
+.hrow { padding: 6px 0; border-bottom: 1px solid rgba(54, 220, 255, 0.1); }
+.htop { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: center; font-size: 11px; }
+.hstate { font-size: 9px; letter-spacing: 0.2em; color: var(--dim); }
+.hfacts { font-size: 10px; color: var(--dim); letter-spacing: 0.02em; margin: 3px 0 0 16px; }
+.hnote { font-size: 10px; color: var(--amber); letter-spacing: 0.02em; margin: 2px 0 0 16px; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); overflow-y: auto; background: rgba(4, 14, 20, 0.95); border-left: 1px solid var(--cyan); box-shadow: var(--glow); padding: 16px; z-index: 15; animation: slide 0.25s ease-out; }
+
 /* Sensor looks: tint the HUD to match the shader. */
 .hud-root.mode-nvg { --cyan: #7dff6a; --line: rgba(125, 255, 106, 0.3); --glow: 0 0 12px rgba(125, 255, 106, 0.4); }
 .hud-root.mode-thermal { --cyan: #ffb547; --line: rgba(255, 181, 71, 0.3); --glow: 0 0 12px rgba(255, 140, 40, 0.4); }
-.hud-root.mode-noir { --cyan: #d8d8d8; --line: rgba(216, 216, 216, 0.25); --glow: none; }
+.hud-root.mode-tactical { --cyan: #c9d6b8; --line: rgba(201, 214, 184, 0.25); --glow: none; }
 .hud-root.mode-crt .status, .hud-root.mode-crt .clock { text-shadow: 2px 0 rgba(255, 77, 94, 0.5), -2px 0 rgba(54, 220, 255, 0.5); }
 
 @media (max-width: 900px) {

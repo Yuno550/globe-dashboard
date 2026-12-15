@@ -23,6 +23,11 @@ fn norm(t: &str) -> String {
         .join(" ")
 }
 
+/// A headline as plain text for the Raw payload view.
+pub fn item_raw(it: &FeedItem) -> String {
+    format!("title: {}\nlink: {}\npublished: {}\nfeed: {}\nsummary: {}", it.title, it.link, it.time, it.source, it.summary)
+}
+
 pub struct Opts {
     pub lean: f64,
     pub prefix: &'static str,
@@ -73,6 +78,8 @@ pub fn to_events(items: &[(FeedItem, Option<f64>)], o: &Opts, now: f64) -> Vec<E
             link: it.link.clone(),
             why,
             detail: clip(&it.summary, 320),
+            words: m.words.iter().map(|w| w.to_string()).collect(),
+            raw: item_raw(it),
             ..Default::default()
         });
         if out.len() >= o.limit {
@@ -87,7 +94,7 @@ pub async fn fetch(fx: &Fetcher, feeds: &[String], good: bool) -> Result<Out, St
     for (i, url) in feeds.iter().enumerate() {
         let (fx, url) = (fx.clone(), url.clone());
         set.spawn(async move {
-            let r = fx.text(&url, "application/rss+xml, application/atom+xml, application/xml, text/xml").await;
+            let r = fx.feed_text(&url).await;
             (i, url, r)
         });
     }

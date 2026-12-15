@@ -68,7 +68,8 @@ struct App {
     last_hud: f64,
     drag: Option<(f64, f64)>,
     moved: bool,
-    token: String,
+    muted: bool,
+    audio: Option<web_sys::AudioContext>,
     hash_dirty: bool,
     last_hash: f64,
     toasts: Vec<(HtmlElement, f64)>,
@@ -219,7 +220,7 @@ impl App {
         ui::set_class(&self.ui.root, "mode-crt", self.mode == 3);
         ui::set_class(&self.ui.root, "mode-nvg", self.mode == 1);
         ui::set_class(&self.ui.root, "mode-thermal", self.mode == 2);
-        ui::set_class(&self.ui.root, "mode-noir", self.mode == 4);
+        ui::set_class(&self.ui.root, "mode-tactical", self.mode == 4);
         self.hash_dirty = true;
     }
 
@@ -248,6 +249,45 @@ impl App {
         self.note(note);
     }
 
+    fn set_muted(&mut self, m: bool) {
+        self.muted = m;
+        if let Some(b) = self.ui.button("mute") {
+            b.set_text_content(Some(if m { "MUTED" } else { "SOUND ON" }));
+            ui::set_class(b, "on", !m);
+        }
+        storage_set("gd_muted", if m { "1" } else { "0" });
+        if !m {
+            // Browsers only allow sound after a click, which this is.
+            if self.audio.is_none() {
+                self.audio = web_sys::AudioContext::new().ok();
+            }
+            self.beep(660.0);
+        }
+    }
+
+    /// A short, quiet tone for a big new alert.
+    fn beep(&self, hz: f32) {
+        if self.muted {
+            return;
+        }
+        let Some(ac) = &self.audio else { return };
+        let (Ok(osc), Ok(gain)) = (ac.create_oscillator(), ac.create_gain()) else { return };
+        osc.frequency().set_value(hz);
+        let t = ac.current_time();
+        gain.gain().set_value(0.0);
+        gain.gain().linear_ramp_to_value_at_time(0.06, t + 0.02).ok();
+        gain.gain().linear_ramp_to_value_at_time(0.0, t + 0.22).ok();
+        let node: &web_sys::AudioNode = osc.as_ref();
+        if node.connect_with_audio_node(gain.as_ref()).is_err() {
+            return;
+        }
+        let g: &web_sys::AudioNode = gain.as_ref();
+        g.connect_with_audio_node(ac.destination().as_ref()).ok();
+        let src: &web_sys::AudioScheduledSourceNode = osc.as_ref();
+        src.start().ok();
+        src.stop_with_when(t + 0.25).ok();
+    }
+
     fn note(&mut self, text: &str) {
         let t = self.ui.note_toast(text);
         self.toasts.push((t, now() + 3500.0));
@@ -255,6 +295,9 @@ impl App {
 
     fn push_toast(&mut self, id: &str) {
         let Some(e) = self.event(id).cloned() else { return };
+        if e.level >= 2 {
+            self.beep(if e.level >= 3 { 880.0 } else { 660.0 });
+        }
         let t = self.ui.toast(&e, now());
         self.toasts.push((t, now() + TOAST_MS));
         while self.toasts.len() > 4 {
@@ -651,7 +694,7 @@ thread_local! {
 async fn load_places(app: Rc<RefCell<App>>) {
     let files = ["countries", "admin1", "cities", "land", "borders", "states"];
     for f in files {
-        if let Ok((200, t)) = net::get_text(&format!("/data/{f}.txt"), "").await {
+        if let Ok((200, t)) = net::get_text(&format!("/data/{f}.txt")).await {
             let mut a = app.borrow_mut();
             match f {
                 "countries" => a.countries = data::countries(&t),
@@ -665,36 +708,62 @@ async fn load_places(app: Rc<RefCell<App>>) {
     }
 }
 
+/// Reads the globe data once. On a locked server, says how to unlock it.
+async fn fetch_globe(app: &Rc<RefCell<App>>) {
+    let t0 = now();
+    match net::get_text("/api/globe").await {
+        Ok((200, body)) => match serde_json::from_str::<GlobeData>(&body) {
+            Ok(d) => {
+                let mut a = app.borrow_mut();
+                a.latency = now() - t0;
+                a.got_at = now();
+                a.apply(d);
+            }
+            Err(_) => app.borrow_mut().note("THE SERVER SENT DATA THIS PAGE CAN'T READ"),
+        },
+        Ok((401, _)) => {
+            let a = app.borrow();
+            a.ui.live_chip.set_text_content(Some("LOCKED · OPEN THE ADDRESS WITH ?token=YOUR_TOKEN"));
+            ui::set_class(&a.ui.live_chip, "sample", true);
+        }
+        _ => {
+            let a = app.borrow();
+            a.ui.live_chip.set_text_content(Some("SERVER UNREACHABLE"));
+            ui::set_class(&a.ui.live_chip, "sample", true);
+        }
+    }
+}
+
 async fn poll(app: Rc<RefCell<App>>) {
     loop {
-        let token = app.borrow().token.clone();
-        let t0 = now();
-        match net::get_text("/api/globe", &token).await {
-            Ok((200, body)) => match serde_json::from_str::<GlobeData>(&body) {
-                Ok(d) => {
-                    let mut a = app.borrow_mut();
-                    a.latency = now() - t0;
-                    a.got_at = now();
-                    a.apply(d);
-                }
-                Err(_) => app.borrow_mut().note("THE SERVER SENT DATA THIS PAGE CAN'T READ"),
-            },
-            Ok((401, _)) => {
-                let typed = window().prompt_with_message("This dashboard needs its access token (DASH_TOKEN in .env):").ok().flatten();
-                if let Some(t) = typed.filter(|t| !t.trim().is_empty()) {
-                    storage_set("gd_token", t.trim());
-                    app.borrow_mut().token = t.trim().to_string();
-                    continue;
-                }
-            }
-            _ => {
-                let a = app.borrow();
-                a.ui.live_chip.set_text_content(Some("SERVER UNREACHABLE"));
-                ui::set_class(&a.ui.live_chip, "sample", true);
-            }
-        }
+        fetch_globe(&app).await;
         sleep(REFRESH_MS).await;
     }
+}
+
+async fn refresh_now(app: Rc<RefCell<App>>) {
+    let ok = matches!(net::post("/api/refresh").await, Ok((200, _)));
+    app.borrow_mut().note(if ok { "REFRESHING FEEDS" } else { "REFRESH DIDN'T REACH THE SERVER" });
+    if ok {
+        sleep(5000).await;
+        fetch_globe(&app).await;
+        let mut a = app.borrow_mut();
+        if !a.ui.health.class_list().contains("hidden") {
+            if let Some(d) = a.data.clone() {
+                a.ui.show_health(&d.sources, now());
+            }
+        }
+        a.note("FEEDS UPDATED");
+    }
+}
+
+async fn show_raw(app: Rc<RefCell<App>>, id: String) {
+    let text = match net::get_text(&format!("/api/raw/{}", net::encode(&id))).await {
+        Ok((200, t)) => t,
+        Ok((_, t)) if !t.is_empty() => t,
+        _ => "Couldn't reach the server for the raw copy.".into(),
+    };
+    app.borrow().ui.show_raw(&text);
 }
 
 fn wire(app: &Rc<RefCell<App>>) {
@@ -768,11 +837,20 @@ fn wire(app: &Rc<RefCell<App>>) {
     listen::<web_sys::MouseEvent>(ui_root.as_ref(), "click", move |e| {
         let ev: &web_sys::Event = e.as_ref();
         let mut s = a.borrow_mut();
+        if !s.muted && s.audio.is_none() {
+            s.audio = web_sys::AudioContext::new().ok();
+        }
         if let Some(act) = find_attr(ev, "data-act") {
             match act.as_str() {
                 "close" => s.close_card(),
+                "close-drawer" => ui::set_class(&s.ui.drawer, "hidden", true),
+                "close-health" => ui::set_class(&s.ui.health, "hidden", true),
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
             }
+            return;
+        }
+        if let Some(id) = find_attr(ev, "data-raw") {
+            wasm_bindgen_futures::spawn_local(show_raw(a.clone(), id));
             return;
         }
         if let Some(m) = find_attr(ev, "data-mode") {
@@ -809,6 +887,19 @@ fn wire(app: &Rc<RefCell<App>>) {
                     let q = !s.quiet;
                     s.set_quiet(q);
                 }
+                "mute" => {
+                    let m = !s.muted;
+                    s.set_muted(m);
+                }
+                "health" => {
+                    let t = now();
+                    if let Some(d) = s.data.clone() {
+                        s.ui.show_health(&d.sources, t);
+                    }
+                }
+                "refresh" => {
+                    wasm_bindgen_futures::spawn_local(refresh_now(a.clone()));
+                }
                 "spin" => {
                     s.spin = !s.spin;
                     let on = s.spin;
@@ -832,6 +923,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 ui::set_class(&s.ui.credits, "hidden", false);
             } else if t.class_list().contains("modal") {
                 ui::set_class(&s.ui.credits, "hidden", true);
+                ui::set_class(&s.ui.health, "hidden", true);
             }
         }
     });
@@ -881,6 +973,8 @@ fn wire(app: &Rc<RefCell<App>>) {
             "Escape" => {
                 s.close_card();
                 ui::set_class(&s.ui.credits, "hidden", true);
+                ui::set_class(&s.ui.drawer, "hidden", true);
+                ui::set_class(&s.ui.health, "hidden", true);
             }
             "r" | "R" => s.reset(),
             "q" | "Q" => {
@@ -959,7 +1053,9 @@ pub fn start() -> Result<(), JsValue> {
         last_hud: 0.0,
         drag: None,
         moved: false,
-        token: storage_get("gd_token").unwrap_or_default(),
+        // Sound starts off; the MUTED button turns it on.
+        muted: storage_get("gd_muted").as_deref() != Some("0"),
+        audio: None,
         hash_dirty: false,
         last_hash: 0.0,
         toasts: vec![],
@@ -980,6 +1076,11 @@ pub fn start() -> Result<(), JsValue> {
         }
         if let Some(b) = a.ui.button("quiet") {
             ui::set_class(b, "on", quiet);
+        }
+        let muted = a.muted;
+        if let Some(b) = a.ui.button("mute") {
+            b.set_text_content(Some(if muted { "MUTED" } else { "SOUND ON" }));
+            ui::set_class(b, "on", !muted);
         }
     }
     APP.with(|s| *s.borrow_mut() = Some(app.clone()));

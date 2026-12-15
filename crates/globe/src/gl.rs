@@ -1,6 +1,6 @@
 //! The Earth itself, drawn on the GPU (WebGL2): a sphere ray-cast per pixel,
 //! NASA day and night pictures mixed by where the sun is, an atmosphere glow,
-//! and the sensor looks (night vision, thermal, CRT, noir) as colour grades.
+//! and the sensor looks (night vision, thermal, CRT, tactical) as colour grades.
 
 use globe_core::geo::{Mat3, Vec3};
 use wasm_bindgen::JsCast;
