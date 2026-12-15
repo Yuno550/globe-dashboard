@@ -28,6 +28,37 @@ pub fn dead_reckon(lat: f64, lon: f64, hdg_deg: f64, speed_ms: f64, secs: f64) -
     (la2 / RAD, globe_core::geo::wrap_lon(lo2 / RAD))
 }
 
+/// The point `km` away from (lat, lon) on compass bearing `brg_deg`.
+pub fn destination(lat: f64, lon: f64, brg_deg: f64, km: f64) -> (f64, f64) {
+    let d = km / globe_core::geo::EARTH_KM;
+    let (la, lo, h) = (lat * RAD, lon * RAD, brg_deg * RAD);
+    let la2 = (la.sin() * d.cos() + la.cos() * d.sin() * h.cos()).clamp(-1.0, 1.0).asin();
+    let lo2 = lo + (h.sin() * d.sin() * la.cos()).atan2(d.cos() - la.sin() * la2.sin());
+    (la2 / RAD, globe_core::geo::wrap_lon(lo2 / RAD))
+}
+
+/// A ring `km` around a point, as points on the globe.
+pub fn ring(lat: f64, lon: f64, km: f64, steps: usize) -> Vec<(f64, f64)> {
+    (0..=steps).map(|i| destination(lat, lon, i as f64 * 360.0 / steps as f64, km)).collect()
+}
+
+/// Part way from a to b, going the short way round the date line.
+pub fn mix(a: (f64, f64), b: (f64, f64), k: f64) -> (f64, f64) {
+    let mut dl = b.1 - a.1;
+    if dl > 180.0 {
+        dl -= 360.0;
+    } else if dl < -180.0 {
+        dl += 360.0;
+    }
+    (a.0 + (b.0 - a.0) * k, globe_core::geo::wrap_lon(a.1 + dl * k))
+}
+
+/// Smooth start and stop, 0..1 in, 0..1 out.
+pub fn smooth(k: f64) -> f64 {
+    let k = k.clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,5 +73,21 @@ mod tests {
         let (la, lo) = dead_reckon(0.0, 0.0, 90.0, 250.0, 600.0);
         assert!(la.abs() < 1e-6 && (lo - 1.349).abs() < 0.01);
         assert_eq!(dead_reckon(10.0, 10.0, 90.0, 0.0, 600.0), (10.0, 10.0));
+    }
+
+    #[test]
+    fn rings_and_mixing() {
+        let (la, lo) = destination(0.0, 0.0, 0.0, 111.195);
+        assert!((la - 1.0).abs() < 1e-3 && lo.abs() < 1e-9);
+        let r = ring(40.0, -74.0, 250.0, 36);
+        assert_eq!(r.len(), 37);
+        for (a, b) in &r {
+            let d = globe_core::geo::distance_km(40.0, -74.0, *a, *b);
+            assert!((d - 250.0).abs() < 0.5, "{d}");
+        }
+        let (_, lon) = mix((0.0, 179.0), (0.0, -179.0), 0.5);
+        assert!((lon.abs() - 180.0).abs() < 1e-9);
+        assert_eq!(smooth(-1.0), 0.0);
+        assert_eq!(smooth(2.0), 1.0);
     }
 }

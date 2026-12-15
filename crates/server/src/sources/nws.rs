@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn parses_alerts() {
-        let home = Home { name: "Home".into(), lat: 40.0, lon: -73.0 };
+        let home = Home { name: "Home".into(), lat: 40.0, lon: -73.0, ..Default::default() };
         let raw = serde_json::json!({"features": [{"properties": {"id": "urn:1", "event": "Winter Storm Warning", "severity": "Severe",
             "headline": "Winter Storm Warning until Wed", "description": "Heavy snow.", "instruction": "Stay off roads.",
             "sent": "2026-12-15T10:00:00-05:00", "@id": "https://api.weather.gov/alerts/urn:1"}}]});

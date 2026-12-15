@@ -2,7 +2,7 @@
 //! Every item says "Sample data" and carries the SAMPLE badge.
 
 use crate::build::finish;
-use globe_core::model::{Event, GlobeData, Home, SideItem, SourceStatus};
+use globe_core::model::{Event, GlobeData, Home, Plane, SideItem, SourceStatus};
 
 const SRC: &str = "Sample data";
 
@@ -68,6 +68,9 @@ pub fn build(home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
             ..Default::default()
         },
     );
+    data.planes = planes();
+    data.planes_at = now - 15_000.0;
+    data.planes_source = SRC.into();
     for e in &mut events {
         e.fetched_at = now;
     }
@@ -75,15 +78,46 @@ pub fn build(home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
     data
 }
 
+/// Made-up planes around New York, London and Tokyo, so tracking can be tried offline.
+pub fn planes() -> Vec<Plane> {
+    let list: [(&str, &str, f64, f64, f64, f64, f64); 12] = [
+        ("a1", "SMP101", 40.78, -73.62, 245.0, 3_400.0, 160.0),
+        ("a2", "SMP202", 40.52, -74.35, 40.0, 9_800.0, 220.0),
+        ("a3", "SMP303", 40.95, -74.20, 110.0, 11_300.0, 240.0),
+        ("a4", "SMP404", 40.62, -73.95, 310.0, 1_500.0, 90.0),
+        ("a5", "SMP505", 41.30, -73.40, 200.0, 10_600.0, 230.0),
+        ("a6", "SMP606", 40.20, -73.70, 20.0, 7_200.0, 200.0),
+        ("b1", "SMP711", 51.55, -0.35, 80.0, 2_800.0, 140.0),
+        ("b2", "SMP722", 51.30, 0.20, 300.0, 9_900.0, 225.0),
+        ("b3", "SMP733", 51.80, -0.90, 150.0, 11_000.0, 235.0),
+        ("c1", "SMP811", 35.60, 139.90, 340.0, 4_100.0, 170.0),
+        ("c2", "SMP822", 35.20, 139.40, 60.0, 10_400.0, 230.0),
+        ("d1", "SMP911", 47.00, -35.00, 70.0, 11_600.0, 250.0),
+    ];
+    list.iter()
+        .map(|&(id, cs, lat, lon, hdg, alt_m, speed_ms)| Plane {
+            id: format!("sample-{id}"),
+            cs: cs.into(),
+            country: "Sample".into(),
+            lat,
+            lon,
+            hdg,
+            alt_m,
+            speed_ms,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn everything_is_marked_sample() {
-        let h = globe_core::model::Home { name: "Home".into(), lat: 40.0, lon: -74.0 };
+        let h = globe_core::model::Home { name: "Home".into(), lat: 40.0, lon: -74.0, ..Default::default() };
         let d = super::build(&h, 1_797_328_800_000.0, vec![]);
         assert!(d.demo);
         assert!(d.events.iter().all(|e| e.sample && e.source == "Sample data"));
         assert!(d.side.iter().all(|s| s.sample));
+        assert!(!d.planes.is_empty() && d.planes.iter().all(|p| p.id.starts_with("sample-")));
         assert!(!d.alerts.is_empty() && d.alerts.len() <= 3);
     }
 }

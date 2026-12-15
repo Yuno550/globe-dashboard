@@ -56,6 +56,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("alert", "Home alerts", "weather"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
+    ("boxes", "Detection boxes", "neutral"),
     ("borders", "Borders", "neutral"),
     ("labels", "Place names", "neutral"),
     ("grid", "Lat / lon grid", "neutral"),
@@ -63,8 +64,39 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
 
 pub const MODES: &[&str] = &["NORMAL", "NVG", "THERMAL", "CRT", "TACTICAL"];
 
+/// What an Inspect card shows for a plane or satellite. Every value is plain text.
+#[derive(Default)]
+pub struct Inspect {
+    pub kind: String,
+    pub mood: String,
+    pub title: String,
+    pub sub: String,
+    pub fields: Vec<(String, String)>,
+    pub note: String,
+    pub prov: String,
+    pub sample: bool,
+    pub raw: String,
+    pub track: String,
+    pub tracking: bool,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// One row of the Nearby list: the attribute that opens it, its text, how far.
+pub struct NearRow {
+    pub attr: &'static str,
+    pub id: String,
+    pub mood: String,
+    pub title: String,
+    pub sub: String,
+    pub km: f64,
+}
+
+pub const NEAR_KM: &[f64] = &[100.0, 250.0, 500.0, 1000.0];
+
 pub struct Ui {
     pub root: HtmlElement,
+    pub track_chip: HtmlElement,
     pub mode_chip: HtmlElement,
     pub live_chip: HtmlElement,
     pub since_chip: HtmlElement,
@@ -103,8 +135,11 @@ impl Ui {
         let mode_chip = el("span", "chip", "NORMAL");
         let live_chip = el("span", "chip live", "CONNECTING");
         let since_chip = el("button", "chip since hidden", "");
+        let track_chip = el("button", "chip track hidden", "");
+        track_chip.set_attribute("data-key", "follow").ok();
         add(&chips, &mode_chip);
         add(&chips, &live_chip);
+        add(&chips, &track_chip);
         add(&chips, &since_chip);
         add(&tl, &chips);
         let credit_btn = el("button", "inspired", "INSPIRED BY GOD'S EYE VIEW · CREDITS");
@@ -132,9 +167,17 @@ impl Ui {
         add(&tr, &coords);
         let row = el("div", "btnrow", "");
         let mut buttons = Vec::new();
-        for (key, text) in
-            [("reset", "RESET"), ("share", "SHARE"), ("quiet", "QUIET"), ("spin", "SPIN"), ("mute", "MUTED"), ("health", "HEALTH")]
-        {
+        for (key, text) in [
+            ("reset", "RESET"),
+            ("share", "SHARE"),
+            ("north", "N-UP"),
+            ("tilt", "TILT"),
+            ("near", "NEARBY"),
+            ("quiet", "QUIET"),
+            ("spin", "SPIN"),
+            ("mute", "MUTED"),
+            ("health", "HEALTH"),
+        ] {
             let b = el("button", "btn", text);
             b.set_attribute("data-key", key).ok();
             add(&row, &b);
@@ -175,7 +218,7 @@ impl Ui {
         add(&right, &el("div", "ptitle", "TELEMETRY"));
         let mut tele = BTreeMap::new();
         let grid = el("div", "tgrid", "");
-        for k in ["VIEW", "ALT", "ZOOM", "BAD", "GOOD", "PINS", "SATS", "PLANES"] {
+        for k in ["VIEW", "ALT", "ZOOM", "HDG", "TILT", "PINS", "BAD", "GOOD", "SATS", "PLANES"] {
             let cell = el("div", "tcell", "");
             add(&cell, &el("span", "tk", k));
             let v = el("span", "tv", "--");
@@ -224,6 +267,7 @@ impl Ui {
 
         Ui {
             root: root.clone(),
+            track_chip,
             mode_chip,
             live_chip,
             since_chip,
@@ -327,7 +371,7 @@ impl Ui {
     }
 
     /// The detail card for one pin.
-    pub fn show_event(&self, e: &Event, now: f64) {
+    pub fn show_event(&self, e: &Event, now: f64, tracking: bool) {
         clear(&self.card);
         set_class(&self.card, "hidden", false);
         let head = el("div", "chead", "");
@@ -362,6 +406,96 @@ impl Ui {
         raw.set_attribute("data-raw", &e.id).ok();
         add(&acts, &raw);
         add(&self.card, &acts);
+        self.track_buttons(&format!("event:{}", e.id), tracking, e.lat, e.lon, &e.title);
+    }
+
+    fn track_buttons(&self, key: &str, tracking: bool, lat: f64, lon: f64, label: &str) {
+        let row = el("div", "cacts", "");
+        let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "TRACKING ✓" } else { "TRACK" });
+        t.set_attribute("data-track", key).ok();
+        add(&row, &t);
+        let n = el("button", "btn small", "NEARBY");
+        n.set_attribute("data-near", &format!("{lat:.4},{lon:.4}")).ok();
+        n.set_attribute("data-near-label", label).ok();
+        add(&row, &n);
+        add(&self.card, &row);
+    }
+
+    /// The Inspect card for a plane or satellite: a grid of facts, then Track, Nearby and Raw.
+    pub fn show_inspect(&self, i: &Inspect) {
+        clear(&self.card);
+        set_class(&self.card, "hidden", false);
+        let head = el("div", "chead", "");
+        add(&head, &el("span", &format!("cdot {}", i.mood), ""));
+        add(&head, &el("span", "ckind", &i.kind));
+        let close = el("button", "x", "✕");
+        close.set_attribute("data-act", "close").ok();
+        close.set_attribute("aria-label", "Close").ok();
+        add(&head, &close);
+        add(&self.card, &head);
+        add(&self.card, &el("div", "ctitle", &i.title));
+        if !i.sub.is_empty() {
+            add(&self.card, &el("div", "cplace", &i.sub));
+        }
+        let grid = el("div", "fgrid", "");
+        for (k, v) in &i.fields {
+            let cell = el("div", "fcell", "");
+            add(&cell, &el("span", "fk", k));
+            add(&cell, &el("span", "fv", v));
+            add(&grid, &cell);
+        }
+        add(&self.card, &grid);
+        if !i.note.is_empty() {
+            add(&self.card, &el("div", "cwhy", &i.note));
+        }
+        let p = el("div", "prov", "");
+        if i.sample {
+            add(&p, &el("span", "badge", "SAMPLE"));
+        }
+        add(&p, &el("span", "", &i.prov));
+        add(&self.card, &p);
+        let acts = el("div", "cacts", "");
+        let raw = el("button", "btn small", "RAW PAYLOAD");
+        raw.set_attribute("data-raw", &i.raw).ok();
+        add(&acts, &raw);
+        add(&self.card, &acts);
+        self.track_buttons(&i.track, i.tracking, i.lat, i.lon, &i.title);
+    }
+
+    /// The Nearby drawer: everything within the circle, closest first.
+    pub fn show_nearby(&self, label: &str, km: f64, rows: &[NearRow], units_mi: bool) {
+        clear(&self.drawer);
+        set_class(&self.drawer, "hidden", false);
+        let head = el("div", "chead", "");
+        add(&head, &el("span", "ckind", &format!("NEARBY · {}", label.to_uppercase())));
+        let close = el("button", "x", "✕");
+        close.set_attribute("data-act", "close-drawer").ok();
+        close.set_attribute("aria-label", "Close").ok();
+        add(&head, &close);
+        add(&self.drawer, &head);
+        let pick = el("div", "kmrow", "");
+        for k in NEAR_KM {
+            let b = el("button", if (*k - km).abs() < 0.5 { "btn small on" } else { "btn small" }, &fmt::dist(*k, units_mi));
+            b.set_attribute("data-near-km", &k.to_string()).ok();
+            add(&pick, &b);
+        }
+        add(&self.drawer, &pick);
+        let planes = rows.iter().filter(|r| r.attr == "data-plane").count();
+        let sats = rows.iter().filter(|r| r.attr == "data-sat").count();
+        add(&self.drawer, &el("div", "prov", &format!("{} ITEMS · {planes} PLANES · {sats} SATELLITES", rows.len())));
+        if rows.is_empty() {
+            add(&self.drawer, &el("div", "empty", "NOTHING INSIDE THIS CIRCLE RIGHT NOW"));
+        }
+        for r in rows.iter().take(80) {
+            let b = el("button", &format!("crow {}", r.mood), "");
+            b.set_attribute(r.attr, &r.id).ok();
+            let top = el("div", "ttitle", "");
+            add(&top, &el("span", "dist", &fmt::dist(r.km, units_mi)));
+            add(&top, &el("span", "", &r.title));
+            add(&b, &top);
+            add(&b, &el("div", "prov", &r.sub));
+            add(&self.drawer, &b);
+        }
     }
 
     /// Shows what the source sent, as plain text, under the card or the health panel.

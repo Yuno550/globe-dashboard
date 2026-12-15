@@ -4,6 +4,7 @@
 
 use crate::fmt;
 use crate::labels::{font_px, Kind, Label};
+use crate::motion;
 use crate::view::View;
 use globe_core::geo::{to_vec, Vec3, RAD};
 use globe_core::model::Event;
@@ -128,18 +129,34 @@ impl Painter<'_> {
         c.set_global_alpha(1.0);
     }
 
-    pub fn planes(&self, planes: &[(f64, f64, f64)]) {
+    /// Which way a compass bearing points on screen, in radians clockwise from screen-up.
+    pub fn screen_bearing(&self, lat: f64, lon: f64, brg: f64) -> Option<f64> {
+        let (x0, y0, z0) = self.view.project(to_vec(lat, lon));
+        let (la, lo) = motion::destination(lat, lon, brg, 5.0);
+        let (x1, y1, _) = self.view.project(to_vec(la, lo));
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        (z0 > 0.0 && dx.abs() + dy.abs() > 1e-9).then(|| dx.atan2(-dy))
+    }
+
+    /// Planes as small arrows along their heading. Marked ones are drawn white and larger.
+    pub fn planes(&self, planes: &[(f64, f64, f64, bool)]) {
         let c = self.ctx;
-        c.set_fill_style_str("rgba(255,181,71,0.85)");
-        let s = (self.view.zoom.sqrt() * 2.6).clamp(2.6, 7.0);
-        for &(lat, lon, hdg) in planes {
+        let base = (self.view.zoom.sqrt() * 2.6).clamp(2.6, 7.0);
+        for &(lat, lon, hdg, mark) in planes {
             let (x, y, z) = self.view.project(to_vec(lat, lon));
-            if z <= 0.05 {
+            if z <= 0.05 || x < -20.0 || y < -20.0 || x > self.view.w + 20.0 || y > self.view.h + 20.0 {
                 continue;
+            }
+            let a = self.screen_bearing(lat, lon, hdg).unwrap_or(hdg * RAD);
+            let s = if mark { base * 1.7 } else { base };
+            c.set_fill_style_str(if mark { "#ffffff" } else { "rgba(255,181,71,0.85)" });
+            if mark {
+                c.set_shadow_color("rgba(255,200,120,0.95)");
+                c.set_shadow_blur(10.0);
             }
             c.save();
             c.translate(x, y).ok();
-            c.rotate(hdg * RAD).ok();
+            c.rotate(a).ok();
             c.begin_path();
             c.move_to(0.0, -s);
             c.line_to(s * 0.6, s * 0.8);
@@ -148,6 +165,116 @@ impl Painter<'_> {
             c.close_path();
             c.fill();
             c.restore();
+            c.set_shadow_blur(0.0);
+        }
+    }
+
+    /// A path that fades out toward its oldest end. `rgb` is "r,g,b".
+    pub fn trail(&self, pts: &[(f64, f64)], rgb: &str, width: f64) {
+        let c = self.ctx;
+        let n = pts.len();
+        if n < 2 {
+            return;
+        }
+        c.set_line_width(width);
+        c.set_line_cap("round");
+        let mut prev: Option<(f64, f64)> = None;
+        for (i, (lat, lon)) in pts.iter().enumerate() {
+            let (x, y, z) = self.view.project(to_vec(*lat, *lon));
+            if z <= 0.0 {
+                prev = None;
+                continue;
+            }
+            if let Some((px, py)) = prev {
+                let k = i as f64 / (n - 1) as f64;
+                c.set_stroke_style_str(&format!("rgba({rgb},{:.3})", 0.08 + 0.85 * k * k));
+                c.begin_path();
+                c.move_to(px, py);
+                c.line_to(x, y);
+                c.stroke();
+            }
+            prev = Some((x, y));
+        }
+        c.set_line_cap("butt");
+    }
+
+    /// The Nearby circle: a dashed ring with its size written on it.
+    pub fn ring(&self, pts: &[(f64, f64)], caption: &str) {
+        let c = self.ctx;
+        c.set_stroke_style_str("rgba(54,220,255,0.7)");
+        c.set_line_width(1.2);
+        c.set_line_dash(&js_sys::Array::of2(&6.0.into(), &5.0.into())).ok();
+        let v: Vec<Vec3> = pts.iter().map(|p| to_vec(p.0, p.1)).collect();
+        self.poly(&v);
+        c.set_line_dash(&js_sys::Array::new()).ok();
+        // Caption at the ring's northmost visible point.
+        if let Some((x, y)) = pts
+            .iter()
+            .filter_map(|p| {
+                let (x, y, z) = self.view.project(to_vec(p.0, p.1));
+                (z > 0.0).then_some((x, y))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+        {
+            self.font(9.5, "600");
+            c.set_text_align("center");
+            c.set_text_baseline("bottom");
+            c.set_fill_style_str(CYAN);
+            c.fill_text(caption, x, y - 4.0).ok();
+            c.set_text_baseline("middle");
+        }
+    }
+
+    /// A detection box: corner brackets, and a tag with one or two lines of text.
+    /// `lock` is the tracked target: brighter, with a closing-in animation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tag_box(&self, x: f64, y: f64, s: f64, col: &str, line1: &str, line2: &str, lock: bool) {
+        let c = self.ctx;
+        let s = if lock {
+            let k = ((self.t / 1000.0) * 1.6).sin() * 0.5 + 0.5;
+            s + 3.0 * k
+        } else {
+            s
+        };
+        self.brackets(x, y, s, col);
+        if lock {
+            c.set_stroke_style_str(col);
+            c.set_line_width(1.0);
+            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                c.begin_path();
+                c.move_to(x + dx * (s + 3.0), y + dy * (s + 3.0));
+                c.line_to(x + dx * (s + 9.0), y + dy * (s + 9.0));
+                c.stroke();
+            }
+        }
+        if line1.is_empty() {
+            return;
+        }
+        self.font(9.5, "600");
+        let w1 = c.measure_text(line1).map(|m| m.width()).unwrap_or(60.0);
+        self.font(9.0, "400");
+        let w2 = if line2.is_empty() { 0.0 } else { c.measure_text(line2).map(|m| m.width()).unwrap_or(60.0) };
+        let w = w1.max(w2) + 10.0;
+        let h = if line2.is_empty() { 16.0 } else { 28.0 };
+        let (bx, by) = (x + s + 6.0, y - s - h);
+        c.set_stroke_style_str(col);
+        c.set_line_width(1.0);
+        c.begin_path();
+        c.move_to(x + s, y - s);
+        c.line_to(bx, by + h);
+        c.stroke();
+        c.set_fill_style_str("rgba(2,10,16,0.78)");
+        c.fill_rect(bx, by, w, h);
+        c.stroke_rect(bx, by, w, h);
+        c.set_text_align("left");
+        c.set_text_baseline("middle");
+        self.font(9.5, "600");
+        c.set_fill_style_str(col);
+        c.fill_text(line1, bx + 5.0, by + 8.5).ok();
+        if !line2.is_empty() {
+            self.font(9.0, "400");
+            c.set_fill_style_str("rgba(220,240,248,0.85)");
+            c.fill_text(line2, bx + 5.0, by + 20.5).ok();
         }
     }
 
@@ -156,6 +283,9 @@ impl Painter<'_> {
     pub fn sats(&self, sats: &[(String, f64, f64, bool)], track: Option<&[[f64; 3]]>) {
         let c = self.ctx;
         if let Some(tr) = track {
+            // Where it has been in the last half hour, fading; where it goes next, dashed.
+            let past: Vec<(f64, f64)> = tr.iter().filter(|p| p[0] < self.t && p[0] > self.t - 1_800_000.0).map(|p| (p[1], p[2])).collect();
+            self.trail(&past, "54,220,255", 1.6);
             c.set_stroke_style_str("rgba(54,220,255,0.5)");
             c.set_line_width(1.0);
             c.set_line_dash(&js_sys::Array::of2(&4.0.into(), &4.0.into())).ok();
@@ -274,7 +404,8 @@ impl Painter<'_> {
         let c = self.ctx;
         let v = self.view;
         let r = (v.r() + 26.0).min(v.w.min(v.h) * 0.47).max(60.0);
-        let (cx, cy) = (v.cx, v.cy);
+        // The ring sits on the globe; the crosshair stays on the point you look at.
+        let (cx, cy) = (v.cx, v.gy.min(v.h * 0.5 + r * 0.6));
         c.set_stroke_style_str("rgba(200,236,248,0.28)");
         c.set_line_width(1.0);
         c.begin_path();
@@ -317,13 +448,29 @@ impl Painter<'_> {
             c.fill_text(&ch.to_string(), 0.0, 0.0).ok();
             c.restore();
         }
+        // North marker on the ring, so a turned or tilted view still shows which way is north.
+        if let Some(a) = self.screen_bearing(v.lat, v.lon, 0.0) {
+            let (sx, sy) = (a.sin(), -a.cos());
+            let (px, py) = (cx + sx * (r - 2.0), cy + sy * (r - 2.0));
+            c.set_fill_style_str("#ff5a4e");
+            c.begin_path();
+            c.move_to(px + sx * 12.0, py + sy * 12.0);
+            c.line_to(px - sy * 5.0, py + sx * 5.0);
+            c.line_to(px + sy * 5.0, py - sx * 5.0);
+            c.close_path();
+            c.fill();
+            self.font(10.0, "700");
+            c.set_text_align("center");
+            c.fill_text("N", px - sx * 10.0, py - sy * 10.0).ok();
+        }
         // Crosshair.
+        let (hx, hy) = (v.cx, v.cy);
         c.set_stroke_style_str("rgba(54,220,255,0.55)");
         c.set_line_width(1.0);
         for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
             c.begin_path();
-            c.move_to(cx + dx * 6.0, cy + dy * 6.0);
-            c.line_to(cx + dx * 16.0, cy + dy * 16.0);
+            c.move_to(hx + dx * 6.0, hy + dy * 6.0);
+            c.line_to(hx + dx * 16.0, hy + dy * 16.0);
             c.stroke();
         }
     }

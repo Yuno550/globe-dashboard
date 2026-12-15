@@ -150,7 +150,12 @@ impl Config {
             port,
             token: get("DASH_TOKEN", ""),
             demo,
-            home: Home { name: get("HOME_NAME", "New York, NY"), lat: num("HOME_LAT", 40.7128), lon: num("HOME_LON", -74.0060) },
+            home: Home {
+                name: get("HOME_NAME", "New York, NY"),
+                lat: num("HOME_LAT", 40.7128),
+                lon: num("HOME_LON", -74.0060),
+                miles: get("UNITS", "fahrenheit") != "celsius",
+            },
             contact: get("CONTACT", ""),
             celsius: get("UNITS", "fahrenheit") == "celsius",
             quake_min: num("QUAKE_MIN_MAG", 4.5),

@@ -130,6 +130,8 @@ pub struct Home {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    /// Show distances in miles (UNITS is not "celsius").
+    pub miles: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

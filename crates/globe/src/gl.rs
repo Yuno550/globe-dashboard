@@ -10,66 +10,22 @@ use web_sys::{
 
 pub(crate) const VERT: &str = r#"#version 300 es
 void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}
-"#;
-
-pub(crate) const FRAG: &str = r#"#version 300 es
-precision highp float;
-uniform vec2 u_res;
-uniform vec2 u_center;
-uniform float u_r;
-uniform vec3 u_row0;
-uniform vec3 u_row1;
-uniform vec3 u_row2;
-uniform vec3 u_sun;
-uniform sampler2D u_day;
-uniform sampler2D u_night;
-uniform float u_has_day;
-uniform float u_has_night;
-uniform float u_time;
-uniform int u_mode;
-out vec4 o;
-const float PI = 3.14159265;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-
-vec3 grade(vec3 c, vec2 f) {
-  float l = dot(c, vec3(0.299, 0.587, 0.114));
-  if (u_mode == 1) {
-    float n = hash(f + floor(u_time * 24.0));
-    return vec3(0.12, 1.0, 0.38) * (l * 1.7 + 0.03) + (n - 0.5) * 0.07;
-  } else if (u_mode == 2) {
-    float t = clamp(l * 1.6, 0.0, 1.0);
-    vec3 a = vec3(0.04, 0.0, 0.22), b = vec3(0.75, 0.0, 0.55), c2 = vec3(1.0, 0.5, 0.0), d = vec3(1.0, 1.0, 0.82);
-    return t < 0.33 ? mix(a, b, t / 0.33) : (t < 0.66 ? mix(b, c2, (t - 0.33) / 0.33) : mix(c2, d, (t - 0.66) / 0.34));
-  } else if (u_mode == 3) {
-    float scan = 0.72 + 0.28 * sin(f.y * PI);
-    return vec3(0.25, 0.95, 1.0) * l * 1.35 * scan;
-  } else if (u_mode == 4) {
-    return vec3(smoothstep(0.04, 0.55, l));
-  }
-  return c;
-}
-
-vec3 tex(sampler2D s, vec2 uv) {
-  // Pick derivatives that don't jump at the date line, so no seam shows.
-  vec2 uvB = vec2(fract(uv.x + 0.5), uv.y);
-  vec2 dxA = dFdx(uv), dyA = dFdy(uv), dxB = dFdx(uvB), dyB = dFdy(uvB);
-  bool useB = fwidth(uv.x) > fwidth(uvB.x) + 1e-6;
-  return textureGrad(s, uv, useB ? dxB : dxA, useB ? dyB : dyA).rgb;
-}
-
-void main() {
   vec2 f = gl_FragCoord.xy;
   vec2 p = vec2(f.x - u_center.x, f.y - (u_res.y - u_center.y)) / u_r;
   float d = dot(p, p);
   if (d > 1.0) {
+    // Space: the atmosphere's halo, bright on the sunlit side, and faint stars.
     float e = sqrt(d) - 1.0;
-    float glow = exp(-e * 16.0) * 0.5 + exp(-e * 60.0) * 0.35;
-    vec3 c = grade(vec3(0.12, 0.72, 1.0), f) * glow;
-    o = vec4(c, glow);
+    vec3 rim = normalize(p.x * u_row0 + p.y * u_row1);
+    float lit = smoothstep(-0.45, 0.55, dot(rim, u_sun));
+    float glow = (exp(-e * 14.0) * 0.55 + exp(-e * 55.0) * 0.4) * (0.28 + 0.95 * lit);
+    vec3 hue = mix(vec3(0.05, 0.25, 0.7), vec3(0.35, 0.8, 1.0), lit);
+    vec3 c = grade(hue, f) * glow;
+    float s = hash(floor(f / 2.0));
+    float star = step(0.9975, s) * (0.35 + 0.65 * fract(s * 91.7)) * (0.75 + 0.25 * sin(u_time * 1.7 + s * 40.0));
+    star *= smoothstep(0.02, 0.25, e);
+    c += grade(vec3(0.85, 0.92, 1.0), f) * star * 0.55;
+    o = vec4(c, max(glow, star * 0.55));
     return;
   }
   float z = sqrt(1.0 - d);
@@ -81,14 +37,25 @@ void main() {
   float sunD = dot(w, u_sun);
   float dayMix = smoothstep(-0.12, 0.18, sunD);
   vec3 dayc = u_has_day > 0.5 ? tex(u_day, uv) : vec3(0.03, 0.09, 0.13);
+  vec3 src0 = dayc;
   dayc = pow(dayc, vec3(1.12)) * 0.9;
   vec3 nightc = u_has_night > 0.5 ? tex(u_night, uv) : vec3(0.0);
   vec3 lit = dayc * (0.22 + 0.9 * max(sunD, 0.0));
-  vec3 dark = dayc * 0.07 + pow(nightc, vec3(1.4)) * vec3(1.0, 0.78, 0.5) * 1.5;
+  // City lights: warm, a touch brighter where they are densest.
+  float glowL = dot(nightc, vec3(0.333));
+  vec3 cities = pow(nightc, vec3(1.25)) * vec3(1.0, 0.76, 0.46) * (1.7 + 1.3 * smoothstep(0.35, 0.9, glowL));
+  vec3 dark = dayc * 0.06 + cities;
   vec3 col = mix(dark, lit, dayMix);
-  // A cool rim of atmosphere and a thin terminator glow.
-  col += vec3(0.08, 0.5, 0.85) * pow(1.0 - z, 3.0) * 0.9;
-  col += vec3(1.0, 0.45, 0.2) * exp(-abs(sunD) * 14.0) * 0.035 * u_has_day;
+  // Sun glint on open water.
+  vec3 sv = vec3(dot(u_row0, u_sun), dot(u_row1, u_sun), dot(u_row2, u_sun));
+  vec3 hv = normalize(sv + vec3(0.0, 0.0, 1.0));
+  float water = u_has_day * step(max(src0.r, src0.g) * 1.08, src0.b) * (1.0 - smoothstep(0.18, 0.35, dot(src0, vec3(0.333))));
+  col += vec3(1.0, 0.93, 0.8) * pow(max(dot(v, hv), 0.0), 90.0) * water * 0.55 * dayMix;
+  // Atmosphere seen through the edge: blue on the day side, deep on the night side.
+  float fres = pow(1.0 - z, 2.6);
+  col += mix(vec3(0.02, 0.12, 0.35), vec3(0.12, 0.55, 0.95), smoothstep(-0.3, 0.4, sunD)) * fres * 0.95;
+  // A thin warm band where day turns to night.
+  col += vec3(1.0, 0.45, 0.2) * exp(-abs(sunD) * 14.0) * 0.045 * u_has_day;
   o = vec4(grade(col, f), 1.0);
 }
 "#;
@@ -191,16 +158,17 @@ impl EarthGl {
         self.day.is_some()
     }
 
-    /// All sizes in device pixels.
+    /// All sizes in device pixels. (gx, gy) is the globe's own centre, which sits
+    /// below the screen centre when the camera is tilted.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&self, w: u32, h: u32, cx: f64, cy: f64, r: f64, m: &Mat3, sun: Vec3, mode: i32, time_s: f64) {
+    pub fn draw(&self, w: u32, h: u32, gx: f64, gy: f64, r: f64, m: &Mat3, sun: Vec3, mode: i32, time_s: f64) {
         let gl = &self.gl;
         gl.viewport(0, 0, w as i32, h as i32);
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(GL::COLOR_BUFFER_BIT);
         gl.use_program(Some(&self.prog));
         gl.uniform2f(self.loc("u_res"), w as f32, h as f32);
-        gl.uniform2f(self.loc("u_center"), cx as f32, cy as f32);
+        gl.uniform2f(self.loc("u_center"), gx as f32, gy as f32);
         gl.uniform1f(self.loc("u_r"), r as f32);
         gl.uniform3f(self.loc("u_row0"), m[0][0] as f32, m[0][1] as f32, m[0][2] as f32);
         gl.uniform3f(self.loc("u_row1"), m[1][0] as f32, m[1][1] as f32, m[1][2] as f32);

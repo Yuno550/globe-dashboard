@@ -80,9 +80,42 @@ pub fn km(n: f64) -> String {
     }
 }
 
+/// A distance in miles or kilometres: "250 KM", "155 MI", "12.5 MI".
+pub fn dist(km: f64, miles: bool) -> String {
+    let (n, u) = if miles { (km * 0.621_371, "MI") } else { (km, "KM") };
+    if n < 10.0 {
+        format!("{n:.1} {u}")
+    } else {
+        format!("{n:.0} {u}")
+    }
+}
+
+/// Height in feet (miles mode) or metres.
+pub fn height(m: f64, miles: bool) -> String {
+    if miles {
+        format!("{:.0} FT", m * 3.280_84)
+    } else {
+        format!("{m:.0} M")
+    }
+}
+
+/// Speed in knots, the unit planes report in.
+pub fn knots(ms: f64) -> String {
+    format!("{:.0} KT", ms * 1.943_844)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distances_and_heights() {
+        assert_eq!(dist(250.0, false), "250 KM");
+        assert_eq!(dist(250.0, true), "155 MI");
+        assert_eq!(dist(5.0, false), "5.0 KM");
+        assert_eq!(height(10_000.0, true), "32808 FT");
+        assert_eq!(knots(250.0), "486 KT");
+    }
 
     #[test]
     fn words() {

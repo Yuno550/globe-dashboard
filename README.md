@@ -40,6 +40,14 @@ Run `globe-dashboard.exe --demo` to see sample data with no network calls, and
   failures and next try. REFRESH NOW fetches again, except feeds that ask to be fetched rarely.
 - RAW PAYLOAD on any card shows what the source sent, as plain text.
 - Sound is off at start. The MUTED button turns on a short tone for big alerts.
+- Click a plane, satellite or pin for its Inspect card: height, speed, heading, distance
+  from home, source and age. TRACK locks the camera on it and draws its trail; planes slide
+  smoothly to each new report instead of jumping. NEARBY lists everything within
+  100, 250, 500 or 1,000 km (or miles) and draws the circle on the globe.
+- Detection boxes (a layer you can turn off) tag big events, and planes near the centre
+  when you are zoomed in.
+- TILT leans the camera over for a 3D look, N-UP turns north back to the top. The red N on
+  the ring always points north.
 
 Feeds back off when they fail (with a little randomness), stop for a while after repeated
 failures, and keep a copy on disk so the page fills in right away next time.
@@ -59,9 +67,14 @@ The program is `target/release/globe-dashboard` (`.exe` on Windows).
 
 ## Keys
 
-Drag to turn, wheel to zoom, double-click to fly in. `/` search, `1`-`5` sensor looks
-(normal, NVG, thermal, CRT, tactical), `Q` quiet, `R` reset, arrow keys and `+`/`-` move
-the camera, `Esc` closes cards.
+Drag to move, wheel to zoom, double-click to fly in. Right-drag (or Shift-drag) turns and
+tilts the camera. `/` search, `1`-`5` sensor looks (normal, NVG, thermal, CRT, tactical),
+`Q` quiet, `R` reset, arrow keys and `+`/`-` move the camera, `,` and `.` turn it,
+`PageUp`/`PageDown` tilt it, `T` tilt on or off, `N` north up, `B` Nearby around the
+centre, `F` follow the tracked item again, `Esc` closes cards.
+
+Shared links keep the view, heading, tilt, what is tracked, the open card and the Nearby
+circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 
 ## Layout
 

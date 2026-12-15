@@ -196,3 +196,19 @@ pre.raw { margin: 10px 0 0; max-height: 34vh; overflow: auto; white-space: pre-w
 @media (prefers-reduced-motion: reduce) {
   .toast, .boot-ring { animation: none; }
 }
+
+/* Phase 2: tracking, Inspect cards, Nearby. */
+.btnrow { flex-wrap: wrap; justify-content: flex-end; max-width: 420px; }
+.chip.track { color: #fff; border-color: rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.08); cursor: pointer; animation: lockpulse 1.6s ease-in-out infinite; }
+.chip.track.free { color: var(--amber); border-color: rgba(255, 181, 71, 0.6); animation: none; }
+@keyframes lockpulse { 50% { box-shadow: 0 0 10px rgba(255, 255, 255, 0.45); } }
+.cdot.plane { background: var(--amber); }
+.crow.plane { border-left-color: var(--amber); }
+.crow.weather { border-left-color: var(--amber); }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 10px 0 6px; }
+.fcell { display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--line); padding-left: 8px; }
+.fk { font-size: 9px; letter-spacing: 0.18em; opacity: 0.6; }
+.fv { font-size: 12px; color: #e8fbff; letter-spacing: 0.04em; }
+.kmrow { display: flex; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+.crow .dist { display: inline-block; min-width: 64px; color: var(--cyan); margin-right: 8px; font-size: 10px; letter-spacing: 0.1em; }
+.hud-root.mode-tactical .panel, .hud-root.mode-tactical .card, .hud-root.mode-tactical .drawer { background: rgba(6, 9, 6, 0.9); }

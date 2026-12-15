@@ -8,15 +8,17 @@ mod motion;
 mod net;
 mod render;
 mod search;
+mod track;
 mod ui;
 mod view;
 
 use globe_core::alerts::Gate;
-use globe_core::geo::{subsolar_point, to_vec, wrap_lon, Vec3};
-use globe_core::model::{Event, GlobeData};
+use globe_core::geo::{distance_km, subsolar_point, to_vec, wrap_lon, Vec3};
+use globe_core::model::{Event, GlobeData, Plane};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use track::Target;
 use ui::Ui;
 use view::View;
 use wasm_bindgen::prelude::*;
@@ -27,11 +29,42 @@ const REFRESH_MS: i32 = 60_000;
 const TOAST_MS: f64 = 12_000.0;
 const CAPTION: &str = "GLOBE//DASH · LIVE WORLD WATCH · PUBLIC FEEDS ONLY · ";
 
+/// A camera move: lat, lon, zoom, heading, tilt.
 struct Fly {
-    from: (f64, f64, f64),
-    to: (f64, f64, f64),
+    from: [f64; 5],
+    to: [f64; 5],
     t0: f64,
     dur: f64,
+}
+
+/// What a click landed on.
+enum Pick {
+    Event(String),
+    Sat(u64),
+    Plane(String),
+}
+
+/// The Nearby circle: centre, size and what it is around.
+#[derive(Clone)]
+struct Near {
+    lat: f64,
+    lon: f64,
+    km: f64,
+    label: String,
+}
+
+/// Everything the page address can carry.
+#[derive(Default)]
+struct Shared {
+    lat: f64,
+    lon: f64,
+    zoom: f64,
+    mode: usize,
+    hdg: f64,
+    tilt: f64,
+    track: Option<String>,
+    inspect: Option<String>,
+    near: Option<f64>,
 }
 
 struct App {
@@ -52,6 +85,18 @@ struct App {
     mode: usize,
     selected: Option<String>,
     sel_sat: Option<u64>,
+    sel_plane: Option<String>,
+    target: Option<Target>,
+    follow: bool,
+    trails: track::Trails,
+    glides: track::Glides,
+    last_trail: f64,
+    near: Option<Near>,
+    near_km: f64,
+    pending_track: Option<String>,
+    pending_inspect: Option<String>,
+    pending_near: Option<f64>,
+    rotating: bool,
     gate: Gate,
     primed: bool,
     quiet: bool,
@@ -131,15 +176,65 @@ fn ease(k: f64) -> f64 {
     }
 }
 
-/// "#v=40.68,-73.84,2.0,1" -> view and sensor mode.
-fn read_hash() -> Option<(f64, f64, f64, usize)> {
+/// "#v=40.68,-73.84,2.0,1,30,45&track=plane:a1b2c3&near=250" -> view, sensor, heading, tilt,
+/// what is tracked and the Nearby radius.
+fn read_hash() -> Option<Shared> {
     let h = window().location().hash().ok()?;
-    let v = h.strip_prefix("#v=")?;
+    parse_hash(&h)
+}
+
+fn parse_hash(h: &str) -> Option<Shared> {
+    let mut parts = h.strip_prefix('#')?.split('&');
+    let v = parts.next()?.strip_prefix("v=")?;
     let p: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
     if p.len() < 3 || !p.iter().all(|x| x.is_finite()) {
         return None;
     }
-    Some((p[0], p[1], p[2], p.get(3).copied().unwrap_or(0.0).clamp(0.0, 4.0) as usize))
+    let mut out = Shared {
+        lat: p[0],
+        lon: p[1],
+        zoom: p[2],
+        mode: p.get(3).copied().unwrap_or(0.0).clamp(0.0, 4.0) as usize,
+        hdg: p.get(4).copied().unwrap_or(0.0),
+        tilt: p.get(5).copied().unwrap_or(0.0),
+        ..Default::default()
+    };
+    for kv in parts {
+        match kv.split_once('=') {
+            Some(("track", t)) if Target::parse(t).is_some() => out.track = Some(t.to_string()),
+            Some(("inspect", t)) if Target::parse(t).is_some() => out.inspect = Some(t.to_string()),
+            Some(("near", k)) => out.near = k.parse::<f64>().ok().filter(|k| (10.0..=5000.0).contains(k)),
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// "FL350" above 18,000 ft, otherwise feet or metres.
+fn flight_level(alt_m: f64, miles: bool) -> String {
+    let ft = alt_m * 3.280_84;
+    if ft >= 18_000.0 {
+        format!("FL{:03.0}", (ft / 100.0).round())
+    } else {
+        fmt::height(alt_m, miles)
+    }
+}
+
+fn short(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        format!("{}…", s.chars().take(n - 1).collect::<String>())
+    }
+}
+
+/// The raw-payload id for a plane: live ones are stored as "plane-HEX".
+fn plane_raw_id(id: &str) -> String {
+    if id.starts_with("sample-") {
+        id.to_string()
+    } else {
+        format!("plane-{id}")
+    }
 }
 
 impl App {
@@ -158,15 +253,23 @@ impl App {
     }
 
     fn fly_to(&mut self, lat: f64, lon: f64, zoom: f64) {
+        let (h, t) = (self.view.hdg, self.view.tilt);
+        self.fly_full(lat, lon, zoom, h, t);
+    }
+
+    fn fly_full(&mut self, lat: f64, lon: f64, zoom: f64, hdg: f64, tilt: f64) {
         let v = &self.view;
-        let mut to_lon = lon;
-        // Turn the short way round.
-        if to_lon - v.lon > 180.0 {
-            to_lon -= 360.0;
-        } else if v.lon - to_lon > 180.0 {
-            to_lon += 360.0;
-        }
-        self.fly = Some(Fly { from: (v.lat, v.lon, v.zoom), to: (lat, to_lon, zoom), t0: now(), dur: 1400.0 });
+        let short_way = |from: f64, to: f64| {
+            let mut to = to;
+            if to - from > 180.0 {
+                to -= 360.0;
+            } else if from - to > 180.0 {
+                to += 360.0;
+            }
+            to
+        };
+        let to = [lat, short_way(v.lon, lon), zoom, short_way(v.hdg, hdg), tilt];
+        self.fly = Some(Fly { from: [v.lat, v.lon, v.zoom, v.hdg, v.tilt], to, t0: now(), dur: 1400.0 });
         self.last_input = now();
         self.hash_dirty = true;
     }
@@ -174,40 +277,272 @@ impl App {
     fn select(&mut self, id: &str, fly: bool) {
         let Some(e) = self.event(id).cloned() else { return };
         self.selected = Some(e.id.clone());
+        self.hash_dirty = true;
         self.sel_sat = None;
-        self.ui.show_event(&e, now());
+        self.sel_plane = None;
+        let tracking = self.target == Some(Target::Event(e.id.clone()));
+        self.ui.show_event(&e, now(), tracking);
         if fly {
             let z = self.view.zoom.max(2.2);
             self.fly_to(e.lat, e.lon, z);
         }
     }
 
-    fn select_sat(&mut self, id: u64) {
-        let Some(d) = &self.data else { return };
-        let Some(s) = d.sats.iter().find(|s| s.id == id) else { return };
-        let (lat, lon) = motion::along_track(&s.track, now()).unwrap_or((0.0, 0.0));
-        let e = Event {
-            id: format!("sat-{}", s.id),
-            kind: "satellite".into(),
-            mood: "neutral".into(),
-            title: s.name.clone(),
-            place: format!("Height about {:.0} km · NORAD {}", s.alt_km, s.id),
+    fn plane(&self, id: &str) -> Option<&Plane> {
+        self.data.as_ref()?.planes.iter().find(|p| p.id == id)
+    }
+
+    /// Where a plane is drawn now: pushed forward from its last report, sliding in from where it was.
+    fn plane_pos(&self, pl: &Plane, t: f64) -> (f64, f64) {
+        let at = self.data.as_ref().map(|d| d.planes_at).unwrap_or(t);
+        let to = motion::dead_reckon(pl.lat, pl.lon, pl.hdg, pl.speed_ms, (t - at) / 1000.0);
+        self.glides.place(&pl.id, to, t)
+    }
+
+    fn miles(&self) -> bool {
+        self.data.as_ref().is_some_and(|d| d.home.miles)
+    }
+
+    fn target_pos(&self, t: f64) -> Option<(f64, f64)> {
+        let d = self.data.as_ref()?;
+        match self.target.as_ref()? {
+            Target::Plane(id) => self.plane(id).map(|p| self.plane_pos(p, t)),
+            Target::Sat(id) => d.sats.iter().find(|s| s.id == *id).and_then(|s| motion::along_track(&s.track, t)),
+            Target::Event(id) => self.event(id).map(|e| (e.lat, e.lon)),
+        }
+    }
+
+    fn target_name(&self) -> String {
+        match &self.target {
+            Some(Target::Plane(id)) => {
+                self.plane(id).map(|p| if p.cs.is_empty() { p.id.clone() } else { p.cs.clone() }).unwrap_or_default()
+            }
+            Some(Target::Sat(id)) => {
+                self.data.as_ref().and_then(|d| d.sats.iter().find(|s| s.id == *id)).map(|s| s.name.clone()).unwrap_or_default()
+            }
+            Some(Target::Event(id)) => self.event(id).map(|e| short(&e.title, 28)).unwrap_or_default(),
+            None => String::new(),
+        }
+    }
+
+    /// Starts following something. The camera flies to it and then stays on it.
+    fn track(&mut self, tg: Target) {
+        self.target = Some(tg.clone());
+        self.follow = true;
+        self.spin = false;
+        if let Some(b) = self.ui.button("spin") {
+            ui::set_class(b, "on", false);
+        }
+        let t = now();
+        if let Some((lat, lon)) = self.target_pos(t) {
+            let z = match tg {
+                Target::Plane(_) => self.view.zoom.max(7.0),
+                Target::Sat(_) => self.view.zoom.max(3.0),
+                Target::Event(_) => self.view.zoom.max(5.0),
+            };
+            self.fly_to(lat, lon, z);
+        }
+        self.refresh_card();
+        let name = self.target_name();
+        self.note(&format!("TRACKING {}", name.to_uppercase()));
+        self.hash_dirty = true;
+    }
+
+    fn untrack(&mut self) {
+        if self.target.take().is_some() {
+            self.follow = false;
+            self.refresh_card();
+            self.note("TRACKING OFF");
+            self.hash_dirty = true;
+        }
+        ui::set_class(&self.ui.track_chip, "hidden", true);
+    }
+
+    fn select_plane(&mut self, id: &str, fly: bool) {
+        let Some(pl) = self.plane(id).cloned() else { return };
+        self.selected = None;
+        self.sel_sat = None;
+        self.sel_plane = Some(pl.id.clone());
+        self.hash_dirty = true;
+        self.ui.show_inspect(&self.inspect_plane(&pl));
+        if fly {
+            let (lat, lon) = self.plane_pos(&pl, now());
+            let z = self.view.zoom.max(5.0);
+            self.fly_to(lat, lon, z);
+        }
+    }
+
+    fn inspect_plane(&self, pl: &Plane) -> ui::Inspect {
+        let t = now();
+        let (lat, lon) = self.plane_pos(pl, t);
+        let miles = self.miles();
+        let d = self.data.as_ref();
+        let (src, at, home) = d.map(|d| (d.planes_source.clone(), d.planes_at, (d.home.lat, d.home.lon))).unwrap_or_default();
+        let mut fields = vec![
+            ("ALTITUDE".to_string(), format!("{} · {}", flight_level(pl.alt_m, miles), fmt::height(pl.alt_m, !miles))),
+            ("SPEED".to_string(), fmt::knots(pl.speed_ms)),
+            ("HEADING".to_string(), format!("{:03.0}°", pl.hdg.rem_euclid(360.0))),
+            ("HEX".to_string(), pl.id.trim_start_matches("sample-").to_uppercase()),
+            ("FROM HOME".to_string(), fmt::dist(distance_km(home.0, home.1, lat, lon), miles)),
+            ("POSITION".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
+        ];
+        if !pl.country.is_empty() {
+            fields.push(("REGISTERED".to_string(), pl.country.to_uppercase()));
+        }
+        let sample = pl.id.starts_with("sample-");
+        ui::Inspect {
+            kind: "PLANE · ADS-B".into(),
+            mood: "plane".into(),
+            title: if pl.cs.is_empty() { format!("Unknown callsign ({})", pl.id) } else { pl.cs.clone() },
+            sub: format!("Last report {}", fmt::ago(t, at)),
+            fields,
+            note: "Between reports the page moves it along its heading at its last speed, so it can drift a little.".into(),
+            prov: fmt::provenance(&src, at, false, t),
+            sample,
+            raw: plane_raw_id(&pl.id),
+            track: Target::Plane(pl.id.clone()).key(),
+            tracking: self.target == Some(Target::Plane(pl.id.clone())),
             lat,
             lon,
-            t: s.fetched_at,
-            source: s.source.clone(),
-            fetched_at: s.fetched_at,
-            why: "Position worked out on this computer from the orbit data (SGP4).".into(),
-            ..Default::default()
+        }
+    }
+
+    fn select_sat(&mut self, id: u64) {
+        let Some(d) = &self.data else { return };
+        let Some(s) = d.sats.iter().find(|s| s.id == id).cloned() else { return };
+        let t = now();
+        let (lat, lon) = motion::along_track(&s.track, t).unwrap_or((0.0, 0.0));
+        let miles = d.home.miles;
+        // Ground speed from the next minute of track.
+        let speed = motion::along_track(&s.track, t + 60_000.0).map(|(la, lo)| distance_km(lat, lon, la, lo) / 60.0);
+        let mut fields = vec![
+            ("HEIGHT".to_string(), fmt::dist(s.alt_km, miles)),
+            ("NORAD".to_string(), s.id.to_string()),
+            ("POSITION".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
+            ("FROM HOME".to_string(), fmt::dist(distance_km(d.home.lat, d.home.lon, lat, lon), miles)),
+        ];
+        if let Some(v) = speed {
+            fields.push(("GROUND SPEED".to_string(), format!("{v:.1} KM/S")));
+        }
+        let info = ui::Inspect {
+            kind: "SATELLITE · ORBIT".into(),
+            mood: "neutral".into(),
+            title: s.name.clone(),
+            sub: "Position worked out on this computer from the orbit data (SGP4).".into(),
+            fields,
+            note: String::new(),
+            prov: fmt::provenance(&s.source, s.fetched_at, false, t),
+            sample: false,
+            raw: format!("sat-{}", s.id),
+            track: Target::Sat(s.id).key(),
+            tracking: self.target == Some(Target::Sat(s.id)),
+            lat,
+            lon,
         };
         self.selected = None;
+        self.sel_plane = None;
         self.sel_sat = Some(id);
-        self.ui.show_event(&e, now());
+        self.hash_dirty = true;
+        self.ui.show_inspect(&info);
+    }
+
+    /// Redraws whichever card is open with the latest numbers.
+    fn refresh_card(&mut self) {
+        if let Some(id) = self.selected.clone() {
+            if let Some(e) = self.event(&id).cloned() {
+                let tracking = self.target == Some(Target::Event(id));
+                self.ui.show_event(&e, now(), tracking);
+            }
+        } else if let Some(id) = self.sel_plane.clone() {
+            if let Some(pl) = self.plane(&id).cloned() {
+                self.ui.show_inspect(&self.inspect_plane(&pl));
+            }
+        } else if let Some(id) = self.sel_sat {
+            self.select_sat(id);
+        }
+    }
+
+    /// Opens (or refreshes) the Nearby list around a point.
+    fn open_near(&mut self, lat: f64, lon: f64, label: &str, km: f64) {
+        self.near_km = km;
+        storage_set("gd_near_km", &km.to_string());
+        self.near = Some(Near { lat, lon, km, label: label.to_string() });
+        self.show_near();
+        self.hash_dirty = true;
+    }
+
+    fn show_near(&self) {
+        let Some(n) = &self.near else { return };
+        let rows = self.near_rows(n);
+        self.ui.show_nearby(&n.label, n.km, &rows, self.miles());
+    }
+
+    fn near_rows(&self, n: &Near) -> Vec<ui::NearRow> {
+        let Some(d) = &self.data else { return vec![] };
+        let t = now();
+        let miles = d.home.miles;
+        let mut rows = Vec::new();
+        for e in d.events.iter().filter(|e| self.visible(e)) {
+            let km = distance_km(n.lat, n.lon, e.lat, e.lon);
+            if km <= n.km {
+                rows.push(ui::NearRow {
+                    attr: "data-id",
+                    id: e.id.clone(),
+                    mood: e.mood.clone(),
+                    title: e.title.clone(),
+                    sub: format!("{} · {}", e.kind.to_uppercase(), fmt::provenance(&e.source, e.fetched_at, e.sample, t)),
+                    km,
+                });
+            }
+        }
+        if !self.off.contains("planes") {
+            for pl in &d.planes {
+                let (la, lo) = self.plane_pos(pl, t);
+                let km = distance_km(n.lat, n.lon, la, lo);
+                if km <= n.km {
+                    rows.push(ui::NearRow {
+                        attr: "data-plane",
+                        id: pl.id.clone(),
+                        mood: "plane".into(),
+                        title: if pl.cs.is_empty() { pl.id.clone() } else { pl.cs.clone() },
+                        sub: format!("PLANE · {} · {} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms), d.planes_source),
+                        km,
+                    });
+                }
+            }
+        }
+        if !self.off.contains("sats") {
+            for s in &d.sats {
+                if let Some((la, lo)) = motion::along_track(&s.track, t) {
+                    let km = distance_km(n.lat, n.lon, la, lo);
+                    if km <= n.km {
+                        rows.push(ui::NearRow {
+                            attr: "data-sat",
+                            id: s.id.to_string(),
+                            mood: "neutral".into(),
+                            title: s.name.clone(),
+                            sub: format!("SATELLITE · {} UP · {}", fmt::dist(s.alt_km, miles), s.source),
+                            km,
+                        });
+                    }
+                }
+            }
+        }
+        rows.sort_by(|a, b| a.km.total_cmp(&b.km));
+        rows
+    }
+
+    fn close_near(&mut self) {
+        if self.near.take().is_some() {
+            self.hash_dirty = true;
+        }
     }
 
     fn close_card(&mut self) {
+        self.hash_dirty = true;
         self.selected = None;
         self.sel_sat = None;
+        self.sel_plane = None;
         self.ui.hide_card();
     }
 
@@ -222,6 +557,26 @@ impl App {
         ui::set_class(&self.ui.root, "mode-thermal", self.mode == 2);
         ui::set_class(&self.ui.root, "mode-tactical", self.mode == 4);
         self.hash_dirty = true;
+    }
+
+    /// Turns the view so north is up again.
+    fn north_up(&mut self) {
+        let v = &self.view;
+        let (la, lo, z, t) = (v.lat, v.lon, v.zoom, v.tilt);
+        self.fly_full(la, lo, z, 0.0, t);
+    }
+
+    /// Leans the camera over for a 3D look, or back to straight down.
+    fn toggle_tilt(&mut self) {
+        let v = &self.view;
+        let (la, lo, h) = (v.lat, v.lon, v.hdg);
+        if v.tilt > 0.5 {
+            let z = v.zoom;
+            self.fly_full(la, lo, z, h, 0.0);
+        } else {
+            let z = v.zoom.max(3.4);
+            self.fly_full(la, lo, z, h, 50.0_f64.min(view::max_tilt(z)));
+        }
     }
 
     fn toggle_layer(&mut self, key: &str) {
@@ -319,8 +674,11 @@ impl App {
     fn reset(&mut self) {
         let (lat, lon) = self.data.as_ref().map(|d| (d.home.lat, d.home.lon)).unwrap_or((25.0, -40.0));
         self.close_card();
+        self.untrack();
+        self.close_near();
+        ui::set_class(&self.ui.drawer, "hidden", true);
         self.set_mode(0);
-        self.fly_to(lat, lon, 1.0);
+        self.fly_full(lat, lon, 1.0, 0.0, 0.0);
         self.spin = true;
         if let Some(b) = self.ui.button("spin") {
             ui::set_class(b, "on", true);
@@ -344,7 +702,26 @@ impl App {
 
     fn write_hash(&mut self) {
         let v = &self.view;
-        let h = format!("#v={:.3},{:.3},{:.2},{}", v.lat, v.lon, v.zoom, self.mode);
+        let mut h = format!("#v={:.3},{:.3},{:.2},{}", v.lat, v.lon, v.zoom, self.mode);
+        if v.hdg.abs() > 0.05 || v.tilt > 0.05 {
+            h.push_str(&format!(",{:.1},{:.1}", v.hdg, v.tilt));
+        }
+        if let Some(t) = &self.target {
+            h.push_str(&format!("&track={}", t.key()));
+        }
+        let open = if let Some(id) = &self.sel_plane {
+            Some(Target::Plane(id.clone()))
+        } else if let Some(id) = self.sel_sat {
+            Some(Target::Sat(id))
+        } else {
+            self.selected.clone().map(Target::Event)
+        };
+        if let Some(t) = open {
+            h.push_str(&format!("&inspect={}", t.key()));
+        }
+        if let Some(n) = &self.near {
+            h.push_str(&format!("&near={:.0}", n.km));
+        }
         if let Ok(hist) = window().history() {
             hist.replace_state_with_url(&JsValue::NULL, "", Some(&h)).ok();
         }
@@ -354,6 +731,7 @@ impl App {
 
     fn apply(&mut self, d: GlobeData) {
         let t = now();
+        self.prep_planes(&d, t);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
             let n = match key.as_str() {
@@ -411,12 +789,69 @@ impl App {
             self.update_more();
             storage_set("gd_last_seen", &t.to_string());
         }
-        // Keep an open card current.
-        if let Some(id) = self.selected.clone() {
-            if let Some(e) = self.event(&id).cloned() {
-                self.ui.show_event(&e, t);
+        // A tracked target from a shared link, once its data is here.
+        if let Some(key) = self.pending_track.take() {
+            if let Some(tg) = Target::parse(&key) {
+                self.target = Some(tg);
+                self.follow = true;
+                if self.target_pos(t).is_none() {
+                    self.target = None;
+                    self.note("THE TRACKED ITEM IN THIS LINK IS NOT IN THE DATA NOW");
+                }
             }
         }
+        if let Some(tg) = self.pending_inspect.take().and_then(|k| Target::parse(&k)) {
+            match tg {
+                Target::Plane(id) => self.select_plane(&id, false),
+                Target::Sat(id) => self.select_sat(id),
+                Target::Event(id) => self.select(&id, false),
+            }
+        }
+        if let Some(km) = self.pending_near.take() {
+            let (lat, lon) = self.target_pos(t).unwrap_or((self.view.lat, self.view.lon));
+            let label = if self.target.is_some() { self.target_name() } else { "View centre".into() };
+            self.open_near(lat, lon, &label, km);
+        }
+        // Something tracked that has dropped out of the data stops being tracked.
+        if self.target.is_some() && self.target_pos(t).is_none() {
+            let name = self.target_name();
+            self.untrack();
+            self.note(&format!("LOST {} · NO LONGER IN THE FEED", name.to_uppercase()));
+        }
+        // Keep an open card and list current.
+        self.refresh_card();
+        if self.near.is_some() && !self.ui.drawer.class_list().contains("hidden") {
+            self.show_near();
+        }
+    }
+
+    /// Before new plane reports replace the old: start each plane's glide from where it is drawn,
+    /// and add the reports to the trails.
+    fn prep_planes(&mut self, new: &GlobeData, t: f64) {
+        if self.data.is_some() {
+            let from: HashMap<String, (f64, f64)> = self
+                .data
+                .as_ref()
+                .map(|old| old.planes.iter().map(|pl| (pl.id.clone(), self.plane_pos(pl, t))).collect())
+                .unwrap_or_default();
+            for pl in &new.planes {
+                if let Some(f) = from.get(&pl.id) {
+                    let to = motion::dead_reckon(pl.lat, pl.lon, pl.hdg, pl.speed_ms, (t - new.planes_at) / 1000.0);
+                    self.glides.start(&pl.id, *f, to, t);
+                }
+            }
+        }
+        let tracked = match &self.target {
+            Some(Target::Plane(id)) => Some(id.clone()),
+            _ => None,
+        };
+        for pl in &new.planes {
+            if tracked.as_deref() != Some(pl.id.as_str()) {
+                self.trails.push(&pl.id, new.planes_at, pl.lat, pl.lon);
+            }
+        }
+        self.trails.prune(t, tracked.as_deref());
+        self.glides.prune(t);
     }
 
     fn draw_spark(&self, events: &[Event], t: f64) {
@@ -463,21 +898,49 @@ impl App {
         self.resize();
         let clock = now();
 
-        // Camera: a flight in progress, or a slow spin when idle.
-        if let Some(f) = &self.fly {
+        // Camera: a flight in progress, following a target, or a slow spin when idle.
+        let tpos = if self.follow { self.target_pos(clock) } else { None };
+        if let Some(f) = &mut self.fly {
+            if let Some((la, lo)) = tpos {
+                // Land on the target where it is now, not where it was when the flight began.
+                let mut lo = lo;
+                if lo - f.from[1] > 180.0 {
+                    lo -= 360.0;
+                } else if f.from[1] - lo > 180.0 {
+                    lo += 360.0;
+                }
+                f.to[0] = la;
+                f.to[1] = lo;
+            }
             let k = ((clock - f.t0) / f.dur).clamp(0.0, 1.0);
             let e = ease(k);
-            let zoom = (f.from.2.ln() + (f.to.2.ln() - f.from.2.ln()) * e).exp();
-            self.view.set(f.from.0 + (f.to.0 - f.from.0) * e, f.from.1 + (f.to.1 - f.from.1) * e, zoom);
-            if k >= 1.0 {
+            let lerp = |i: usize| f.from[i] + (f.to[i] - f.from[i]) * e;
+            let zoom = (f.from[2].ln() + (f.to[2].ln() - f.from[2].ln()) * e).exp();
+            let (la, lo, h, ti) = (lerp(0), lerp(1), lerp(3), lerp(4));
+            let done = k >= 1.0;
+            self.view.set(la, lo, zoom);
+            self.view.orient(h, ti);
+            if done {
                 self.fly = None;
             }
-        } else if self.spin && self.drag.is_none() && clock - self.last_input > 8000.0 {
+        } else if let (Some((la, lo)), None) = (tpos, self.drag) {
+            let z = self.view.zoom;
+            self.view.set(la, lo, z);
+        } else if self.spin && self.drag.is_none() && self.target.is_none() && clock - self.last_input > 8000.0 {
             let (lat, lon, z) = (self.view.lat, self.view.lon + dt / 1000.0 * 1.2, self.view.zoom);
             self.view.set(lat, wrap_lon(lon), z);
         }
         if self.hash_dirty && clock - self.last_hash > 600.0 && self.fly.is_none() && self.drag.is_none() {
             self.write_hash();
+        }
+        // The tracked plane leaves a fine-grained trail.
+        if clock - self.last_trail > 1000.0 {
+            self.last_trail = clock;
+            if let Some(Target::Plane(id)) = self.target.clone() {
+                if let Some((la, lo)) = self.target_pos(clock) {
+                    self.trails.push(&id, clock, la, lo);
+                }
+            }
         }
 
         let (slat, slon) = subsolar_point(clock);
@@ -488,8 +951,8 @@ impl App {
             g.draw(
                 self.gl_canvas.width(),
                 self.gl_canvas.height(),
-                v.cx * dpr,
-                v.cy * dpr,
+                v.gx * dpr,
+                v.gy * dpr,
                 v.r() * dpr,
                 &v.m,
                 sun,
@@ -504,7 +967,7 @@ impl App {
         if self.earth.is_none() {
             self.ctx.set_fill_style_str("#06121a");
             self.ctx.begin_path();
-            self.ctx.arc(self.view.cx, self.view.cy, self.view.r(), 0.0, std::f64::consts::TAU).ok();
+            self.ctx.arc(self.view.gx, self.view.gy, self.view.r(), 0.0, std::f64::consts::TAU).ok();
             self.ctx.fill();
         }
         // Dots stand in for the photo; up close they only add noise, and borders take over.
@@ -537,35 +1000,148 @@ impl App {
             let l = labels::plan(&self.view, &self.countries, &self.states, &self.cities, &taken, 220);
             p.labels(&l);
         }
+        if let Some(n) = &self.near {
+            let ring = motion::ring(n.lat, n.lon, n.km, 96);
+            p.ring(&ring, &format!("NEARBY · {}", fmt::dist(n.km, self.miles())));
+        }
+        let boxes = !self.off.contains("boxes");
+        let miles = self.miles();
         if let Some(d) = &self.data {
+            let tracked_plane = match &self.target {
+                Some(Target::Plane(id)) => Some(id.as_str()),
+                _ => None,
+            };
+            let mut plane_pts: Vec<(f64, f64, f64, &Plane)> = Vec::new();
             if !self.off.contains("planes") && !d.planes.is_empty() {
-                let secs = (clock - d.planes_at) / 1000.0;
-                let pts: Vec<(f64, f64, f64)> = d
+                plane_pts = d
                     .planes
                     .iter()
                     .map(|pl| {
-                        let (la, lo) = motion::dead_reckon(pl.lat, pl.lon, pl.hdg, pl.speed_ms, secs);
-                        (la, lo, pl.hdg)
+                        let (la, lo) = self.plane_pos(pl, clock);
+                        (la, lo, pl.hdg, pl)
                     })
                     .collect();
-                p.planes(&pts);
-            }
-            if !self.off.contains("sats") {
-                let pts: Vec<(String, f64, f64, bool)> = d
-                    .sats
+                // Trails for the tracked and the selected plane.
+                for id in [tracked_plane, self.sel_plane.as_deref()].into_iter().flatten() {
+                    if let Some(&(la, lo, _, _)) = plane_pts.iter().find(|p| p.3.id == id) {
+                        let mut pts: Vec<(f64, f64)> = self.trails.get(id).iter().map(|p| (p.1, p.2)).collect();
+                        pts.push((la, lo));
+                        p.trail(&pts, "255,200,120", 2.0);
+                    }
+                }
+                let marks: Vec<(f64, f64, f64, bool)> = plane_pts
                     .iter()
-                    .filter_map(|s| {
-                        let (la, lo) = motion::along_track(&s.track, clock)?;
-                        let station = s.name.contains("ISS") || s.name.contains("TIANHE") || s.name.contains("CSS");
-                        Some((s.name.clone(), la, lo, station || self.sel_sat == Some(s.id)))
+                    .map(|&(la, lo, h, pl)| {
+                        (la, lo, h, Some(pl.id.as_str()) == tracked_plane || self.sel_plane.as_deref() == Some(pl.id.as_str()))
                     })
                     .collect();
-                let track = self.sel_sat.and_then(|id| d.sats.iter().find(|s| s.id == id)).map(|s| s.track.as_slice());
+                p.planes(&marks);
+            }
+            let sat_now: Vec<(u64, String, f64, f64)> = if self.off.contains("sats") {
+                vec![]
+            } else {
+                d.sats.iter().filter_map(|s| motion::along_track(&s.track, clock).map(|(la, lo)| (s.id, s.name.clone(), la, lo))).collect()
+            };
+            if !self.off.contains("sats") {
+                let tracked_sat = match &self.target {
+                    Some(Target::Sat(id)) => Some(*id),
+                    _ => None,
+                };
+                let pts: Vec<(String, f64, f64, bool)> = sat_now
+                    .iter()
+                    .map(|(id, name, la, lo)| {
+                        let station = name.contains("ISS") || name.contains("TIANHE") || name.contains("CSS");
+                        (name.clone(), *la, *lo, station || self.sel_sat == Some(*id) || tracked_sat == Some(*id))
+                    })
+                    .collect();
+                let show = self.sel_sat.or(tracked_sat);
+                let track = show.and_then(|id| d.sats.iter().find(|s| s.id == id)).map(|s| s.track.as_slice());
                 p.sats(&pts, track);
             }
             let evs: Vec<&Event> = d.events.iter().filter(|e| self.visible(e)).collect();
-            p.events(&evs, self.selected.as_deref());
+            p.events(&evs, if boxes { None } else { self.selected.as_deref() });
             p.home(d.home.lat, d.home.lon);
+
+            // Detection boxes: big events, nearby planes up close, the selected item and the lock-on.
+            if boxes {
+                let on_screen = |x: f64, y: f64, z: f64| z > 0.0 && x > 0.0 && y > 0.0 && x < self.view.w && y < self.view.h;
+                let mut big: Vec<&&Event> = evs.iter().filter(|e| e.level >= 2 && e.kind != "weather").collect();
+                big.sort_by_key(|e| std::cmp::Reverse(e.level));
+                let mut n = 0;
+                for e in big {
+                    let (x, y, z) = self.view.project(to_vec(e.lat, e.lon));
+                    if !on_screen(x, y, z) || self.selected.as_deref() == Some(e.id.as_str()) {
+                        continue;
+                    }
+                    let col = fmt::mood_color(&e.mood);
+                    let l1 = format!("{} · {}", e.kind.to_uppercase(), fmt::level_word(e.level));
+                    p.tag_box(x, y, 9.0 + e.level as f64, col, &l1, &short(&e.title, 26), false);
+                    n += 1;
+                    if n >= 8 {
+                        break;
+                    }
+                }
+                if self.view.zoom >= 4.0 {
+                    let (cx, cy) = (self.view.cx, self.view.cy);
+                    let mut near: Vec<(f64, f64, f64, &Plane)> = plane_pts
+                        .iter()
+                        .filter_map(|&(la, lo, _, pl)| {
+                            let (x, y, z) = self.view.project(to_vec(la, lo));
+                            on_screen(x, y, z).then_some(((x - cx).hypot(y - cy), x, y, pl))
+                        })
+                        .collect();
+                    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    for &(_, x, y, pl) in near.iter().take(14) {
+                        if Some(pl.id.as_str()) == tracked_plane || self.sel_plane.as_deref() == Some(pl.id.as_str()) {
+                            continue;
+                        }
+                        let cs = if pl.cs.is_empty() { pl.id.to_uppercase() } else { pl.cs.clone() };
+                        p.tag_box(
+                            x,
+                            y,
+                            8.0,
+                            "#ffb547",
+                            &cs,
+                            &format!("{} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms)),
+                            false,
+                        );
+                    }
+                }
+                // The selected item.
+                let sel: Option<(f64, f64, String, String)> = if let Some(id) = &self.selected {
+                    self.event(id).map(|e| (e.lat, e.lon, e.kind.to_uppercase(), short(&e.title, 26)))
+                } else if let Some(id) = &self.sel_plane {
+                    plane_pts.iter().find(|p| &p.3.id == id).map(|&(la, lo, _, pl)| {
+                        (la, lo, format!("SEL · {}", pl.cs), format!("{} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms)))
+                    })
+                } else if let Some(id) = self.sel_sat {
+                    sat_now.iter().find(|s| s.0 == id).map(|s| (s.2, s.3, "SEL · SAT".to_string(), s.1.clone()))
+                } else {
+                    None
+                };
+                if let Some((la, lo, l1, l2)) = sel {
+                    let (x, y, z) = self.view.project(to_vec(la, lo));
+                    if z > 0.0 && self.target.is_none() {
+                        p.tag_box(x, y, 14.0, render::CYAN, &l1, &l2, false);
+                    }
+                }
+            }
+            if let Some((la, lo)) = self.target_pos(clock) {
+                let (x, y, z) = self.view.project(to_vec(la, lo));
+                if z > 0.0 {
+                    let l2 = match &self.target {
+                        Some(Target::Plane(id)) => self
+                            .plane(id)
+                            .map(|pl| format!("{} · {} · {:03.0}°", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms), pl.hdg))
+                            .unwrap_or_default(),
+                        Some(Target::Sat(id)) => {
+                            d.sats.iter().find(|s| s.id == *id).map(|s| format!("{} UP", fmt::dist(s.alt_km, miles))).unwrap_or_default()
+                        }
+                        _ => globe_core::geo::format_lat_lon(la, lo),
+                    };
+                    p.tag_box(x, y, 16.0, "#ffffff", &format!("TRK · {}", short(&self.target_name(), 22).to_uppercase()), &l2, true);
+                }
+            }
         }
         p.reticle(CAPTION);
         p.frame();
@@ -598,6 +1174,25 @@ impl App {
         u.set_tele("VIEW", &globe_core::geo::format_lat_lon(v.lat, v.lon));
         u.set_tele("ALT", &fmt::km(v.altitude_km()));
         u.set_tele("ZOOM", &format!("{:.1}×", v.zoom));
+        u.set_tele("HDG", &format!("{:03.0}°", v.hdg));
+        u.set_tele("TILT", &format!("{:.0}°", v.tilt));
+        if let Some(b) = u.button("north") {
+            ui::set_class(b, "on", v.hdg.abs() > 0.5 && (360.0 - v.hdg).abs() > 0.5);
+        }
+        if let Some(b) = u.button("tilt") {
+            ui::set_class(b, "on", v.tilt > 0.5);
+        }
+        if let Some(b) = u.button("near") {
+            ui::set_class(b, "on", self.near.is_some());
+        }
+        // The tracking chip.
+        ui::set_class(&u.track_chip, "hidden", self.target.is_none());
+        if self.target.is_some() {
+            let name = self.target_name().to_uppercase();
+            let text = if self.follow { format!("◎ TRACKING {name} · STOP") } else { format!("◎ {name} · FOLLOW") };
+            u.track_chip.set_text_content(Some(&text));
+            ui::set_class(&u.track_chip, "free", !self.follow);
+        }
         let (mut pins, mut sats, mut planes, mut srcs_ok, mut srcs) = (0, 0, 0, 0, 0);
         let mut updated = String::from("--:--:--");
         let mut demo = false;
@@ -627,27 +1222,34 @@ impl App {
         )));
     }
 
-    /// The pin or satellite under a screen point, if any.
-    fn pick(&self, x: f64, y: f64) -> Option<Result<String, u64>> {
+    /// The pin, satellite or plane under a screen point, if any.
+    fn pick(&self, x: f64, y: f64) -> Option<Pick> {
         let d = self.data.as_ref()?;
-        let mut best: Option<(f64, Result<String, u64>)> = None;
+        let t = now();
+        let mut best: Option<(f64, Pick)> = None;
+        let mut consider = |px: f64, py: f64, z: f64, reach: f64, bias: f64, what: Pick| {
+            let dist = ((px - x).powi(2) + (py - y).powi(2)).sqrt();
+            if z > 0.0 && dist < reach && best.as_ref().is_none_or(|b| dist + bias < b.0) {
+                best = Some((dist + bias, what));
+            }
+        };
         for e in d.events.iter().filter(|e| self.visible(e)) {
             let (px, py, z) = self.view.project(to_vec(e.lat, e.lon));
-            let dist = ((px - x).powi(2) + (py - y).powi(2)).sqrt();
-            if z > 0.0 && dist < 14.0 && best.as_ref().is_none_or(|b| dist < b.0) {
-                best = Some((dist, Ok(e.id.clone())));
-            }
+            consider(px, py, z, 14.0, -3.0, Pick::Event(e.id.clone()));
         }
-        if best.is_none() && !self.off.contains("sats") {
-            let t = now();
+        if !self.off.contains("sats") {
             for s in &d.sats {
                 if let Some((la, lo)) = motion::along_track(&s.track, t) {
                     let (px, py, z) = self.view.project(to_vec(la, lo));
-                    let dist = ((px - x).powi(2) + (py - y).powi(2)).sqrt();
-                    if z > 0.0 && dist < 10.0 && best.as_ref().is_none_or(|b| dist < b.0) {
-                        best = Some((dist, Err(s.id)));
-                    }
+                    consider(px, py, z, 10.0, 0.0, Pick::Sat(s.id));
                 }
+            }
+        }
+        if !self.off.contains("planes") {
+            for pl in &d.planes {
+                let (la, lo) = self.plane_pos(pl, t);
+                let (px, py, z) = self.view.project(to_vec(la, lo));
+                consider(px, py, z, 10.0, 0.0, Pick::Plane(pl.id.clone()));
             }
         }
         best.map(|b| b.1)
@@ -778,6 +1380,8 @@ fn wire(app: &Rc<RefCell<App>>) {
         let mut s = a.borrow_mut();
         s.drag = Some((e.client_x() as f64, e.client_y() as f64));
         s.moved = false;
+        // Right button, or Shift with the left, turns and tilts instead of moving.
+        s.rotating = e.button() == 2 || e.shift_key();
         if let Ok(t) = e.target().unwrap().dyn_into::<Element>() {
             t.set_pointer_capture(e.pointer_id()).ok();
         }
@@ -792,9 +1396,18 @@ fn wire(app: &Rc<RefCell<App>>) {
             if dx.abs() + dy.abs() > 2.0 {
                 s.moved = true;
             }
-            let k = s.view.deg_per_px();
-            let (lat, lon, z) = (s.view.lat + dy * k, s.view.lon - dx * k, s.view.zoom);
-            s.view.set(lat, lon, z);
+            if s.rotating {
+                let (h, t) = (s.view.hdg - dx * 0.3, s.view.tilt - dy * 0.3);
+                s.view.orient(h, t);
+            } else {
+                let (dlat, dlon) = s.view.drag_to_move(dx, dy);
+                let (lat, lon, z) = (s.view.lat + dlat, s.view.lon + dlon, s.view.zoom);
+                s.view.set(lat, lon, z);
+                if s.moved && s.follow {
+                    // Moving the map by hand lets go of the target; the chip can pick it up again.
+                    s.follow = false;
+                }
+            }
             s.drag = Some((x, y));
             s.input();
         } else {
@@ -806,14 +1419,17 @@ fn wire(app: &Rc<RefCell<App>>) {
     listen::<web_sys::PointerEvent>(ct, "pointerup", move |e| {
         let mut s = a.borrow_mut();
         s.drag = None;
-        if !s.moved {
+        if !s.moved && !s.rotating {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
-                Some(Ok(id)) => s.select(&id, false),
-                Some(Err(sat)) => s.select_sat(sat),
+                Some(Pick::Event(id)) => s.select(&id, false),
+                Some(Pick::Sat(sat)) => s.select_sat(sat),
+                Some(Pick::Plane(id)) => s.select_plane(&id, false),
                 None => s.close_card(),
             }
         }
+        s.rotating = false;
     });
+    listen::<web_sys::MouseEvent>(ct, "contextmenu", move |e| e.prevent_default());
     let a = app.clone();
     listen::<web_sys::WheelEvent>(ct, "wheel", move |e| {
         e.prevent_default();
@@ -843,7 +1459,10 @@ fn wire(app: &Rc<RefCell<App>>) {
         if let Some(act) = find_attr(ev, "data-act") {
             match act.as_str() {
                 "close" => s.close_card(),
-                "close-drawer" => ui::set_class(&s.ui.drawer, "hidden", true),
+                "close-drawer" => {
+                    ui::set_class(&s.ui.drawer, "hidden", true);
+                    s.close_near();
+                }
                 "close-health" => ui::set_class(&s.ui.health, "hidden", true),
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
             }
@@ -851,6 +1470,46 @@ fn wire(app: &Rc<RefCell<App>>) {
         }
         if let Some(id) = find_attr(ev, "data-raw") {
             wasm_bindgen_futures::spawn_local(show_raw(a.clone(), id));
+            return;
+        }
+        if let Some(key) = find_attr(ev, "data-track") {
+            if let Some(tg) = Target::parse(&key) {
+                if s.target.as_ref() == Some(&tg) {
+                    s.untrack();
+                } else {
+                    s.track(tg);
+                }
+            }
+            return;
+        }
+        if let Some(km) = find_attr(ev, "data-near-km") {
+            if let (Ok(km), Some(n)) = (km.parse::<f64>(), s.near.clone()) {
+                s.open_near(n.lat, n.lon, &n.label, km);
+            }
+            return;
+        }
+        if let Some(at) = find_attr(ev, "data-near") {
+            let label = find_attr(ev, "data-near-label").unwrap_or_default();
+            if let Some((la, lo)) = at.split_once(',').and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?))) {
+                let km = s.near_km;
+                s.open_near(la, lo, &label, km);
+            }
+            return;
+        }
+        if let Some(id) = find_attr(ev, "data-plane") {
+            s.select_plane(&id, true);
+            return;
+        }
+        if let Some(id) = find_attr(ev, "data-sat") {
+            if let Ok(id) = id.parse::<u64>() {
+                s.select_sat(id);
+                let at =
+                    s.data.as_ref().and_then(|d| d.sats.iter().find(|x| x.id == id)).and_then(|x| motion::along_track(&x.track, now()));
+                if let Some((la, lo)) = at {
+                    let z = s.view.zoom.max(2.5);
+                    s.fly_to(la, lo, z);
+                }
+            }
             return;
         }
         if let Some(m) = find_attr(ev, "data-mode") {
@@ -883,6 +1542,24 @@ fn wire(app: &Rc<RefCell<App>>) {
             match k.as_str() {
                 "reset" => s.reset(),
                 "share" => s.share(),
+                "north" => s.north_up(),
+                "tilt" => s.toggle_tilt(),
+                "near" => {
+                    if s.near.is_some() {
+                        s.close_near();
+                        ui::set_class(&s.ui.drawer, "hidden", true);
+                    } else {
+                        let (la, lo, km) = (s.view.lat, s.view.lon, s.near_km);
+                        s.open_near(la, lo, "View centre", km);
+                    }
+                }
+                "follow" => {
+                    if s.follow {
+                        s.untrack();
+                    } else if let Some(tg) = s.target.clone() {
+                        s.track(tg);
+                    }
+                }
                 "quiet" => {
                     let q = !s.quiet;
                     s.set_quiet(q);
@@ -963,8 +1640,14 @@ fn wire(app: &Rc<RefCell<App>>) {
             return;
         }
         let mut s = a.borrow_mut();
-        let step = 10.0 / s.view.zoom;
         let (lat, lon, z) = (s.view.lat, s.view.lon, s.view.zoom);
+        let (h, ti) = (s.view.hdg, s.view.tilt);
+        let nudge = |s: &mut App, dx: f64, dy: f64| {
+            let (dlat, dlon) = s.view.drag_to_move(dx, dy);
+            let (la, lo, zz) = (s.view.lat + dlat, s.view.lon + dlon, s.view.zoom);
+            s.view.set(la, lo, zz);
+            s.follow = false;
+        };
         match e.key().as_str() {
             "/" => {
                 e.prevent_default();
@@ -982,10 +1665,25 @@ fn wire(app: &Rc<RefCell<App>>) {
                 s.set_quiet(q);
             }
             "1" | "2" | "3" | "4" | "5" => s.set_mode(e.key().parse::<usize>().unwrap_or(1) - 1),
-            "ArrowLeft" => s.view.set(lat, lon - step, z),
-            "ArrowRight" => s.view.set(lat, lon + step, z),
-            "ArrowUp" => s.view.set(lat + step, lon, z),
-            "ArrowDown" => s.view.set(lat - step, lon, z),
+            "ArrowLeft" => nudge(&mut *s, 60.0, 0.0),
+            "ArrowRight" => nudge(&mut *s, -60.0, 0.0),
+            "ArrowUp" => nudge(&mut *s, 0.0, 60.0),
+            "ArrowDown" => nudge(&mut *s, 0.0, -60.0),
+            "," | "<" => s.view.orient(h - 15.0, ti),
+            "." | ">" => s.view.orient(h + 15.0, ti),
+            "PageUp" => s.view.orient(h, ti + 5.0),
+            "PageDown" => s.view.orient(h, ti - 5.0),
+            "n" | "N" => s.north_up(),
+            "t" | "T" => s.toggle_tilt(),
+            "b" | "B" => {
+                let km = s.near_km;
+                s.open_near(lat, lon, "View centre", km);
+            }
+            "f" | "F" => {
+                if let Some(tg) = s.target.clone() {
+                    s.track(tg);
+                }
+            }
             "+" | "=" => s.view.set(lat, lon, z * 1.3),
             "-" | "_" => s.view.set(lat, lon, z / 1.3),
             _ => return,
@@ -1014,15 +1712,19 @@ pub fn start() -> Result<(), JsValue> {
         }
     };
     let shared = read_hash();
-    let (lat, lon, zoom, mode) = shared.unwrap_or((25.0, -40.0, 1.0, 0));
+    let had_hash = shared.is_some();
+    let sh = shared.unwrap_or(Shared { lat: 25.0, lon: -40.0, zoom: 1.0, ..Default::default() });
+    let (lat, lon, zoom, mode) = (sh.lat, sh.lon, sh.zoom, sh.mode);
+    let mut first_view = View::new(lat, lon, zoom);
+    first_view.orient(sh.hdg, sh.tilt);
     let off: HashSet<String> =
         storage_get("gd_layers_off").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {
-        view: View::new(lat, lon, zoom),
+        view: first_view,
         fly: None,
         // A shared view stays put; a fresh start turns slowly.
-        spin: shared.is_none(),
+        spin: !had_hash,
         last_input: 0.0,
         data: None,
         got_at: 0.0,
@@ -1037,6 +1739,18 @@ pub fn start() -> Result<(), JsValue> {
         mode: 0,
         selected: None,
         sel_sat: None,
+        sel_plane: None,
+        target: None,
+        follow: false,
+        trails: track::Trails::default(),
+        glides: track::Glides::default(),
+        last_trail: 0.0,
+        near: None,
+        near_km: storage_get("gd_near_km").and_then(|k| k.parse::<f64>().ok()).filter(|k| ui::NEAR_KM.contains(k)).unwrap_or(250.0),
+        pending_track: sh.track.clone(),
+        pending_inspect: sh.inspect.clone(),
+        pending_near: sh.near,
+        rotating: false,
         gate: Gate::new(),
         primed: false,
         quiet,
@@ -1107,6 +1821,22 @@ pub fn start() -> Result<(), JsValue> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_shared_links() {
+        let s = crate::parse_hash("#v=40.7,-74,6,4,30,45&track=plane:sample-a1&inspect=sat:25544&near=250").unwrap();
+        assert_eq!(s.inspect.as_deref(), Some("sat:25544"));
+        assert_eq!((s.lat, s.lon, s.zoom, s.mode, s.hdg, s.tilt), (40.7, -74.0, 6.0, 4, 30.0, 45.0));
+        assert_eq!(s.track.as_deref(), Some("plane:sample-a1"));
+        assert_eq!(s.near, Some(250.0));
+        let old = crate::parse_hash("#v=1,2,3").unwrap();
+        assert_eq!((old.mode, old.hdg, old.tilt, old.track, old.near), (0, 0.0, 0.0, None, None));
+        let bad = crate::parse_hash("#v=1,2,3&track=boat:9&near=99999").unwrap();
+        assert!(bad.track.is_none() && bad.near.is_none());
+        assert!(crate::parse_hash("#v=1,2").is_none());
+        assert_eq!(crate::flight_level(10_668.0, true), "FL350");
+        assert_eq!(crate::short("abcdef", 4), "abc…");
+    }
+
     /// CI checks the shaders with glslangValidator. This writes them out when asked.
     #[test]
     fn write_shaders_for_ci() {

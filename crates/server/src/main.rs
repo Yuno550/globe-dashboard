@@ -192,10 +192,13 @@ async fn raw(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
     let id: String = id.chars().take(120).collect();
     let text = if app.cfg.demo || id.starts_with("sample-") {
         let d = sample::build(&app.cfg.home, util::now_ms(), vec![]);
-        d.events
+        let item = d
+            .events
             .iter()
             .find(|e| e.id == id)
-            .map(|e| format!("Source: Sample data (made up, not real)\n\n{}", serde_json::to_string_pretty(e).unwrap_or_default()))
+            .map(|e| serde_json::to_string_pretty(e).unwrap_or_default())
+            .or_else(|| d.planes.iter().find(|p| p.id == id).map(|p| serde_json::to_string_pretty(p).unwrap_or_default()));
+        item.map(|j| format!("Source: Sample data (made up, not real)\n\n{j}"))
     } else {
         app.store.raw(&id).map(|(src, r)| {
             let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);

@@ -125,7 +125,7 @@ mod tests {
         let e = Event { id: "a".into(), kind: "quake".into(), mood: "bad".into(), level: 3, source: "USGS".into(), ..Default::default() };
         store.set_ok(Id::Quakes, Out { events: vec![e.clone(), e], ..Default::default() }, 42.0, 100.0, 642.0);
         store.set_err(Id::News, "down".into(), 1, "closed", 0.0);
-        let home = Home { name: "Home".into(), lat: 1.0, lon: 2.0 };
+        let home = Home { name: "Home".into(), lat: 1.0, lon: 2.0, ..Default::default() };
         let d = build(&store, &home, 100.0, vec![]);
         assert_eq!(d.events.len(), 1);
         assert_eq!(d.events[0].fetched_at, 42.0);

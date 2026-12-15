@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn parses_open_meteo() {
-        let home = Home { name: "Queens, NYC".into(), lat: 40.68, lon: -73.84 };
+        let home = Home { name: "Queens, NYC".into(), lat: 40.68, lon: -73.84, ..Default::default() };
         let cities = city_list(&home);
         let raw = serde_json::json!([
             {"current": {"temperature_2m": 31.6, "apparent_temperature": 24.0, "weather_code": 71, "wind_speed_10m": 12.0, "is_day": 1}},
