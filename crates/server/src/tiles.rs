@@ -5,6 +5,12 @@
 //! - Ground heights: AWS Terrain Tiles (Terrarium PNG), US bucket with the EU copy as backup.
 //! - Streets, water, parks and buildings: OpenFreeMap vector tiles (OpenMapTiles layers).
 //! - Colour underneath: NASA GIBS Blue Marble (Web Mercator, up to zoom 8).
+//!
+//! OpenFreeMap has no official backup address, so the backup is this disk
+//! cache: every tile that ever loaded is kept (up to a limit, oldest first)
+//! and served as-is when a source is down. The area around home is saved at
+//! start-up, so the home view always works offline. When a source fails, it
+//! is left alone for two minutes so the page doesn't wait on timeouts.
 
 use crate::config::Config;
 use crate::http::Fetcher;
@@ -94,6 +100,40 @@ pub struct Tiles {
     gate: Semaphore,
     vt_template: Mutex<Option<String>>,
     pub on: bool,
+    /// Per kind: when the source failed last, and why.
+    down: Mutex<[(f64, String); 3]>,
+}
+
+const RESTING_MS: f64 = 120_000.0;
+
+/// Web Mercator tile holding a point.
+pub fn tile_of(lat: f64, lon: f64, z: u32) -> (u32, u32) {
+    let n = (1u64 << z) as f64;
+    let r = lat.clamp(-85.05, 85.05).to_radians();
+    let x = ((lon + 180.0) / 360.0 * n).floor().clamp(0.0, n - 1.0);
+    let y = ((1.0 - (r.tan() + 1.0 / r.cos()).ln() / std::f64::consts::PI) / 2.0 * n).floor().clamp(0.0, n - 1.0);
+    (x as u32, y as u32)
+}
+
+/// The tiles saved ahead for the home view: a 3x3 block at the closest zoom,
+/// and the tiles holding home at the zooms above it.
+pub fn home_tiles(kind: Kind, lat: f64, lon: f64) -> Vec<(u32, u32, u32)> {
+    let top = kind.max_z().min(14);
+    let mut out = vec![];
+    for z in top.saturating_sub(3)..=top {
+        let (x, y) = tile_of(lat, lon, z);
+        let r: i64 = if z == top { 1 } else { 0 };
+        let n = 1i64 << z;
+        for dx in -r..=r {
+            for dy in -r..=r {
+                let (tx, ty) = ((x as i64 + dx).rem_euclid(n), y as i64 + dy);
+                if (0..n).contains(&ty) {
+                    out.push((z, tx as u32, ty as u32));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Pulls the {z}/{x}/{y} address out of OpenFreeMap's TileJSON, https only.
@@ -111,7 +151,14 @@ pub fn is_jpeg(b: &[u8]) -> bool {
 
 impl Tiles {
     pub fn new(cfg: &Config, fx: Fetcher) -> Tiles {
-        Tiles { fx, dir: cfg.data_dir.join("tiles"), gate: Semaphore::new(6), vt_template: Mutex::new(None), on: cfg.city3d && !cfg.demo }
+        Tiles {
+            fx,
+            dir: cfg.data_dir.join("tiles"),
+            gate: Semaphore::new(6),
+            vt_template: Mutex::new(None),
+            on: cfg.city3d && !cfg.demo,
+            down: Mutex::new(Default::default()),
+        }
     }
 
     fn path(&self, kind: Kind, z: u32, x: u32, y: u32) -> PathBuf {
@@ -139,8 +186,80 @@ impl Tiles {
         if !self.on {
             return Err("3D city tiles are off".into());
         }
+        let i = kind as usize;
+        if let Some(why) = self.down.lock().ok().and_then(|d| (crate::util::now_ms() - d[i].0 < RESTING_MS).then(|| d[i].1.clone())) {
+            return Err(format!("source resting after a failure, saved tiles only: {why}"));
+        }
         let _permit = self.gate.acquire().await.map_err(|_| "busy")?;
-        let body = match kind {
+        let body = self.fetch(kind, z, x, y).await;
+        if let (Err(e), Ok(mut d)) = (&body, self.down.lock()) {
+            d[i] = (crate::util::now_ms(), e.chars().take(160).collect());
+        }
+        let body = body?;
+        if let Some(d) = p.parent() {
+            let _ = tokio::fs::create_dir_all(d).await;
+        }
+        let tmp = p.with_extension("part");
+        if tokio::fs::write(&tmp, &body).await.is_ok() {
+            let _ = tokio::fs::rename(&tmp, &p).await;
+        }
+        Ok(body)
+    }
+
+    /// Saves the area around home ahead of time, and marks saved tiles as
+    /// fresh so the cache limit never drops them.
+    pub async fn keep_home(&self, lat: f64, lon: f64) {
+        if !self.on {
+            return;
+        }
+        for kind in [Kind::Vector, Kind::Terrain, Kind::Ground] {
+            for (z, x, y) in home_tiles(kind, lat, lon) {
+                let p = self.path(kind, z, x, y);
+                if let Ok(f) = std::fs::File::options().write(true).open(&p) {
+                    let _ = f.set_modified(std::time::SystemTime::now());
+                } else if self.get(kind, z, x, y).await.is_err() {
+                    break;
+                }
+                // Gentle on the free tile servers.
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+        }
+    }
+
+    /// For Feed Health.
+    pub fn status(&self) -> globe_core::model::SourceStatus {
+        let now = crate::util::now_ms();
+        let down = self.down.lock().map(|d| d.clone()).unwrap_or_default();
+        let resting: Vec<String> = [Kind::Terrain, Kind::Vector, Kind::Ground]
+            .iter()
+            .filter(|k| now - down[**k as usize].0 < RESTING_MS)
+            .map(|k| k.dir().to_string())
+            .collect();
+        let mut saved = Vec::new();
+        collect(&self.dir, &mut saved, 0);
+        let (status, note) = if !self.on {
+            ("off".to_string(), "Switched off (CITY_3D=false).".to_string())
+        } else if resting.is_empty() {
+            ("ok".into(), format!("{} tiles saved on this computer; they are used whenever a source is down.", saved.len()))
+        } else {
+            ("stale".into(), format!("Down right now: {}. Showing the {} tiles saved on this computer.", resting.join(", "), saved.len()))
+        };
+        globe_core::model::SourceStatus {
+            label: "3D city tiles (OpenFreeMap, AWS terrain, NASA)".into(),
+            status,
+            updated_at: now,
+            note,
+            group: "Map".into(),
+            license: "ODbL 1.0 (OpenStreetMap)".into(),
+            license_url: "https://www.openstreetmap.org/copyright".into(),
+            url: VT_TILEJSON.into(),
+            backup: "Tiles saved on this computer".into(),
+            ..Default::default()
+        }
+    }
+
+    async fn fetch(&self, kind: Kind, z: u32, x: u32, y: u32) -> Result<Vec<u8>, String> {
+        Ok(match kind {
             Kind::Terrain => {
                 let mut last = String::new();
                 let mut got = None;
@@ -178,15 +297,7 @@ impl Tiles {
                 }
                 b
             }
-        };
-        if let Some(d) = p.parent() {
-            let _ = tokio::fs::create_dir_all(d).await;
-        }
-        let tmp = p.with_extension("part");
-        if tokio::fs::write(&tmp, &body).await.is_ok() {
-            let _ = tokio::fs::rename(&tmp, &p).await;
-        }
-        Ok(body)
+        })
     }
 
     /// Keeps the disk cache from growing without end.
@@ -251,5 +362,17 @@ mod tests {
         assert!(template_from_tilejson(&v).unwrap().ends_with("{z}/{x}/{y}.pbf"));
         assert!(template_from_tilejson(&serde_json::json!({"tiles": ["http://x/{z}/{x}/{y}"]})).is_none());
         assert!(template_from_tilejson(&serde_json::json!({})).is_none());
+    }
+
+    #[test]
+    fn home_tiles_cover_home_and_stay_in_range() {
+        let t = home_tiles(Kind::Vector, 40.7128, -74.006);
+        assert_eq!(t.len(), 9 + 3);
+        assert!(t.contains(&(14, 4824, 6159)) || t.contains(&(14, 4824, 6160)));
+        // Near the date line and the poles nothing goes out of range.
+        for (z, x, y) in home_tiles(Kind::Terrain, 85.0, 179.99).into_iter().chain(home_tiles(Kind::Ground, -85.0, -180.0)) {
+            assert!(x < (1 << z) && y < (1 << z), "{z}/{x}/{y}");
+        }
+        assert!(home_tiles(Kind::Ground, 0.0, 0.0).iter().all(|(z, _, _)| *z <= 8));
     }
 }

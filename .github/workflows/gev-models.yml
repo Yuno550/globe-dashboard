@@ -1,0 +1,70 @@
+# Unpacks God's Eye View's MIT-licensed fleet models into plain .gmesh files
+# (no decoder needed in the page) and commits them to this branch with credit.
+# Runs when this file or the converter changes, or by hand.
+name: Unpack GEV models
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/gev-models.yml", "tools/convert_models.mjs"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GEV_REPO: bilawalsidhu/gods-eye-view
+  GEV_SHA: 8b12d48ed26605bc4a54567cd07ef6cba63ec2de
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the models at a pinned commit
+        run: |
+          git init -q /tmp/gev && cd /tmp/gev
+          git remote add origin https://github.com/$GEV_REPO.git
+          git fetch -q --depth 1 origin $GEV_SHA
+          git checkout -q FETCH_HEAD
+          find public/models -name '*.glb' | wc -l
+          head -5 LICENSE
+      - name: Unpack
+        run: |
+          mkdir -p /tmp/conv && cp tools/convert_models.mjs /tmp/conv/ && cd /tmp/conv
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer@0.22 draco3dgltf@1
+          node convert_models.mjs /tmp/gev/public/models $GITHUB_WORKSPACE/web/models
+          ls -la $GITHUB_WORKSPACE/web/models | head; du -sh $GITHUB_WORKSPACE/web/models
+      - name: Credit and catalog
+        run: |
+          cp /tmp/gev/LICENSE web/models/LICENSE-GEV.txt
+          cp /tmp/gev/public/models/fleet/catalog.json web/models/catalog.json
+          cp /tmp/gev/public/models/fleet/types.json web/models/types.json
+          cat > web/models/README.md <<EOF
+          # 3D models
+
+          The fleet models (aircraft, helicopters, ships, buoys, transit, rockets
+          and others) come from [God's Eye View](https://github.com/$GEV_REPO)
+          at commit $GEV_SHA, Copyright 2026 Bilawal Sidhu, under the MIT
+          license in LICENSE-GEV.txt. catalog.json and types.json are copied
+          unchanged from the same place.
+
+          They were unpacked from their compressed GLB files into the plain
+          .gmesh format by tools/convert_models.mjs, in the GitHub workflow
+          "Unpack GEV models". No shapes were changed. REPORT.txt lists each one.
+          EOF
+          sed -i 's/^          //' web/models/README.md
+      - name: Commit to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/models
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -q -m "Unpacked God's Eye View fleet models (MIT, Copyright 2026 Bilawal Sidhu) into plain .gmesh files"
+          git push -q origin HEAD:${GITHUB_REF#refs/heads/}

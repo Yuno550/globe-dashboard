@@ -91,6 +91,11 @@ async fn main() {
         tokio::spawn(gibs::clouds_loop(cfg.clone(), fx.clone()));
         tokio::spawn(history_loop(app.clone(), hist_path));
         tokio::spawn(tiles::prune_loop(tiles.clone()));
+        let (t2, home) = (tiles.clone(), cfg.home.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+            t2.keep_home(home.lat, home.lon).await;
+        });
     } else {
         // Demo: a made-up "while you were away" built from the sample items.
         let d = sample::build(&cfg.home, util::now_ms(), vec![]);
@@ -198,6 +203,9 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
         data.clouds = gibs::cloud_ready(&app.cfg);
     }
     data.city3d = app.tiles.on;
+    if !data.demo && app.tiles.on {
+        data.sources.insert("city3d".into(), app.tiles.status());
+    }
     if !data.demo {
         let now = util::now_ms();
         if let Ok(b) = app.baselines.lock() {
