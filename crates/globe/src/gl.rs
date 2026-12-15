@@ -10,6 +10,58 @@ use web_sys::{
 
 pub(crate) const VERT: &str = r#"#version 300 es
 void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+"#;
+
+pub(crate) const FRAG: &str = r#"#version 300 es
+precision highp float;
+uniform vec2 u_res;
+uniform vec2 u_center;
+uniform float u_r;
+uniform vec3 u_row0;
+uniform vec3 u_row1;
+uniform vec3 u_row2;
+uniform vec3 u_sun;
+uniform sampler2D u_day;
+uniform sampler2D u_night;
+uniform float u_has_day;
+uniform float u_has_night;
+uniform float u_time;
+uniform int u_mode;
+out vec4 o;
+const float PI = 3.14159265;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec3 grade(vec3 c, vec2 f) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  if (u_mode == 1) {
+    float n = hash(f + floor(u_time * 24.0));
+    return vec3(0.12, 1.0, 0.38) * (l * 1.7 + 0.03) + (n - 0.5) * 0.07;
+  } else if (u_mode == 2) {
+    float t = clamp(l * 1.6, 0.0, 1.0);
+    vec3 a = vec3(0.04, 0.0, 0.22), b = vec3(0.75, 0.0, 0.55), c2 = vec3(1.0, 0.5, 0.0), d = vec3(1.0, 1.0, 0.82);
+    return t < 0.33 ? mix(a, b, t / 0.33) : (t < 0.66 ? mix(b, c2, (t - 0.33) / 0.33) : mix(c2, d, (t - 0.66) / 0.34));
+  } else if (u_mode == 3) {
+    float scan = 0.72 + 0.28 * sin(f.y * PI);
+    return vec3(0.25, 0.95, 1.0) * l * 1.35 * scan;
+  } else if (u_mode == 4) {
+    return vec3(smoothstep(0.04, 0.55, l));
+  }
+  return c;
+}
+
+vec3 tex(sampler2D s, vec2 uv) {
+  // Pick derivatives that don't jump at the date line, so no seam shows.
+  vec2 uvB = vec2(fract(uv.x + 0.5), uv.y);
+  vec2 dxA = dFdx(uv), dyA = dFdy(uv), dxB = dFdx(uvB), dyB = dFdy(uvB);
+  bool useB = fwidth(uv.x) > fwidth(uvB.x) + 1e-6;
+  return textureGrad(s, uv, useB ? dxB : dxA, useB ? dyB : dyA).rgb;
+}
+
+void main() {
   vec2 f = gl_FragCoord.xy;
   vec2 p = vec2(f.x - u_center.x, f.y - (u_res.y - u_center.y)) / u_r;
   float d = dot(p, p);
