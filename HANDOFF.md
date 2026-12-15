@@ -89,9 +89,10 @@ Globe Dashboard.
   inside, sample-data smoke test, token lock, MCP origin check, live feeds check,
   headless Chrome screenshots of the globe and the 3D close-up.
 - Windows: builds and starts with sample data.
-- Full build on Linux: says "fly to Tokyo" through espeak into each speech model and
-  checks the words come back, then checks the Ask model answers "Paris" for the capital
-  of France.
+- Full build on Linux: plays a robot voice (espeak) saying "Fly to Tokyo" into each
+  speech model. Parakeet heard "Fly to Tokyo". Moonshine heard "Fly tatoo kino", so it
+  works but is weaker on a robot voice; a real voice should do better. Then the Ask
+  model answered "The capital of France is Paris."
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
 
 ## Not tested yet
