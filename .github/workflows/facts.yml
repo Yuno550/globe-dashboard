@@ -14,6 +14,7 @@ jobs:
           base=https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson
           curl -sfL -o c.geojson $base/ne_50m_admin_0_countries.geojson
           curl -sfL -o p.geojson $base/ne_50m_populated_places_simple.geojson
-          python3 tools/build_facts.py c.geojson p.geojson
+          curl -sfL -o c110.geojson $base/ne_110m_admin_0_countries.geojson
+          python3 tools/build_facts.py c.geojson p.geojson c110.geojson
           grep -E "^(United States of America|China|India|France|Japan)\|" web/data/facts.txt
           echo "=====FACTS BEGIN"; gzip -9c web/data/facts.txt | base64 -w0; echo; echo "=====FACTS END"

@@ -1,0 +1,424 @@
+//! The command bar: plain words in, one action out. No AI: a fixed set of
+//! phrasings, matched in order. The same parser serves typed commands and
+//! spoken ones (after speech-to-text).
+
+/// Things that can be counted near a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Thing {
+    Planes,
+    Ships,
+    Quakes,
+    Lightning,
+    Fires,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// Move the camera to a place found by name or "lat, lon".
+    FlyTo(String),
+    /// Count things within `km` of a place (None means around home).
+    CountNear {
+        what: Thing,
+        place: Option<String>,
+        km: f64,
+    },
+    /// The strongest earthquake in the last `hours`.
+    BiggestQuake {
+        hours: f64,
+    },
+    /// The newest entry in CISA's Known Exploited Vulnerabilities list.
+    LatestKev,
+    /// Sensor look: 0 normal, 1 night vision, 2 thermal, 3 CRT, 4 tactical.
+    Mode(u8),
+    /// Show or hide a layer by its key in the layer list.
+    Layer {
+        key: &'static str,
+        on: bool,
+    },
+    /// Zoom by a factor (2.0 is in, 0.5 is out).
+    Zoom(f64),
+    Reset,
+    Home,
+    Spin(bool),
+    Quiet(bool),
+    /// Follow a plane or ship by call sign, name or id.
+    Track(String),
+    StopTracking,
+    /// "chase" or "cockpit".
+    Cam(&'static str),
+    SaveScene(String),
+    PlayScenes,
+    StopScenes,
+    /// Pin a note at the middle of the screen.
+    Note(String),
+    ClearNotes,
+    /// Something to look up in the Ask box.
+    Ask(String),
+    Help,
+    Unknown(String),
+}
+
+/// Lower case, spaces squeezed, edge punctuation removed, a few spoken
+/// fillers dropped ("please", "can you", "hey globe").
+pub fn normalize(s: &str) -> String {
+    let mut t: String = s
+        .chars()
+        .map(|c| if c.is_alphanumeric() || " .,-'°/".contains(c) { c.to_ascii_lowercase() } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    t = t.trim_matches(|c: char| ".,'- ".contains(c)).to_string();
+    for lead in
+        ["hey globe", "ok globe", "okay globe", "globe", "please", "can you", "could you", "would you", "i want to", "let's", "lets"]
+    {
+        if let Some(r) = t.strip_prefix(lead) {
+            if r.starts_with([' ', ',']) {
+                t = r.trim_start_matches([' ', ',']).to_string();
+            }
+        }
+    }
+    for tail in [" please", " for me", " now"] {
+        if let Some(r) = t.strip_suffix(tail) {
+            t = r.to_string();
+        }
+    }
+    t
+}
+
+fn after<'a>(t: &'a str, heads: &[&str]) -> Option<&'a str> {
+    heads.iter().find_map(|h| t.strip_prefix(h)).map(str::trim).filter(|r| !r.is_empty())
+}
+
+const MODES: &[(&str, u8)] = &[
+    ("normal", 0),
+    ("regular", 0),
+    ("day", 0),
+    ("night vision", 1),
+    ("nvg", 1),
+    ("night", 1),
+    ("thermal", 2),
+    ("heat", 2),
+    ("infrared", 2),
+    ("crt", 3),
+    ("retro", 3),
+    ("tactical", 4),
+    ("black and white", 4),
+];
+
+/// Spoken layer names to layer keys.
+const LAYERS: &[(&str, &str)] = &[
+    ("headlines", "news"),
+    ("news", "news"),
+    ("earthquakes", "quake"),
+    ("quakes", "quake"),
+    ("fires", "hazard"),
+    ("volcanoes", "hazard"),
+    ("hurricanes", "storm"),
+    ("storms", "storm"),
+    ("floods", "flood"),
+    ("flood maps", "flood"),
+    ("weather", "weather"),
+    ("alerts", "alert"),
+    ("satellites", "sats"),
+    ("sats", "sats"),
+    ("planes", "planes"),
+    ("flights", "planes"),
+    ("aircraft", "planes"),
+    ("ships", "ships"),
+    ("boats", "ships"),
+    ("lightning", "lightning"),
+    ("clouds", "clouds"),
+    ("wind", "wind"),
+    ("storm cones", "cones"),
+    ("cones", "cones"),
+    ("trains", "transit"),
+    ("buses", "transit"),
+    ("transit", "transit"),
+    ("places", "places"),
+    ("radio", "radio"),
+    ("radios", "radio"),
+    ("boxes", "boxes"),
+    ("detection boxes", "boxes"),
+    ("borders", "borders"),
+    ("labels", "labels"),
+    ("names", "labels"),
+    ("place names", "labels"),
+    ("grid", "grid"),
+];
+
+fn layer_key(s: &str) -> Option<&'static str> {
+    let s = s.trim().trim_start_matches("the ").trim_end_matches(" layer").trim();
+    LAYERS.iter().find(|(n, _)| *n == s).map(|(_, k)| *k)
+}
+
+fn thing(s: &str) -> Option<Thing> {
+    let s = s.trim();
+    Some(match s {
+        "planes" | "flights" | "aircraft" | "airplanes" | "jets" | "plane" | "flight" => Thing::Planes,
+        "ships" | "boats" | "vessels" | "ship" => Thing::Ships,
+        "quakes" | "earthquakes" | "quake" | "earthquake" => Thing::Quakes,
+        "lightning" | "lightning strikes" | "strikes" => Thing::Lightning,
+        "fires" | "wildfires" | "fire" => Thing::Fires,
+        _ => return None,
+    })
+}
+
+/// Reads "within 50 km", "in 30 miles" and similar at the end of a phrase.
+fn radius(s: &str) -> (String, Option<f64>) {
+    let words: Vec<&str> = s.split_whitespace().collect();
+    for i in 0..words.len() {
+        if matches!(words[i], "within" | "in" | "inside") && i + 2 <= words.len() {
+            let num = words.get(i + 1).copied().unwrap_or("");
+            let (n, unit) = match num.find(|c: char| c.is_alphabetic()) {
+                Some(p) if p > 0 => (&num[..p], Some(&num[p..])),
+                _ => (num, words.get(i + 2).copied()),
+            };
+            if let Ok(v) = n.parse::<f64>() {
+                let km = match unit {
+                    Some("mi" | "mile" | "miles") => v * 1.609_344,
+                    _ => v,
+                };
+                if km > 0.0 && km <= 5000.0 {
+                    return (words[..i].join(" "), Some(km));
+                }
+            }
+        }
+    }
+    (s.to_string(), None)
+}
+
+fn is_question(t: &str) -> bool {
+    ["what ", "what's ", "whats ", "who ", "how ", "which ", "where ", "when ", "why ", "is ", "are ", "tell me "]
+        .iter()
+        .any(|p| t.starts_with(p))
+        || t.ends_with('?')
+}
+
+pub fn parse(input: &str) -> Command {
+    let t = normalize(input);
+    if t.is_empty() {
+        return Command::Unknown(String::new());
+    }
+    let t = t.trim_end_matches('?').trim().to_string();
+    let t = t.as_str();
+
+    if matches!(t, "help" | "commands" | "what can you do" | "what can i say") {
+        return Command::Help;
+    }
+    if matches!(t, "reset" | "reset view" | "reset the view" | "whole world" | "show the whole world" | "zoom all the way out") {
+        return Command::Reset;
+    }
+    if matches!(t, "go home" | "home" | "take me home" | "fly home") {
+        return Command::Home;
+    }
+    if matches!(t, "zoom in" | "closer" | "get closer") {
+        return Command::Zoom(2.0);
+    }
+    if matches!(t, "zoom out" | "further" | "farther" | "back up") {
+        return Command::Zoom(0.5);
+    }
+    if matches!(t, "spin" | "start spinning" | "spin the globe" | "rotate") {
+        return Command::Spin(true);
+    }
+    if matches!(t, "stop spinning" | "stop the spin" | "stop rotating") {
+        return Command::Spin(false);
+    }
+    if matches!(t, "quiet" | "quiet mode" | "be quiet" | "mute alerts" | "hush") {
+        return Command::Quiet(true);
+    }
+    if matches!(t, "unmute alerts" | "alerts on" | "quiet off" | "stop quiet mode") {
+        return Command::Quiet(false);
+    }
+    if matches!(t, "stop tracking" | "stop following" | "let go" | "untrack" | "exit camera" | "leave cockpit") {
+        return Command::StopTracking;
+    }
+    if t.contains("cockpit") {
+        return Command::Cam("cockpit");
+    }
+    if t.contains("chase cam") || t.contains("chase view") || t.contains("chase camera") || t == "chase" {
+        return Command::Cam("chase");
+    }
+    if matches!(t, "play scenes" | "director mode" | "director" | "play director" | "play the tour" | "tour") {
+        return Command::PlayScenes;
+    }
+    if matches!(t, "stop scenes" | "stop director" | "stop the tour" | "stop tour") {
+        return Command::StopScenes;
+    }
+    if let Some(r) =
+        after(t, &["save scene as ", "save scene ", "save this scene as ", "save this view as ", "save view as ", "save view "])
+    {
+        return Command::SaveScene(r.to_string());
+    }
+    if matches!(t, "save scene" | "save this scene" | "save this view" | "save view") {
+        return Command::SaveScene(String::new());
+    }
+    if matches!(t, "clear notes" | "clear the notes" | "erase notes" | "clear whiteboard" | "clear the board" | "wipe the board") {
+        return Command::ClearNotes;
+    }
+    if let Some(r) = after(t, &["note ", "add note ", "add a note ", "write ", "mark here ", "mark "]) {
+        return Command::Note(r.to_string());
+    }
+
+    // Looks.
+    for (name, m) in MODES {
+        let named = [
+            format!("switch to {name}"),
+            format!("{name} mode"),
+            format!("go {name}"),
+            format!("{name} view"),
+            format!("change to {name}"),
+            format!("turn on {name}"),
+        ];
+        if t == *name || named.iter().any(|n| t == n || t == format!("{n} mode")) {
+            return Command::Mode(*m);
+        }
+    }
+
+    // Layers.
+    for (heads, on) in [
+        (&["show ", "turn on ", "show me the ", "enable ", "display "][..], true),
+        (&["hide ", "turn off ", "disable ", "remove ", "no more "][..], false),
+    ] {
+        if let Some(r) = after(t, heads) {
+            if let Some(k) = layer_key(r) {
+                return Command::Layer { key: k, on };
+            }
+        }
+    }
+    for suffix in [" on", " off"] {
+        if let Some(r) = t.strip_suffix(suffix) {
+            if let Some(k) = layer_key(r) {
+                return Command::Layer { key: k, on: suffix == " on" };
+            }
+        }
+    }
+
+    // "how many flights near NYC", "count ships near Helsinki within 50 km".
+    if let Some(r) = after(t, &["how many ", "count ", "count the ", "number of "]) {
+        let r = r.trim_end_matches(" are there").trim_end_matches(" right now").trim_end_matches(" are flying");
+        for sep in [" near ", " around ", " over ", " close to ", " by ", " in "] {
+            if let Some((a, b)) = r.split_once(sep) {
+                let a = a.trim_end_matches(" are").trim_end_matches(" is").trim();
+                if let Some(w) = thing(a) {
+                    let (place, km) = radius(b.trim_end_matches(" are there").trim());
+                    let place = place.trim();
+                    let place = if matches!(place, "me" | "here" | "home" | "my home" | "my house" | "us") {
+                        None
+                    } else {
+                        Some(place.to_string())
+                    };
+                    return Command::CountNear { what: w, place, km: km.unwrap_or(100.0) };
+                }
+            }
+        }
+        if let Some(w) = thing(r.trim_end_matches(" near me").trim_end_matches(" nearby").trim_end_matches(" around me").trim()) {
+            return Command::CountNear { what: w, place: None, km: 100.0 };
+        }
+    }
+
+    // Biggest quake.
+    if (t.contains("biggest") || t.contains("largest") || t.contains("strongest") || t.contains("worst")) && t.contains("quake") {
+        let hours = if t.contains("week") {
+            24.0 * 7.0
+        } else if t.contains("hour") {
+            1.0
+        } else {
+            24.0
+        };
+        return Command::BiggestQuake { hours };
+    }
+    if t.contains("kev") || ((t.contains("latest") || t.contains("newest") || t.contains("last")) && t.contains("exploited")) {
+        return Command::LatestKev;
+    }
+
+    if let Some(r) = after(t, &["track ", "follow ", "chase "]) {
+        return Command::Track(r.to_string());
+    }
+    if let Some(r) = after(
+        t,
+        &[
+            "fly to ",
+            "go to ",
+            "take me to ",
+            "zoom to ",
+            "zoom in on ",
+            "show me ",
+            "find ",
+            "where is ",
+            "where's ",
+            "wheres ",
+            "center on ",
+            "look at ",
+        ],
+    ) {
+        if !is_question(t) || t.starts_with("where") {
+            return Command::FlyTo(r.to_string());
+        }
+    }
+    if is_question(t) {
+        return Command::Ask(t.to_string());
+    }
+    Command::Unknown(t.to_string())
+}
+
+/// Lines for the help card.
+pub const HELP: &[&str] = &[
+    "fly to Tokyo",
+    "how many flights near NYC",
+    "how many ships near Helsinki within 50 km",
+    "biggest quake today",
+    "latest CISA KEV",
+    "switch to thermal",
+    "show lightning / hide clouds",
+    "zoom in / zoom out / go home / reset",
+    "track UAL123 / chase cam / cockpit / stop tracking",
+    "save scene Harbor / play scenes / stop scenes",
+    "note check this storm / clear notes",
+    "what is the population of Japan (Ask box)",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_spec_examples_parse() {
+        assert_eq!(parse("Fly to Tokyo"), Command::FlyTo("tokyo".into()));
+        assert_eq!(parse("how many flights near NYC"), Command::CountNear { what: Thing::Planes, place: Some("nyc".into()), km: 100.0 });
+        assert_eq!(parse("Biggest quake today?"), Command::BiggestQuake { hours: 24.0 });
+        assert_eq!(parse("latest CISA KEV"), Command::LatestKev);
+        assert_eq!(parse("switch to thermal"), Command::Mode(2));
+    }
+
+    #[test]
+    fn spoken_variations_work() {
+        assert_eq!(parse("Hey globe, please take me to Paris."), Command::FlyTo("paris".into()));
+        assert_eq!(
+            parse("how many ships are near helsinki within 30 miles"),
+            Command::CountNear { what: Thing::Ships, place: Some("helsinki".into()), km: 30.0 * 1.609_344 }
+        );
+        assert_eq!(parse("how many planes near me"), Command::CountNear { what: Thing::Planes, place: None, km: 100.0 });
+        assert_eq!(
+            parse("count lightning near Miami within 200km"),
+            Command::CountNear { what: Thing::Lightning, place: Some("miami".into()), km: 200.0 }
+        );
+        assert_eq!(parse("night vision mode"), Command::Mode(1));
+        assert_eq!(parse("hide the clouds"), Command::Layer { key: "clouds", on: false });
+        assert_eq!(parse("show lightning"), Command::Layer { key: "lightning", on: true });
+        assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
+        assert_eq!(parse("strongest earthquake this week"), Command::BiggestQuake { hours: 168.0 });
+        assert_eq!(parse("what's the newest exploited bug"), Command::LatestKev);
+        assert_eq!(parse("save scene as Harbor"), Command::SaveScene("harbor".into()));
+        assert_eq!(parse("note check this storm"), Command::Note("check this storm".into()));
+        assert_eq!(parse("cockpit view"), Command::Cam("cockpit"));
+        assert_eq!(parse("where is Lagos"), Command::FlyTo("lagos".into()));
+    }
+
+    #[test]
+    fn questions_go_to_the_ask_box() {
+        assert_eq!(parse("How many people are in the U.S.?"), Command::Ask("how many people are in the u.s".into()));
+        assert_eq!(parse("what is the capital of France"), Command::Ask("what is the capital of france".into()));
+        assert!(matches!(parse("blorp"), Command::Unknown(_)));
+    }
+}

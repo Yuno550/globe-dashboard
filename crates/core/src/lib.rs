@@ -6,6 +6,8 @@
 
 pub mod alerts;
 pub mod breaker;
+pub mod command;
+pub mod facts;
 pub mod geo;
 pub mod model;
 pub mod replay;

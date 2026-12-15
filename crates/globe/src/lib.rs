@@ -583,7 +583,6 @@ impl App {
                     }
                     // Public shortwave receivers anyone can tune in a browser.
                     l.push(("https://www.receiverbook.de/map".to_string(), "OPENWEBRX RECEIVERS ↗".to_string()));
-                    l.push(("https://rx.kiwisdr.com/".to_string(), "KIWISDR RECEIVERS ↗".to_string()));
                     l
                 },
                 ..Default::default()

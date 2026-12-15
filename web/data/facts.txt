@@ -1,0 +1,242 @@
+Afghanistan|AFG|Kabul|38041754|2019|642054|Asia|Southern Asia|Islamic State of Afghanistan
+Albania|ALB|Tirana|2854191|2019|28336|Europe|Southern Europe|Republic of Albania
+Algeria|DZA|Algiers|43053054|2019|2322755|Africa|Northern Africa|People's Democratic Republic of Algeria
+American Samoa|ASM||55312|2019|120|Oceania|Polynesia|
+Andorra|AND|Andorra|77142|2019|442|Europe|Southern Europe|
+Angola|AGO|Luanda|31825295|2019|1249457|Africa|Middle Africa|People's Republic of Angola
+Anguilla|AIA||14731|2018|83|North America|Caribbean|
+Antarctica|ATA||4490|2019|12256671|Antarctica|Antarctica|
+Antigua and Barb.|ATG|Saint John's|97118|2019|433|North America|Caribbean|
+Argentina|ARG|Buenos Aires|44938712|2019|2782678|South America|South America|Argentine Republic
+Armenia|ARM|Yerevan|2957731|2019|29558|Asia|Western Asia|Republic of Armenia
+Aruba|ABW||106314|2019|155|North America|Caribbean|
+Ashmore and Cartier Is.|AUS||0|2019|3|Oceania|Australia and New Zealand|Australia;Commonwealth of Australia
+Australia|AUS|Canberra|25364307|2019|7705990|Oceania|Australia and New Zealand|Commonwealth of Australia
+Austria|AUT|Vienna|8877067|2019|83911|Europe|Western Europe|Republic of Austria
+Azerbaijan|AZE|Baku|10023318|2019|86404|Asia|Western Asia|Republic of Azerbaijan
+Bahamas|BHS|Nassau|389482|2019|12668|North America|Caribbean|Commonwealth of the Bahamas;The Bahamas
+Bahrain|BHR|Manama|1641172|2019|542|Asia|Western Asia|
+Bangladesh|BGD|Dhaka|163046161|2019|135650|Asia|Southern Asia|People's Republic of Bangladesh
+Barbados|BRB|Bridgetown|287025|2019|389|North America|Caribbean|
+Belarus|BLR|Minsk|9466856|2019|206693|Europe|Eastern Europe|Republic of Belarus
+Belgium|BEL|Brussels|11484055|2019|30631|Europe|Western Europe|Kingdom of Belgium
+Belize|BLZ|Belmopan|390353|2019|22781|North America|Central America|
+Benin|BEN|Cotonou|11801151|2019|116582|Africa|Western Africa|Republic of Benin
+Bermuda|BMU||63918|2019|66|North America|Northern America|
+Bhutan|BTN|Thimphu|763092|2019|39877|Asia|Southern Asia|Kingdom of Bhutan
+Bolivia|BOL|La Paz / Sucre|11513100|2019|1090269|South America|South America|Plurinational State of Bolivia
+Bosnia and Herz.|BIH|Sarajevo|3301000|2019|51685|Europe|Southern Europe|bosnia;bosnia and herzegovina;Bosnia and Herzegovina
+Botswana|BWA|Gaborone|2303697|2019|580623|Africa|Southern Africa|Republic of Botswana
+Br. Indian Ocean Ter.|IOT||3000|2018|132|Seven seas (open ocean)|Seven seas (open ocean)|
+Brazil|BRA|Brasília|211049527|2019|8499361|South America|South America|Federative Republic of Brazil
+British Virgin Is.|VGB||30030|2019|135|North America|Caribbean|
+Brunei|BRN|Bandar Seri Begawan|433285|2019|5672|Asia|South-Eastern Asia|Brunei Darussalam;Negara Brunei Darussalam
+Bulgaria|BGR|Sofia|6975761|2019|112419|Europe|Eastern Europe|Republic of Bulgaria
+Burkina Faso|BFA|Ouagadougou|20321378|2019|273684|Africa|Western Africa|
+Burundi|BDI|Bujumbura|11530580|2019|27207|Africa|Eastern Africa|Republic of Burundi
+Cabo Verde|CPV|Praia|549935|2019|3585|Africa|Western Africa|
+Cambodia|KHM|Phnom Penh|16486542|2019|181363|Asia|South-Eastern Asia|Kingdom of Cambodia
+Cameroon|CMR|Yaoundé|25876380|2019|465882|Africa|Middle Africa|Republic of Cameroon
+Canada|CAN|Ottawa|37589262|2019|9872085|North America|Northern America|
+Cayman Is.|CYM||64948|2019|301|North America|Caribbean|
+Central African Rep.|CAF|Bangui|4745185|2019|620984|Africa|Middle Africa|central african republic;Central African Republic
+Chad|TCD|N'Djamena|15946876|2019|1270988|Africa|Middle Africa|Republic of Chad
+Chile|CHL|Santiago|18952038|2019|737448|South America|South America|Republic of Chile
+China|CHN|Beijing|1397715000|2019|9371215|Asia|Eastern Asia|People's Republic of China
+Colombia|COL|Bogota|50339443|2019|1139431|South America|South America|Republic of Colombia
+Comoros|COM|Moroni|850886|2019|1586|Africa|Eastern Africa|
+Congo|COG|Brazzaville|5380508|2019|346876|Africa|Middle Africa|congo brazzaville;republic of the congo;Republic of the Congo
+Cook Is.|COK||17459|2016|61|Oceania|Polynesia|
+Costa Rica|CRI|San José|5047561|2019|51513|North America|Central America|Republic of Costa Rica
+Croatia|HRV|Zagreb|4067500|2019|54422|Europe|Southern Europe|Republic of Croatia
+Cuba|CUB|Havana|11333483|2019|109296|North America|Caribbean|Republic of Cuba
+Curaçao|CUW||157538|2019|430|North America|Caribbean|
+Cyprus|CYP|Nicosia|1198575|2019|5708|Asia|Western Asia|Republic of Cyprus
+Czechia|CZE|Prague|10669709|2019|78482|Europe|Eastern Europe|czech republic;Czech Republic;Česko
+Côte d'Ivoire|CIV|Abidjan / Yamoussoukro|25716544|2019|322297|Africa|Western Africa|Ivory Coast;ivory coast;Republic of Ivory Coast
+Dem. Rep. Congo|COD|Kinshasa|86790567|2019|2334626|Africa|Middle Africa|congo kinshasa;Democratic Republic of the Congo;dr congo;drc
+Denmark|DNK|København|5818553|2019|42417|Europe|Northern Europe|Kingdom of Denmark
+Djibouti|DJI|Djibouti|973560|2019|21704|Africa|Eastern Africa|Republic of Djibouti
+Dominican Rep.|DOM|Santo Domingo|10738958|2019|48589|North America|Caribbean|Dominican Republic;dominican republic
+Dominica|DMA|Roseau|71808|2019|698|North America|Caribbean|
+Ecuador|ECU|Quito|17373662|2019|255667|South America|South America|Republic of Ecuador
+Egypt|EGY|Cairo|100388073|2019|1003584|Africa|Northern Africa|Arab Republic of Egypt
+El Salvador|SLV|San Salvador|6453553|2019|20392|North America|Central America|Republic of El Salvador
+Eq. Guinea|GNQ|Malabo|1355986|2019|26644|Africa|Middle Africa|equatorial guinea;Equatorial Guinea;Republic of Equatorial Guinea
+Eritrea|ERI|Asmara|6081196|2020|123679|Africa|Eastern Africa|State of Eritrea
+Estonia|EST|Tallinn|1326590|2019|45452|Europe|Northern Europe|Republic of Estonia
+Ethiopia|ETH|Addis Ababa|112078730|2019|1131785|Africa|Eastern Africa|Federal Democratic Republic of Ethiopia
+Faeroe Is.|FRO||48678|2019|1036|Europe|Northern Europe|
+Falkland Is.|FLK||3398|2016|11386|South America|South America|Falkland Islands;Falkland Islands / Malvinas;Islas Malvinas;United Kingdom
+Fiji|FJI|Suva|889953|2019|18407|Oceania|Melanesia|Republic of Fiji
+Finland|FIN|Helsinki|5520314|2019|330494|Europe|Northern Europe|Republic of Finland
+Fr. Polynesia|PYF||279287|2019|2615|Oceania|Polynesia|
+Fr. S. Antarctic Lands|ATF||140|2017|6972|Seven seas (open ocean)|Seven seas (open ocean)|Fr. S. and Antarctic Lands;France;French Southern and Antarctic Lands;Territory of the French Southern and Antarctic Lands
+France|FRA|Paris|67059887|2019|635045|Europe|Western Europe|French Republic
+Gabon|GAB|Libreville|2172579|2019|260662|Africa|Middle Africa|Gabonese Republic
+Gambia|GMB|Banjul|2347706|2019|10314|Africa|Western Africa|Republic of the Gambia;The Gambia
+Georgia|GEO|Tbilisi|3720382|2019|69305|Asia|Western Asia|
+Germany|DEU|Berlin|83132799|2019|356163|Europe|Western Europe|Federal Republic of Germany
+Ghana|GHA|Accra|30417856|2019|239566|Africa|Western Africa|Republic of Ghana
+Greece|GRC|Athens|10716322|2019|130167|Europe|Southern Europe|Hellenic Republic
+Greenland|GRL||56225|2019|2154808|North America|Northern America|Denmark
+Grenada|GRD|Saint George's|112003|2019|286|North America|Caribbean|
+Guam|GUM||167294|2019|482|Oceania|Micronesia|
+Guatemala|GTM|Guatemala City|16604026|2019|108481|North America|Central America|Republic of Guatemala
+Guernsey|GGY||62792|2019|48|Europe|Northern Europe|
+Guinea-Bissau|GNB|Bissau|1920922|2019|32056|Africa|Western Africa|Republic of Guinea-Bissau
+Guinea|GIN|Conakry|12771246|2019|244926|Africa|Western Africa|Republic of Guinea
+Guyana|GUY|Georgetown|782766|2019|211947|South America|South America|Co-operative Republic of Guyana
+Haiti|HTI|Port-au-Prince|11263077|2019|26805|North America|Caribbean|Republic of Haiti
+Heard I. and McDonald Is.|HMD||0|2019|419|Seven seas (open ocean)|Seven seas (open ocean)|
+Honduras|HND|Tegucigalpa|9746117|2019|113514|North America|Central America|Republic of Honduras
+Hong Kong|HKG||7507400|2019|1029|Asia|Eastern Asia|
+Hungary|HUN|Budapest|9769949|2019|92959|Europe|Eastern Europe|Republic of Hungary
+Iceland|ISL|Reykjavík|361313|2019|101161|Europe|Northern Europe|Republic of Iceland
+Indian Ocean Ter.|AUS||2387|2016|144|Asia|Seven seas (open ocean)|Australia;Commonwealth of Australia
+India|IND|New Delhi|1366417754|2019|3155830|Asia|Southern Asia|Republic of India
+Indonesia|IDN|Jakarta|270625568|2019|1872160|Asia|South-Eastern Asia|Republic of Indonesia
+Iran|IRN|Tehran|82913906|2019|1622819|Asia|Southern Asia|Islamic Republic of Iran
+Iraq|IRQ|Baghdad|39309783|2019|437457|Asia|Western Asia|Republic of Iraq
+Ireland|IRL|Dublin|4941444|2019|68700|Europe|Northern Europe|
+Isle of Man|IMN||84584|2019|557|Europe|Northern Europe|
+Israel|ISR|Jerusalem|9053300|2019|22050|Asia|Western Asia|State of Israel
+Italy|ITA|Rome|60297396|2019|300288|Europe|Southern Europe|Italian Republic
+Jamaica|JAM|Kingston|2948279|2019|10932|North America|Caribbean|
+Japan|JPN|Tokyo|126264931|2019|370099|Asia|Eastern Asia|
+Jersey|JEY||107800|2019|126|Europe|Northern Europe|
+Jordan|JOR|Amman|10101694|2019|88859|Asia|Western Asia|Hashemite Kingdom of Jordan
+Kazakhstan|KAZ|Nur-Sultan|18513930|2019|2712778|Asia|Central Asia|Republic of Kazakhstan
+Kenya|KEN|Nairobi|52573973|2019|594835|Africa|Eastern Africa|Republic of Kenya
+Kiribati|KIR|Tarawa|117606|2019|938|Oceania|Micronesia|
+Kosovo|KOS|Pristina|1794248|2019|10912|Europe|Southern Europe|Republic of Kosovo
+Kuwait|KWT|Kuwait City|4207083|2019|17329|Asia|Western Asia|State of Kuwait
+Kyrgyzstan|KGZ|Bishkek|6456900|2019|198650|Asia|Central Asia|Kyrgyz Republic
+Laos|LAO|Vientiane|7169455|2019|228945|Asia|South-Eastern Asia|Lao PDR;Lao People's Democratic Republic
+Latvia|LVA|Riga|1912789|2019|64260|Europe|Northern Europe|Republic of Latvia
+Lebanon|LBN|Beirut|6855713|2019|10011|Asia|Western Asia|Lebanese Republic
+Lesotho|LSO|Maseru|2125268|2019|30028|Africa|Southern Africa|Kingdom of Lesotho
+Liberia|LBR|Monrovia|4937374|2019|95667|Africa|Western Africa|Republic of Liberia
+Libya|LBY|Tripoli|6777452|2019|1626511|Africa|Northern Africa|
+Liechtenstein|LIE|Vaduz|38019|2019|138|Europe|Western Europe|
+Lithuania|LTU|Vilnius|2786844|2019|64518|Europe|Northern Europe|Republic of Lithuania
+Luxembourg|LUX|Luxembourg|619896|2019|2612|Europe|Western Europe|Grand Duchy of Luxembourg
+Macao|MAC||640445|2019|23|Asia|Eastern Asia|
+Madagascar|MDG|Antananarivo|26969307|2019|594597|Africa|Eastern Africa|Republic of Madagascar
+Malawi|MWI|Lilongwe|18628747|2019|119795|Africa|Eastern Africa|Republic of Malawi
+Malaysia|MYS|Kuala Lumpur|31949777|2019|327644|Asia|South-Eastern Asia|
+Maldives|MDV|Malé|530953|2019|66|Seven seas (open ocean)|Southern Asia|
+Mali|MLI|Bamako|19658031|2019|1258205|Africa|Western Africa|Republic of Mali
+Malta|MLT|Valletta|502653|2019|274|Europe|Southern Europe|
+Marshall Is.|MHL|Majuro|58791|2019|237|Oceania|Micronesia|
+Mauritania|MRT|Nouakchott|4525696|2019|1038343|Africa|Western Africa|Islamic Republic of Mauritania
+Mauritius|MUS|Port Louis|1265711|2019|1879|Seven seas (open ocean)|Eastern Africa|
+Mexico|MEX|Mexico City|127575529|2019|1962277|North America|Central America|United Mexican States
+Micronesia|FSM|Palikir|113815|2019|524|Oceania|Micronesia|
+Moldova|MDA|Chișinău|2657637|2019|33117|Europe|Eastern Europe|Republic of Moldova
+Monaco|MCO|Monaco|38964|2019|12|Europe|Western Europe|
+Mongolia|MNG|Ulaanbaatar|3225167|2019|1560411|Asia|Eastern Asia|
+Montenegro|MNE|Podgorica|622137|2019|13667|Europe|Southern Europe|
+Montserrat|MSR||4649|2019|80|North America|Caribbean|
+Morocco|MAR|Rabat|36471769|2019|582388|Africa|Northern Africa|Kingdom of Morocco
+Mozambique|MOZ|Maputo|30366036|2019|790668|Africa|Eastern Africa|Republic of Mozambique
+Myanmar|MMR|Naypyidaw / Yangon|54045420|2019|662766|Asia|South-Eastern Asia|burma;Republic of the Union of Myanmar
+N. Cyprus|CYN||326000|2017|3472|Asia|Western Asia|Northern Cyprus;Turkish Republic of Northern Cyprus
+N. Mariana Is.|MNP||57216|2019|394|Oceania|Micronesia|
+Namibia|NAM|Windhoek|2494530|2019|824633|Africa|Southern Africa|Republic of Namibia
+Nauru|NRU||12581|2019|28|Oceania|Micronesia|
+Nepal|NPL|Kathmandu|28608710|2019|147194|Asia|Southern Asia|
+Netherlands|NLD|Amsterdam|17332850|2019|37132|Europe|Western Europe|holland;Kingdom of the Netherlands
+New Caledonia|NCL||287800|2019|18667|Oceania|Melanesia|France
+New Zealand|NZL|Wellington|4917000|2019|266855|Oceania|Australia and New Zealand|
+Nicaragua|NIC|Managua|6545502|2019|129244|North America|Central America|Republic of Nicaragua
+Nigeria|NGA|Abuja|200963599|2019|911553|Africa|Western Africa|Federal Republic of Nigeria
+Niger|NER|Niamey|23310715|2019|1185044|Africa|Western Africa|Republic of Niger
+Niue|NIU||1620|2018|197|Oceania|Polynesia|
+Norfolk Island|NFK||2169|2011|41|Oceania|Australia and New Zealand|
+North Korea|PRK|Pyongyang|25666161|2019|122494|Asia|Eastern Asia|Dem. Rep. Korea;Democratic People's Republic of Korea;n korea
+North Macedonia|MKD|Skopje|2083459|2019|25364|Europe|Southern Europe|macedonia;Republic of North Macedonia
+Norway|NOR|Oslo|5347896|2019|384251|Europe|Northern Europe|Kingdom of Norway
+Oman|OMN|Muscat|4974986|2019|312072|Asia|Western Asia|Sultanate of Oman
+Pakistan|PAK|Islamabad|216565318|2019|873773|Asia|Southern Asia|Islamic Republic of Pakistan
+Palau|PLW|Melekeok|18008|2019|341|Oceania|Micronesia|
+Palestine|PSE||4685306|2019|6333|Asia|Western Asia|Israel;West Bank and Gaza
+Panama|PAN|Panama City|4246439|2019|74245|North America|Central America|Republic of Panama
+Papua New Guinea|PNG|Port Moresby|8776109|2019|464292|Oceania|Melanesia|Independent State of Papua New Guinea
+Paraguay|PRY|Asunción|7044636|2019|400905|South America|South America|Republic of Paraguay
+Peru|PER|Lima|32510453|2019|1296283|South America|South America|Republic of Peru
+Philippines|PHL|Manila|108116615|2019|290305|Asia|South-Eastern Asia|Republic of the Philippines
+Pitcairn Is.|PCN||54|2016|39|Oceania|Polynesia|
+Poland|POL|Warsaw|37970874|2019|312544|Europe|Eastern Europe|Republic of Poland
+Portugal|PRT|Lisbon|10269417|2019|90758|Europe|Southern Europe|Portuguese Republic
+Puerto Rico|PRI||3193694|2019|8943|North America|Caribbean|Commonwealth of Puerto Rico;United States of America
+Qatar|QAT|Doha|2832067|2019|11074|Asia|Western Asia|State of Qatar
+Romania|ROU|Bucharest|19356544|2019|235772|Europe|Eastern Europe|
+Russia|RUS|Moscow|144373535|2019|16879675|Europe|Eastern Europe|russian federation;Russian Federation
+Rwanda|RWA|Kigali|12626950|2019|25386|Africa|Eastern Africa|Republic of Rwanda
+S. Geo. and the Is.|SGS||30|2017|3668|Seven seas (open ocean)|Seven seas (open ocean)|
+S. Sudan|SSD||11062113|2019|623965|Africa|Eastern Africa|Republic of South Sudan;south sudan;South Sudan
+Saint Helena|SHN||4534|2016|186|Seven seas (open ocean)|Western Africa|
+Saint Lucia|LCA|Castries|182790|2019|551|North America|Caribbean|
+Samoa|WSM|Apia|197097|2019|2702|Oceania|Polynesia|
+San Marino|SMR|San Marino|33860|2019|68|Europe|Southern Europe|
+Saudi Arabia|SAU|Riyadh|34268528|2019|1925841|Asia|Western Asia|Kingdom of Saudi Arabia
+Senegal|SEN|Dakar|16296364|2019|197327|Africa|Western Africa|Republic of Senegal
+Serbia|SRB|Belgrade|6944975|2019|77490|Europe|Southern Europe|Republic of Serbia
+Seychelles|SYC|Victoria|97625|2019|174|Seven seas (open ocean)|Eastern Africa|
+Siachen Glacier|KAS||6000|2013|2118|Asia|Southern Asia|
+Sierra Leone|SLE|Freetown|7813215|2019|71876|Africa|Western Africa|Republic of Sierra Leone
+Singapore|SGP|Singapore|5703569|2019|485|Asia|South-Eastern Asia|
+Sint Maarten|SXM||40733|2019|42|North America|Caribbean|
+Slovakia|SVK|Bratislava|5454073|2019|48340|Europe|Eastern Europe|Slovak Republic
+Slovenia|SVN|Ljubljana|2087946|2019|20194|Europe|Southern Europe|Republic of Slovenia
+Solomon Is.|SLB|Honiara|669823|2019|25740|Oceania|Melanesia|Solomon Islands;solomon islands
+Somalia|SOM|Mogadishu|10192317|2019|473607|Africa|Eastern Africa|Federal Republic of Somalia
+Somaliland|SOL|Hargeisa|5096159|2014|168492|Africa|Eastern Africa|Republic of Somaliland
+South Africa|ZAF|Bloemfontein / Cape Town / Johannesburg / Pretoria|58558270|2019|1221652|Africa|Southern Africa|Republic of South Africa
+South Korea|KOR|Seoul|51709098|2019|97150|Asia|Eastern Asia|korea;Republic of Korea;s korea
+Spain|ESP|Madrid|47076781|2019|506174|Europe|Southern Europe|Kingdom of Spain
+Sri Lanka|LKA|Colombo|21803000|2019|66043|Asia|Southern Asia|Democratic Socialist Republic of Sri Lanka
+St-Barthélemy|BLM||9961|2017|25|North America|Caribbean|
+St-Martin|MAF||38002|2019|49|North America|Caribbean|
+St. Kitts and Nevis|KNA|Basseterre|52834|2019|233|North America|Caribbean|
+St. Pierre and Miquelon|SPM||5997|2017|205|North America|Northern America|
+St. Vin. and Gren.|VCT|Kingstown|110589|2019|311|North America|Caribbean|
+Sudan|SDN|Khartoum|42813238|2019|1863052|Africa|Northern Africa|Republic of the Sudan
+Suriname|SUR|Paramaribo|581363|2019|145574|South America|South America|Republic of Suriname
+Sweden|SWE|Stockholm|10285453|2019|442977|Europe|Northern Europe|Kingdom of Sweden
+Switzerland|CHE|Bern|8574832|2019|41207|Europe|Western Europe|Swiss Confederation
+Syria|SYR|Damascus|17070135|2019|185974|Asia|Western Asia|Syrian Arab Republic
+São Tomé and Principe|STP|São Tomé|215056|2019|986|Africa|Middle Africa|
+Taiwan|TWN|Taipei|23568378|2020|35992|Asia|Eastern Asia|
+Tajikistan|TJK|Dushanbe|9321018|2019|142294|Asia|Central Asia|Republic of Tajikistan
+Tanzania|TZA|Dar es Salaam|58005463|2019|945786|Africa|Eastern Africa|United Republic of Tanzania
+Thailand|THA|Bangkok|69625582|2019|515729|Asia|South-Eastern Asia|Kingdom of Thailand
+Timor-Leste|TLS|Dili|1293119|2019|15021|Asia|South-Eastern Asia|Democratic Republic of Timor-Leste;East Timor
+Togo|TGO|Lomé|8082366|2019|57139|Africa|Western Africa|Togolese Republic
+Tonga|TON|Nuku'alofa|104494|2019|432|Oceania|Polynesia|
+Trinidad and Tobago|TTO|Port-of-Spain|1394973|2019|5102|North America|Caribbean|Republic of Trinidad and Tobago
+Tunisia|TUN|Tunis|11694719|2019|156658|Africa|Northern Africa|Republic of Tunisia
+Turkey|TUR|Ankara|83429615|2019|779809|Asia|Western Asia|Republic of Turkey;turkiye;türkiye
+Turkmenistan|TKM|Ashgabat|5942089|2019|470628|Asia|Central Asia|
+Turks and Caicos Is.|TCA||38191|2019|330|North America|Caribbean|
+Tuvalu|TUV|Funafuti|11646|2019|10|Oceania|Polynesia|
+U.S. Virgin Is.|VIR||106631|2019|316|North America|Caribbean|
+Uganda|UGA|Kampala|44269594|2019|242555|Africa|Eastern Africa|Republic of Uganda
+Ukraine|UKR|Kyiv|44385155|2019|570157|Europe|Eastern Europe|
+United Arab Emirates|ARE|Abu Dhabi|9770529|2019|71276|Asia|Western Asia|emirates;u.a.e;uae
+United Kingdom|GBR|London|66834405|2019|239611|Europe|Northern Europe|britain;great britain;u.k;uk;United Kingdom of Great Britain and Northern Ireland
+United States of America|USA|Washington, D.C.|328239523|2019|9439416|North America|Northern America|america;the states;u.s;u.s.a;united states;United States;us;usa
+Uruguay|URY|Montevideo|3461734|2019|177561|South America|South America|Oriental Republic of Uruguay
+Uzbekistan|UZB|Tashkent|33580650|2019|447371|Asia|Central Asia|Republic of Uzbekistan
+Vanuatu|VUT|Port Vila|299882|2019|11292|Oceania|Melanesia|Republic of Vanuatu
+Vatican|VAT|Vatican City|825|2019|1|Europe|Southern Europe|
+Venezuela|VEN|Caracas|28515829|2019|914317|South America|South America|Bolivarian Republic of Venezuela
+Vietnam|VNM|Hanoi|96462106|2019|328941|Asia|South-Eastern Asia|Socialist Republic of Vietnam
+W. Sahara|ESH||603253|2017|90794|Africa|Northern Africa|Sahrawi Arab Democratic Republic;Western Sahara
+Wallis and Futuna Is.|WLF||11558|2018|132|Oceania|Polynesia|
+Yemen|YEM|Sanaa|29161922|2019|454138|Asia|Western Asia|Republic of Yemen
+Zambia|ZMB|Lusaka|17861030|2019|755592|Africa|Eastern Africa|Republic of Zambia
+Zimbabwe|ZWE|Harare|14645468|2019|390184|Africa|Eastern Africa|Republic of Zimbabwe
+eSwatini|SWZ|Mbabane|1148130|2019|16992|Africa|Southern Africa|Kingdom of eSwatini;swaziland;Swaziland
+Åland|ALA||29884|2019|760|Europe|Northern Europe|
