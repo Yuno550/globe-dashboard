@@ -544,6 +544,9 @@ impl App {
                     if r.link.starts_with("https://") {
                         l.push((r.link.clone(), "STATION PAGE ↗".to_string()));
                     }
+                    // Public shortwave receivers anyone can tune in a browser.
+                    l.push(("https://www.receiverbook.de/map".to_string(), "OPENWEBRX RECEIVERS ↗".to_string()));
+                    l.push(("https://www.kiwisdr.com/".to_string(), "KIWISDR RECEIVERS ↗".to_string()));
                     l
                 },
                 ..Default::default()

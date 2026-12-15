@@ -201,7 +201,7 @@ impl Ui {
         }
         add(&tr, &row);
         // Second row: the Phase 3 drawers and the replay file.
-        let row2 = el("div", "btnrow", "");
+        let row2 = el("div", "tools", "");
         for (key, text) in [("passes", "PASSES"), ("dossiers", "DOSSIERS"), ("away", "WHILE AWAY")] {
             let b = el("button", "btn", text);
             b.set_attribute("data-key", key).ok();
@@ -221,7 +221,6 @@ impl Ui {
         file_input.set_class_name("hidden-file");
         add(&open, file_input.unchecked_ref());
         add(&row2, &open);
-        add(&tr, &row2);
         add(root, &tr);
 
         // Left: layers and sensor looks.
@@ -253,6 +252,8 @@ impl Ui {
 
         // Right: telemetry, sources, cyber and home.
         let right = el("div", "panel right", "");
+        add(&right, &el("div", "ptitle", "TOOLS"));
+        add(&right, &row2);
         add(&right, &el("div", "ptitle", "TELEMETRY"));
         let mut tele = BTreeMap::new();
         let grid = el("div", "tgrid", "");

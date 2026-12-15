@@ -161,6 +161,7 @@ jobs:
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events'] if not e['id'].startswith('sample')),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
+          for u in https://www.receiverbook.de/map https://www.kiwisdr.com/; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
           curl -sfD exp.h http://127.0.0.1:8791/api/export -o export.globe && grep -i content-disposition exp.h && python3 -c "import json;f=json.load(open('export.globe'));print('export', f['format'], len(f['data']['events']))"
           if python3 -c "import json,sys;sys.exit(0 if json.load(open('live.json'))['clouds'] else 1)"; then
             CT=$(curl -s http://127.0.0.1:8791/api/globe | jq -r '.clouds[-1] | floor'); curl -sfI http://127.0.0.1:8791/tex/clouds-$CT | grep -i "image/png"

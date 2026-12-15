@@ -15,12 +15,6 @@ pub const SERVERS: &[&str] =
 pub const PATH: &str = "/json/stations/search?has_geo_info=true&hidebroken=true&order=clickcount&reverse=true&limit=1500";
 pub const ABOUT: &str = "https://www.radio-browser.info/";
 
-/// Public receiver maps (links only; nothing is fetched from them).
-pub const RECEIVERS: &[(&str, &str)] = &[
-    ("OpenWebRX and other receivers (receiverbook.de)", "https://www.receiverbook.de/map"),
-    ("KiwiSDR public receivers", "https://www.kiwisdr.com/"),
-];
-
 pub fn parse(v: &Value) -> Vec<Radio> {
     v.as_array()
         .map(|l| {
@@ -69,6 +63,5 @@ mod tests {
         assert_eq!(r.len(), 2);
         assert_eq!(r[0].link, "https://www.wnyc.org/");
         assert!(r[1].link.is_empty(), "only https pages are linked");
-        assert!(RECEIVERS.iter().all(|(_, u)| u.starts_with("https://")));
     }
 }

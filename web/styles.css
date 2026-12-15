@@ -224,3 +224,7 @@ label.btn { cursor: pointer; }
 .chip.replay { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); color: var(--amber); border-color: rgba(255, 181, 71, 0.6); cursor: pointer; z-index: 6; }
 .chip.replay.hidden { display: none; }
 @media (max-width: 720px) { .timebar { bottom: 56px; } .trange { width: 120px; } }
+.tr .btnrow { max-width: 720px; flex-wrap: nowrap; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
+.tools .btn { padding: 4px 6px; font-size: 9px; letter-spacing: 0.14em; text-align: center; }
+@media (max-width: 1100px) { .tr .btnrow { flex-wrap: wrap; max-width: 420px; } .panel { top: 150px; } }
