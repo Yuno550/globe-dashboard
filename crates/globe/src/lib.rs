@@ -8,6 +8,7 @@ mod ground;
 mod labels;
 mod layers;
 mod mesh;
+mod models;
 mod motion;
 mod mvt;
 mod net;
@@ -369,6 +370,64 @@ impl App {
         let at = self.data.as_ref().map(|d| d.planes_at).unwrap_or(t);
         let to = motion::dead_reckon(pl.lat, pl.lon, pl.hdg, pl.speed_ms, (t - at) / 1000.0);
         self.glides.place(&pl.id, to, t)
+    }
+
+    /// Planes, ships and (opt-in) trains and buses near the close-up view, as 3D models.
+    fn model_objects(&self, t: f64) -> Vec<ground::Obj> {
+        let (Some(d), Some(c)) = (self.data.as_ref(), self.view.c3.as_ref()) else { return vec![] };
+        let (clat, clon) = (c.lat, c.lon);
+        let reach = (c.eye_height() * 6.0).clamp(8_000.0, 150_000.0) / 1000.0;
+        let near = |la: f64, lo: f64| distance_km(clat, clon, la, lo) <= reach;
+        let mut out = Vec::new();
+        if !self.off.contains("planes") {
+            for pl in &d.planes {
+                let (la, lo) = self.plane_pos(pl, t);
+                if near(la, lo) {
+                    let selected = self.sel_plane.as_deref() == Some(pl.id.as_str());
+                    out.push(ground::Obj {
+                        model: models::for_plane(),
+                        lat: la,
+                        lon: lo,
+                        alt: pl.alt_m.max(0.0),
+                        hdg: pl.hdg,
+                        len: 0.0,
+                        selected,
+                    });
+                }
+            }
+        }
+        if !self.off.contains("ships") {
+            for sh in d.ships.iter().filter(|s| near(s.lat, s.lon)) {
+                let hdg = if sh.hdg >= 0.0 && sh.hdg < 360.0 { sh.hdg } else { sh.cog };
+                let selected = self.sel_ship.as_deref() == Some(sh.id.as_str());
+                out.push(ground::Obj {
+                    model: models::for_ship(&sh.kind, &sh.name),
+                    lat: sh.lat,
+                    lon: sh.lon,
+                    alt: 0.0,
+                    hdg,
+                    len: 0.0,
+                    selected,
+                });
+            }
+        }
+        for v in d.vehicles.iter().filter(|v| near(v.lat, v.lon)) {
+            out.push(ground::Obj {
+                model: models::for_vehicle(&v.system),
+                lat: v.lat,
+                lon: v.lon,
+                alt: 2.0,
+                hdg: v.brg,
+                len: 0.0,
+                selected: false,
+            });
+        }
+        // Nearest first, and only so many, to keep the frame rate up.
+        out.sort_by(|a, b| {
+            distance_km(clat, clon, a.lat, a.lon).partial_cmp(&distance_km(clat, clon, b.lat, b.lon)).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        out.truncate(150);
+        out
     }
 
     fn miles(&self) -> bool {
@@ -1425,12 +1484,13 @@ impl App {
         let dpr = self.dpr;
         let three_d = self.view.is_3d() && self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d);
         self.attrib.class_list().toggle_with_force("hidden", !three_d).ok();
+        let objs = if three_d { self.model_objects(clock) } else { vec![] };
         if three_d {
             if let (Some(gr), Some(c)) = (self.ground.as_mut(), self.view.c3.as_ref()) {
                 let mut c = c.clone();
                 c.resize(self.view.w * dpr, self.view.h * dpr);
                 let (day, night) = self.earth.as_ref().map(|g| (g.day_texture(), g.night_texture())).unwrap_or((None, None));
-                gr.draw(&c, self.gl_canvas.width(), self.gl_canvas.height(), sun, day, night, self.mode as i32, clock / 1000.0);
+                gr.draw(&c, self.gl_canvas.width(), self.gl_canvas.height(), sun, day, night, self.mode as i32, clock / 1000.0, &objs);
             }
         } else if let Some(g) = &self.earth {
             let v = &self.view;

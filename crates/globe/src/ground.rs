@@ -187,6 +187,57 @@ void main() {
 }
 "#;
 
+const MDL_VERT: &str = r#"#version 300 es
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec3 a_n;
+layout(location = 2) in vec3 a_c;
+uniform mat4 u_mvp;
+uniform mat4 u_mv;
+uniform mat4 u_model;
+out vec3 v_n;
+out vec3 v_c;
+out float v_dist;
+void main() {
+  v_n = mat3(u_model) * a_n;
+  v_c = a_c;
+  v_dist = length((u_mv * vec4(a_pos, 1.0)).xyz);
+  gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+"#;
+
+const MDL_FRAG: &str = r#"
+in vec3 v_n;
+in vec3 v_c;
+in float v_dist;
+uniform vec3 u_sunl;
+uniform float u_day;
+uniform vec3 u_fog;
+uniform float u_fogd;
+uniform vec3 u_glow;
+out vec4 o;
+void main() {
+  vec3 n = normalize(v_n);
+  float lit = 0.4 + 0.65 * abs(dot(n, u_sunl));
+  vec3 col = v_c * mix(0.22, lit, u_day) + u_glow * (1.0 - u_day) * 0.35;
+  col = mix(col, u_fog, 1.0 - exp(-v_dist / u_fogd));
+  o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+}
+"#;
+
+/// A vehicle to draw as a 3D model in the close-up view.
+pub struct Obj {
+    pub model: &'static str,
+    pub lat: f64,
+    pub lon: f64,
+    /// Metres above sea level.
+    pub alt: f64,
+    /// Degrees clockwise from north.
+    pub hdg: f64,
+    /// Length to draw it at, in metres (life size); 0 keeps the built size.
+    pub len: f64,
+    pub selected: bool,
+}
+
 struct Prog {
     p: WebGlProgram,
     u: HashMap<&'static str, WebGlUniformLocation>,
@@ -238,6 +289,10 @@ pub struct Ground {
     sky: Prog,
     tile: Prog,
     bld: Prog,
+    mdl: Prog,
+    models: HashMap<&'static str, (Mesh, f32, f32)>,
+    model_inbox: Rc<RefCell<Vec<(&'static str, crate::models::Model)>>>,
+    model_wanted: HashSet<&'static str>,
     empty: WebGlVertexArrayObject,
     tiles: HashMap<Key, Tile>,
     inbox: Rc<RefCell<Vec<Loaded>>>,
@@ -278,12 +333,22 @@ impl Ground {
             &names(&["u_mvp", "u_mv", "u_model", "u_tex", "u_sunl", "u_day", "u_fog", "u_fogd"]),
         )?;
         let bld = Prog::new(&gl, BLD_VERT, &frag(BLD_FRAG), &names(&["u_mvp", "u_mv", "u_model", "u_sunl", "u_day", "u_fog", "u_fogd"]))?;
+        let mdl = Prog::new(
+            &gl,
+            MDL_VERT,
+            &frag(MDL_FRAG),
+            &names(&["u_mvp", "u_mv", "u_model", "u_sunl", "u_day", "u_fog", "u_fogd", "u_glow"]),
+        )?;
         let empty = gl.create_vertex_array().ok_or("no vertex array")?;
         Ok(Ground {
             gl,
             sky,
             tile,
             bld,
+            mdl,
+            models: HashMap::new(),
+            model_inbox: Rc::new(RefCell::new(Vec::new())),
+            model_wanted: HashSet::new(),
             empty,
             tiles: HashMap::new(),
             inbox: Rc::new(RefCell::new(Vec::new())),
@@ -372,6 +437,75 @@ impl Ground {
         self.tiles.insert(l.key, Tile { frame: l.frame, ground, tex, bld, used: self.tick });
     }
 
+    /// Vehicles as 3D models, life size but never smaller than a few pixels,
+    /// so a plane far below still reads as a plane.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_models(&mut self, cam: &Cam3, objs: &[Obj], sunl: [f32; 3], dayk: f32, fog: [f32; 3], fogd: f32, mode: i32, time_s: f64) {
+        let arrived: Vec<(&'static str, crate::models::Model)> = self.model_inbox.borrow_mut().drain(..).collect();
+        for (name, m) in arrived {
+            if let Some(mesh) = self.mesh(&m.data, Some(&m.idx), &[(0, 3), (1, 3), (2, 3)], crate::models::STRIDE) {
+                self.models.insert(name, (mesh, m.length(), -m.lo[1]));
+            }
+        }
+        if objs.is_empty() {
+            return;
+        }
+        let gl = &self.gl;
+        gl.clear(GL::DEPTH_BUFFER_BIT);
+        let p = &self.mdl;
+        gl.use_program(Some(&p.p));
+        gl.uniform3f(p.at("u_sunl"), sunl[0], sunl[1], sunl[2]);
+        gl.uniform1f(p.at("u_day"), dayk);
+        gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
+        gl.uniform1f(p.at("u_fogd"), fogd);
+        gl.uniform1i(p.at("u_mode"), mode);
+        gl.uniform1f(p.at("u_time"), time_s as f32);
+        let eye = cam.eye_world();
+        let px = cam.m_per_px().max(0.01);
+        for o in objs {
+            let Some((mesh, built, _)) = self.models.get(o.model) else {
+                if self.model_wanted.insert(o.model) {
+                    let (inbox, name) = (self.model_inbox.clone(), o.model);
+                    wasm_bindgen_futures::spawn_local(async move {
+                        match net::get_bytes(&format!("/models/{name}.gmesh")).await.map(|b| crate::models::parse(&b)) {
+                            Ok(Some(m)) => inbox.borrow_mut().push((name, m)),
+                            Ok(None) => web_sys::console::warn_1(&format!("model {name}: unreadable file").into()),
+                            Err(e) => web_sys::console::warn_1(&format!("model {name}: {e}").into()),
+                        }
+                    });
+                }
+                continue;
+            };
+            let built = (*built as f64).max(0.1);
+            let want = if o.len > 0.0 { o.len } else { built };
+            // Pixels per metre where the vehicle is, roughly: m_per_px grows with distance.
+            let pos = crate::cam3::ecef(o.lat, o.lon, o.alt);
+            let d = crate::cam3::sub(pos, eye);
+            let dist = globe_core::geo::dot(d, d).sqrt();
+            let near = cam.eye_height().max(50.0);
+            let m_px = px * (dist / near).max(1.0);
+            let min_px = if o.selected { 46.0 } else { 26.0 };
+            let s = want.max(m_px * min_px) / built;
+            let (e, n, u) = crate::cam3::basis(o.lat, o.lon);
+            let frame = Frame { o: pos, e, n, u };
+            // Model axes (glTF: y up, nose toward -x) into east-north-up.
+            let h = o.hdg * globe_core::geo::RAD;
+            let fwd = [h.sin(), h.cos(), 0.0];
+            let side = [-fwd[1], fwd[0], 0.0]; // -(fwd x up)
+            let rot: M4 = [-fwd[0] * s, -fwd[1] * s, 0.0, 0.0, 0.0, 0.0, s, 0.0, side[0] * s, side[1] * s, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+            let model = m4_mul(&frame.to(&cam.frame), &rot);
+            let mv = m4_mul(&cam.view, &model);
+            let mvp = m4_mul(&cam.proj, &mv);
+            gl.uniform_matrix4fv_with_f32_array(p.at("u_mvp"), false, &to_f32(&mvp));
+            gl.uniform_matrix4fv_with_f32_array(p.at("u_mv"), false, &to_f32(&mv));
+            gl.uniform_matrix4fv_with_f32_array(p.at("u_model"), false, &to_f32(&model));
+            let g = if o.selected { [0.2f32, 0.86, 1.0] } else { [0.0, 0.0, 0.0] };
+            gl.uniform3f(p.at("u_glow"), g[0], g[1], g[2]);
+            gl.bind_vertex_array(Some(&mesh.vao));
+            gl.draw_elements_with_i32(GL::TRIANGLES, mesh.count, GL::UNSIGNED_INT, 0);
+        }
+    }
+
     fn free(&self, t: Tile) {
         self.drop_mesh(&t.ground);
         if let Some(b) = &t.bld {
@@ -392,6 +526,7 @@ impl Ground {
         night: Option<&WebGlTexture>,
         mode: i32,
         time_s: f64,
+        objs: &[Obj],
     ) {
         self.tick += 1;
         let arrived: Vec<Loaded> = self.inbox.borrow_mut().drain(..).collect();
@@ -521,6 +656,8 @@ impl Ground {
                 }
             }
         }
+        self.draw_models(cam, objs, sunl, dayk, fog, fogd, mode, time_s);
+        let gl = &self.gl;
         gl.disable(GL::DEPTH_TEST);
         gl.bind_vertex_array(Some(&self.empty));
         self.shown = (drawn, wanted.len());

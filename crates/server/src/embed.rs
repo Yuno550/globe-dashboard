@@ -48,7 +48,7 @@ pub async fn serve(path: &str, dir: Option<&Path>) -> Response {
     let mut res = Response::new(Body::from(bytes));
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type(&p)));
-    let cache = if p.starts_with("data/") { "max-age=86400" } else { "no-cache" };
+    let cache = if p.starts_with("data/") || p.starts_with("models/") { "max-age=86400" } else { "no-cache" };
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     res
 }
