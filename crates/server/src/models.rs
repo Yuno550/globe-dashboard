@@ -299,7 +299,7 @@ const PARAKEET_LANGS: &[&str] = &[
 
 /// The suggested speech model for this computer's memory and the browser's language.
 pub fn recommend(ram_gb: f64, lang: &str) -> &'static str {
-    let lang = lang.split(['-', '_']).next().unwrap_or("en").to_lowercase();
+    let lang = lang.split(['-', '_']).next().filter(|l| !l.is_empty()).unwrap_or("en").to_lowercase();
     // Languages Parakeet doesn't cover use the browser's speech (it asks first).
     if !PARAKEET_LANGS.contains(&lang.as_str()) {
         "browser"
@@ -366,6 +366,7 @@ mod tests {
         assert_eq!(recommend(4.0, "en-US"), "moonshine");
         assert_eq!(recommend(4.0, "de-DE"), "parakeet");
         assert_eq!(recommend(16.0, "ja"), "browser");
+        assert_eq!(recommend(16.0, ""), "parakeet");
     }
 
     #[test]
