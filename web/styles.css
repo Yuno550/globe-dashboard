@@ -184,6 +184,7 @@ canvas.overlay:active { cursor: grabbing; }
 pre.raw { margin: 10px 0 0; max-height: 34vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 10px/1.45 var(--mono); letter-spacing: 0; color: var(--text); background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); padding: 8px; user-select: text; }
 .siderow.k-breach { border-left-color: var(--amber); }
 .siderow.k-secnews { border-left-style: dashed; }
+.siderow.k-unusual { border-left-color: var(--cyan, #5ee0ff); border-left-width: 3px; }
 .cfoot { font-size: 9px; color: var(--dim); letter-spacing: 0.04em; margin-top: 4px; }
 .mbox.wide { width: min(820px, 96vw); }
 .health .ptitle { margin-top: 14px; }

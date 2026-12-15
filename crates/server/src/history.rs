@@ -7,11 +7,15 @@ use std::path::Path;
 pub const EVERY_MS: u64 = 5 * 60_000;
 
 pub fn load(path: &Path) -> History {
+    load_json(path)
+}
+
+pub fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
     std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 /// Writes the file through a temporary copy so a crash never leaves half a file.
-pub async fn save(path: &Path, h: &History) {
+pub async fn save<T: serde::Serialize>(path: &Path, h: &T) {
     let Ok(b) = serde_json::to_vec(h) else { return };
     if let Some(dir) = path.parent() {
         let _ = tokio::fs::create_dir_all(dir).await;

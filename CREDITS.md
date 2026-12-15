@@ -86,17 +86,46 @@ Ground height in the close-up 3D view comes from these, as listed by Tilezen:
 - © Environment Agency copyright and/or database right 2015, Open Government Licence v3
 - ArcticDEM: DEMs created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691 and 1542736
 
+## Voice and the Ask box (Phase 5, in the full download only)
+
+None of these come with the program. Each one downloads only when you press
+DOWNLOAD in the Voice and Ask panel, from the exact file version listed, and
+is checked against its SHA-256 fingerprint before use. DELETE removes it.
+
+| What | Source | License | On by default |
+|---|---|---|---|
+| Speech to text (default) | [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), ONNX int8 copy by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Download on request |
+| Speech to text, English on low memory | [Moonshine base](https://huggingface.co/moonshine-ai/moonshine) by Moonshine AI (formerly Useful Sensors) | [MIT](https://huggingface.co/moonshine-ai/moonshine) | Download on request |
+| Speech to text, other languages | [Whisper small](https://github.com/openai/whisper) (OpenAI), ggml copy from [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) | [MIT](https://github.com/openai/whisper/blob/main/LICENSE) | Download on request |
+| Browser speech fallback | Your browser's own speech service | Your browser's terms. Chrome sends audio to Google and Safari to Apple; the app asks before using it. | Only after you agree |
+| Read-aloud answers | Your browser's own voices (speechSynthesis) | Built into the browser | Yes |
+| Ask box model | [Qwen3 1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) by the Qwen team, Alibaba Cloud | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) | No. Ask box is off until you turn it on, and the model downloads only on request |
+| Country facts for the Ask box | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) admin-0 countries (population, GDP estimate, capital, continent, with the year the figure is from) | Public domain | Yes (bundled) |
+| Unusual activity flags | Counted on your computer from the feeds above (30-day baselines) | Nothing new | Yes |
+
+Left out on purpose: **Kokoro-82M** offline voices. The model itself is
+Apache-2.0, but its text-to-sound step falls back to
+[eSpeak NG](https://github.com/espeak-ng/espeak-ng), which is GPL-3.0
+([Debian's copyright record](https://metadata.ftp-master.debian.org/changelogs/main/e/espeak-ng/stable_copyright)),
+and the Kokoro author says the same in
+[this discussion](https://huggingface.co/hexgrad/Kokoro-82M/discussions/50).
+Building it in would put the whole program under GPL terms, so the browser's
+own voices are used instead.
+
 ## Rust libraries
 
 The program is built from open-source crates under MIT or Apache-2.0, including
 axum, tokio, reqwest (rustls), serde, serde_json, chrono, sgp4, rust-embed (MIT),
-zip, netcdf-reader (MIT or Apache-2.0),
-wasm-bindgen, js-sys and web-sys.
+zip, netcdf-reader (MIT or Apache-2.0), sha2,
+wasm-bindgen, js-sys and web-sys. The full download adds
+[transcribe-rs](https://crates.io/crates/transcribe-rs) (MIT), which runs the
+speech models through ONNX Runtime (MIT) and whisper.cpp (MIT),
+[llama-cpp-2](https://crates.io/crates/llama-cpp-2) (MIT or Apache-2.0) around
+llama.cpp (MIT), and sysinfo (MIT) for the memory check.
 
 ## Planned for later phases
 
 | What | Source | License or terms | On by default |
 |---|---|---|---|
 | Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin (not built yet) |
-| Speech to text | NVIDIA Parakeet | CC BY 4.0 | Yes |
 | Sharper imagery | Esri, Google, Cesium | Their own terms | No, opt-in plugin |

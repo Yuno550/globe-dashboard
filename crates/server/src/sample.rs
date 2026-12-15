@@ -45,18 +45,32 @@ pub fn build(home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
     let mut wx = ev("home", "weather", "weather", 0, "Partly cloudy, 41°F", &home.name, home.lat, home.lon, 10.0, now);
     wx.home = true;
     events.insert(0, wx);
-    let side = vec![SideItem {
-        id: "sample-cyber".into(),
-        kind: "cyber".into(),
-        level: 2,
-        title: "Sample: a web server bug is being used in attacks".into(),
-        sub: "Patch due in 3 weeks".into(),
-        t: now - 3_600_000.0,
-        source: SRC.into(),
-        fetched_at: now,
-        sample: true,
-        ..Default::default()
-    }];
+    let side = vec![
+        SideItem {
+            id: "sample-cyber".into(),
+            kind: "cyber".into(),
+            level: 2,
+            title: "Sample: a web server bug is being used in attacks".into(),
+            sub: "Patch due in 3 weeks".into(),
+            t: now - 3_600_000.0,
+            source: SRC.into(),
+            fetched_at: now,
+            sample: true,
+            ..Default::default()
+        },
+        SideItem {
+            id: "sample-unusual".into(),
+            kind: "unusual".into(),
+            level: 2,
+            title: "Sample: Unusual activity: 9 earthquakes near Hokkaido, Japan today".into(),
+            sub: "Usually about 2 a day (last 30 days)".into(),
+            t: now - 600_000.0,
+            source: SRC.into(),
+            fetched_at: now,
+            sample: true,
+            ..Default::default()
+        },
+    ];
     let mut data = GlobeData { generated_at: now, demo: true, home: home.clone(), side, textures, ..Default::default() };
     data.sources.insert(
         "sample".into(),

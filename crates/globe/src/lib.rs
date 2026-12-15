@@ -350,6 +350,10 @@ impl App {
         self.sel_misc = None;
         let tracking = self.target == Some(Target::Event(e.id.clone()));
         self.ui.show_event(&e, now(), tracking);
+        if self.gate.tuning.opened(&e.kind) {
+            self.note(&format!("{} ALERTS ARE BACK TO NORMAL.", e.kind.to_uppercase()));
+        }
+        self.save_tuning();
         if fly {
             let z = self.view.zoom.max(2.2);
             self.fly_to(e.lat, e.lon, z);
@@ -902,6 +906,10 @@ impl App {
     fn note(&mut self, text: &str) {
         let t = self.ui.note_toast(text);
         self.toasts.push((t, now() + 3500.0));
+    }
+
+    fn save_tuning(&self) {
+        storage_set("gd_tuning", &self.gate.tuning.to_text());
     }
 
     fn push_toast(&mut self, id: &str) {
@@ -1694,6 +1702,13 @@ impl App {
         while i < self.toasts.len() {
             if self.toasts[i].1 < clock {
                 let (el, _) = self.toasts.remove(i);
+                // An alert that went by without a click teaches the tuning.
+                if let (Some(kind), None) = (el.get_attribute("data-kind"), el.get_attribute("data-opened")) {
+                    if self.gate.tuning.ignored(&kind) {
+                        self.note(&format!("FEWER {} ALERTS NOW: THE LAST FEW WENT UNOPENED. OPEN ONE TO UNDO.", kind.to_uppercase()));
+                    }
+                    self.save_tuning();
+                }
                 el.remove();
             } else {
                 i += 1;
@@ -2232,6 +2247,11 @@ fn wire(app: &Rc<RefCell<App>>) {
                 let refs: Vec<&Event> = items.iter().collect();
                 s.ui.show_list("NEW WHILE YOU WATCHED", &refs, now());
             } else {
+                if let Some(t) =
+                    ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()).and_then(|t| t.closest(".toast").ok().flatten())
+                {
+                    t.set_attribute("data-opened", "1").ok();
+                }
                 s.select(&id, true);
             }
             return;
@@ -2530,7 +2550,11 @@ pub fn start() -> Result<(), JsValue> {
         pending_inspect: sh.inspect.clone(),
         pending_near: sh.near,
         rotating: false,
-        gate: Gate::new(),
+        gate: {
+            let mut g = Gate::new();
+            g.tuning = globe_core::alerts::Tuning::parse(&storage_get("gd_tuning").unwrap_or_default());
+            g
+        },
         primed: false,
         quiet,
         hits: vec![],

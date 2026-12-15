@@ -44,6 +44,7 @@ struct App {
     started: f64,
     history: Mutex<history::History>,
     tiles: Arc<tiles::Tiles>,
+    baselines: Mutex<globe_core::baseline::Baselines>,
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -72,6 +73,7 @@ async fn main() {
         started: util::now_ms(),
         history: Mutex::new(hist),
         tiles: tiles.clone(),
+        baselines: Mutex::new(if cfg.demo { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
     });
 
     if !cfg.demo {
@@ -196,6 +198,12 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
         data.clouds = gibs::cloud_ready(&app.cfg);
     }
     data.city3d = app.tiles.on;
+    if !data.demo {
+        let now = util::now_ms();
+        if let Ok(b) = app.baselines.lock() {
+            data.side.extend(b.unusual().iter().map(|u| u.to_side(now, false)));
+        }
+    }
     data
 }
 
@@ -217,6 +225,13 @@ async fn history_loop(app: Arc<App>, path: std::path::PathBuf) {
             });
             if let Some(h) = copy {
                 history::save(&path, &h).await;
+            }
+            let base = app.baselines.lock().ok().map(|mut b| {
+                b.add(&d.events, util::now_ms());
+                b.clone()
+            });
+            if let Some(b) = base {
+                history::save(&path.with_file_name("baselines.json"), &b).await;
             }
         }
         tokio::time::sleep(std::time::Duration::from_millis(history::EVERY_MS)).await;

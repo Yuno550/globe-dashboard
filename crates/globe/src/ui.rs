@@ -646,6 +646,7 @@ impl Ui {
     pub fn toast(&self, e: &Event, now: f64) -> HtmlElement {
         let t = el("button", &format!("toast {}", e.mood), "");
         t.set_attribute("data-id", &e.id).ok();
+        t.set_attribute("data-kind", &e.kind).ok();
         add(&t, &el("div", "tkind", &format!("{} · {}", e.kind.to_uppercase(), fmt::level_word(e.level))));
         add(&t, &el("div", "ttitle", &e.title));
         if !e.place.is_empty() {
@@ -1020,6 +1021,19 @@ impl Ui {
             ("Bug scores", NVD_NOTICE, "https://nvd.nist.gov/developers/terms-of-use"),
             ("Breaches", "Have I Been Pwned (CC BY 4.0)", "https://haveibeenpwned.com/"),
             ("Security news, headlines", "Each publisher's own RSS feed; every item links to its article", ""),
+            ("Clouds over time", "GOES-East, GOES-West, Himawari infrared through NASA GIBS (no restrictions)", "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy"),
+            ("Ships (Baltic)", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/terms-of-service/"),
+            ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
+            ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
+            ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
+            ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),
+            ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
+            ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),
+            ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
+            ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
+            ("Country facts", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
+            ("Speech to text (download on request)", "NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0); Moonshine base (MIT); Whisper small (MIT)", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Ask box model (off, download on request)", "Qwen3 1.7B by the Qwen team (Apache-2.0)", "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF"),
             ("Fonts", "Your system's monospace font", ""),
         ];
         let t = el("div", "ctable", "");

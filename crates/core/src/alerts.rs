@@ -6,9 +6,13 @@
 //! - After that: only new items at level 2 or more (weather needs level 3),
 //!   at most one every two minutes. The rest fold into one "N more" card.
 //! - Quiet mode pops nothing and only counts.
+//! - Tuning from local use: a kind of alert that pops five times in a row
+//!   without being opened needs one level more to pop; ten times, two levels.
+//!   Opening one of that kind undoes it. Tuning only ever makes alerts
+//!   rarer, so it stays inside the caps above.
 
 use crate::model::Event;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 pub const GAP_MS: f64 = 120_000.0;
 pub const OPENING_MAX: usize = 3;
@@ -19,10 +23,81 @@ fn rank(a: &Event, b: &Event) -> std::cmp::Ordering {
 
 /// Whether a new item is loud enough to pop on its own.
 pub fn qualifies(e: &Event) -> bool {
-    if e.kind == "weather" {
-        e.level >= 3
+    e.level >= base_level(&e.kind)
+}
+
+fn base_level(kind: &str) -> u8 {
+    if kind == "weather" {
+        3
     } else {
-        e.level >= 2
+        2
+    }
+}
+
+/// How many pops in a row went unopened, per kind of alert. Kept on this
+/// computer only (the page saves it as text).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Tuning {
+    ignored: BTreeMap<String, u32>,
+}
+
+const TUNING_KINDS_MAX: usize = 32;
+
+impl Tuning {
+    /// Reads `kind|count` lines; anything else is skipped.
+    pub fn parse(text: &str) -> Self {
+        let mut t = Self::default();
+        for line in text.lines().take(TUNING_KINDS_MAX) {
+            let mut it = line.split('|');
+            let (Some(k), Some(n)) = (it.next(), it.next()) else { continue };
+            let k: String = k.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(24).collect();
+            if let (false, Ok(n)) = (k.is_empty(), n.trim().parse::<u32>()) {
+                t.ignored.insert(k, n.min(99));
+            }
+        }
+        t
+    }
+
+    pub fn to_text(&self) -> String {
+        self.ignored.iter().filter(|(_, n)| **n > 0).map(|(k, n)| format!("{k}|{n}\n")).collect()
+    }
+
+    /// Extra levels this kind needs before it pops (0, 1 or 2).
+    pub fn extra(&self, kind: &str) -> u8 {
+        match self.ignored.get(kind).copied().unwrap_or(0) {
+            n if n >= 10 => 2,
+            n if n >= 5 => 1,
+            _ => 0,
+        }
+    }
+
+    /// An alert of this kind went by without being opened. Returns true when
+    /// that just made the kind quieter, so the page can say so once.
+    pub fn ignored(&mut self, kind: &str) -> bool {
+        if kind.is_empty() || (!self.ignored.contains_key(kind) && self.ignored.len() >= TUNING_KINDS_MAX) {
+            return false;
+        }
+        let before = self.extra(kind);
+        let n = self.ignored.entry(kind.to_string()).or_insert(0);
+        *n = (*n + 1).min(99);
+        self.extra(kind) > before
+    }
+
+    /// Something of this kind was opened: back to the normal level. Returns
+    /// true when it had been quieter.
+    pub fn opened(&mut self, kind: &str) -> bool {
+        let was = self.extra(kind) > 0;
+        self.ignored.remove(kind);
+        was
+    }
+
+    /// Kinds that are quieter than normal, with their extra levels.
+    pub fn quieter(&self) -> Vec<(String, u8)> {
+        self.ignored.keys().map(|k| (k.clone(), self.extra(k))).filter(|(_, x)| *x > 0).collect()
+    }
+
+    pub fn qualifies(&self, e: &Event) -> bool {
+        e.level >= base_level(&e.kind).saturating_add(self.extra(&e.kind))
     }
 }
 
@@ -50,11 +125,13 @@ pub struct Gate {
     last_pop: f64,
     /// New loud items that didn't get their own pop.
     pub folded: Vec<String>,
+    /// Learned from what gets opened and what goes by unopened.
+    pub tuning: Tuning,
 }
 
 impl Gate {
     pub fn new() -> Self {
-        Self { seen: HashSet::new(), last_pop: f64::NEG_INFINITY, folded: Vec::new() }
+        Self { seen: HashSet::new(), last_pop: f64::NEG_INFINITY, folded: Vec::new(), tuning: Tuning::default() }
     }
 
     /// Marks everything on screen as seen, so only later items can pop.
@@ -67,7 +144,7 @@ impl Gate {
 
     /// Called after each refresh. Returns the one id to pop now, if any.
     pub fn offer(&mut self, events: &[Event], now_ms: f64, quiet: bool) -> Option<String> {
-        let mut fresh: Vec<&Event> = events.iter().filter(|e| !self.seen.contains(&e.id) && qualifies(e)).collect();
+        let mut fresh: Vec<&Event> = events.iter().filter(|e| !self.seen.contains(&e.id) && self.tuning.qualifies(e)).collect();
         for e in events {
             self.seen.insert(e.id.clone());
         }
@@ -148,5 +225,53 @@ mod tests {
         assert_eq!(gate.folded.len(), 2);
         gate.clear_folded();
         assert!(gate.folded.is_empty());
+    }
+
+    #[test]
+    fn tuning_only_makes_alerts_rarer_and_opening_undoes_it() {
+        let mut t = Tuning::default();
+        let storm = ev("s", "storm", "bad", 2, 1.0);
+        assert!(t.qualifies(&storm));
+        for i in 0..4 {
+            assert!(!t.ignored("storm"), "{i}");
+        }
+        assert!(t.ignored("storm"), "fifth unopened pop makes storms quieter");
+        assert!(!t.qualifies(&storm));
+        assert!(t.qualifies(&ev("s2", "storm", "bad", 3, 1.0)));
+        for _ in 0..5 {
+            t.ignored("storm");
+        }
+        assert_eq!(t.extra("storm"), 2);
+        // Never quieter than two levels, and other kinds are untouched.
+        for _ in 0..50 {
+            t.ignored("storm");
+        }
+        assert_eq!(t.extra("storm"), 2);
+        assert!(t.qualifies(&ev("q", "quake", "bad", 2, 1.0)));
+        let back = Tuning::parse(&t.to_text());
+        assert_eq!(back, t);
+        assert!(t.opened("storm"));
+        assert!(t.qualifies(&storm));
+        assert_eq!(t.to_text(), "");
+    }
+
+    #[test]
+    fn tuning_text_is_cleaned() {
+        let t = Tuning::parse("storm|7\n<b>x</b>|3\nbad line\nquake|nope\n");
+        assert_eq!(t.extra("storm"), 1);
+        assert_eq!(t.quieter(), vec![("storm".to_string(), 1)]);
+        assert_eq!(t.extra("bxb"), 0);
+    }
+
+    #[test]
+    fn gate_uses_tuning() {
+        let mut gate = Gate::new();
+        gate.prime(&[], 0.0);
+        for _ in 0..5 {
+            gate.tuning.ignored("news");
+        }
+        let evs = vec![ev("n", "news", "bad", 2, 1.0)];
+        assert_eq!(gate.offer(&evs, 1e9, false), None);
+        assert!(gate.folded.is_empty(), "too quiet to pop is not folded either");
     }
 }
