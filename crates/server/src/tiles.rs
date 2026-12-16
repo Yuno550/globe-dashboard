@@ -33,6 +33,20 @@ pub const GROUND_MAX_Z: u32 = 8;
 /// Most tiles kept on disk for each kind; the oldest go first.
 const KEEP: usize = 6000;
 
+/// Holds a tile's place in the busy set and frees it however the fetch ends.
+struct Claim<'a> {
+    set: &'a Mutex<HashSet<(u8, u32, u32, u32)>>,
+    key: (u8, u32, u32, u32),
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut b) = self.set.lock() {
+            b.remove(&self.key);
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
     Terrain,
@@ -235,28 +249,24 @@ impl Tiles {
             return Err(format!("source resting after a failure, saved tiles only: {why}"));
         }
         let key = (kind as u8, z, x, y);
-        // Someone is already fetching it (often the fetch-ahead): wait for that copy.
-        if self.busy.lock().map(|b| b.contains(&key)).unwrap_or(false) {
-            for _ in 0..120 {
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                if let Ok(b) = tokio::fs::read(&p).await {
-                    return Ok(b);
-                }
-                if !self.busy.lock().map(|b| b.contains(&key)).unwrap_or(false) {
-                    break;
-                }
+        // Claim the tile in one step, so a visible request and the fetch-ahead never
+        // both fetch it. Whoever finds it claimed waits for that copy on disk.
+        let mut tries = 0;
+        while !self.busy.lock().map(|mut b| b.insert(key)).unwrap_or(true) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            if let Ok(b) = tokio::fs::read(&p).await {
+                return Ok(b);
+            }
+            tries += 1;
+            if tries >= 120 {
+                return Err("still waiting for this tile; try again".into());
             }
         }
-        if let Ok(mut b) = self.busy.lock() {
-            b.insert(key);
-        }
+        let _claim = Claim { set: &self.busy, key };
         let body = {
             let _permit = self.gates[i].acquire().await.map_err(|_| "busy")?;
             self.fetch(kind, z, x, y).await
         };
-        if let Ok(mut b) = self.busy.lock() {
-            b.remove(&key);
-        }
         if let Ok(mut d) = self.down.lock() {
             match &body {
                 Err(e) if means_down(e) => {
