@@ -622,13 +622,13 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
 .hud-root.mix .mixfeeds, .hud-root.mix .mixbrand .clock { white-space: nowrap; }
 
 /* Keep alerts and the picked-item card clear of the zoom rail. */
-.hud-root.calm.mix .toasts { right: 112px; }
+.hud-root.calm.mix .toasts, .hud-root.calm.mix .panel.right ~ .toasts { right: 112px; }
 .hud-root.calm.mix .card { right: 112px; }
 @media (max-width: 1100px) {
-  .hud-root.calm.mix .toasts, .hud-root.calm.mix .card { right: 92px; }
+  .hud-root.calm.mix .toasts, .hud-root.calm.mix .panel.right ~ .toasts, .hud-root.calm.mix .card { right: 92px; }
 }
 @media (max-width: 900px) {
-  .hud-root.calm.mix .toasts { right: 20px; }
+  .hud-root.calm.mix .toasts, .hud-root.calm.mix .panel.right ~ .toasts { right: 20px; }
   .hud-root.calm.mix .card { right: 14px; }
 }
 /* A darker shade behind the big number. */
@@ -652,3 +652,5 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
   .hud-root.mix .mixdock { animation: mixUp .7s .25s cubic-bezier(.2, .8, .2, 1) both; }
   .hud-root.mix .rail { animation: mixFade .8s .4s ease both; }
 }
+/* The Info panel has its own alert list, so the pop-up alerts step aside while it's open. */
+.hud-root.calm.mix .panel.right:not(.shut) ~ .toasts { display: none; }

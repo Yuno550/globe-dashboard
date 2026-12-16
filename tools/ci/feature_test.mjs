@@ -298,6 +298,23 @@ await check('Inspect a plane from a link', async () => {
   if (await shown('.card')) throw new Error('card did not close');
 });
 
+await check('Card and alerts keep clear of the zoom rail', async () => {
+  const hits = await page.evaluate(() => {
+    const r = document.querySelector('.rail')?.getBoundingClientRect();
+    if (!r) return 'no rail';
+    const out = [];
+    for (const sel of ['.card', '.toasts > *']) {
+      for (const e of document.querySelectorAll(sel)) {
+        if (e.classList.contains('hidden') || !e.getClientRects().length) continue;
+        const b = e.getBoundingClientRect();
+        if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) out.push(sel);
+      }
+    }
+    return out.join(', ');
+  });
+  if (hits) throw new Error('overlaps: ' + hits);
+});
+
 await check('Saved file download works', async () => {
   const s = await page.evaluate(async () => (await fetch('/api/export')).status);
   if (s !== 200) throw new Error('status ' + s);
