@@ -68,6 +68,7 @@ jobs:
           curl -sfI http://127.0.0.1:8790/pkg/globe_bg.wasm | grep -i "application/wasm"
           curl -sf http://127.0.0.1:8790/data/countries.txt | head -3
           curl -sf http://127.0.0.1:8790/api/globe > demo.json
+          python3 -c 'import json; assert json.load(open("demo.json"))["city3d"] is True, "3D close-ups work in the demo"'
           curl -sfD raw.h http://127.0.0.1:8790/api/raw/sample-q1 > raw.txt
           grep -i "text/plain" raw.h
           head -5 raw.txt

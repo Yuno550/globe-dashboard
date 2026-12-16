@@ -60,6 +60,8 @@ pub struct Config {
     pub floods: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
+    /// A first close-up of a new spot also fetches the tiles around it (FETCH_AHEAD).
+    pub fetch_ahead: bool,
     /// Optional NVD key from nvd.nist.gov; raises its rate limit.
     pub nvd_key: String,
     pub open_browser: bool,
@@ -196,6 +198,7 @@ impl Config {
             clouds: flag("CLOUDS", true),
             floods: flag("FLOODS", true),
             city3d: flag("CITY_3D", true),
+            fetch_ahead: flag("FETCH_AHEAD", true),
             osm: flag("OSM_PLACES", true),
             subway: flag("NYC_SUBWAY", false),
             buses: flag("BOSTON_BUSES", false),

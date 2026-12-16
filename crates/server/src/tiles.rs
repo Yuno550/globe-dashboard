@@ -106,6 +106,7 @@ pub struct Tiles {
     warmed: Mutex<Vec<(u8, u32, u32, u32)>>,
     vt_template: Mutex<Option<String>>,
     pub on: bool,
+    ahead: bool,
     /// Per kind: when the source was last set to rest, why, and failures in a row since.
     down: Mutex<[(f64, String, u32); 3]>,
 }
@@ -197,7 +198,9 @@ impl Tiles {
             busy: Mutex::new(HashSet::new()),
             warmed: Mutex::new(Vec::new()),
             vt_template: Mutex::new(None),
-            on: cfg.city3d && !cfg.demo,
+            // The demo uses made-up feed data, but the map under it is the real map.
+            on: cfg.city3d,
+            ahead: cfg.fetch_ahead,
             down: Mutex::new(Default::default()),
         }
     }
@@ -280,7 +283,7 @@ impl Tiles {
     /// the server, instead of waiting for the page to ask for each tile in turn
     /// (a browser asks this program for only a few tiles at a time).
     pub fn warm(self: &Arc<Self>, kind: Kind, z: u32, x: u32, y: u32) {
-        if !self.on || kind == Kind::Ground || z < WARM_FROM_Z {
+        if !self.on || !self.ahead || kind == Kind::Ground || z < WARM_FROM_Z {
             return;
         }
         let k = kind as u8;

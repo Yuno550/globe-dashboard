@@ -104,6 +104,7 @@ async fn main() {
             t2.keep_home(home.lat, home.lon).await;
         });
     } else {
+        tokio::spawn(tiles::prune_loop(tiles.clone()));
         // Demo: a made-up "while you were away" built from the sample items.
         let d = sample::build(&cfg.home, util::now_ms(), vec![]);
         if let Ok(mut h) = app.history.lock() {
