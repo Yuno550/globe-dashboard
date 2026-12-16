@@ -47,9 +47,22 @@ pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, St
     let e = |e: transcribe_rs::TranscribeError| format!("speech model error: {e}");
     let r = match engine {
         Engine::Parakeet(m) => m.transcribe_with(samples, &ParakeetParams::default()).map_err(e)?,
-        Engine::Moonshine(m) => m.transcribe_with(samples, &MoonshineParams::default()).map_err(e)?,
+        Engine::Moonshine(m) => m.transcribe_with(&for_moonshine(samples), &MoonshineParams::default()).map_err(e)?,
     };
     Ok(r.text.trim().to_string())
+}
+
+/// Moonshine garbles short, quiet clips, so give it a little silence on each side and
+/// lift quiet speech to a steady level (at most 8x, so background hiss isn't blown up).
+fn for_moonshine(samples: &[f32]) -> Vec<f32> {
+    let pad = 16_000 / 4; // a quarter second at 16 kHz
+    let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let gain = if peak > 0.0 { (0.9 / peak).clamp(1.0, 8.0) } else { 1.0 };
+    let mut out = Vec::with_capacity(samples.len() + 2 * pad);
+    out.resize(pad, 0.0);
+    out.extend(samples.iter().map(|s| (s * gain).clamp(-1.0, 1.0)));
+    out.resize(out.len() + pad, 0.0);
+    out
 }
 
 /// Where the Whisper helper sits: next to this program.
@@ -109,6 +122,17 @@ pub fn unload() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn moonshine_gets_padding_and_a_steady_level() {
+        let quiet = vec![0.1f32; 16_000];
+        let out = super::for_moonshine(&quiet);
+        assert_eq!(out.len(), 16_000 + 2 * 4_000);
+        assert_eq!(out[0], 0.0);
+        assert!((out[4_000] - 0.8).abs() < 1e-6, "quiet speech is lifted, capped at 8x");
+        let loud = vec![0.95f32; 100];
+        assert!(super::for_moonshine(&loud).iter().all(|s| s.abs() <= 0.95 + 1e-6));
+    }
+
     use super::whisper_lang;
 
     #[test]

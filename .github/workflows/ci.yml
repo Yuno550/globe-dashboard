@@ -371,15 +371,25 @@ jobs:
             done
             echo; tail -20 server.log; return 1
           }
+          echo "== read aloud (Kokoro)"
+          curl -sf $U/api/speak/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d'
+          curl -sf -X POST -H "$H" $U/api/speak/download
+          wait_model speak kokoro
+          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"text":"Fly to Tokyo."}' -o said.wav $U/api/speak
+          python3 -c 'import wave; w=wave.open("said.wav"); n=w.getnframes(); r=w.getframerate(); print("kokoro:", n/r, "seconds at", r); assert r==24000 and n > r//2'
+          # The app's own Kokoro voice is a second, more natural test clip.
+          sox said.wav -r 16000 -c 1 -e floating-point -b 32 -t raw kokoro.f32
           for id in moonshine parakeet whisper; do
             echo "== $id"
             curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
             wait_model voice $id
             curl -sf -X POST -H "$H" "$U/api/voice/use?id=$id"
-            curl -sf -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @say.f32 "$U/api/voice/stt?lang=en" | tee heard.json; echo
-            # espeak's robot voice is hard to hear, so the check is that the model ran and
-            # gave words back; whether it caught "Tokyo" is printed for the record.
-            python3 -c 'import json,sys; t=json.load(open("heard.json"))["text"]; assert t.strip(), "no words"; print("heard:", t, "| Tokyo:", "tokyo" in t.lower())' || { tail -20 server.log; exit 1; }
+            for clip in say kokoro; do
+              curl -sf -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @$clip.f32 "$U/api/voice/stt?lang=en" | tee heard.json; echo
+              # espeak's robot voice is hard to hear, so for that clip the check is that the
+              # model gave words back. Kokoro's voice is clear, so there it has to catch "Tokyo".
+              CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); assert t.strip(), "no words"; assert ok or c=="say", "missed Tokyo in a clear clip"' || { tail -20 server.log; exit 1; }
+            done
             curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"
           done
           echo "== ask"
@@ -387,12 +397,6 @@ jobs:
           wait_model ask qwen3-1.7b
           curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
           grep -qi paris answer.json
-          echo "== read aloud (Kokoro)"
-          curl -sf $U/api/speak/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d'
-          curl -sf -X POST -H "$H" $U/api/speak/download
-          wait_model speak kokoro
-          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"text":"Flying to Tokyo now."}' -o said.wav $U/api/speak
-          python3 -c 'import wave; w=wave.open("said.wav"); n=w.getnframes(); r=w.getframerate(); print("kokoro:", n/r, "seconds at", r); assert r==24000 and n > r//2'
           kill %1
 
   full-windows:
