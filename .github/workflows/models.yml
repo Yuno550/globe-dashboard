@@ -31,6 +31,9 @@ jobs:
           show istupakov/parakeet-tdt-0.6b-v3-onnx 8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce "" 'int8|nemo128|vocab|config'
           show moonshine-ai/moonshine 48b4e427b587bcf67797a5be706d6ddc4a298149 "onnx/merged/base/float" '.'
           show Qwen/Qwen3-1.7B-GGUF 90862c4b9d2787eaed51d12237eafdfe7c5f6077 "" 'gguf'
+          show ggerganov/whisper.cpp 5359861c739e955e79d9a303bcbc70fb988958b1 "" '^ggml-base\.bin'
+          show onnx-community/Kokoro-82M-v1.0-ONNX 1939ad2a8e416c0acfeecc08a694d14ef25f2231 "onnx" 'model_quantized\.onnx'
+          show onnx-community/Kokoro-82M-v1.0-ONNX 1939ad2a8e416c0acfeecc08a694d14ef25f2231 "voices" 'af_heart'
       - name: Non-LFS files (hash them here)
         run: |
           set -e

@@ -406,7 +406,13 @@ impl Ui {
     }
 
     /// Voice and Ask: local speech models, the Ask box switch and its optional model.
-    pub fn show_voice_panel(&self, voice: Option<&serde_json::Value>, ask: Option<&serde_json::Value>, ask_on: bool) {
+    pub fn show_voice_panel(
+        &self,
+        voice: Option<&serde_json::Value>,
+        ask: Option<&serde_json::Value>,
+        speaker: Option<&serde_json::Value>,
+        ask_on: bool,
+    ) {
         self.drawer_head("VOICE AND ASK");
         add(&self.drawer, &el("p", "dim", "Everything here runs on this computer. Models download once from Hugging Face, are checked against a fingerprint, and can be deleted any time. No account, no key."));
         let built = voice.and_then(|v| v.get("built")).and_then(|v| v.as_bool()) == Some(true);
@@ -496,7 +502,68 @@ impl Ui {
             }
         }
         add(&self.drawer, &el("div", "dhead", "VOICE OUT"));
-        add(&self.drawer, &el("p", "dim", "Spoken answers use your browser's own voice. Typed commands answer in text only."));
+        let sp_built = speaker.and_then(|v| v.get("built")).and_then(|v| v.as_bool()) == Some(true);
+        match speaker.filter(|_| sp_built) {
+            None => {
+                add(&self.drawer, &el("p", "dim", "Spoken answers use your browser's own voice. Typed commands answer in text only."));
+            }
+            Some(k) => {
+                let s = |key: &str| k.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let installed = k.get("installed").and_then(|x| x.as_bool()) == Some(true);
+                add(
+                    &self.drawer,
+                    &el(
+                        "p",
+                        "dim",
+                        if installed {
+                            "Spoken answers use the Kokoro voice on this computer. Typed commands answer in text only."
+                        } else {
+                            "Spoken answers use your browser's own voice until you add the Kokoro voice."
+                        },
+                    ),
+                );
+                let r = el("div", if installed { "crow good" } else { "crow neutral" }, "");
+                let top = el("div", "ttitle", "");
+                add(&top, &el("span", "dist", if installed { "IN USE" } else { "OPTIONAL" }));
+                add(&top, &el("span", "", &s("name")));
+                add(&r, &top);
+                add(
+                    &r,
+                    &el(
+                        "div",
+                        "prov",
+                        &format!(
+                            "{} · {} MB · {} · {}",
+                            s("langs"),
+                            k.get("size_mb").and_then(|x| x.as_f64()).unwrap_or(0.0).round(),
+                            s("license"),
+                            s("note")
+                        ),
+                    ),
+                );
+                let row = el("div", "arow", "");
+                if let Some(pct) = k.get("downloading").and_then(|d| d.get("pct")).and_then(|x| x.as_f64()) {
+                    add(&row, &el("span", "dim", &format!("DOWNLOADING · {pct:.0}%")));
+                } else if installed {
+                    let b = el("button", "btn small", "TEST VOICE");
+                    b.set_attribute("data-talk", "speak-test").ok();
+                    add(&row, &b);
+                    let b = el("button", "btn small", "DELETE");
+                    b.set_attribute("data-talk", "speak-del").ok();
+                    add(&row, &b);
+                } else {
+                    let b = el("button", "btn small", "DOWNLOAD");
+                    b.set_attribute("data-talk", "speak-get").ok();
+                    add(&row, &b);
+                }
+                add(&r, &row);
+                add(&self.drawer, &r);
+                add(&self.drawer, &el("p", "dim", "The Kokoro voice turns words into sounds with eSpeak NG, which is GPL-3.0. Because it is built in, this copy of the app is GPL-3.0 as a whole. See Credits."));
+                if let Some(e) = k.get("downloading").and_then(|d| d.get("error")).and_then(|x| x.as_str()) {
+                    add(&self.drawer, &el("p", "bad", e));
+                }
+            }
+        }
 
         add(&self.drawer, &el("div", "dhead", "ASK BOX"));
         add(&self.drawer, &el("p", "", "Ask questions like \"how many people live in Japan\". Answers come first from bundled country facts (Natural Earth, public domain) and what's on the globe, with the source shown."));
@@ -1044,6 +1111,11 @@ impl Ui {
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
             ("Country facts", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
             ("Speech to text (download on request)", "NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0); Moonshine base (MIT)", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Whisper (download on request)", "OpenAI Whisper base through whisper.cpp (MIT), in a separate helper program next to the app", "https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE"),
+            ("Read-aloud voice (download on request)", "Kokoro 82M v1.0 by hexgrad (Apache-2.0)", "https://huggingface.co/hexgrad/Kokoro-82M"),
+            ("GPL-3.0 PART: words into sounds for Kokoro", "eSpeak NG, through its Rust port (GPL-3.0-or-later). It is built into copies with the Kokoro voice, so those copies are GPL-3.0 as a whole.", "https://github.com/espeak-ng/espeak-ng/blob/master/COPYING"),
+            ("Space stations", "ISS and Tiangong models from the God's Eye View fleet (MIT), placed from CelesTrak orbit data", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
+            ("Shortwave receiver links", "ReceiverBook (OpenWebRX) and the rx-tx.info receiver map (KiwiSDR, WebSDR, OpenWebRX); links only", "https://rx-tx.info/map-sdr-points"),
             ("Ask box model (off, download on request)", "Qwen3 1.7B by the Qwen team (Apache-2.0)", "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF"),
             ("Fonts", "Your system's monospace font", ""),
         ];

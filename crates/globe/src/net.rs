@@ -84,3 +84,22 @@ pub async fn post_body(path: &str, content_type: &str, body: &[u8]) -> Result<(u
     let body = JsFuture::from(resp.text().map_err(err)?).await.map_err(err)?;
     Ok((status, body.as_string().unwrap_or_default()))
 }
+
+/// POST a JSON body and get raw bytes back (Kokoro's spoken WAV). Anything but 200 is an error.
+pub async fn post_for_bytes(path: &str, json: &str) -> Result<Vec<u8>, String> {
+    let init = RequestInit::new();
+    init.set_method("POST");
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let arr = js_sys::Uint8Array::from(json.as_bytes());
+    init.set_body(&arr);
+    let req = Request::new_with_str_and_init(path, &init).map_err(err)?;
+    req.headers().set("x-requested-with", "globe").map_err(err)?;
+    req.headers().set("content-type", "application/json").map_err(err)?;
+    let win = web_sys::window().ok_or("no window")?;
+    let resp: Response = JsFuture::from(win.fetch_with_request(&req)).await.map_err(err)?.dyn_into().map_err(err)?;
+    if resp.status() != 200 {
+        return Err(format!("{} answered {}", path, resp.status()));
+    }
+    let buf = JsFuture::from(resp.array_buffer().map_err(err)?).await.map_err(err)?;
+    Ok(js_sys::Uint8Array::new(&buf).to_vec())
+}

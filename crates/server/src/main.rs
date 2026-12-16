@@ -12,6 +12,8 @@ mod embed;
 mod gibs;
 mod history;
 mod http;
+#[cfg(feature = "kokoro")]
+mod kokoro;
 mod mcp;
 mod models;
 mod registry;
@@ -122,6 +124,10 @@ async fn main() {
         .route("/api/ask/download", post(ask_download))
         .route("/api/ask/delete", post(ask_delete))
         .route("/api/ask", post(ask_post))
+        .route("/api/speak/status", get(speak_status))
+        .route("/api/speak/download", post(speak_download))
+        .route("/api/speak/delete", post(speak_delete))
+        .route("/api/speak", post(speak_post))
         .route("/mcp", post(mcp::handle))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
@@ -382,6 +388,7 @@ fn ram_gb() -> f64 {
 
 const VOICE_BUILT: bool = cfg!(feature = "voice");
 const ASK_BUILT: bool = cfg!(feature = "ask");
+const SPEAK_BUILT: bool = cfg!(feature = "kokoro");
 
 async fn voice_status(State(app): State<Arc<App>>, uri: Uri) -> Response {
     let lang = query_str(&uri, "lang");
@@ -395,7 +402,7 @@ async fn ask_status(State(app): State<Arc<App>>) -> Response {
 fn model_for(uri: &Uri, kind: models::Kind) -> Option<&'static models::Model> {
     match kind {
         models::Kind::Speech => models::find(&query_str(uri, "id")).filter(|m| m.kind == kind),
-        models::Kind::Ask => models::CATALOG.iter().find(|m| m.kind == kind),
+        models::Kind::Ask | models::Kind::ReadAloud => models::CATALOG.iter().find(|m| m.kind == kind),
     }
 }
 
@@ -428,6 +435,8 @@ async fn model_delete(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::K
     voice::unload();
     #[cfg(feature = "ask")]
     ask::unload();
+    #[cfg(feature = "kokoro")]
+    kokoro::unload();
     match models::delete(&app.cfg.data_dir, m) {
         Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
         Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
@@ -487,6 +496,50 @@ async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, bo
     {
         let _ = (app, uri);
         fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without local voice.")
+    }
+}
+
+async fn speak_status(State(app): State<Arc<App>>) -> Response {
+    no_store(Json(models::status_json(&app.cfg.data_dir, models::Kind::ReadAloud, SPEAK_BUILT, ram_gb(), "")).into_response())
+}
+
+async fn speak_download(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_download(&app, &headers, &uri, models::Kind::ReadAloud, SPEAK_BUILT).await
+}
+
+async fn speak_delete(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_delete(&app, &headers, &uri, models::Kind::ReadAloud).await
+}
+
+/// Kokoro reads a short text aloud: plain text in, a WAV file out (24 kHz mono).
+async fn speak_post(State(app): State<Arc<App>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let text = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| v.get("text").and_then(|q| q.as_str()).map(String::from))
+        .unwrap_or_default();
+    if text.trim().is_empty() || text.len() > 1500 {
+        return fail(StatusCode::BAD_REQUEST, "text must be 1 to 1500 characters");
+    }
+    #[cfg(feature = "kokoro")]
+    {
+        let data = app.cfg.data_dir.clone();
+        match tokio::task::spawn_blocking(move || kokoro::speak(&data, &text)).await {
+            Ok(Ok(wav)) => {
+                let mut res = Response::new(Body::from(wav));
+                res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+                no_store(res)
+            }
+            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the voice model stopped"),
+        }
+    }
+    #[cfg(not(feature = "kokoro"))]
+    {
+        let _ = (app, text);
+        fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without the Kokoro voice.")
     }
 }
 

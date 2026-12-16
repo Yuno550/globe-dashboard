@@ -31,10 +31,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all -- --check
+      # The Whisper helper is built and tested in the full builds, which install its C++ tools.
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude whisper-helper
       - name: Clippy
-        run: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --exclude whisper-helper
       - name: Check the shaders
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
@@ -319,12 +320,14 @@ jobs:
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           cargo test --release -p globe-server --features full
           cargo build --release -p globe-server --features full
-          ls -la target/release/globe-dashboard
+          cargo test --release -p whisper-helper
+          cargo build --release -p whisper-helper
+          ls -la target/release/globe-dashboard target/release/globe-whisper
       - name: Speech and Ask, end to end
         env:
           OPEN_BROWSER: "false"
         run: |
-          mkdir -p /tmp/full && cp target/release/globe-dashboard /tmp/full/ && cd /tmp/full
+          mkdir -p /tmp/full && cp target/release/globe-dashboard target/release/globe-whisper /tmp/full/ && cd /tmp/full
           ./globe-dashboard --demo --no-browser --port 8791 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health > /dev/null && break; sleep 1; done
           H='x-requested-with: globe'
@@ -342,7 +345,7 @@ jobs:
             done
             echo; tail -20 server.log; return 1
           }
-          for id in moonshine parakeet; do
+          for id in moonshine parakeet whisper; do
             echo "== $id"
             curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
             wait_model voice $id
@@ -358,6 +361,12 @@ jobs:
           wait_model ask qwen3-1.7b
           curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
           grep -qi paris answer.json
+          echo "== read aloud (Kokoro)"
+          curl -sf $U/api/speak/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d'
+          curl -sf -X POST -H "$H" $U/api/speak/download
+          wait_model speak kokoro
+          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"text":"Flying to Tokyo now."}' -o said.wav $U/api/speak
+          python3 -c 'import wave; w=wave.open("said.wav"); n=w.getnframes(); r=w.getframerate(); print("kokoro:", n/r, "seconds at", r); assert r==24000 and n > r//2'
           kill %1
 
   full-windows:
@@ -384,25 +393,27 @@ jobs:
           # level off with Cargo's newer build-folder layout; make the folders it expects.
           mkdir -p target/release/build/examples target/release/build/deps
           cargo build --release -p globe-server --features full
+          cargo build --release -p whisper-helper
           find target/release -maxdepth 2 -name "*.dll" | head
       - name: Run it on Windows (sample data)
         shell: bash
         env:
           OPEN_BROWSER: "false"
         run: |
-          mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe /tmp/winfull/
+          mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe target/release/globe-whisper.exe /tmp/winfull/
           cp target/release/*.dll target/release/build/*.dll /tmp/winfull/ 2>/dev/null || true
           cd /tmp/winfull
           ./globe-dashboard.exe --demo --no-browser --port 8791 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8791/api/voice/status | grep -q '"built":true'
           curl -sf http://127.0.0.1:8791/api/ask/status | grep -q '"built":true'
+          curl -sf http://127.0.0.1:8791/api/speak/status | grep -q '"built":true'
           kill %1 || true
       - name: Package
         shell: bash
         run: |
           mkdir -p dist/globe-dashboard-full
-          cp target/release/globe-dashboard.exe dist/globe-dashboard-full/
+          cp target/release/globe-dashboard.exe target/release/globe-whisper.exe dist/globe-dashboard-full/
           # Any runtime libraries the speech engine needs sit next to the program.
           cp target/release/*.dll target/release/build/*.dll dist/globe-dashboard-full/ 2>/dev/null || true
           cp .env.example README.md CREDITS.md dist/globe-dashboard-full/

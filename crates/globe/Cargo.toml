@@ -27,5 +27,5 @@ features = [
   "AudioContext", "BaseAudioContext", "AudioNode", "AudioParam", "AudioDestinationNode", "AudioScheduledSourceNode",
   "OscillatorNode", "OscillatorType", "GainNode", "File", "FileList", "Blob", "ImageData",
   "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "MediaStreamAudioSourceNode",
-  "ScriptProcessorNode", "AudioProcessingEvent", "AudioBuffer", "SpeechSynthesis", "SpeechSynthesisUtterance",
+  "ScriptProcessorNode", "AudioProcessingEvent", "AudioBuffer", "AudioBufferSourceNode", "SpeechSynthesis", "SpeechSynthesisUtterance",
 ]

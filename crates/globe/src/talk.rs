@@ -48,6 +48,13 @@ pub struct Talk {
     /// The server's voice and Ask status, as last read.
     pub voice: Option<serde_json::Value>,
     pub ask_model: Option<serde_json::Value>,
+    /// The Kokoro read-aloud voice's status, as last read.
+    pub speaker: Option<serde_json::Value>,
+}
+
+thread_local! {
+    /// The Kokoro voice is downloaded and built in, so answers are read with it.
+    static KOKORO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 const SCENE_MS: f64 = 8000.0;
@@ -472,8 +479,63 @@ async fn ask_model(app: Rc<RefCell<App>>, q: String, spoken: bool) {
     }
 }
 
-/// Says text with the browser's own voice (on this computer for most systems).
+/// Says text out loud: with the Kokoro voice when it is downloaded, else the
+/// browser's own voice (on this computer for most systems).
 pub fn speak(text: &str) {
+    if KOKORO.with(|k| k.get()) {
+        let text = text.to_string();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Err(e) = speak_kokoro(&text).await {
+                web_sys::console::warn_1(&format!("Kokoro voice: {e}; using the browser's voice").into());
+                speak_browser(&text);
+            }
+        });
+        return;
+    }
+    speak_browser(text);
+}
+
+thread_local! {
+    static PLAYER: RefCell<Option<(web_sys::AudioContext, Option<web_sys::AudioBufferSourceNode>)>> = const { RefCell::new(None) };
+}
+
+async fn speak_kokoro(text: &str) -> Result<(), String> {
+    let body = serde_json::json!({ "text": text.chars().take(1500).collect::<String>() }).to_string();
+    let wav = net::post_for_bytes("/api/speak", &body).await?;
+    let ctx = PLAYER.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.is_none() {
+            *p = web_sys::AudioContext::new().ok().map(|c| (c, None));
+        }
+        p.as_ref().map(|(c, _)| c.clone())
+    });
+    let ctx = ctx.ok_or("no audio")?;
+    let arr = js_sys::Uint8Array::from(wav.as_slice());
+    let promise = ctx.decode_audio_data(&arr.buffer()).map_err(|_| "couldn't read the audio")?;
+    let buf: web_sys::AudioBuffer =
+        wasm_bindgen_futures::JsFuture::from(promise).await.map_err(|_| "couldn't read the audio")?.dyn_into().map_err(|_| "bad audio")?;
+    let src = ctx.create_buffer_source().map_err(|_| "no audio")?;
+    src.set_buffer(Some(&buf));
+    src.connect_with_audio_node(&ctx.destination()).map_err(|_| "no audio")?;
+    // A new answer cuts off the one still playing.
+    PLAYER.with(|p| {
+        if let Some((_, old)) = p.borrow_mut().as_mut() {
+            if let Some(o) = old.take() {
+                #[allow(deprecated)]
+                o.stop().ok();
+            }
+            *old = Some(src.clone());
+        }
+    });
+    if let Ok(s) = window().speech_synthesis() {
+        s.cancel();
+    }
+    #[allow(deprecated)]
+    let played = src.start();
+    played.map_err(|_| "couldn't play".to_string())
+}
+
+fn speak_browser(text: &str) {
     let Ok(synth) = window().speech_synthesis() else { return };
     let Ok(u) = web_sys::SpeechSynthesisUtterance::new_with_text(text) else { return };
     u.set_rate(1.05);
@@ -686,16 +748,23 @@ pub async fn refresh_voice(app: &Rc<RefCell<App>>) {
         Ok((200, b)) => serde_json::from_str(&b).ok(),
         _ => None,
     };
+    let k = match net::get_text("/api/speak/status").await {
+        Ok((200, b)) => serde_json::from_str::<serde_json::Value>(&b).ok(),
+        _ => None,
+    };
+    let ready = k.as_ref().and_then(|k| k.get("ready")).and_then(|r| r.as_bool()) == Some(true);
+    KOKORO.with(|c| c.set(ready));
     let mut a = app.borrow_mut();
     a.talk.voice = v;
     a.talk.ask_model = m;
+    a.talk.speaker = k;
 }
 
 /// The Voice and Ask drawer.
 pub async fn open_panel(app: Rc<RefCell<App>>) {
     refresh_voice(&app).await;
     let a = app.borrow();
-    a.ui.show_voice_panel(a.talk.voice.as_ref(), a.talk.ask_model.as_ref(), a.talk.ask_on);
+    a.ui.show_voice_panel(a.talk.voice.as_ref(), a.talk.ask_model.as_ref(), a.talk.speaker.as_ref(), a.talk.ask_on);
 }
 
 /// Model download, delete and the 3-second mic test, then redraws the panel.
@@ -706,6 +775,12 @@ pub async fn model_action(app: Rc<RefCell<App>>, act: String, id: String) {
         "voice-use" => format!("/api/voice/use?id={}", net::encode(&id)),
         "ask-get" => "/api/ask/download".to_string(),
         "ask-del" => "/api/ask/delete".to_string(),
+        "speak-get" => "/api/speak/download".to_string(),
+        "speak-del" => "/api/speak/delete".to_string(),
+        "speak-test" => {
+            speak("Hello. This is the Kokoro voice, running on this computer.");
+            return;
+        }
         "voice-test" => {
             app.borrow().ui.show_answer("Mic test: say something for 3 seconds…", "", &[]);
             set_listening(&app, true);
@@ -746,7 +821,7 @@ pub async fn model_action(app: Rc<RefCell<App>>, act: String, id: String) {
         let busy = {
             let a = app.borrow();
             let dl = |v: &Option<serde_json::Value>| v.as_ref().and_then(|v| v.get("downloading")).is_some_and(|d| !d.is_null());
-            dl(&a.talk.voice) || dl(&a.talk.ask_model)
+            dl(&a.talk.voice) || dl(&a.talk.ask_model) || dl(&a.talk.speaker)
         };
         if !busy || a_panel_closed(&app) {
             break;

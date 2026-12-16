@@ -100,24 +100,25 @@ is checked against its SHA-256 fingerprint before use. DELETE removes it.
 | Speech to text (default) | [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), ONNX int8 copy by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Download on request |
 | Speech to text, English on low memory | [Moonshine base](https://huggingface.co/moonshine-ai/moonshine) by Moonshine AI (formerly Useful Sensors) | [MIT](https://huggingface.co/moonshine-ai/moonshine) | Download on request |
 | Browser speech fallback | Your browser's own speech service | Your browser's terms. Chrome sends audio to Google and Safari to Apple; the app asks before using it. | Only after you agree |
-| Read-aloud answers | Your browser's own voices (speechSynthesis) | Built into the browser | Yes |
+| Speech to text, about 100 languages | [Whisper base](https://github.com/openai/whisper) by OpenAI, ggml copy from [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) by Georgi Gerganov, run by the separate `globe-whisper` helper program (whisper-rs + whisper.cpp) | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | Download on request |
+| Read-aloud voice (offline) | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, ONNX copy by [onnx-community](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), voice af_heart | [Apache-2.0](https://huggingface.co/hexgrad/Kokoro-82M) | Download on request |
+| **GPL-3.0 part:** words into sounds for Kokoro | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) rules and English data, through the Rust [espeak-ng crate](https://crates.io/crates/espeak-ng) | [GPL-3.0-or-later](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING) | Built into the full download |
+| Read-aloud answers (fallback) | Your browser's own voices (speechSynthesis) | Built into the browser | Yes, when Kokoro isn't downloaded |
 | Ask box model | [Qwen3 1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) by the Qwen team, Alibaba Cloud | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) | No. Ask box is off until you turn it on, and the model downloads only on request |
 | Country facts for the Ask box | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) admin-0 countries (population, GDP estimate, capital, continent, with the year the figure is from) | Public domain | Yes (bundled) |
 | Unusual activity flags | Counted on your computer from the feeds above (30-day baselines) | Nothing new | Yes |
 
-Left out on purpose: **Whisper** speech to text. whisper.cpp and llama.cpp (used by the
-Ask model) each carry their own copy of the ggml library, and the two can't be linked
-into one program. Languages Parakeet doesn't cover use the browser's speech service,
-which asks first.
+**License note for the full download.** The Kokoro voice turns words into sounds with
+eSpeak NG, which is GPL-3.0. Because it is built into the program, any build made with the
+`kokoro` feature (the full download) is GPL-3.0 as a whole. The light download (no voice
+features) doesn't include eSpeak NG and keeps the MIT/Apache-2.0 terms of the rest of the
+code. See [Debian's copyright record](https://metadata.ftp-master.debian.org/changelogs/main/e/espeak-ng/stable_copyright)
+and the [Kokoro author's note](https://huggingface.co/hexgrad/Kokoro-82M/discussions/50).
 
-Also left out: **Kokoro-82M** offline voices. The model itself is
-Apache-2.0, but its text-to-sound step falls back to
-[eSpeak NG](https://github.com/espeak-ng/espeak-ng), which is GPL-3.0
-([Debian's copyright record](https://metadata.ftp-master.debian.org/changelogs/main/e/espeak-ng/stable_copyright)),
-and the Kokoro author says the same in
-[this discussion](https://huggingface.co/hexgrad/Kokoro-82M/discussions/50).
-Building it in would put the whole program under GPL terms, so the browser's
-own voices are used instead.
+**Whisper runs in its own program.** whisper.cpp and llama.cpp (used by the Ask model)
+each carry their own copy of the ggml library and can't be linked into one program, so
+the full download ships a second small program, `globe-whisper`, that the main program
+starts only when Whisper is the chosen speech model.
 
 ## Rust libraries
 

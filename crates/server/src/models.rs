@@ -15,6 +15,8 @@ use std::time::Duration;
 pub enum Kind {
     Speech,
     Ask,
+    /// Reads answers aloud (Kokoro).
+    ReadAloud,
 }
 
 pub struct File {
@@ -50,6 +52,16 @@ macro_rules! parakeet {
 macro_rules! moonshine {
     ($f:literal) => {
         concat!("https://huggingface.co/moonshine-ai/moonshine/resolve/48b4e427b587bcf67797a5be706d6ddc4a298149/onnx/merged/base/float", $f)
+    };
+}
+macro_rules! kokoro {
+    ($f:literal) => {
+        concat!("https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231", $f)
+    };
+}
+macro_rules! whisper {
+    ($f:literal) => {
+        concat!("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1", $f)
     };
 }
 macro_rules! qwen {
@@ -126,6 +138,44 @@ pub const CATALOG: &[Model] = &[
                 url: moonshine!("/tokenizer.json"),
                 size: 3_761_751,
                 sha256: "ad3a2ceb0e84e4da57451d86fa337f8116dcff5f5d106434f8aa0b0de89718b9",
+            },
+        ],
+    },
+    Model {
+        id: "whisper",
+        kind: Kind::Speech,
+        name: "Whisper Base (OpenAI, whisper.cpp)",
+        langs: "ABOUT 100 LANGUAGES",
+        license: "MIT",
+        license_url: "https://huggingface.co/ggerganov/whisper.cpp",
+        note: "RUNS IN A SEPARATE HELPER PROGRAM · MANY LANGUAGES",
+        files: &[File {
+            name: "ggml-base.bin",
+            url: whisper!("/ggml-base.bin"),
+            size: 147_951_465,
+            sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+        }],
+    },
+    Model {
+        id: "kokoro",
+        kind: Kind::ReadAloud,
+        name: "Kokoro 82M v1.0 (hexgrad), voice Heart",
+        langs: "ENGLISH",
+        license: "Apache-2.0 (model) · GPL-3.0 (eSpeak NG, built in)",
+        license_url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+        note: "READS ANSWERS ALOUD ON THIS COMPUTER · USES ESPEAK NG (GPL-3.0)",
+        files: &[
+            File {
+                name: "model_quantized.onnx",
+                url: kokoro!("/onnx/model_quantized.onnx"),
+                size: 92_361_116,
+                sha256: "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478",
+            },
+            File {
+                name: "af_heart.bin",
+                url: kokoro!("/voices/af_heart.bin"),
+                size: 522_240,
+                sha256: "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
             },
         ],
     },
@@ -334,8 +384,8 @@ pub fn status_json(data: &Path, kind: Kind, built: bool, ram_gb: f64, lang: &str
             "models": models,
             "downloading": dl,
         }),
-        Kind::Ask => {
-            let m = &CATALOG.iter().find(|m| m.kind == Kind::Ask).expect("ask model");
+        Kind::Ask | Kind::ReadAloud => {
+            let m = &CATALOG.iter().find(|m| m.kind == kind).expect("model of this kind");
             let inst = installed(data, m);
             serde_json::json!({
                 "built": built, "ready": built && inst, "installed": inst, "id": m.id, "name": m.name,
@@ -356,6 +406,7 @@ mod tests {
             for f in m.files {
                 assert!(f.url.starts_with("https://huggingface.co/"), "{}", f.url);
                 assert!(f.url.contains("/resolve/") && f.url.ends_with(f.name), "{}", f.url);
+                assert!(f.size > 0 && f.sha256.len() == 64, "{}", f.name);
             }
         }
     }

@@ -46,15 +46,16 @@ models download inside the app only when you press their button.
 ## What was removed or left out, and why
 
 - LM Studio: removed from every plan, per the spec (zero installs).
-- Kokoro read-aloud voice: left out. It needs eSpeak NG, which is GPL-3.0. Answers are
-  read aloud with the browser's own voices instead.
-- Whisper speech model: left out of the full download. whisper.cpp and llama.cpp (the
-  Ask model) each carry their own copy of the ggml library and can't be linked into one
-  program. Parakeet covers 25 European languages and Moonshine English; other languages
-  use the browser's speech service, which asks first.
-- ISS and Tiangong 3D models: left out. Nothing draws space stations yet and the ISS file
-  alone is 16 MB.
-- KiwiSDR receiver link: removed, the page could not be reached to check it.
+- Nothing else from the earlier left-out list. On Dec 16 these four were added:
+  - Kokoro read-aloud voice (download on request in Voice and Ask). It uses eSpeak NG,
+    which is GPL-3.0, so the full download is GPL-3.0 as a whole. Labeled in CREDITS.md
+    and in the Credits panel. The browser's voices are the fallback.
+  - Whisper speech to text, run by a separate helper program (globe-whisper) next to the
+    main program, so whisper.cpp and llama.cpp never link into one binary.
+  - ISS and Tiangong 3D models, drawn at their live CelesTrak orbit positions. Select the
+    station and press STATION VIEW, or say "show me the ISS" or "Tiangong up close".
+  - Shortwave receiver link on radio cards: the rx-tx.info receiver map (it lists KiwiSDR
+    receivers). kiwisdr.com itself only serves plain http, so it isn't linked.
 - OpenFreeMap backup server: there is no official one, so tiles you've seen are saved on
   disk and used when it's down. The home area is saved at start.
 - Nepal flood scene: skipped, as asked.

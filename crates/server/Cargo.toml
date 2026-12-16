@@ -10,11 +10,14 @@ name = "globe-dashboard"
 path = "src/main.rs"
 
 [features]
-# Local speech to text (Parakeet, Moonshine, Whisper). Models download only when the user asks.
+# Local speech to text (Parakeet and Moonshine here; Whisper in its own helper program). Models download only when the user asks.
 voice = ["dep:transcribe-rs", "dep:ort", "dep:sysinfo"]
 # The Ask box's optional local model (Qwen3 1.7B through llama.cpp).
 ask = ["dep:llama-cpp-2", "dep:sysinfo"]
-full = ["voice", "ask"]
+# Kokoro reads answers aloud. Its text-to-phoneme step is eSpeak NG (a pure
+# Rust port, GPL-3.0-or-later), so a build with this feature is GPL-3.0 as a whole.
+kokoro = ["voice", "dep:espeak-ng"]
+full = ["voice", "ask", "kokoro"]
 
 [dependencies]
 globe_core = { path = "../core", features = ["feeds"] }
@@ -33,4 +36,6 @@ transcribe-rs = { version = "0.3", optional = true, default-features = false, fe
 # transcribe-rs 0.3 is written for ONNX Runtime bindings 2.0.0-rc.12; later release candidates changed the API.
 ort = { version = "=2.0.0-rc.12", optional = true }
 llama-cpp-2 = { version = "0.1.161", optional = true }
+# GPL-3.0-or-later. Only in builds with the "kokoro" feature; English data built in.
+espeak-ng = { version = "0.3", optional = true, default-features = false, features = ["bundled-data-en"] }
 sysinfo = { version = "0.33", optional = true, default-features = false, features = ["system"] }
