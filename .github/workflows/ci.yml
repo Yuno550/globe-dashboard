@@ -139,9 +139,17 @@ jobs:
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8792/" > shots/dom.html 2>/dev/null || true
           grep -q 'class="hud-root calm mix' shots/dom.html
-          for part in mixhead mixtabs mixhero mixdock mixring mixmore; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
+          for part in mixhead mixtabs mixhero mixdock mixmore mixfeeds mixkeys; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
           echo "mixed look is on"
           ls -la shots
+          kill %1 || true
+      - name: Feature test (sample data)
+        timeout-minutes: 8
+        run: |
+          ./target/release/globe-dashboard --demo --no-browser --port 8794 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8794/api/health > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/feature_test.mjs http://127.0.0.1:8794
           kill %1 || true
       - name: Live feeds check
         timeout-minutes: 14

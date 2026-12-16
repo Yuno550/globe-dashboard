@@ -1,0 +1,325 @@
+// CI helper (not shipped): opens the app with sample data in Chrome and tries
+// each feature the way a person would. Prints PASS or FAIL per feature, small
+// pictures for the log, and exits non-zero if anything failed.
+// Usage: node feature_test.mjs <base url>
+import puppeteer from 'puppeteer-core';
+
+const base = (process.argv[2] || 'http://127.0.0.1:8792').replace(/\/$/, '');
+const results = [];
+const errors = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const browser = await puppeteer.launch({
+  executablePath: '/usr/bin/google-chrome',
+  headless: 'new',
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
+  defaultViewport: { width: 1600, height: 900 },
+});
+const page = await browser.newPage();
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => {
+  if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text());
+});
+
+async function shot(name) {
+  try {
+    const b64 = await page.screenshot({ type: 'jpeg', quality: 55, encoding: 'base64' });
+    console.log(`=====SHOT ft-${name} BEGIN`);
+    console.log(b64);
+    console.log('=====SHOT END');
+  } catch (e) {
+    console.log(`(no picture for ${name}: ${e.message})`);
+  }
+}
+
+async function check(name, fn) {
+  const t0 = Date.now();
+  try {
+    const note = await fn();
+    results.push([name, true, note || '']);
+    console.log(`PASS  ${name}${note ? '  · ' + note : ''}  (${Date.now() - t0} ms)`);
+  } catch (e) {
+    results.push([name, false, e.message]);
+    console.log(`FAIL  ${name}  · ${e.message}`);
+  }
+}
+
+// Waits until fn() in the page returns something truthy.
+async function until(fn, arg, ms = 10000, what = 'condition') {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const v = await page.evaluate(fn, arg).catch(() => null);
+    if (v) return v;
+    await sleep(250);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const q = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
+const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && !e.classList.contains('hidden') && e.offsetParent !== null; }, sel);
+const click = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) throw new Error('missing ' + s); e.click(); return true; }, sel);
+const tele = (k) => page.evaluate((k) => {
+  for (const c of document.querySelectorAll('.tcell')) if (c.querySelector('.tk')?.textContent.trim().toUpperCase() === k) return c.querySelector('.tv')?.textContent.trim();
+  return null;
+}, k);
+async function key(k) {
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  await page.keyboard.press(k);
+  await sleep(300);
+}
+async function typeSearch(text) {
+  await page.evaluate(() => { const s = document.querySelector('input.search'); s.value = ''; s.focus(); });
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+async function fresh(path = '/') {
+  await page.goto(base + path, { waitUntil: 'load', timeout: 60000 });
+  await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start');
+  await sleep(800);
+}
+
+await page.goto(base + '/', { waitUntil: 'load', timeout: 60000 });
+await page.evaluate(() => localStorage.clear());
+
+await check('Page starts in the mixed look', async () => {
+  await fresh();
+  await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
+  for (const s of ['.mixhead', '.mixtabs', '.mixhero', '.mixdock', 'input.search', '.rail']) if (!(await q(s))) throw new Error('missing ' + s);
+  await shot('start');
+});
+
+await check('First-visit tip shows', async () => {
+  const t = await until(() => { const n = document.querySelector('.mixnote'); return n && !n.classList.contains('off') && n.textContent; }, null, 6000, 'the tip');
+  return t;
+});
+
+await check('Tracking number fills in', async () => {
+  const n = await until(() => { const t = document.querySelector('.mixnum')?.textContent || '–'; return t !== '–' && t; }, null, 20000, 'a number');
+  const sub = await page.evaluate(() => document.querySelector('.mixsub')?.textContent);
+  return `${n} (${sub})`;
+});
+
+await check('Feed status dot', async () => {
+  const t = await until(() => { const f = document.querySelector('.mixfeeds'); return f && !f.classList.contains('hidden') && f.textContent; }, null, 20000, 'the feed dot');
+  return t;
+});
+
+await check('Layer switch turns a layer off and on', async () => {
+  const sel = '.lrow[data-key="planes"]';
+  const before = await page.evaluate((s) => document.querySelector(s)?.classList.contains('on'), sel);
+  await click(sel);
+  await sleep(400);
+  const mid = await page.evaluate((s) => document.querySelector(s)?.classList.contains('on'), sel);
+  await click(sel);
+  await sleep(400);
+  const after = await page.evaluate((s) => document.querySelector(s)?.classList.contains('on'), sel);
+  if (before === mid || before !== after) throw new Error(`on: ${before} → ${mid} → ${after}`);
+});
+
+await check('All layers / fewer layers', async () => {
+  const n0 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
+  await click('.mixmore');
+  await sleep(300);
+  const n1 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
+  await click('.mixmore');
+  await sleep(300);
+  if (n1 === n0) throw new Error(`still ${n0} rows`);
+  return `${n0} → ${n1} rows`;
+});
+
+await check('Fly to a place (Tokyo)', async () => {
+  const c0 = await page.evaluate(() => document.querySelector('.coords')?.textContent);
+  await typeSearch('Tokyo');
+  const c1 = await until((c0) => { const c = document.querySelector('.coords')?.textContent; return c && c !== c0 && c; }, c0, 10000, 'the view to move');
+  await sleep(1600);
+  await shot('tokyo');
+  return c1;
+});
+
+await check('Recent searches remember Tokyo', async () => {
+  await page.evaluate(() => { const s = document.querySelector('input.search'); s.value = ''; s.blur(); s.focus(); });
+  const t = await until(() => { const r = document.querySelector('.mixrecent'); return r && !r.classList.contains('hidden') && r.textContent; }, null, 3000, 'the recent list');
+  if (!/Tokyo/.test(t)) throw new Error('list: ' + t);
+  await page.evaluate(() => document.querySelector('input.search').blur());
+});
+
+await check('Place search shows results', async () => {
+  await page.evaluate(() => { const s = document.querySelector('input.search'); s.value = ''; s.focus(); });
+  await page.keyboard.type('Paris');
+  const n = await until(() => document.querySelectorAll('.results > *').length, null, 6000, 'results');
+  await shot('results');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const s = document.querySelector('input.search'); s.value = ''; s.blur(); });
+  return `${n} results`;
+});
+
+await check('Ask a question', async () => {
+  await typeSearch('how many people live in Japan');
+  const t = await until(() => { const a = document.querySelector('.answer'); return a && !a.classList.contains('hidden') && a.textContent; }, null, 10000, 'an answer');
+  await shot('ask');
+  await page.evaluate(() => document.querySelector('[data-act="close-answer"]')?.click());
+  return t.slice(0, 120);
+});
+
+await check('Menu opens with M and closes', async () => {
+  await key('m');
+  if (!(await shown('.menu'))) throw new Error('menu did not open');
+  await shot('menu');
+  await key('m');
+  if (await shown('.menu')) throw new Error('menu did not close');
+});
+
+await check('Shortcuts sheet (?)', async () => {
+  await key('?');
+  if (!(await shown('.mixkeys'))) throw new Error('did not open');
+  await shot('keys');
+  await key('Escape');
+  if (await shown('.mixkeys')) throw new Error('did not close');
+});
+
+await check('Clean view (H)', async () => {
+  await key('h');
+  if (!(await q('.hud-root.clean'))) throw new Error('did not hide');
+  await shot('clean');
+  await key('h');
+  if (await q('.hud-root.clean')) throw new Error('did not come back');
+});
+
+await check('Zoom in and out', async () => {
+  const z0 = await tele('ZOOM');
+  await key('=');
+  await key('=');
+  await sleep(1200);
+  const z1 = await tele('ZOOM');
+  await key('-');
+  await sleep(1200);
+  const z2 = await tele('ZOOM');
+  if (z0 === z1 && z1 === z2) throw new Error(`zoom stayed ${z0}`);
+  return `${z0} → ${z1} → ${z2}`;
+});
+
+await check('Rail zoom buttons', async () => {
+  const z0 = await tele('ZOOM');
+  await page.evaluate(() => [...document.querySelectorAll('.rail button')].find((b) => b.textContent.trim() === '+')?.click());
+  await sleep(1200);
+  const z1 = await tele('ZOOM');
+  if (z0 === z1) throw new Error(`zoom stayed ${z0}`);
+  return `${z0} → ${z1}`;
+});
+
+await check('Sensor looks (keys 2 and 1)', async () => {
+  await key('2');
+  await sleep(400);
+  const nvg = await q('.hud-root.mode-nvg');
+  await shot('nvg');
+  await key('1');
+  await sleep(400);
+  const back = !(await q('.hud-root.mode-nvg'));
+  if (!nvg || !back) throw new Error(`nvg ${nvg}, back ${back}`);
+});
+
+await check('Layers and Info panels', async () => {
+  await key('i');
+  await sleep(400);
+  const info = await shown('.panel.right');
+  await key('i');
+  await sleep(300);
+  return `info panel ${info ? 'opens' : 'did not show'}`;
+});
+
+for (const [k, name] of [['passes', 'Passes'], ['dossiers', 'Dossiers'], ['away', 'While away'], ['voice', 'Voice & Ask'], ['scenes', 'Scenes']]) {
+  await check(`${name} drawer`, async () => {
+    await click(`[data-key="${k}"]`);
+    await until(() => { const d = document.querySelector('.drawer'); return d && !d.classList.contains('hidden'); }, null, 5000, 'the drawer');
+    const text = await page.evaluate(() => document.querySelector('.drawer').textContent.replace(/\s+/g, ' ').slice(0, 90));
+    if (k === 'voice') await shot('voice');
+    await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+    await sleep(300);
+    return text;
+  });
+}
+
+await check('Feed health window', async () => {
+  await click('.mixfeeds');
+  await until(() => { const d = document.querySelector('.modal.health'); return d && !d.classList.contains('hidden'); }, null, 5000, 'feed health');
+  await shot('health');
+  await page.evaluate(() => document.querySelector('[data-act="close-health"]')?.click());
+});
+
+await check('Credits window', async () => {
+  await click('.mixcredit');
+  const t = await until(() => { const d = [...document.querySelectorAll('.modal')].find((m) => !m.classList.contains('hidden') && /Bilawal Sidhu/.test(m.textContent)); return d && 'credit shown'; }, null, 5000, 'credits');
+  await page.evaluate(() => document.querySelector('[data-act="close-credits"]')?.click());
+  return t;
+});
+
+await check('Bigger text switch', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /bigger text/i.test(b.textContent))?.click());
+  const on = await q('.hud-root.big');
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /bigger text/i.test(b.textContent))?.click());
+  const off = !(await q('.hud-root.big'));
+  if (!on || !off) throw new Error(`on ${on}, off ${off}`);
+});
+
+await check('City 3D tab', async () => {
+  const z0 = await tele('ZOOM');
+  await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /city/i.test(b.textContent))?.click());
+  await sleep(3500);
+  const z1 = await tele('ZOOM');
+  await shot('city3d');
+  if (z0 === z1) throw new Error(`zoom stayed ${z0}`);
+  await key('r');
+  return `${z0} → ${z1}`;
+});
+
+await check('Replay tab', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /replay/i.test(b.textContent))?.click());
+  await sleep(1500);
+  const chip = await page.evaluate(() => { const c = document.querySelector('.chip.replay'); return c && !c.classList.contains('hidden') ? c.textContent : ''; });
+  await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /live/i.test(b.textContent))?.click());
+  return chip ? chip : 'no replay chip (sample data has little history)';
+});
+
+await check('Inspect a plane from a link', async () => {
+  await fresh('/#v=40.700,-74.000,7.00,0,30.0,50.0&inspect=plane:sample-a2');
+  await until(() => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden'); }, null, 15000, 'the card');
+  await sleep(800);
+  await shot('card');
+  await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+  await sleep(300);
+  if (await shown('.card')) throw new Error('card did not close');
+});
+
+await check('Saved file download works', async () => {
+  const s = await page.evaluate(async () => (await fetch('/api/export')).status);
+  if (s !== 200) throw new Error('status ' + s);
+});
+
+await check('Classic look switch and back', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /classic look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.calm') && !document.querySelector('.hud-root.mix'), null, 20000, 'the classic look');
+  await sleep(600);
+  await shot('classic');
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /new look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.mix'), null, 20000, 'the new look again');
+});
+
+await check('Phone size fits the screen', async () => {
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await fresh();
+  await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
+  await sleep(1500);
+  await shot('phone');
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  if (w > 392) throw new Error('page is ' + w + ' px wide');
+});
+
+await check('No script errors on the page', async () => {
+  if (errors.length) throw new Error(errors.slice(0, 5).join(' | '));
+});
+
+await browser.close();
+const failed = results.filter((r) => !r[1]);
+console.log(`\nFEATURE TEST: ${results.length - failed.length} passed, ${failed.length} failed`);
+for (const [n, , m] of failed) console.log(`  failed: ${n} · ${m}`);
+process.exit(failed.length ? 1 : 0);

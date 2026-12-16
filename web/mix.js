@@ -1,7 +1,7 @@
 // The mixed look (Dec 16): neutral glass, a top bar with mode tabs, one big
 // number, a short layers list, the detail card on the right, and the search
-// dock with the timeline at the bottom. A faint compass ring sits round the
-// globe. It runs after calm.js and only moves and restyles what the Rust app
+// dock with the timeline at the bottom. The app draws its own compass ring
+// round the globe. It runs after calm.js and only moves and restyles what the Rust app
 // built, so every button keeps its data-key and the app's own click handling.
 // No HTML strings: every element is made with createElement and textContent.
 
@@ -37,6 +37,26 @@ const COUNTED = ["planes", "sats", "ships"];
 export function mix() {
   const root = document.querySelector(".hud-root.calm");
   if (!root || root.classList.contains("mix")) return;
+  const state = load();
+  // A way back: ?look=classic, or the "Classic look" switch in the menu,
+  // keeps the earlier look. The menu then offers the new look again.
+  const wantClassic = new URLSearchParams(location.search).get("look") === "classic" || state.classic;
+  if (wantClassic) {
+    const menuEl = root.querySelector(".menu");
+    if (menuEl) {
+      const back = mk("button", "btn", "NEW LOOK");
+      back.title = "Switch to the mixed glass look";
+      back.addEventListener("click", () => {
+        state.classic = false;
+        save(state);
+        const u = new URL(location.href);
+        u.searchParams.delete("look");
+        location.replace(u.toString());
+      });
+      menuEl.append(mk("div", "ptitle", "LOOK"), back);
+    }
+    return;
+  }
   const tl = root.querySelector(".hud.tl");
   const tc = root.querySelector(".hud.tc");
   const tr = root.querySelector(".hud.tr");
@@ -51,7 +71,6 @@ export function mix() {
   if (!tl || !tc || !tr || !left || !right || !menuWrap || !menu || !menuBtn || !rail || !bar || !search) return;
   root.classList.add("mix");
   document.body.classList.add("mixed");
-  const state = load();
 
   // The command-center dressing goes; the soft vignette stays.
   document.querySelectorAll(".ccframe, .ccreticle, .cmdhint").forEach((e) => e.remove());
@@ -111,16 +130,20 @@ export function mix() {
   tl.classList.add("hidden");
 
   const rowOf = (key) => left.querySelector(`.lrow[data-key="${key}"]`);
+  const NAMES = { planes: ["plane", "planes"], ships: ["ship", "ships"], sats: ["satellite", "satellites"] };
   function countHero() {
     let total = 0;
-    let any = false;
+    const parts = [];
     for (const k of COUNTED) {
       const r = rowOf(k);
       if (!r || !r.classList.contains("on")) continue;
       const n = parseInt((r.querySelector(".lcount")?.textContent || "").replace(/[^\d]/g, ""), 10);
-      if (Number.isFinite(n)) { total += n; any = true; }
+      if (!Number.isFinite(n)) continue;
+      total += n;
+      parts.push(`${n.toLocaleString()} ${NAMES[k][n === 1 ? 0 : 1]}`);
     }
-    heroNum.textContent = any ? total.toLocaleString() : "–";
+    heroNum.textContent = parts.length ? total.toLocaleString() : "–";
+    heroSub.textContent = parts.length ? parts.join(" · ") : "Turn on planes, ships or satellites to count them";
   }
 
   // The layers list: a short list first, everything one tap away.
@@ -168,7 +191,7 @@ export function mix() {
     }
   }
   const askHint = "Ask a question, like how many people live in Japan";
-  const plainHint = "Fly to a place, find a flight, or ask a question";
+  const plainHint = window.matchMedia("(max-width: 600px)").matches ? "Search or ask" : "Fly to a place, find a flight, or ask a question";
   search.placeholder = plainHint;
   tab("live", "Live", () => {
     if (replayChip && !replayChip.classList.contains("hidden")) replayStop.click();
@@ -207,7 +230,7 @@ export function mix() {
   const north = mk("button", "rbtn", "N");
   north.title = "Point north";
   north.setAttribute("aria-label", "Point north");
-  north.addEventListener("click", () => menu.querySelector('[data-key="north"]')?.click());
+  north.addEventListener("click", () => press("n"));
   const sep = rail.querySelector(".rsep");
   rail.insertBefore(north, sep || null);
   sep?.remove();
@@ -226,40 +249,174 @@ export function mix() {
   bottom.append(tc);
   root.append(bottom);
 
-  // A faint compass ring round the globe. North stays on the marker as you turn.
-  const ring = svg("svg", { class: "mixring", viewBox: "0 0 720 720", "aria-hidden": "true" });
-  const turn = svg("g");
-  turn.append(svg("circle", { cx: 360, cy: 360, r: 330, fill: "none", stroke: "currentColor", "stroke-opacity": 0.1 }));
-  for (let i = 0; i < 72; i++) {
-    const a = (i * 5 * Math.PI) / 180;
-    const long = i % 6 === 0;
-    const r2 = long ? 312 : 322;
-    turn.append(svg("line", {
-      x1: 360 + 330 * Math.sin(a), y1: 360 - 330 * Math.cos(a),
-      x2: 360 + r2 * Math.sin(a), y2: 360 - r2 * Math.cos(a),
-      stroke: "currentColor", "stroke-opacity": long ? 0.35 : 0.14,
-    }));
-  }
-  turn.append(svg("path", { d: "M360 30 L354 18 L366 18 Z", class: "mixnorth" }));
-  ring.append(turn);
-  document.body.insertBefore(ring, root);
-  const canvas = document.querySelector("canvas.overlay");
-  if (canvas) {
-    canvas.addEventListener("pointerdown", () => ring.classList.add("dragging"));
-    window.addEventListener("pointerup", () => ring.classList.remove("dragging"));
-  }
   const tele = (k) => [...right.querySelectorAll(".tcell")].find((c) => c.querySelector(".tk")?.textContent === k)?.querySelector(".tv")?.textContent || "";
-  let lastHdg = NaN;
-  function tick() {
-    const hdg = parseFloat(tele("HDG"));
-    if (Number.isFinite(hdg) && hdg !== lastHdg) {
-      turn.setAttribute("transform", `rotate(${-hdg} 360 360)`);
-      lastHdg = hdg;
+  // A small note under the top bar for tips and problems. It never takes clicks.
+  const note = mk("div", "mixnote off");
+  note.setAttribute("role", "status");
+  root.append(note);
+  let noteTimer = 0;
+  function say(text, ms = 5000) {
+    note.textContent = text;
+    note.classList.remove("off");
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => note.classList.add("off"), ms);
+  }
+
+  // Feed health at a glance: a dot by the clock, green when every feed is
+  // fine, amber when some are late or down. A click opens the full list.
+  const feeds = mk("button", "mixfeeds");
+  const feedsDot = mk("i");
+  const feedsText = mk("span", "", "");
+  feeds.append(feedsDot, feedsText);
+  feeds.addEventListener("click", () => menu.querySelector('[data-key="health"]')?.click());
+  brand.append(feeds);
+  const status = root.querySelector(".status");
+  function feedDot() {
+    // Count from the feed list (ok, stale, down; switched-off feeds don't count),
+    // or from the status line when the list is empty.
+    const dots = [...root.querySelectorAll(".sources .sdot")].filter((d) => ["ok", "stale", "error"].some((c) => d.classList.contains(c)));
+    let ok, all;
+    if (dots.length) {
+      all = dots.length;
+      ok = dots.filter((d) => d.classList.contains("ok")).length;
+    } else {
+      const m = /SOURCES (\d+)\/(\d+)/.exec(status?.textContent || "");
+      if (!m) { feeds.classList.add("hidden"); return; }
+      [ok, all] = [+m[1], +m[2]];
     }
-    // Close to the ground the ring is in the way, so it fades out.
-    const zoom = parseFloat(tele("ZOOM"));
-    ring.classList.toggle("away", Number.isFinite(zoom) && zoom > 2.5);
+    feeds.classList.remove("hidden");
+    feeds.classList.toggle("warn", ok < all);
+    feeds.classList.toggle("bad", all > 0 && ok * 2 < all);
+    feedsText.textContent = `${ok}/${all} feeds`;
+    feeds.title = ok < all ? `${all - ok} feed${all - ok === 1 ? " is" : "s are"} late or down. Click for details.` : "Every feed is working. Click for details.";
+  }
+
+  // Recent searches, shown when the empty search box gets focus.
+  const recent = mk("div", "mixrecent hidden");
+  recent.setAttribute("aria-label", "Recent searches");
+  tc.append(recent);
+  const past = () => (Array.isArray(state.recent) ? state.recent : []);
+  function runSearch(text) {
+    search.value = text;
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  }
+  function showRecent() {
+    recent.replaceChildren();
+    const list = past();
+    if (!list.length || search.value) { recent.classList.add("hidden"); return; }
+    recent.append(mk("span", "mixrk", "Recent"));
+    for (const q of list) {
+      const b = mk("button", "mixrq", q);
+      b.addEventListener("mousedown", (e) => e.preventDefault());
+      b.addEventListener("click", () => { recent.classList.add("hidden"); runSearch(q); });
+      recent.append(b);
+    }
+    const clear = mk("button", "mixrclear", "Clear");
+    clear.addEventListener("mousedown", (e) => e.preventDefault());
+    clear.addEventListener("click", () => { state.recent = []; save(state); recent.classList.add("hidden"); });
+    recent.append(clear);
+    recent.classList.remove("hidden");
+  }
+  search.addEventListener("focus", showRecent);
+  search.addEventListener("input", () => recent.classList.add("hidden"));
+  search.addEventListener("blur", () => setTimeout(() => recent.classList.add("hidden"), 120));
+  search.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const q = search.value.trim();
+    if (!q || q.length > 80) return;
+    state.recent = [q, ...past().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
+    save(state);
+    recent.classList.add("hidden");
+  }, true);
+
+  // Keyboard shortcuts sheet (?).
+  const KEYS = [
+    ["/", "Search or ask"], ["?", "This list"], ["M", "Menu"], ["L", "Layers list"], ["I", "Info panel"],
+    ["H", "Hide or show the controls"], ["D", "3D city view here"], ["C", "Ride along with a picked plane"],
+    ["F", "Follow what you picked"], ["B", "What's nearby"], ["N", "Point north"], ["T", "Tilt"],
+    ["R", "Reset the view"], ["Q", "Quiet alerts"], ["1 to 5", "Sensor looks"], ["Arrows", "Move"],
+    [", and .", "Turn"], ["Page Up / Down", "Tilt more or less"], ["+ and −", "Zoom"], ["Esc", "Close or stop"],
+  ];
+  const sheet = mk("div", "modal hidden mixkeys");
+  const box = mk("div", "mbox");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "Keyboard shortcuts");
+  const kx = mk("button", "x", "✕");
+  kx.setAttribute("aria-label", "Close");
+  const khead = mk("div", "chead");
+  khead.append(mk("span", "ckind", "KEYBOARD SHORTCUTS"), kx);
+  box.append(khead);
+  const grid = mk("div", "mixkgrid");
+  for (const [k, what] of KEYS) grid.append(mk("kbd", "", k), mk("span", "", what));
+  box.append(grid);
+  sheet.append(box);
+  root.append(sheet);
+  const setKeys = (open) => sheet.classList.toggle("hidden", !open);
+  kx.addEventListener("click", () => setKeys(false));
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) setKeys(false); });
+
+  // Clean view (H): only the globe, for watching or a screenshot.
+  function setClean(on) {
+    root.classList.toggle("clean", on);
+    if (on) say("Controls hidden. Press H to bring them back.", 3500);
+  }
+
+  // Bigger text, kept between visits.
+  function setBig(on) {
+    root.classList.toggle("big", on);
+    state.big = on;
+    save(state);
+    bigBtn.classList.toggle("on", on);
+  }
+
+  // The look section of the menu.
+  const lookRow = mk("div", "mixpanels");
+  const keysBtn = mk("button", "btn", "Shortcuts");
+  keysBtn.title = "Keyboard shortcuts (?)";
+  keysBtn.addEventListener("click", () => setKeys(true));
+  const cleanBtn = mk("button", "btn", "Hide controls");
+  cleanBtn.title = "Show only the globe (H)";
+  cleanBtn.addEventListener("click", () => setClean(true));
+  const bigBtn = mk("button", "btn", "Bigger text");
+  bigBtn.addEventListener("click", () => setBig(!root.classList.contains("big")));
+  const classicBtn = mk("button", "btn", "Classic look");
+  classicBtn.title = "Go back to the earlier look. The menu there switches back.";
+  classicBtn.addEventListener("click", () => { state.classic = true; save(state); location.reload(); });
+  lookRow.append(keysBtn, cleanBtn, bigBtn, classicBtn);
+  const creditEl = menu.querySelector(".inspired");
+  menu.insertBefore(mk("div", "ptitle", "LOOK"), creditEl || null);
+  menu.insertBefore(lookRow, creditEl || null);
+  if (state.big) setBig(true);
+
+  window.addEventListener("keydown", (e) => {
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "?") { setKeys(sheet.classList.contains("hidden")); e.preventDefault(); }
+    else if (e.key === "h" || e.key === "H") setClean(!root.classList.contains("clean"));
+    else if (e.key === "Escape") { setKeys(false); if (root.classList.contains("clean")) setClean(false); }
+  });
+
+  // A safety net: if something on the page fails, say so once a minute,
+  // quietly, and keep going. Details stay in the browser console.
+  let lastErr = 0;
+  function oops() {
+    if (Date.now() - lastErr < 60000) return;
+    lastErr = Date.now();
+    say("Part of the page hit a problem. Everything else still works. Reload if something looks stuck.", 7000);
+  }
+  window.addEventListener("error", oops);
+  window.addEventListener("unhandledrejection", oops);
+
+  // One tip the first time.
+  if (!state.tipped) {
+    state.tipped = true;
+    save(state);
+    setTimeout(() => say("Tip: press ? for keyboard shortcuts, or H to hide the controls.", 6000), 1500);
+  }
+
+  function tick() {
     countHero();
+    feedDot();
   }
   tick();
   setInterval(tick, 400);

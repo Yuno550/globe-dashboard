@@ -10,7 +10,19 @@ try {
   // The calm layout is extra: if it fails, the app still runs as built.
   try { calm(); } catch (e) { console.warn("calm layout off:", e); }
   // The mixed glass look sits on top of the calm layout.
-  try { mix(); } catch (e) { console.warn("mixed look off:", e); }
+  try {
+    mix();
+  } catch (e) {
+    // If the new look breaks, open the page once more in the classic look
+    // so the globe still works. The menu there can switch back later.
+    console.warn("mixed look off:", e);
+    if (!sessionStorage.getItem("globe.mixfail")) {
+      sessionStorage.setItem("globe.mixfail", "1");
+      const u = new URL(location.href);
+      u.searchParams.set("look", "classic");
+      location.replace(u.toString());
+    }
+  }
   boot?.remove();
 } catch (err) {
   if (boot) {
