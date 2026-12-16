@@ -46,3 +46,14 @@ estonia|https://tarktee.transpordiamet.ee/api/v1/datex/roadCameraLocations
 nyc|https://webcams.nyctmc.org/api/cameras
 austin|https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=3
 LIST
+
+# Pictures that came back as something else in the app's own check.
+echo "=====PIC nsw"
+curl -s -m 30 -A "globe-dashboard/0.3 (personal dashboard)" -H 'accept: image/jpeg, image/png, image/gif, image/webp' -D - -o pic.bin \
+  "https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/5_ways_miranda.jpeg" | head -20
+head -c 400 pic.bin | strings | head -20
+echo "=====PIC nsw (browser accept)"
+curl -s -m 30 -A "Mozilla/5.0" -D - -o pic.bin "https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/5_ways_miranda.jpeg" | head -12
+file pic.bin
+echo "=====WSDOT first bytes with the app's accept"
+curl -s -m 30 -H 'accept: application/json, application/geo+json' https://data.wsdot.wa.gov/travelcenter/Cameras.json | head -c 64 | xxd | head -4

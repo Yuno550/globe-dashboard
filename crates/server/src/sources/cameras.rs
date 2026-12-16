@@ -524,6 +524,17 @@ fn done(cams: Vec<Camera>, url: &str) -> Result<Out, String> {
     Ok(Out { note: format!("{} cameras", cams.len()), cameras: cams, url: url.into(), ..Default::default() })
 }
 
+/// JSON read leniently (a byte-order mark or a wrapper around it), saying what came back when it isn't.
+fn loose_json(t: &str, url: &str) -> Result<Value, String> {
+    let t = t.trim_start_matches('\u{feff}').trim();
+    let (Some(a), Some(b)) = (t.find(['{', '[']), t.rfind(['}', ']'])) else {
+        return Err(format!("{} sent no JSON (starting \"{}\")", host(url), t.chars().take(40).collect::<String>()));
+    };
+    serde_json::from_str(&t[a..=b]).map_err(|e| {
+        format!("{} sent JSON this app couldn't read ({e}; starting \"{}\")", host(url), t.chars().take(40).collect::<String>())
+    })
+}
+
 async fn text(fx: &Fetcher, url: &str) -> Result<String, String> {
     let b = fx.bytes(url, "application/json, application/xml, text/xml, text/plain, */*", 24 * 1024 * 1024).await?;
     if looks_like_html(&b) {
@@ -545,7 +556,7 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         Id::CamHongKong => parse_hk(&text(fx, url).await?),
         Id::CamIceland => parse_iceland(&fx.json(url).await?),
         Id::CamNorway => parse_norway(&fx.json(url).await?),
-        Id::CamWsdot => parse_wsdot(&fx.json(url).await?),
+        Id::CamWsdot => parse_wsdot(&loose_json(&text(fx, url).await?, url)?),
         Id::CamAustin => parse_austin(&fx.json(url).await?),
         Id::CamNyc => parse_nyc(&fx.json(url).await?),
         Id::CamCaltrans => {
@@ -711,6 +722,12 @@ mod tests {
         assert_eq!((c[0].id.as_str(), c[0].img.as_str()), ("cam-hk-H429F", "https://tdcctv.data.one.gov.hk/H429F.JPG"));
         let is = json!([{"Myndavel":"Hellisheiði","Skyring":"Hellisheiði séð til vesturs","Slod":"https://www.vegagerdin.is/vgdata/vefmyndavelar/hellisheidi_1.jpg","Breidd":64.018296,"Lengd":-21.342636}]);
         assert_eq!(parse_iceland(&is)[0].id, "cam-is-hellisheidi_1");
+    }
+
+    #[test]
+    fn lenient_json() {
+        assert_eq!(loose_json("\u{feff}{\"a\":1}", "https://x.example/").unwrap()["a"].as_i64(), Some(1));
+        assert!(loose_json("<xml/>", "https://x.example/").unwrap_err().contains("no JSON"));
     }
 
     #[test]
