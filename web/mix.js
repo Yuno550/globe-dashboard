@@ -49,9 +49,12 @@ export function mix() {
       back.addEventListener("click", () => {
         state.classic = false;
         save(state);
+        // Drop ?look=classic from the address, then load the page again.
+        // (Changing only the address would not reload when it has a #view.)
         const u = new URL(location.href);
         u.searchParams.delete("look");
-        location.replace(u.toString());
+        history.replaceState(null, "", u.toString());
+        location.reload();
       });
       menuEl.append(mk("div", "ptitle", "LOOK"), back);
     }
@@ -71,6 +74,9 @@ export function mix() {
   if (!tl || !tc || !tr || !left || !right || !menuWrap || !menu || !menuBtn || !rail || !bar || !search) return;
   root.classList.add("mix");
   document.body.classList.add("mixed");
+  // A soft shade behind the top bar and the big number, so map labels
+  // drawn under them don't fight the text.
+  root.prepend(mk("div", "mixscrim"));
 
   // The command-center dressing goes; the soft vignette stays.
   document.querySelectorAll(".ccframe, .ccreticle, .cmdhint").forEach((e) => e.remove());

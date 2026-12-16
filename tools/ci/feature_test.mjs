@@ -56,7 +56,7 @@ async function until(fn, arg, ms = 10000, what = 'condition') {
 }
 
 const q = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
-const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && !e.classList.contains('hidden') && e.offsetParent !== null; }, sel);
+const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; }, sel);
 const click = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) throw new Error('missing ' + s); e.click(); return true; }, sel);
 const tele = (k) => page.evaluate((k) => {
   for (const c of document.querySelectorAll('.tcell')) if (c.querySelector('.tk')?.textContent.trim().toUpperCase() === k) return c.querySelector('.tv')?.textContent.trim();
@@ -73,12 +73,18 @@ async function typeSearch(text) {
   await page.keyboard.press('Enter');
 }
 async function fresh(path = '/') {
+  // A blank page first, so a link that differs only after # still loads fresh.
+  await page.goto('about:blank');
   await page.goto(base + path, { waitUntil: 'load', timeout: 60000 });
   await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start');
   await sleep(800);
 }
 
+// Start as a first-time visitor: load once, wait for the page to settle,
+// then forget everything it saved.
 await page.goto(base + '/', { waitUntil: 'load', timeout: 60000 });
+await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start').catch(() => {});
+await sleep(2500);
 await page.evaluate(() => localStorage.clear());
 
 await check('Page starts in the mixed look', async () => {
