@@ -516,15 +516,9 @@ impl Ground {
 
     /// The credit line for the city models on screen, if any are.
     pub fn city_credit(&self) -> Option<String> {
-        let mut names: Vec<String> =
-            self.squares.values().filter(|q| q.mesh.is_some() && q.used + 2 >= self.tick).flat_map(|q| q.info.cities.clone()).collect();
-        if names.is_empty() {
-            return None;
-        }
-        names.sort();
-        names.dedup();
-        names.truncate(4);
-        Some(format!("3D BUILDINGS: 出典 国土交通省 PLATEAU ({}), CONVERTED BY THIS APP", names.join(", ")))
+        let shown = self.squares.values().any(|q| q.mesh.is_some() && q.used + 2 >= self.tick);
+        // Latin first: the Japanese credit only draws where a Japanese font is installed.
+        shown.then(|| "3D BUILDINGS: PLATEAU, MLIT JAPAN (出典 国土交通省), CONVERTED BY THIS APP".to_string())
     }
 
     /// Starts loading the real building squares around the target, when low enough.

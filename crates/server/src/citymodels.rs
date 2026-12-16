@@ -216,6 +216,10 @@ impl CityModels {
         let client = self.client.as_ref().ok_or("no web client")?;
         let url = format!("{CATALOG}/m:{code}?types=bldg");
         let res = client.get(&url).header("Accept", "application/json").send().await.map_err(|_| "couldn't reach the PLATEAU catalog")?;
+        // The catalog answers 404 for a square no city covers (open sea, mountains).
+        if res.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
+        }
         if !res.status().is_success() {
             return Err(format!("the PLATEAU catalog answered {}", res.status().as_u16()));
         }

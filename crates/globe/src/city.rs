@@ -83,7 +83,8 @@ pub struct Square {
     pub dlon: f64,
     pub lat0: f64,
     pub lon0: f64,
-    /// Which cities the models came from, for the credit line ("渋谷区 2025").
+    /// Which cities the models came from ("渋谷区 2025"); the full credit is in Credits.
+    #[allow(dead_code)]
     pub cities: Vec<String>,
     grid: usize,
     bits: Vec<u8>,
