@@ -20,6 +20,8 @@ pub fn looks_like_html(body: &[u8]) -> bool {
 
 /// Parses JSON, refusing web pages and empty bodies with a plain reason.
 pub fn parse_json(body: &[u8], from: &str) -> Result<serde_json::Value, String> {
+    // Some services start their JSON with a byte-order mark, which isn't JSON.
+    let body = body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body);
     if body.iter().all(u8::is_ascii_whitespace) {
         return Err(format!("{from} sent an empty answer"));
     }
@@ -150,6 +152,7 @@ mod tests {
         assert!(!looks_like_html(b"<?xml version=\"1.0\"?><rss>"));
         assert!(parse_json(b"<html>502</html>", "x").unwrap_err().contains("web page"));
         assert!(parse_json(b"{oops", "x").unwrap_err().contains("isn't JSON"));
+        assert_eq!(parse_json(b"\xEF\xBB\xBF{\"a\":1}", "x").unwrap()["a"], 1, "a byte-order mark is skipped");
         assert!(parse_json(b"  ", "x").unwrap_err().contains("empty"));
         assert_eq!(parse_json(b"{\"a\":[1]}", "x").unwrap()["a"][0], 1);
         let check = has_list("features");

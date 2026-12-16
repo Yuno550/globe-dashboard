@@ -678,7 +678,12 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         Err(e) => return (StatusCode::BAD_GATEWAY, e).into_response(),
     };
     let Some(kind) = cameras::image_type(&b) else {
-        return (StatusCode::BAD_GATEWAY, "the camera sent something that isn't a picture").into_response();
+        let start: String = b.iter().take(24).map(|&c| if c.is_ascii_graphic() || c == b' ' { c as char } else { '.' }).collect();
+        return (
+            StatusCode::BAD_GATEWAY,
+            format!("the camera sent something that isn't a picture ({} bytes, starting \"{start}\")", b.len()),
+        )
+            .into_response();
     };
     if let Ok(mut m) = app.cam_pics.lock() {
         m.retain(|_, e| now - e.0 < KEEP_MS);

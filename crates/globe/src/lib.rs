@@ -263,6 +263,13 @@ fn read_hash() -> Option<Shared> {
     parse_hash(&h)
 }
 
+/// "cam:<id>" with an id made only of letters, digits, '.', '_' and '-'.
+fn is_cam_key(k: &str) -> bool {
+    k.strip_prefix("cam:").is_some_and(|id| {
+        !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    })
+}
+
 fn parse_hash(h: &str) -> Option<Shared> {
     let mut parts = h.strip_prefix('#')?.split('&');
     let v = parts.next()?.strip_prefix("v=")?;
@@ -282,7 +289,7 @@ fn parse_hash(h: &str) -> Option<Shared> {
     for kv in parts {
         match kv.split_once('=') {
             Some(("track", t)) if Target::parse(t).is_some() => out.track = Some(t.to_string()),
-            Some(("inspect", t)) if Target::parse(t).is_some() => out.inspect = Some(t.to_string()),
+            Some(("inspect", t)) if Target::parse(t).is_some() || is_cam_key(t) => out.inspect = Some(t.to_string()),
             Some(("near", k)) => out.near = k.parse::<f64>().ok().filter(|k| (10.0..=5000.0).contains(k)),
             _ => {}
         }
@@ -1265,6 +1272,8 @@ impl App {
         };
         if let Some(t) = open {
             h.push_str(&format!("&inspect={}", t.key()));
+        } else if let Some(k) = self.sel_misc.as_deref().filter(|k| is_cam_key(k)) {
+            h.push_str(&format!("&inspect={k}"));
         }
         if let Some(n) = &self.near {
             h.push_str(&format!("&near={:.0}", n.km));
@@ -3034,6 +3043,13 @@ mod tests {
         assert_eq!(load3d_line((46, 50, 4, 0)), "");
         assert_eq!(load3d_line((0, 50, 0, 50)), "3D map isn't available for this spot right now");
         assert!(load3d_line((20, 50, 0, 30)).contains("20 of 50"));
+    }
+
+    #[test]
+    fn camera_links() {
+        let s = crate::parse_hash("#v=51.6,-0.01,5,0,0,0&inspect=cam:cam-tfl-00002.00865").unwrap();
+        assert_eq!(s.inspect.as_deref(), Some("cam:cam-tfl-00002.00865"));
+        assert!(crate::parse_hash("#v=1,2,3&inspect=cam:x<y").unwrap().inspect.is_none());
     }
 
     #[test]

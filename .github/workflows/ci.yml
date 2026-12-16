@@ -215,7 +215,7 @@ jobs:
           while read -r id; do
             r=$(curl -s -o cam.bin -w '%{http_code} %{content_type}' -m 40 "http://127.0.0.1:8791/cam/$id")
             echo "camera $id -> $r $(stat -c %s cam.bin) bytes"
-            case "$r" in 200\ image/*) got=$((got+1));; esac
+            case "$r" in 200\ image/*) got=$((got+1));; *) echo "  said: $(head -c 300 cam.bin)";; esac
           done < cam-ids.txt
           echo "pictures fetched: $got"
           [ "$got" -ge 3 ]
