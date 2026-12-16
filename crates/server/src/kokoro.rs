@@ -175,7 +175,7 @@ fn load(data: &Path) -> Result<Loaded, String> {
     }
     let dir = models::dir(data, m.id);
     let session = Session::builder()
-        .and_then(|b| b.commit_from_file(dir.join("model_quantized.onnx")))
+        .and_then(|mut b| b.commit_from_file(dir.join("model_quantized.onnx")))
         .map_err(|e| format!("couldn't load the Kokoro voice: {e}"))?;
     let raw = std::fs::read(dir.join("af_heart.bin")).map_err(|e| format!("couldn't read the voice file: {e}"))?;
     if raw.len() % (STYLE * 4) != 0 || raw.is_empty() {
