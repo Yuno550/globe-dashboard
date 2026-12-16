@@ -337,13 +337,15 @@ jobs:
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           cargo test --release -p globe-server --features full
           cargo build --release -p globe-server --features full
-          # On this runner, libclang can't find its own built-in headers (stddef.h and
-          # friends), so bindgen makes whisper.cpp's structs opaque and the size checks
-          # fail. Point it at the installed clang's header folder. (The crate's bundled
-          # bindings are older than whisper-rs 0.14.2, so they are not an option.)
+          # The runner ships a newer libclang (22) without its built-in headers, and
+          # bindgen picks the newest one it finds, so whisper.cpp's structs come out
+          # opaque and the size checks fail. Use the libclang that matches the clang we
+          # just installed, plus its header folder. (The crate's bundled bindings are
+          # older than whisper-rs 0.14.2, so they are not an option.)
           RES="$(clang -print-resource-dir)"
+          export LIBCLANG_PATH="$(dirname "$(dirname "$RES")")"
           export BINDGEN_EXTRA_CLANG_ARGS="-I$RES/include"
-          echo "clang resource dir: $RES"; ls /usr/lib/x86_64-linux-gnu/ | grep -i libclang || true
+          echo "clang resource dir: $RES, LIBCLANG_PATH: $LIBCLANG_PATH"; ls "$LIBCLANG_PATH" | grep -i libclang || true
           cargo test --release -p whisper-helper
           cargo build --release -p whisper-helper
           ls -la target/release/globe-dashboard target/release/globe-whisper
