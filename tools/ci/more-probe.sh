@@ -54,14 +54,15 @@ print(m[0] if m else '')")
     fi
   fi
 done <<'LIST'
-spain-dgt|https://nap.dgt.es/datex2/v3/dgt/DevicePublication/camaras_datex2_v36.xml
-madrid|https://datos.madrid.es/egob/catalogo/202088-0-trafico-camaras.kml
-quebec|https://ws.mapserver.transports.gouv.qc.ca/swtq?service=wfs&version=2.0.0&request=getfeature&typename=ms:infos_cameras&outfile=Camera&srsname=EPSG:4326&outputformat=geojson
-singapore|https://api.data.gov.sg/v1/transport/traffic-images
-nrw-items|https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=json&bbox=6.955,50.935,6.965,50.945&limit=3
-nrw-cityjson|https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.955,50.935,6.965,50.945&limit=3
-nrw-api|https://ogc-api.nrw.de/3dg/v1/api?f=json
-pdok-items|https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/basisbestand_gebouwen/items?f=json&bbox=4.89,52.37,4.895,52.373&limit=3
-pdok-tiles|https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/gebouwen/3dtiles?f=json
+madrid-pic|https://informo.madrid.es/cameras/Camara06303.jpg
+quebec-window|https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=3887
+nrw-collection|https://ogc-api.nrw.de/3dg/v1/collections/building?f=json
+3dbag-root|https://api.3dbag.nl/
+3dbag-collections|https://api.3dbag.nl/collections
+3dbag-items|https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=2
 swiss-tiles|https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json
 LIST
+echo "=====RAW quebec-window"
+curl -sS -L -m 40 -A "$UA" https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=3887 | grep -io '[a-z0-9_./?=&:-]*\(camera\|image\|jpg\|mp4\|m3u8\|ashx\|api\)[a-z0-9_./?=&:-]*' | sort -u | head -40
+echo "=====RAW 3dbag-items"
+curl -sS -L -m 40 -A "$UA" "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=1" | head -c 4000; echo
