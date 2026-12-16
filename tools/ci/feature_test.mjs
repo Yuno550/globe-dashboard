@@ -136,8 +136,10 @@ await check('All layers / fewer layers', async () => {
 await check('Fly to a place (Tokyo)', async () => {
   const c0 = await page.evaluate(() => document.querySelector('.coords')?.textContent);
   await typeSearch('Tokyo');
-  const c1 = await until((c0) => { const c = document.querySelector('.coords')?.textContent; return c && c !== c0 && c; }, c0, 10000, 'the view to move');
-  await sleep(1600);
+  await until((c0) => { const c = document.querySelector('.coords')?.textContent; return c && c !== c0 && c; }, c0, 10000, 'the view to move');
+  // Then it should land on Tokyo (35.7° N, 139.7° E).
+  const c1 = await until(() => { const c = document.querySelector('.coords')?.textContent || ''; return /3[56]\.\d+°N 139\.\d+°E/.test(c) && c; }, null, 8000, 'the view to reach Tokyo');
+  await sleep(400);
   await shot('tokyo');
   return c1;
 });
