@@ -136,6 +136,26 @@ export function mix() {
   tl.classList.add("hidden");
 
   const rowOf = (key) => left.querySelector(`.lrow[data-key="${key}"]`);
+  // The big number counts up to its new value instead of jumping.
+  const calmMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let shownTotal = null;
+  let countAnim = 0;
+  function countTo(target) {
+    if (shownTotal === target) return;
+    const from = shownTotal ?? 0;
+    shownTotal = target;
+    cancelAnimationFrame(countAnim);
+    if (calmMotion) { heroNum.textContent = target.toLocaleString(); return; }
+    const t0 = performance.now();
+    const ms = from === 0 ? 900 : 400;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms);
+      const e = 1 - Math.pow(1 - k, 3);
+      heroNum.textContent = Math.round(from + (target - from) * e).toLocaleString();
+      if (k < 1) countAnim = requestAnimationFrame(step);
+    };
+    countAnim = requestAnimationFrame(step);
+  }
   const NAMES = { planes: ["plane", "planes"], ships: ["ship", "ships"], sats: ["satellite", "satellites"] };
   function countHero() {
     let total = 0;
@@ -148,7 +168,8 @@ export function mix() {
       total += n;
       parts.push(`${n.toLocaleString()} ${NAMES[k][n === 1 ? 0 : 1]}`);
     }
-    heroNum.textContent = parts.length ? total.toLocaleString() : "–";
+    if (!parts.length) { shownTotal = null; heroNum.textContent = "–"; }
+    else countTo(total);
     heroSub.textContent = parts.length ? parts.join(" · ") : "Turn on planes, ships or satellites to count them";
   }
 

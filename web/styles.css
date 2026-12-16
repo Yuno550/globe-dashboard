@@ -600,7 +600,7 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
 .hud-root.mix .mixkgrid span { color: var(--ink-2); font: 13px var(--sans); }
 
 /* Clean view (H): only the globe and the note. */
-.hud-root.mix.clean > *:not(.mixnote):not(.modal) { opacity: 0; pointer-events: none !important; transition: opacity .3s ease; }
+.hud-root.mix.clean > *:not(.mixnote):not(.modal) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
 
 /* Bigger text. */
 .hud-root.mix.big { zoom: 1.15; }
@@ -638,3 +638,17 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
     radial-gradient(ellipse 460px 300px at 0 140px, rgba(4, 6, 10, 0.94) 0, rgba(4, 6, 10, 0.7) 45%, rgba(4, 6, 10, 0) 100%);
 }
 @media (max-width: 900px) { .hud-root.mix .mixbrand { min-width: 0; } }
+
+/* A short entrance when the page opens. It uses `translate`, not `transform`,
+   so it never fights the transforms that place the dock and the rail. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes mixDown { from { opacity: 0; translate: 0 -12px; } to { opacity: 1; translate: none; } }
+  @keyframes mixUp { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: none; } }
+  @keyframes mixIn { from { opacity: 0; translate: -14px 0; } to { opacity: 1; translate: none; } }
+  @keyframes mixFade { from { opacity: 0; } to { opacity: 1; } }
+  .hud-root.mix .mixhead { animation: mixDown .6s cubic-bezier(.2, .8, .2, 1) both; }
+  .hud-root.mix .mixhero { animation: mixIn .7s .15s cubic-bezier(.2, .8, .2, 1) both; }
+  .hud-root.mix .panel.left { animation: mixIn .7s .3s cubic-bezier(.2, .8, .2, 1) both; }
+  .hud-root.mix .mixdock { animation: mixUp .7s .25s cubic-bezier(.2, .8, .2, 1) both; }
+  .hud-root.mix .rail { animation: mixFade .8s .4s ease both; }
+}
