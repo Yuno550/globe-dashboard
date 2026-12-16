@@ -530,7 +530,9 @@ fn loose_json(t: &str, url: &str) -> Result<Value, String> {
     let (Some(a), Some(b)) = (t.find(['{', '[']), t.rfind(['}', ']'])) else {
         return Err(format!("{} sent no JSON (starting \"{}\")", host(url), t.chars().take(40).collect::<String>()));
     };
-    serde_json::from_str(&t[a..=b]).map_err(|e| {
+    // Esri services write a missing number as NaN, which JSON doesn't allow.
+    let body = t[a..=b].replace(": NaN", ": null").replace(":NaN", ":null");
+    serde_json::from_str(&body).map_err(|e| {
         format!("{} sent JSON this app couldn't read ({e}; starting \"{}\")", host(url), t.chars().take(40).collect::<String>())
     })
 }
@@ -728,6 +730,8 @@ mod tests {
     fn lenient_json() {
         assert_eq!(loose_json("\u{feff}{\"a\":1}", "https://x.example/").unwrap()["a"].as_i64(), Some(1));
         assert!(loose_json("<xml/>", "https://x.example/").unwrap_err().contains("no JSON"));
+        let v = loose_json(r#"{"features":[{"geometry":{"x": NaN, "y":NaN}}]}"#, "https://x.example/").unwrap();
+        assert!(v["features"][0]["geometry"]["x"].is_null());
     }
 
     #[test]
