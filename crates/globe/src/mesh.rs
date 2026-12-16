@@ -113,6 +113,7 @@ pub fn ground(z: u32, x: u32, y: u32, heights: Option<&[f32]>) -> (Frame, Vec<f3
 
 /// Wall and roof triangles for the buildings in a tile's "building" layer.
 /// Heights come from OpenMapTiles' render_height and render_min_height.
+#[cfg(test)]
 pub fn buildings(layers: &[Layer], z: u32, x: u32, y: u32, f: &Frame, heights: Option<&[f32]>) -> Vec<f32> {
     buildings_with_spans(layers, z, x, y, f, heights).0
 }
@@ -141,12 +142,17 @@ pub fn buildings_with_spans(layers: &[Layer], z: u32, x: u32, y: u32, f: &Frame,
         let min_h = ft.get_num("render_min_height").unwrap_or(0.0).clamp(0.0, top_h - 1.0);
         for poly in mvt::polygons(&ft.parts) {
             let outer = &poly[0];
+            // The middle of the corners, not counting a closing corner that repeats the first.
+            let ring = match (outer.first(), outer.last()) {
+                (Some(a), Some(b)) if outer.len() > 1 && a == b => &outer[..outer.len() - 1],
+                _ => &outer[..],
+            };
             let (mut cx, mut cy) = (0.0, 0.0);
-            for p in outer {
+            for p in ring {
                 cx += p.0;
                 cy += p.1;
             }
-            let k = outer.len().max(1) as f64;
+            let k = ring.len().max(1) as f64;
             let ground = heights.map(|h| height_at(h, cx / k / ext, cy / k / ext)).unwrap_or(0.0);
             let start = out.len();
             let (mlat, mlon) = tile_point(z, x, y, cx / k / ext, cy / k / ext);
