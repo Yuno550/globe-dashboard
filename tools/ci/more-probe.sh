@@ -54,15 +54,7 @@ print(m[0] if m else '')")
     fi
   fi
 done <<'LIST'
-madrid-pic|https://informo.madrid.es/cameras/Camara06303.jpg
-quebec-window|https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=3887
-nrw-collection|https://ogc-api.nrw.de/3dg/v1/collections/building?f=json
-3dbag-root|https://api.3dbag.nl/
-3dbag-collections|https://api.3dbag.nl/collections
-3dbag-items|https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=2
-swiss-tiles|https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json
+sg-v2|https://api-open.data.gov.sg/v2/real-time/api/traffic-images
 LIST
-echo "=====RAW quebec-window"
-curl -sS -L -m 40 -A "$UA" https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=3887 | grep -io '[a-z0-9_./?=&:-]*\(camera\|image\|jpg\|mp4\|m3u8\|ashx\|api\)[a-z0-9_./?=&:-]*' | sort -u | head -40
-echo "=====RAW 3dbag-items"
-curl -sS -L -m 40 -A "$UA" "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=1" | head -c 4000; echo
+python3 -m pip install -q pyproj || true
+python3 tools/ci/more_probe.py
