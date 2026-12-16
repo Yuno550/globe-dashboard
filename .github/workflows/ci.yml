@@ -217,7 +217,9 @@ jobs:
             --screenshot=shots/live-tilt.png "http://127.0.0.1:8791/#v=25.000,-40.000,1.60,0,20.0,25.0" 2>/dev/null || true
           # Close-up 3D views, waiting for the map tiles to arrive.
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
-          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" shots/live-3d.png || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" shots/live-3d.png | tee /tmp/live-3d.txt || true
+          # The NYC close-up must show real streets and buildings, not one flat colour.
+          grep '^shot ' /tmp/live-3d.txt | awk -F'detail=' '{split($2,a,","); if (a[1]+0 < 3) {print "the NYC close-up shows no detail"; exit 1}}'
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.748,-73.985,30000.00,0,200.0,62.0" shots/live-3d-midtown.png || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" shots/live-3d-high.png 40 || true
           # Somewhere never opened before (nothing saved), to see how fast a new place appears.

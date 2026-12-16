@@ -31,6 +31,29 @@ const t0 = Date.now();
 while (!ready && Date.now() - t0 < +maxS * 1000) await new Promise((r) => setTimeout(r, 1000));
 await new Promise((r) => setTimeout(r, 2500));
 const line = await page.evaluate(() => document.querySelector('.load3d')?.textContent || '').catch(() => '');
-console.log(`shot ${out} after ${Math.round((Date.now() - t0) / 1000)} s, ready=${ready}, first tiles after ${first ?? '-'} s, loading line "${line}", last: ${last}`);
-await page.screenshot({ path: out });
+const png = await page.screenshot({ path: out, encoding: 'base64' });
+// How much fine detail the middle of the picture has: the mean step between
+// neighbouring pixels. A view hidden under one flat colour or blur scores near 0.
+const detail = await page
+  .evaluate(async (b64) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + b64;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 800;
+    c.height = 360;
+    const x = c.getContext('2d');
+    x.drawImage(img, 400, 200, 800, 360, 0, 0, 800, 360);
+    const d = x.getImageData(0, 0, 800, 360).data;
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < d.length - 4; i += 4) {
+      if ((i / 4) % 800 === 799) continue;
+      sum += Math.abs(d[i] - d[i + 4]) + Math.abs(d[i + 1] - d[i + 5]) + Math.abs(d[i + 2] - d[i + 6]);
+      n++;
+    }
+    return Math.round((sum / n) * 100) / 100;
+  }, png)
+  .catch(() => -1);
+console.log(`shot ${out} after ${Math.round((Date.now() - t0) / 1000)} s, ready=${ready}, detail=${detail}, first tiles after ${first ?? '-'} s, loading line "${line}", last: ${last}`);
 await browser.close();

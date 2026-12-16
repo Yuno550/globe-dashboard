@@ -1626,15 +1626,6 @@ impl App {
                 let (day, night) = self.earth.as_ref().map(|g| (g.day_texture(), g.night_texture())).unwrap_or((None, None));
                 gr.draw(&c, self.gl_canvas.width(), self.gl_canvas.height(), sun, day, night, self.mode as i32, clock / 1000.0, &objs);
             }
-        }
-        let line = match self.ground.as_ref().filter(|_| three_d).map(|g| g.progress()) {
-            Some(p) => load3d_line(p),
-            None => String::new(),
-        };
-        if line != self.load3d_text {
-            self.load3d.set_text_content(Some(&line));
-            self.load3d.class_list().toggle_with_force("hidden", line.is_empty()).ok();
-            self.load3d_text = line;
         } else if let Some(g) = &self.earth {
             let v = &self.view;
             g.draw(
@@ -1648,6 +1639,16 @@ impl App {
                 self.mode as i32,
                 clock / 1000.0,
             );
+        }
+        // The loading line for the close-up; set only when it changes.
+        let line = match self.ground.as_ref().filter(|_| three_d).map(|g| g.progress()) {
+            Some(p) => load3d_line(p),
+            None => String::new(),
+        };
+        if line != self.load3d_text {
+            self.load3d.set_text_content(Some(&line));
+            self.load3d.class_list().toggle_with_force("hidden", line.is_empty()).ok();
+            self.load3d_text = line;
         }
 
         let p = render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: Default::default() };

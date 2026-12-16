@@ -115,6 +115,10 @@ kill $SRV || true
 for c in nyc london tokyo sydney; do
   grep -q "ready=true" /tmp/p-$c.txt || { echo "preview close-up $c didn't finish drawing"; exit 1; }
 done
+# Saved cities must show real streets and buildings, not one flat colour or blur.
+for c in nyc london tokyo; do
+  grep '^shot ' /tmp/p-$c.txt | awk -F'detail=' '{split($2,a,","); if (a[1]+0 < 3) exit 1}' || { echo "preview close-up $c shows no detail"; exit 1; }
+done
 for f in /tmp/pshots/*.png; do
   echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
 done
