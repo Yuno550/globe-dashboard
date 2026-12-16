@@ -87,7 +87,7 @@ jobs:
           PY
           curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
           # Voice and Ask are off in this build; the status says so instead of failing.
-          curl -sf http://127.0.0.1:8790/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False and len(d["models"])==2, d; print("voice:", d["recommended"])'
+          curl -sf http://127.0.0.1:8790/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False and len(d["models"])==3, d; print("voice:", d["recommended"])'
           curl -sf http://127.0.0.1:8790/api/ask/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False, d; print("ask:", d["name"])'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' 'http://127.0.0.1:8790/api/voice/download?id=parakeet')" = 501
           # Local MCP endpoint: read-only tools, and other sites are refused.
