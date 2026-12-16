@@ -2,6 +2,7 @@
 // view to finish loading its tiles, prints the page's console and saves a picture.
 // Usage: node shoot.mjs <url> <out.png> [max seconds]
 import puppeteer from 'puppeteer-core';
+import { writeFileSync } from 'node:fs';
 
 const [url, out, maxS = '75'] = process.argv.slice(2);
 const browser = await puppeteer.launch({
@@ -31,7 +32,9 @@ const t0 = Date.now();
 while (!ready && Date.now() - t0 < +maxS * 1000) await new Promise((r) => setTimeout(r, 1000));
 await new Promise((r) => setTimeout(r, 2500));
 const line = await page.evaluate(() => document.querySelector('.load3d')?.textContent || '').catch(() => '');
-const png = await page.screenshot({ path: out, encoding: 'base64' });
+// With base64 encoding puppeteer skips the file, so write it here.
+const png = await page.screenshot({ encoding: 'base64' });
+writeFileSync(out, Buffer.from(png, 'base64'));
 // How much fine detail the middle of the picture has: the mean step between
 // neighbouring pixels. A view hidden under one flat colour or blur scores near 0.
 const detail = await page
