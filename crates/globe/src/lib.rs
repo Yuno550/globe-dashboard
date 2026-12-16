@@ -55,6 +55,29 @@ enum Pick {
     Misc(String),
 }
 
+/// A public road camera from /api/cameras. Its picture comes from /cam/<id>.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+struct Cam(String, String, f64, f64);
+
+/// Who runs a camera feed, its license and its own camera page.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct CamFeed {
+    label: String,
+    credit: String,
+    license: String,
+    license_url: String,
+    page: String,
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct CamList {
+    sample: bool,
+    feeds: HashMap<String, CamFeed>,
+    cams: Vec<Cam>,
+}
+
 /// Playing back what showed up over a stretch of time.
 struct Replay {
     events: Vec<(f64, Event)>,
@@ -176,6 +199,9 @@ struct App {
     talk: talk::Talk,
     /// The measuring tool (X): None when off, else the places clicked so far (at most two).
     measure: Option<Vec<(f64, f64)>>,
+    /// Public road cameras, their feeds, and when the open card's picture last changed.
+    cams: CamList,
+    cam_pic_at: f64,
 }
 
 fn now() -> f64 {
@@ -747,6 +773,10 @@ impl App {
 
     /// A radio station, place near home, or train or bus: a card with no tracking.
     fn select_misc(&mut self, key: &str) {
+        if let Some(id) = key.strip_prefix("cam:") {
+            self.select_cam(id);
+            return;
+        }
         let Some(d) = &self.data else { return };
         let Some((kind, id)) = key.split_once(':') else { return };
         let t = now();
@@ -819,6 +849,68 @@ impl App {
         self.sel_ship = None;
         self.sel_misc = Some(key.to_string());
         self.ui.show_inspect(&info);
+    }
+
+    /// A public road camera: its latest still, who runs it, and their license.
+    fn select_cam(&mut self, id: &str) {
+        let Some(c) = self.cams.cams.iter().find(|c| c.0 == id).cloned() else {
+            self.note("THAT CAMERA IS NOT IN THE CAMERA LIST NOW");
+            return;
+        };
+        let key = id.split('-').take(2).collect::<Vec<_>>().join("-");
+        let feed = self.cams.feeds.get(&key).cloned().unwrap_or_default();
+        let sample = self.cams.sample || id.contains("-sample-");
+        let who =
+            feed.label.split('(').nth(1).map(|x| x.trim_end_matches(')').replace(", opt-in", "")).unwrap_or_else(|| feed.label.clone());
+        let mut links = vec![];
+        if feed.page.starts_with("https://") {
+            links.push((feed.page.clone(), "AGENCY CAMERA MAP ↗".to_string()));
+        }
+        if feed.license_url.starts_with("https://") {
+            links.push((feed.license_url.clone(), "LICENSE ↗".to_string()));
+        }
+        let info = ui::Inspect {
+            kind: format!("ROAD CAMERA · {}", who.to_uppercase()),
+            mood: "neutral".into(),
+            title: c.1.clone(),
+            fields: vec![
+                ("POSITION".to_string(), globe_core::geo::format_lat_lon(c.2, c.3)),
+                ("LICENSE".to_string(), short(&feed.license, 60)),
+            ],
+            note: if sample {
+                "A sample camera place. With live data, the latest still from the agency's own camera shows here.".into()
+            } else {
+                format!("{}. A public camera that a road agency publishes; the picture is a still, not video.", feed.credit)
+            },
+            prov: if sample { "SAMPLE · NOT A LIVE CAMERA".into() } else { format!("{who} · OPEN DATA") },
+            sample,
+            lat: c.2,
+            lon: c.3,
+            links,
+            image: if sample { String::new() } else { format!("/cam/{id}") },
+            ..Default::default()
+        };
+        self.selected = None;
+        self.sel_sat = None;
+        self.sel_plane = None;
+        self.sel_ship = None;
+        self.sel_misc = Some(format!("cam:{id}"));
+        self.cam_pic_at = now();
+        self.ui.show_inspect(&info);
+    }
+
+    /// While a camera's card is open, asks for its newest still once a minute.
+    fn refresh_cam_picture(&mut self, t: f64) {
+        let Some(id) = self.sel_misc.as_deref().and_then(|k| k.strip_prefix("cam:")) else { return };
+        if t - self.cam_pic_at < 60_000.0 || self.ui.card.class_list().contains("hidden") {
+            return;
+        }
+        self.cam_pic_at = t;
+        if let Ok(Some(img)) = self.ui.card.query_selector("img.camimg") {
+            if let Ok(img) = img.dyn_into::<HtmlImageElement>() {
+                img.set_src(&format!("/cam/{id}?t={}", t as u64));
+            }
+        }
     }
 
     fn select_sat(&mut self, id: u64) {
@@ -1254,12 +1346,15 @@ impl App {
             "event" => self.select(id, true),
             "plane" => self.select_plane(id, true),
             "ship" => self.select_ship(id, true),
-            "radio" | "poi" | "vehicle" => {
+            "radio" | "poi" | "vehicle" | "cam" => {
                 self.select_misc(key);
-                let at = self.data.as_ref().and_then(|d| match kind {
-                    "radio" => d.radios.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
-                    "poi" => d.pois.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
-                    _ => d.vehicles.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                let cam = self.cams.cams.iter().find(|c| kind == "cam" && c.0 == id).map(|c| (c.2, c.3));
+                let at = cam.or_else(|| {
+                    self.data.as_ref().and_then(|d| match kind {
+                        "radio" => d.radios.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                        "poi" => d.pois.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                        _ => d.vehicles.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                    })
                 });
                 if let Some((la, lo)) = at {
                     let z = self.view.zoom.max(5.0);
@@ -1340,6 +1435,7 @@ impl App {
                 "transit" => d.vehicles.len(),
                 "places" => d.pois.len(),
                 "radio" => d.radios.len(),
+                "cams" => self.cams.cams.len(),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
             };
@@ -1419,7 +1515,8 @@ impl App {
                 }
             }
         }
-        if let Some(tg) = self.pending_inspect.take().and_then(|k| Target::parse(&k)) {
+        let cam_link = self.pending_inspect.as_deref().is_some_and(|k| k.starts_with("cam:"));
+        if let Some(tg) = if cam_link { None } else { self.pending_inspect.take().and_then(|k| Target::parse(&k)) } {
             match tg {
                 Target::Plane(id) => self.select_plane(&id, false),
                 Target::Sat(id) => self.select_sat(id),
@@ -1517,6 +1614,7 @@ impl App {
         self.frame_ms = self.frame_ms * 0.9 + dt * 0.1;
         self.resize();
         let clock = now();
+        self.refresh_cam_picture(clock);
 
         // Camera: a flight in progress, following a target, or a slow spin when idle.
         let tpos = if self.follow { self.target_pos(clock) } else { None };
@@ -1715,6 +1813,10 @@ impl App {
             }
             if !self.off.contains("radio") {
                 p.radios(&d.radios);
+            }
+            if !self.off.contains("cams") {
+                let mark = self.sel_misc.as_deref().and_then(|k| k.strip_prefix("cam:"));
+                p.cameras(self.cams.cams.iter().map(|c| (c.2, c.3, mark == Some(c.0.as_str()))));
             }
             if !self.off.contains("places") {
                 p.pois(&d.pois);
@@ -2015,6 +2117,12 @@ impl App {
                 consider(px, py, z, 8.0, 2.0, Pick::Misc(format!("vehicle:{}", v.id)));
             }
         }
+        if !self.off.contains("cams") && self.view.zoom >= 2.5 {
+            for c in &self.cams.cams {
+                let (px, py, z) = self.view.project(to_vec(c.2, c.3));
+                consider(px, py, z, 7.0, 3.5, Pick::Misc(format!("cam:{}", c.0)));
+            }
+        }
         if !self.off.contains("radio") {
             for r in &d.radios {
                 let (px, py, z) = self.view.project(to_vec(r.lat, r.lon));
@@ -2147,6 +2255,29 @@ async fn fetch_globe(app: &Rc<RefCell<App>>) {
             a.ui.live_chip.set_text_content(Some("SERVER UNREACHABLE"));
             ui::set_class(&a.ui.live_chip, "sample", true);
         }
+    }
+}
+
+/// Reads the road camera list now and every 15 minutes (it changes slowly).
+async fn poll_cams(app: Rc<RefCell<App>>) {
+    loop {
+        if !app.borrow().file_mode {
+            if let Ok((200, body)) = net::get_text("/api/cameras").await {
+                if let Ok(list) = serde_json::from_str::<CamList>(&body) {
+                    let mut a = app.borrow_mut();
+                    a.cams = list;
+                    // A shared link that opens a camera's card, once the cameras are here.
+                    if let Some(k) = a.pending_inspect.take_if(|k| k.starts_with("cam:")) {
+                        a.select_misc(&k);
+                    }
+                    let n = a.cams.cams.len().to_string();
+                    if let Some((_, _, count)) = a.ui.layer_rows.iter().find(|r| r.0 == "cams") {
+                        count.set_text_content(Some(&n));
+                    }
+                }
+            }
+        }
+        sleep(15 * 60_000).await;
     }
 }
 
@@ -2822,6 +2953,8 @@ pub fn start() -> Result<(), JsValue> {
         file_mode: false,
         dossier_ring: None,
         measure: None,
+        cams: CamList::default(),
+        cam_pic_at: 0.0,
         talk: talk::Talk::load(),
     }));
     {
@@ -2853,6 +2986,7 @@ pub fn start() -> Result<(), JsValue> {
         wasm_bindgen_futures::spawn_local(async move { talk::refresh_voice(&a).await });
     }
     wasm_bindgen_futures::spawn_local(poll(app.clone()));
+    wasm_bindgen_futures::spawn_local(poll_cams(app.clone()));
 
     // The draw loop.
     type FrameCb = Closure<dyn FnMut(f64)>;

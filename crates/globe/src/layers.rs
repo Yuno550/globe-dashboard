@@ -321,6 +321,33 @@ impl Painter<'_> {
         }
     }
 
+    /// Road cameras: small cyan squares, a ring on the one whose card is open.
+    pub fn cameras(&self, list: impl Iterator<Item = (f64, f64, bool)>) {
+        let c = self.ctx;
+        let r = if self.view.zoom >= 6.0 {
+            2.6
+        } else if self.view.zoom >= 3.0 {
+            1.8
+        } else {
+            1.1
+        };
+        c.set_fill_style_str("rgba(110,231,255,0.8)");
+        for (lat, lon, mark) in list {
+            let (x, y, z) = self.view.project(to_vec(lat, lon));
+            if !on_screen(self, x, y, z) {
+                continue;
+            }
+            c.fill_rect(x - r, y - r, r * 2.0, r * 2.0);
+            if mark {
+                c.set_stroke_style_str("rgba(110,231,255,0.95)");
+                c.set_line_width(1.5);
+                c.begin_path();
+                c.arc(x, y, 9.0, 0.0, std::f64::consts::TAU).ok();
+                c.stroke();
+            }
+        }
+    }
+
     /// A dossier's area: a soft ring around the incident.
     pub fn dossier_ring(&self, lat: f64, lon: f64, km: f64) {
         let pts: Vec<Vec3> = motion::ring(lat, lon, km, 72).iter().map(|p| to_vec(p.0, p.1)).collect();

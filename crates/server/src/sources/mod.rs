@@ -3,6 +3,7 @@
 //! Each parser is a plain function so the tests can feed it saved samples.
 
 pub mod adsb;
+pub mod cameras;
 pub mod epss;
 pub mod floods;
 pub mod hazards;
@@ -54,6 +55,8 @@ pub struct Out {
     pub vehicles: Vec<Vehicle>,
     pub pois: Vec<Poi>,
     pub radios: Vec<Radio>,
+    /// Public road cameras; their pictures go through /cam/<id>.
+    pub cameras: Vec<cameras::Camera>,
     pub cones: Vec<Cone>,
     pub wind: Option<Wind>,
 }
@@ -91,6 +94,19 @@ pub enum Id {
     Buses,
     Radio,
     Floods,
+    CamTfl,
+    CamFinland,
+    CamDriveBc,
+    CamNsw,
+    CamCalgary,
+    CamToronto,
+    CamHongKong,
+    CamIceland,
+    CamNorway,
+    CamCaltrans,
+    CamWsdot,
+    CamAustin,
+    CamNyc,
 }
 
 pub const ALL: &[Id] = &[
@@ -117,6 +133,19 @@ pub const ALL: &[Id] = &[
     Id::Buses,
     Id::Radio,
     Id::Floods,
+    Id::CamTfl,
+    Id::CamFinland,
+    Id::CamDriveBc,
+    Id::CamNsw,
+    Id::CamCalgary,
+    Id::CamToronto,
+    Id::CamHongKong,
+    Id::CamIceland,
+    Id::CamNorway,
+    Id::CamCaltrans,
+    Id::CamWsdot,
+    Id::CamAustin,
+    Id::CamNyc,
 ];
 
 /// The registry row for one feed.
@@ -168,6 +197,22 @@ impl Id {
             refreshable: true,
             watched_only: false,
         };
+        if let Some(c) = cameras::feed(self) {
+            return Info {
+                key: c.key,
+                label: c.label,
+                group: "cameras",
+                ttl_s: 10_800,
+                retry_s: 900,
+                max_retry_s: 21_600,
+                license: c.license,
+                license_url: c.license_url,
+                main: c.list,
+                optin: c.gate != cameras::Gate::Open,
+                refreshable: false,
+                ..base
+            };
+        }
         match self {
             Id::Quakes => Info {
                 key: "quakes",
@@ -419,6 +464,8 @@ impl Id {
                 main: floods::URL,
                 ..base
             },
+            // Camera feeds return above.
+            _ => base,
         }
     }
 
@@ -444,7 +491,12 @@ impl Id {
             Id::Buses => c.buses,
             Id::Radio => c.radio,
             Id::Floods => c.floods,
-            _ => true,
+            id => match cameras::feed(id).map(|f| f.gate) {
+                Some(cameras::Gate::Open) => c.cameras,
+                Some(cameras::Gate::Extra) => c.cameras_extra,
+                Some(cameras::Gate::Nyc) => c.nyc_cameras,
+                None => true,
+            },
         }
     }
 
@@ -474,6 +526,7 @@ impl Id {
             Id::Buses => transit::fetch_mbta(f).await,
             Id::Radio => radio::fetch(f).await,
             Id::Floods => floods::fetch(f).await,
+            id => cameras::fetch(id, f).await,
         }
     }
 }
@@ -500,5 +553,10 @@ mod tests {
             assert!(id.info().optin, "{} has its own terms, so it's opt-in", id.key());
         }
         assert!(!Id::Ships.info().optin && !Id::Lightning.info().optin);
+        for f in cameras::FEEDS {
+            assert!(ALL.contains(&f.id), "{} is in the list", f.key);
+            assert_eq!(f.id.info().optin, f.gate != cameras::Gate::Open);
+        }
+        assert!(Id::CamNyc.info().optin, "NYC DOT needs its own agreement");
     }
 }

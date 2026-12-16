@@ -64,6 +64,7 @@ curl -sf http://127.0.0.1:8796/api/globe > $OUT/api/globe.json
 curl -sf "http://127.0.0.1:8796/api/history?since=0" > $OUT/api/history.json || echo '{}' > $OUT/api/history.json
 curl -sf http://127.0.0.1:8796/api/voice/status > $OUT/api/voice-status.json
 curl -sf http://127.0.0.1:8796/api/ask/status > $OUT/api/ask-status.json
+curl -sf http://127.0.0.1:8796/api/cameras > $OUT/api/cameras.json || echo '{"sample":true,"feeds":{},"cams":[]}' > $OUT/api/cameras.json
 for id in $(python3 -c 'import json; d=json.load(open("/tmp/preview/api/globe.json")); print(" ".join(sorted({e["id"] for e in d["events"]} | {p["id"] for p in d.get("planes",[])} | {s["id"] for s in d.get("ships",[])})))'); do
   case "$id" in sample-*) curl -sf "http://127.0.0.1:8796/api/raw/$id" > "$OUT/api/raw/$id.txt" || true;; esac
 done

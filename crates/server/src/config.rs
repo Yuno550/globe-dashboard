@@ -51,6 +51,12 @@ pub struct Config {
     pub subway: bool,
     pub buses: bool,
     pub radio: bool,
+    /// Public road cameras with an open license (on by default).
+    pub cameras: bool,
+    /// Public road cameras whose agencies state no data license (Caltrans, WSDOT, Austin).
+    pub cameras_extra: bool,
+    /// NYC DOT cameras: only for someone with NYC DOT's data-sharing agreement.
+    pub nyc_cameras: bool,
     pub floods: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
@@ -194,6 +200,9 @@ impl Config {
             subway: flag("NYC_SUBWAY", false),
             buses: flag("BOSTON_BUSES", false),
             radio: flag("RADIO", false),
+            cameras: flag("CAMERAS", true),
+            cameras_extra: flag("CAMERAS_EXTRA", false),
+            nyc_cameras: flag("NYC_DOT_CAMERAS", false),
             open_browser: flag("OPEN_BROWSER", true) && !no_browser,
             web_dir: Some(get("WEB_DIR", "")).filter(|d| !d.is_empty()).map(PathBuf::from),
             data_dir: app_dir().join("data"),
