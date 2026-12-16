@@ -250,6 +250,16 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" shots/live-3d-high.png 40 || true
           # Somewhere never opened before (nothing saved), to see how fast a new place appears.
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6812,139.7671,8000.00,0,200.0,65.0" shots/live-3d-tokyo.png 90 || true
+          echo "--- real 3D city models (PLATEAU): Shibuya square, then the same square from disk, then open sea"
+          r=$(curl -s -o city.bin -w '%{http_code} %{time_total}' -m 300 http://127.0.0.1:8791/city/53393586); echo "first fetch: $r $(stat -c %s city.bin) bytes"
+          python3 tools/ci/city_summary.py city.bin
+          echo "from disk: $(curl -s -o city2.bin -w '%{http_code} %{time_total}' -m 30 http://127.0.0.1:8791/city/53393586)"
+          cmp city.bin city2.bin && echo "same bytes"
+          echo "open sea square: $(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000)"
+          echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
+          curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id']=='citymodels'])"
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,40000.00,0,30.0,72.0" shots/live-3d-shibuya-low.png 60 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=51.5007,-0.1246,1500.00,0,320.0,60.0" shots/live-3d-london.png 90 || true
           hash=$(python3 - <<'PY'
           import json, math

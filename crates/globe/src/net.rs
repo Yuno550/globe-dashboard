@@ -55,6 +55,22 @@ pub async fn get_bytes(path: &str) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&buf).to_vec())
 }
 
+/// GET a same-site path as raw bytes, with its status (for answers like 204).
+pub async fn get_bytes_status(path: &str) -> Result<(u16, Vec<u8>), String> {
+    let init = RequestInit::new();
+    init.set_method("GET");
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let req = Request::new_with_str_and_init(path, &init).map_err(err)?;
+    let win = web_sys::window().ok_or("no window")?;
+    let resp: Response = JsFuture::from(win.fetch_with_request(&req)).await.map_err(err)?.dyn_into().map_err(err)?;
+    let status = resp.status();
+    if status != 200 {
+        return Ok((status, Vec::new()));
+    }
+    let buf = JsFuture::from(resp.array_buffer().map_err(err)?).await.map_err(err)?;
+    Ok((status, js_sys::Uint8Array::new(&buf).to_vec()))
+}
+
 /// Starts a same-site GET right away, so several can run at once; await the
 /// result with `bytes_of`.
 pub fn start_get(path: &str) -> Result<JsFuture, String> {
