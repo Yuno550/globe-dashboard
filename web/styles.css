@@ -506,7 +506,7 @@ body.mixed .ccvignette { background: radial-gradient(ellipse at 50% 47%, transpa
 .hud-root.calm.mix .status::before { content: none; }
 .mixcredit { position: absolute; left: 40px; bottom: 32px; max-width: 220px; text-align: left; font: 400 11px/1.5 var(--sans); color: var(--ink-3); }
 .mixcredit:hover { color: var(--ink); }
-.hud-root.mix .attrib { left: 40px; bottom: 56px; font: 10px/1.5 var(--sans); letter-spacing: 0; color: var(--ink-3); }
+.hud-root.mix .attrib { left: 40px; bottom: 56px; max-width: max(170px, calc(50vw - 400px)); font: 10px/1.5 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 
 /* Drawers and pop-ups in the same glass. */
 body.mixed .drawer { background: rgba(14, 16, 22, 0.9); border-left: 1px solid var(--g-line); box-shadow: var(--g-drop); backdrop-filter: var(--g-blur); font: 13px/1.5 var(--sans); letter-spacing: 0; }

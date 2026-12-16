@@ -115,16 +115,30 @@ export function calm() {
   if (bar) bar.append(mk("span", "cmdhint", "/"));
 
   // Drops from wherever you are to about 5 km over the ground, tilted.
+  // City centres whose 3D tiles the preview carries (tools/ci/preview.sh saves them).
+  const SAVED_3D = [
+    ["New York", 40.7075, -74.011],
+    ["London", 51.5074, -0.1278],
+    ["Paris", 48.8566, 2.3522],
+    ["Tokyo", 35.6812, 139.7671],
+    ["San Francisco", 37.788, -122.4075],
+  ];
+
   function dive() {
     const zoomCell = [...right.querySelectorAll(".tcell")].find((c) => c.querySelector(".tk")?.textContent === "ZOOM");
     const zoom = parseFloat(zoomCell?.querySelector(".tv")?.textContent || "");
     const here = parseLatLon(tr.querySelector(".coords")?.textContent);
-    // The preview only carries buildings for downtown New York.
-    if (sample() && (!here || Math.abs(here[0] - 40.71) > 0.6 || Math.abs(here[1] + 74.0) > 0.8)) {
-      say("The preview has 3D buildings for New York only. Taking you there.");
-      location.hash = "v=40.7075,-74.0110,2600,0,20,58";
-      location.reload();
-      return;
+    // The preview only carries buildings for a few city centres: go to the nearest one.
+    if (sample()) {
+      const at = here || [40.71, -74.0];
+      const d = (c) => Math.hypot(c[1] - at[0], (((c[2] - at[1] + 540) % 360) - 180) * Math.cos((at[0] * Math.PI) / 180));
+      const near = SAVED_3D.reduce((a, c) => (d(c) < d(a) ? c : a));
+      if (!here || d(near) > 0.7) {
+        say("The preview has 3D buildings for " + SAVED_3D.map((c) => c[0]).join(", ") + ". Taking you to " + near[0] + ".");
+        location.hash = `v=${near[1]},${near[2]},2600,0,20,58`;
+        location.reload();
+        return;
+      }
     }
     if (!zoom || !canvas) return;
     const target = 2600;
