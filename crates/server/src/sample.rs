@@ -42,6 +42,17 @@ pub fn build(home: &Home, now: f64, textures: Vec<String>) -> GlobeData {
         ev("w2", "weather", "weather", 0, "Clear, 81°F", "Sydney, Australia", -33.87, 151.2, 10.0, now),
         ev("w3", "weather", "weather", 0, "Cloudy, 54°F", "London, United Kingdom", 51.5, -0.12, 10.0, now),
     ];
+    // One sample plane squawking 7700, so the emergency pin can be seen offline.
+    if let Some(pl) = planes().into_iter().find(|p| p.sqk == "7700") {
+        let mut e = crate::sources::adsb::trouble_event(&pl, 3, "general emergency", "London", now, String::new());
+        e.id = "sample-squawk".into();
+        e.source = SRC.into();
+        e.fetched_at = now;
+        e.sample = true;
+        e.link = String::new();
+        e.why = "Sample item to show how a plane emergency looks. Not a real flight.".into();
+        events.push(e);
+    }
     let mut wx = ev("home", "weather", "weather", 0, "Partly cloudy, 41°F", &home.name, home.lat, home.lon, 10.0, now);
     wx.home = true;
     events.insert(0, wx);
@@ -260,6 +271,8 @@ pub fn planes() -> Vec<Plane> {
             hdg,
             alt_m,
             speed_ms,
+            sqk: if id == "b1" { "7700".into() } else { "2000".into() },
+            mil: false,
         })
         .collect()
 }

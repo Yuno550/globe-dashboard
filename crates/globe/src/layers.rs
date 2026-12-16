@@ -4,7 +4,7 @@
 
 use crate::motion;
 use crate::render::{Painter, MONO};
-use globe_core::geo::{to_vec, Vec3, RAD};
+use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
 use globe_core::model::{Cone, Poi, Radio, Ship, Vehicle, Wind};
 
 /// Lightning stays on the globe this long, fading.
@@ -345,6 +345,61 @@ impl Painter<'_> {
         }
         c.stroke();
         c.set_line_dash(&js_sys::Array::new()).ok();
+    }
+
+    /// The measuring tool: the clicked places, the shortest path between them, and its length.
+    pub fn measure(&self, pts: &[(f64, f64)]) {
+        let c = self.ctx;
+        const AMBER: &str = "#ffb547";
+        if let [a, b] = pts {
+            let path = great_circle(*a, *b, 96);
+            c.set_stroke_style_str(AMBER);
+            c.set_line_width(1.6);
+            c.set_line_dash(&js_sys::Array::of2(&8.0.into(), &5.0.into())).ok();
+            c.begin_path();
+            let mut started = false;
+            for p in &path {
+                let (x, y, z) = self.view.project(to_vec(p.0, p.1));
+                if z <= 0.0 {
+                    started = false;
+                    continue;
+                }
+                if started {
+                    c.line_to(x, y);
+                } else {
+                    c.move_to(x, y);
+                    started = true;
+                }
+            }
+            c.stroke();
+            c.set_line_dash(&js_sys::Array::new()).ok();
+            let mid = path[path.len() / 2];
+            let (x, y, z) = self.view.project(to_vec(mid.0, mid.1));
+            if z > 0.0 {
+                let km = distance_km(a.0, a.1, b.0, b.1);
+                let text = if km < 10.0 { format!("{km:.1} km") } else { format!("{} km", globe_core::geo::commas(km)) };
+                c.set_font(&format!("600 11px {MONO}"));
+                c.set_text_align("center");
+                c.set_text_baseline("bottom");
+                c.set_fill_style_str("rgba(4,10,16,0.85)");
+                c.fill_text(&text, x + 1.0, y - 7.0).ok();
+                c.set_fill_style_str(AMBER);
+                c.fill_text(&text, x, y - 8.0).ok();
+                c.set_text_baseline("middle");
+            }
+        }
+        for p in pts {
+            let (x, y, z) = self.view.project(to_vec(p.0, p.1));
+            if z > 0.0 {
+                c.set_fill_style_str(AMBER);
+                c.begin_path();
+                c.arc(x, y, 4.0, 0.0, std::f64::consts::TAU).ok();
+                c.fill();
+                c.set_stroke_style_str("rgba(4,10,16,0.9)");
+                c.set_line_width(1.5);
+                c.stroke();
+            }
+        }
     }
 
     /// Notes pinned on the map by voice or typing. Plain text on the canvas.

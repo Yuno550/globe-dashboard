@@ -30,6 +30,8 @@ pub fn parse(raw: &Value) -> Vec<Plane> {
                 alt_m: s.get(7).and_then(Value::as_f64).unwrap_or(0.0).round(),
                 speed_ms: s.get(9).and_then(Value::as_f64).unwrap_or(0.0).round(),
                 hdg: s.get(10).and_then(Value::as_f64).unwrap_or(0.0).round(),
+                sqk: s.get(14).and_then(Value::as_str).unwrap_or("").chars().filter(char::is_ascii_digit).take(4).collect(),
+                mil: false,
             })
         })
         .collect();

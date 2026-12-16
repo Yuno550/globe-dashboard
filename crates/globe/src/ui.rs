@@ -58,6 +58,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("alert", "Home alerts", "weather"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
+    ("squawk", "Plane emergencies", "bad"),
     ("ships", "Ships", "ship"),
     ("lightning", "Lightning", "bolt"),
     ("clouds", "Clouds", "weather"),

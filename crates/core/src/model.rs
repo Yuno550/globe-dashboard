@@ -73,6 +73,20 @@ pub struct Plane {
     pub hdg: f64,
     pub alt_m: f64,
     pub speed_ms: f64,
+    /// Transponder squawk code (four digits), when the plane sends one.
+    pub sqk: String,
+    /// Flagged as military in the open aircraft database.
+    pub mil: bool,
+}
+
+/// What an emergency squawk code means, for the three codes that have one.
+pub fn squawk_meaning(sqk: &str) -> Option<&'static str> {
+    match sqk {
+        "7500" => Some("hijack code"),
+        "7600" => Some("radio failure"),
+        "7700" => Some("general emergency"),
+        _ => None,
+    }
 }
 
 /// A row in a side panel that has no place on the map (cyber bugs, home alerts).

@@ -171,6 +171,8 @@ struct App {
     dossier_ring: Option<(f64, f64, f64)>,
     /// Command bar, Ask box, voice, notes and scenes.
     talk: talk::Talk,
+    /// The measuring tool (X): None when off, else the places clicked so far (at most two).
+    measure: Option<Vec<(f64, f64)>>,
 }
 
 fn now() -> f64 {
@@ -503,6 +505,48 @@ impl App {
         self.hash_dirty = true;
     }
 
+    /// X: click two places to get the distance and heading between them.
+    fn toggle_measure(&mut self) {
+        if self.measure.take().is_some() {
+            self.note("MEASURE OFF");
+        } else {
+            self.measure = Some(Vec::new());
+            self.note("MEASURE: CLICK TWO PLACES ON THE GLOBE");
+        }
+    }
+
+    /// A click while measuring. Returns false when the tool is off.
+    fn measure_click(&mut self, x: f64, y: f64) -> bool {
+        let Some(at) = self.view.unproject(x, y) else { return self.measure.is_some() };
+        let Some(pts) = self.measure.as_mut() else { return false };
+        if pts.len() >= 2 {
+            pts.clear();
+        }
+        pts.push(at);
+        let text = (pts.len() == 2).then(|| globe_core::geo::measure_text(pts[0], pts[1]));
+        match text {
+            Some(t) => self.note(&t),
+            None => self.note("NOW CLICK THE SECOND PLACE"),
+        }
+        true
+    }
+
+    /// G: follow a random plane that is in the air.
+    fn random_plane(&mut self) {
+        let id = self.data.as_ref().and_then(|d| {
+            let air: Vec<&Plane> = d.planes.iter().filter(|p| p.alt_m > 300.0).collect();
+            let n = air.len();
+            (n > 0).then(|| air[((js_sys::Math::random() * n as f64) as usize).min(n - 1)].id.clone())
+        });
+        match id {
+            Some(id) => {
+                self.select_plane(&id, false);
+                self.track(Target::Plane(id));
+            }
+            None => self.note("NO PLANES TO FOLLOW YET"),
+        }
+    }
+
     fn untrack(&mut self) {
         self.end_cam();
         if self.target.take().is_some() {
@@ -615,6 +659,13 @@ impl App {
         ];
         if !pl.country.is_empty() {
             fields.push(("REGISTERED".to_string(), pl.country.to_uppercase()));
+        }
+        if !pl.sqk.is_empty() {
+            let why = globe_core::model::squawk_meaning(&pl.sqk).map(|m| format!(" · {}", m.to_uppercase())).unwrap_or_default();
+            fields.push(("SQUAWK".to_string(), format!("{}{why}", pl.sqk)));
+        }
+        if pl.mil {
+            fields.push(("FLAGGED".to_string(), "MILITARY".to_string()));
         }
         let sample = pl.id.starts_with("sample-");
         ui::Inspect {
@@ -1678,6 +1729,9 @@ impl App {
                     p.dossier_ring(la, lo, km);
                 }
             }
+            if let Some(pts) = &self.measure {
+                p.measure(pts);
+            }
             let tracked_plane = match &self.target {
                 Some(Target::Plane(id)) => Some(id.as_str()),
                 _ => None,
@@ -2181,7 +2235,7 @@ fn wire(app: &Rc<RefCell<App>>) {
     listen::<web_sys::PointerEvent>(ct, "pointerup", move |e| {
         let mut s = a.borrow_mut();
         s.drag = None;
-        if !s.moved && !s.rotating {
+        if !s.moved && !s.rotating && !s.measure_click(e.client_x() as f64, e.client_y() as f64) {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
                 Some(Pick::Event(id)) => s.select(&id, false),
                 Some(Pick::Sat(sat)) => s.select_sat(sat),
@@ -2580,6 +2634,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.note("SCENES STOPPED");
                     return;
                 }
+                if s.measure.take().is_some() {
+                    s.note("MEASURE OFF");
+                    return;
+                }
                 s.ui.hide_answer();
                 if s.cam.is_some() {
                     s.untrack();
@@ -2591,6 +2649,8 @@ fn wire(app: &Rc<RefCell<App>>) {
                 ui::set_class(&s.ui.health, "hidden", true);
             }
             "r" | "R" => s.reset(),
+            "x" | "X" => s.toggle_measure(),
+            "g" | "G" => s.random_plane(),
             "q" | "Q" => {
                 let q = !s.quiet;
                 s.set_quiet(q);
@@ -2739,6 +2799,7 @@ pub fn start() -> Result<(), JsValue> {
         away_since: 0.0,
         file_mode: false,
         dossier_ring: None,
+        measure: None,
         talk: talk::Talk::load(),
     }));
     {

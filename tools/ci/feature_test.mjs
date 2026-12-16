@@ -315,6 +315,48 @@ await check('Card and alerts keep clear of the zoom rail', async () => {
   if (hits) throw new Error('overlaps: ' + hits);
 });
 
+const noteSays = (re, what) => until((src) => [...document.querySelectorAll('.toasts > .note')].some((t) => new RegExp(src).test(t.textContent)), re.source, 6000, what);
+
+await check('Plane emergency: layer and squawk on the card', async () => {
+  await fresh('/#v=51.550,-0.350,7.00,0,30.0,50.0&inspect=plane:sample-b1');
+  await until(() => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden') && /7700/.test(c.textContent); }, null, 15000, 'the squawk on the card');
+  const card = await page.evaluate(() => document.querySelector('.card').textContent);
+  if (!/GENERAL EMERGENCY/.test(card)) throw new Error('card lacks the meaning: ' + card.slice(0, 120));
+  const row = await page.evaluate(() => [...document.querySelectorAll('.lrow')].some((r) => /Plane emergencies/i.test(r.textContent)));
+  if (!row) throw new Error('no Plane emergencies layer');
+  await shot('emergency');
+  await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+});
+
+await check('Measure distance (X and two clicks)', async () => {
+  const vp = page.viewport();
+  const [cx, cy] = [vp.width / 2, vp.height / 2];
+  await key('x');
+  await noteSays(/MEASURE/, 'the measure note');
+  await page.mouse.click(cx - 160, cy + 40);
+  await sleep(300);
+  await page.mouse.click(cx + 160, cy - 40);
+  const t = await noteSays(/KM \(.*MI\) · HEADING \d+° [NESW]+/, 'the distance note');
+  await sleep(300);
+  await shot('measure');
+  await key('x');
+  const said = await page.evaluate(() => [...document.querySelectorAll('.toasts > .note')].map((n) => n.textContent).find((x) => /HEADING/.test(x)));
+  return said || String(t);
+});
+
+await check('Follow a random plane (G)', async () => {
+  await key('g');
+  await noteSays(/TRACKING/, 'the tracking note');
+  await key('Escape');
+});
+
+await check('Wall mode (W) and back', async () => {
+  await key('w');
+  if (!(await q('.hud-root.wall.clean'))) throw new Error('wall mode did not start');
+  await key('w');
+  if (await q('.hud-root.wall') || await q('.hud-root.clean')) throw new Error('wall mode did not stop');
+});
+
 await check('Saved file download works', async () => {
   const s = await page.evaluate(async () => (await fetch('/api/export')).status);
   if (s !== 200) throw new Error('status ' + s);

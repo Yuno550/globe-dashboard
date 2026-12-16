@@ -361,7 +361,8 @@ export function mix() {
     ["/", "Search or ask"], ["?", "This list"], ["M", "Menu"], ["L", "Layers list"], ["I", "Info panel"],
     ["H", "Hide or show the controls"], ["D", "3D city view here"], ["C", "Ride along with a picked plane"],
     ["F", "Follow what you picked"], ["B", "What's nearby"], ["N", "Point north"], ["T", "Tilt"],
-    ["R", "Reset the view"], ["Q", "Quiet alerts"], ["1 to 5", "Sensor looks"], ["Arrows", "Move"],
+    ["R", "Reset the view"], ["G", "Follow a random plane"], ["X", "Measure distance (click two places)"],
+    ["W", "Wall mode: full screen tour"], ["Q", "Quiet alerts"], ["1 to 5", "Sensor looks"], ["Arrows", "Move"],
     [", and .", "Turn"], ["Page Up / Down", "Tilt more or less"], ["+ and −", "Zoom"], ["Esc", "Close or stop"],
   ];
   const sheet = mk("div", "modal hidden mixkeys");
@@ -388,6 +389,32 @@ export function mix() {
     if (on) say("Controls hidden. Press H to bring them back.", 3500);
   }
 
+  // Wall mode (W): full screen, controls hidden, the globe turning, and every
+  // 45 seconds the camera picks up another random plane. For a spare screen.
+  let wall = null;
+  function spinBtn() { return menu.querySelector('[data-key="spin"]'); }
+  function setWall(on) {
+    if (on === !!wall) return;
+    if (on) {
+      const b = spinBtn();
+      wall = { spun: !!(b && !b.classList.contains("on")), timer: setInterval(() => press("g"), 45000) };
+      if (wall.spun) b.click();
+      root.classList.add("wall");
+      setClean(true);
+      const d = document.documentElement;
+      if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().catch(() => {});
+      say("Wall mode. A new plane every 45 seconds. Press W or Esc to stop.", 4000);
+    } else {
+      clearInterval(wall.timer);
+      const b = spinBtn();
+      if (wall.spun && b && b.classList.contains("on")) b.click();
+      wall = null;
+      root.classList.remove("wall");
+      setClean(false);
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    }
+  }
+
   // Bigger text, kept between visits.
   function setBig(on) {
     root.classList.toggle("big", on);
@@ -404,12 +431,15 @@ export function mix() {
   const cleanBtn = mk("button", "btn", "Hide controls");
   cleanBtn.title = "Show only the globe (H)";
   cleanBtn.addEventListener("click", () => setClean(true));
+  const wallBtn = mk("button", "btn", "Wall mode");
+  wallBtn.title = "Full screen tour of the globe (W)";
+  wallBtn.addEventListener("click", () => setWall(true));
   const bigBtn = mk("button", "btn", "Bigger text");
   bigBtn.addEventListener("click", () => setBig(!root.classList.contains("big")));
   const classicBtn = mk("button", "btn", "Classic look");
   classicBtn.title = "Go back to the earlier look. The menu there switches back.";
   classicBtn.addEventListener("click", () => { state.classic = true; save(state); location.reload(); });
-  lookRow.append(keysBtn, cleanBtn, bigBtn, classicBtn);
+  lookRow.append(keysBtn, cleanBtn, wallBtn, bigBtn, classicBtn);
   const creditEl = menu.querySelector(".inspired");
   menu.insertBefore(mk("div", "ptitle", "LOOK"), creditEl || null);
   menu.insertBefore(lookRow, creditEl || null);
@@ -419,8 +449,9 @@ export function mix() {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "?") { setKeys(sheet.classList.contains("hidden")); e.preventDefault(); }
-    else if (e.key === "h" || e.key === "H") setClean(!root.classList.contains("clean"));
-    else if (e.key === "Escape") { setKeys(false); if (root.classList.contains("clean")) setClean(false); }
+    else if (e.key === "h" || e.key === "H") { if (wall) setWall(false); else setClean(!root.classList.contains("clean")); }
+    else if (e.key === "w" || e.key === "W") setWall(!wall);
+    else if (e.key === "Escape") { setKeys(false); if (wall) setWall(false); else if (root.classList.contains("clean")) setClean(false); }
   });
 
   // A safety net: if something on the page fails, say so once a minute,

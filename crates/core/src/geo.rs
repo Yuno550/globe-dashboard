@@ -126,12 +126,68 @@ pub fn format_lat_lon(lat: f64, lon: f64) -> String {
     format!("{:.2}°{} {:.2}°{}", lat.abs(), if lat >= 0.0 { 'N' } else { 'S' }, lon.abs(), if lon >= 0.0 { 'E' } else { 'W' })
 }
 
+/// Starting compass bearing from the first place to the second, 0 to 360 degrees.
+pub fn bearing_deg(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    let (p1, p2, dl) = (lat1 * RAD, lat2 * RAD, (lon2 - lon1) * RAD);
+    let y = dl.sin() * p2.cos();
+    let x = p1.cos() * p2.sin() - p1.sin() * p2.cos() * dl.cos();
+    (y.atan2(x) / RAD).rem_euclid(360.0)
+}
+
+/// N, NE, E and so on for a bearing.
+pub fn compass(deg: f64) -> &'static str {
+    const W: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    W[((deg.rem_euclid(360.0) + 22.5) / 45.0) as usize % 8]
+}
+
+/// A whole number with thousands commas: 12345 -> "12,345".
+pub fn commas(n: f64) -> String {
+    let n = n.round().max(0.0) as u64;
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// What the measuring tool says about two places, e.g.
+/// "5,570 KM (3,461 MI) · HEADING 51° NE".
+pub fn measure_text(a: (f64, f64), b: (f64, f64)) -> String {
+    let km = distance_km(a.0, a.1, b.0, b.1);
+    let deg = bearing_deg(a.0, a.1, b.0, b.1);
+    let d = if km < 10.0 {
+        format!("{km:.1} KM ({:.1} MI)", km * 0.621_371)
+    } else {
+        format!("{} KM ({} MI)", commas(km), commas(km * 0.621_371))
+    };
+    format!("{d} · HEADING {}° {}", deg.round() as i64 % 360, compass(deg))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn close(a: f64, b: f64, tol: f64) -> bool {
         (a - b).abs() <= tol
+    }
+
+    #[test]
+    fn measures_new_york_to_london() {
+        let (ny, ldn) = ((40.71, -74.01), (51.51, -0.13));
+        assert!(close(distance_km(ny.0, ny.1, ldn.0, ldn.1), 5570.0, 10.0));
+        assert!(close(bearing_deg(ny.0, ny.1, ldn.0, ldn.1), 51.0, 1.0));
+        assert_eq!(compass(51.0), "NE");
+        assert_eq!(compass(359.0), "N");
+        assert_eq!(compass(-90.0), "W");
+        assert_eq!(commas(1234567.4), "1,234,567");
+        assert_eq!(commas(999.0), "999");
+        let t = measure_text(ny, ldn);
+        assert!(t.starts_with("5,5") && t.contains(" KM (3,4") && t.ends_with("° NE"), "{t}");
+        assert!(measure_text((0.0, 0.0), (0.0, 0.05)).contains("5.6 KM"));
     }
 
     #[test]

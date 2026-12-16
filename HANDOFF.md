@@ -92,6 +92,15 @@ Globe Dashboard.
 - A dot by the clock shows feed health (green, amber, red); click it for Feed Health.
 - Recent searches show when you click into the empty search box.
 - Menu, Look: Shortcuts, Hide controls, Bigger text, Classic look.
+- Plane emergencies: a plane squawking 7700, 7600 or 7500, or sending an ADS-B emergency
+  status (low fuel, radio failure and so on), gets its own pin and alert, in its own layer
+  ("Plane emergencies"). The plane's card shows its squawk code and what it means, and a
+  MILITARY line when the open aircraft database flags it. Sample data has one (SMP711).
+- `X` measures: click two places for the distance (km and miles) and starting heading,
+  drawn as the shortest path on the globe.
+- `G` follows a random plane in the air.
+- `W` (or Menu, Look, Wall mode) is wall mode: full screen, controls hidden, the globe
+  turning, and a new random plane every 45 seconds. `W` or `Esc` stops it.
 - Ways back: the Classic look switch, or open the page with `?look=classic`. If the new
   look ever fails to start, the page reopens once in the classic look by itself.
 
@@ -100,7 +109,7 @@ Globe Dashboard.
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
   inside, sample-data smoke test, token lock, MCP origin check, live feeds check,
   headless Chrome screenshots of the globe and the 3D close-up.
-- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 32 features one by
+- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 37 features one by
   one on sample data and fails the build if any miss. It covers the layers list, fly to a
   place, place search, recent searches, Ask, the menu, every keyboard helper, zoom keys and
   rail, sensor looks, the Info panel, all five drawers, Feed Health, Credits, Bigger text,
