@@ -8,6 +8,12 @@
 //! Usage: globe-whisper <path to ggml model> <language code or "auto">
 
 use std::io::{Read, Write};
+
+// ggml's CPU code reads the Windows registry to name the processor, so the
+// helper has to link the Windows library that provides those calls.
+#[cfg(windows)]
+#[link(name = "advapi32")]
+extern "system" {}
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 /// Longest clip accepted: 60 seconds at 16 kHz.

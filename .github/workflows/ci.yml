@@ -337,6 +337,9 @@ jobs:
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           cargo test --release -p globe-server --features full
           cargo build --release -p globe-server --features full
+          # whisper-rs-sys's freshly generated bindings get the struct sizes wrong on this
+          # runner's clang, so use the bindings that ship with the crate.
+          export WHISPER_DONT_GENERATE_BINDINGS=1
           cargo test --release -p whisper-helper
           cargo build --release -p whisper-helper
           ls -la target/release/globe-dashboard target/release/globe-whisper
