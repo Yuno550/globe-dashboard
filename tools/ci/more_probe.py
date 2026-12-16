@@ -17,47 +17,16 @@ def get(url, accept="*/*"):
         return b""
 
 
-print("=====SINGAPORE")
-v = json.loads(get("https://api.data.gov.sg/v1/transport/traffic-images") or b"{}")
-cams = (v.get("items") or [{}])[0].get("cameras", [])
-print("cameras", len(cams), sorted({c["camera_id"] for c in cams})[:20])
-
-print("=====DGT")
-t = get("https://nap.dgt.es/datex2/v3/dgt/DevicePublication/camaras_datex2_v37.xml").decode("utf-8", "replace")
-devs = t.split("<ns2:device ")[1:]
-ok = 0
-types = {}
-for d in devs:
-    ty = re.search(r"<ns2:typeOfDevice>([^<]*)", d)
-    types[ty.group(1) if ty else "?"] = types.get(ty.group(1) if ty else "?", 0) + 1
-    if re.search(r"<loc:latitude>", d) and re.search(r"<fse:deviceUrl>https://etraffic\.dgt\.es/", d):
-        ok += 1
-print("devices", len(devs), "with lat and picture", ok, types)
-print("tags seen", sorted(set(re.findall(r"<([a-z0-9]+:[A-Za-z]+)", t)))[:80])
-
-print("=====NRW limits")
-api = json.loads(get("https://ogc-api.nrw.de/3dg/v1/api?f=json") or b"{}")
-for k, p in (api.get("components", {}).get("parameters", {}) or {}).items():
-    if "limit" in k.lower() or "bbox" in k.lower() or "crs" in k.lower():
-        print(" ", k, json.dumps(p)[:400])
-print("=====NRW 1 km square in Cologne")
-for lim in (100, 1000, 10000):
-    b = get(f"https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.950,50.935,6.9625,50.94333&limit={lim}", "application/city+json")
-    if b:
+print("=====NRW paging")
+for off in (0, 500, 1000, 1500):
+    b = get(f"https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.950,50.935,6.9625,50.94333&limit=500&offset={off}", "application/city+json")
+    try:
         d = json.loads(b)
         objs = d.get("CityObjects", {})
-        print("  version", d.get("version"), "objects", len(objs), "vertices", len(d.get("vertices", [])), "transform", d.get("transform"),
-              "keys", list(d.keys()), "metadata", json.dumps(d.get("metadata"))[:300])
-        lods = {}
-        for o in objs.values():
-            for g in o.get("geometry", []):
-                lods[(o["type"], g.get("type"), g.get("lod"))] = lods.get((o["type"], g.get("type"), g.get("lod")), 0) + 1
-        print("  geometry kinds", lods)
-        if d.get("vertices"):
-            v0 = d["vertices"][0]
-            s, tr = d["transform"]["scale"], d["transform"]["translate"]
-            print("  first vertex", [v0[i] * s[i] + tr[i] for i in range(3)])
-        print("  links", [(l.get("rel"), l.get("href")) for l in d.get("links", [])][:4])
+        tops = [k for k, o in objs.items() if o["type"] == "Building"]
+        print("  offset", off, "buildings", len(tops), "first", tops[:2])
+    except Exception as e:
+        print("  offset", off, "not JSON:", e, b[-200:])
 
 print("=====3DBAG")
 api = json.loads(get("https://api.3dbag.nl/api") or b"{}")
