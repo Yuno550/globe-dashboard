@@ -346,3 +346,207 @@ label.btn { cursor: pointer; }
 @media (max-width: 900px) {
   .ccframe, .ccreticle, .cmdhint { display: none; }
 }
+
+/* Mixed look (mix.js, Dec 16): neutral dark glass, a sans face for words and
+   mono only for numbers, cyan only as an accent, lots of empty space.
+   Ideas from God's Eye View (MIT); our own stylesheet. */
+body.mixed {
+  --cyan: #7fe3ff;
+  --sans: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ink: #e8eaed;
+  --ink-2: #a9b0b8;
+  --ink-3: #8d949c;
+  --g-bg: rgba(14, 16, 22, 0.72);
+  --g-line: rgba(255, 255, 255, 0.1);
+  --g-hi: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --g-drop: 0 10px 30px rgba(0, 0, 0, 0.42);
+  --g-blur: blur(22px) saturate(1.15);
+}
+body.mixed .ccvignette { background: radial-gradient(ellipse at 50% 47%, transparent 52%, rgba(3, 5, 9, 0.6) 100%); }
+.hud-root.calm.mix { font: 13px/1.45 var(--sans); letter-spacing: 0; color: var(--ink); --dim: var(--ink-2); --line: var(--g-line); --glow: none; }
+.hud-root.mix .tv, .hud-root.mix .lcount, .hud-root.mix .clock, .hud-root.mix .coords, .hud-root.mix .mixnum,
+.hud-root.mix .fv, .hud-root.mix .cvalue, .hud-root.mix .tlabel, .hud-root.mix .swhen, .hud-root.mix pre.raw { font-family: var(--mono); }
+
+/* Words in sentence case. The app writes its labels in capitals. */
+.hud-root.mix :is(.btn, .mbtn, .lname, .ptitle, .plink, .chip:not(.track), .tk, .fk, .rawbtn, .toast.note, .toast.more) { text-transform: lowercase; letter-spacing: 0; }
+.hud-root.mix :is(.btn, .mbtn, .lname, .ptitle, .plink, .chip:not(.track), .tk, .fk, .rawbtn, .toast.note, .toast.more)::first-letter { text-transform: uppercase; }
+
+/* One glass for everything that floats. */
+.hud-root.calm.mix :is(.panel, .card, .menu, .answer, .toast, .results, .mixtabs, .rail) {
+  background: var(--g-bg); border: 1px solid var(--g-line); border-radius: 16px;
+  box-shadow: var(--g-hi), var(--g-drop); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur);
+}
+.hud-root.mix .panel::before, .hud-root.mix .panel::after, .hud-root.calm.mix .menu::before { display: none; }
+.hud-root.calm.mix .btn, .hud-root.calm.mix .chip, .hud-root.calm.mix .mbtn {
+  border: 1px solid var(--g-line); border-radius: 10px; background: rgba(255, 255, 255, 0.04); box-shadow: none;
+  color: var(--ink); font-size: 12px; padding: 6px 10px;
+}
+.hud-root.calm.mix .btn:hover, .hud-root.calm.mix .mbtn:hover { background: rgba(255, 255, 255, 0.09); color: var(--ink); border-color: rgba(255, 255, 255, 0.16); box-shadow: none; }
+.hud-root.calm.mix .btn.on, .hud-root.calm.mix .mbtn.on { background: rgba(127, 227, 255, 0.16); color: #bff1ff; border-color: rgba(127, 227, 255, 0.35); box-shadow: none; }
+.hud-root.mix :is(button, a, input):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.hud-root.calm.mix .ptitle { color: var(--ink-2); font-size: 11px; font-weight: 500; letter-spacing: 0.06em; border-bottom: 0; margin: 14px 0 6px; padding: 0; }
+.hud-root.calm.mix .ptitle:first-child { margin-top: 0; }
+.hud-root.calm.mix .menu .ptitle::before { content: none; }
+
+/* Top bar. */
+.mixhead { position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 40px; pointer-events: none !important; z-index: 9; }
+.mixhead > * { pointer-events: auto; }
+.mixbrand, .mixside { display: flex; align-items: baseline; gap: 14px; width: 260px; }
+.mixside { justify-content: flex-end; align-items: center; gap: 10px; }
+.mixname { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+.hud-root.calm.mix .mixbrand .clock { font-size: 12px; color: var(--ink-2); text-shadow: none; letter-spacing: 0; }
+.hud-root.calm.mix .mixside .coords { font-size: 12px; color: var(--ink-2); }
+.mixtabs { display: flex; gap: 2px; padding: 4px; border-radius: 14px !important; }
+.mixtab { min-height: 34px; padding: 0 16px; border-radius: 10px; color: #c9ced4; font: 500 13px var(--sans); }
+.mixtab:hover { background: rgba(255, 255, 255, 0.06); color: var(--ink); }
+.mixtab.on { background: rgba(127, 227, 255, 0.16); color: #bff1ff; font-weight: 600; }
+.hud-root.calm.mix .mixmenu { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 10px; background: var(--g-bg); border: 1px solid var(--g-line); color: var(--ink); backdrop-filter: var(--g-blur); }
+.hud-root.calm.mix .mixmenu.on { border-color: rgba(127, 227, 255, 0.4); color: #bff1ff; background: var(--g-bg); }
+.hud-root.calm.mix .menu { width: 340px; top: calc(100% + 8px); padding: 14px; }
+.hud-root.calm.mix .menu .btnrow, .hud-root.calm.mix .menu .tools, .mixpanels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.mixpanels { grid-template-columns: 1fr 1fr; }
+.hud-root.calm.mix .menu :is(.btnrow, .tools, .mixpanels) .btn { padding: 8px 6px; font-size: 12px; text-align: center; }
+.hud-root.calm.mix .menu .inspired { margin-top: 12px; font: 400 11px var(--sans); color: var(--ink-3); letter-spacing: 0; }
+
+/* The big number. */
+.mixhero { position: absolute; left: 40px; top: 100px; display: flex; flex-direction: column; gap: 2px; pointer-events: none !important; }
+.mixhero .chips { pointer-events: auto; margin-top: 8px; }
+.mixkick { font-size: 11px; color: var(--ink-2); letter-spacing: 0.08em; text-transform: uppercase; }
+.mixnum { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mixsub { font-size: 12px; color: var(--ink-2); }
+.hud-root.calm.mix .chip { font-size: 11px; padding: 2px 9px; border-radius: 999px; }
+.hud-root.calm.mix .chip.live::before { content: "● "; font-size: 9px; }
+
+/* Layers: a short list, the rest one tap away. */
+.hud-root.calm.mix .panel.left { left: 40px; top: 236px; width: 210px; padding: 10px 8px 8px; max-height: calc(100vh - 380px); }
+.hud-root.mix .panel.left.few .lrow:not(.pin), .hud-root.mix .panel.left.few .modes, .hud-root.mix .panel.left.few .ptitle:not(:first-child) { display: none; }
+.hud-root.calm.mix .panel.left .ptitle:first-child { padding: 2px 8px 4px; }
+.hud-root.mix .lrow { grid-template-columns: 8px 1fr auto; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 10px; color: var(--ink-2); font-size: 13px; }
+.hud-root.mix .lrow.on { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.hud-root.mix .lrow:hover { background: rgba(255, 255, 255, 0.09); }
+.hud-root.mix .lrow .sw { display: none; }
+.hud-root.mix .lrow .dot { width: 8px; height: 8px; box-shadow: none; }
+.hud-root.mix .lrow:not(.on) .dot { background: transparent; border: 1px solid var(--ink-2); }
+.hud-root.mix .lcount { font-size: 11px; color: var(--ink-2); }
+.hud-root.mix .modes { grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 4px; }
+.hud-root.calm.mix .mbtn { font-size: 11px; padding: 6px 0; }
+.mixmore { display: block; width: 100%; min-height: 36px; padding: 0 8px; border-radius: 10px; text-align: left; color: var(--cyan); font: 500 12px var(--sans); }
+.mixmore:hover { background: rgba(255, 255, 255, 0.06); }
+
+/* Info panel and detail card on the right. */
+.hud-root.calm.mix .panel.right { right: 40px; top: 100px; width: 300px; padding: 14px; max-height: calc(100vh - 260px); }
+.hud-root.mix .tk { font-size: 11px; color: var(--ink-2); }
+.hud-root.mix .tv { font-size: 13px; color: var(--ink); }
+.hud-root.calm.mix .card { left: auto; right: 40px; top: 100px; bottom: auto; transform: none; width: 320px; max-height: calc(100vh - 300px); padding: 18px; z-index: 7; }
+.hud-root.mix .ckind { font-size: 11px; letter-spacing: 0.1em; color: var(--amber); }
+.hud-root.mix .ctitle { font-size: 20px; font-weight: 600; margin: 8px 0 2px; }
+.hud-root.mix .cplace, .hud-root.mix .ctime { font-size: 12px; color: var(--ink-2); }
+.hud-root.mix .cwhy, .hud-root.mix .cdetail { font-size: 13px; }
+.hud-root.mix .fgrid { gap: 12px 14px; margin: 14px 0 8px; }
+.hud-root.mix .fcell { border-left: 0; padding-left: 0; }
+.hud-root.mix .fk { font-size: 11px; color: var(--ink-2); opacity: 1; }
+.hud-root.mix .fv { font-size: 15px; color: var(--ink); }
+.hud-root.mix .cacts, .hud-root.mix .card .arow { gap: 8px; }
+.hud-root.mix .card .btn { min-height: 40px; flex: 1; }
+.hud-root.mix .crow { border-left: 0; border-radius: 10px; padding: 8px 10px; background: rgba(255, 255, 255, 0.04); }
+.hud-root.mix .word { border-radius: 999px; border-color: var(--g-line); font-size: 11px; letter-spacing: 0; }
+.hud-root.calm.mix .toasts { right: 40px; top: auto; bottom: 120px; width: 300px; flex-direction: column-reverse; }
+.hud-root.calm.mix .toast { border-left: 3px solid var(--cyan); border-radius: 12px; padding: 10px 12px; }
+.hud-root.calm.mix .toast.bad { border-left-color: var(--red); }
+.hud-root.calm.mix .toast.good { border-left-color: var(--green); }
+.hud-root.calm.mix .toast.weather { border-left-color: var(--amber); }
+.hud-root.mix .tkind { letter-spacing: 0.08em; }
+
+/* View toolbar on the right edge. */
+.hud-root.calm.mix .rail { right: 40px; padding: 6px; gap: 4px; border-radius: 14px; }
+.hud-root.calm.mix .rail .rbtn { width: 44px; height: 44px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--ink); font: 400 20px var(--sans); }
+.hud-root.calm.mix .rail .rbtn:nth-child(3) { color: var(--cyan); font: 600 12px var(--sans); }
+.hud-root.calm.mix .rail .rbtn:hover, .hud-root.calm.mix .rail .rbtn.on { background: rgba(127, 227, 255, 0.16); color: #bff1ff; box-shadow: none; }
+.hud-root.calm.mix .panel.right:not(.shut) ~ .rail { right: 356px; }
+.hud-root.calm.mix .railtip { right: 104px; border-radius: 12px; background: var(--g-bg); border: 1px solid var(--g-line); font: 12px/1.5 var(--sans); letter-spacing: 0; backdrop-filter: var(--g-blur); }
+.hud-root.calm.mix .panel.right:not(.shut) ~ .railtip { right: 420px; }
+
+/* Bottom dock: timeline over the search box. */
+.mixdock { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(680px, calc(100% - 48px)); pointer-events: none !important; z-index: 8; }
+.hud-root.calm.mix .mixdock .tc { position: static; transform: none; width: 100%; gap: 12px; display: flex; flex-direction: column; }
+.hud-root.mix .tc > .bar { order: 4; }
+.hud-root.mix .tc > .timebar, .hud-root.mix .tc > .chip.replay { order: 3; }
+.hud-root.mix .tc > .results, .hud-root.mix .tc > .answer { order: 1; }
+.hud-root.calm.mix .bar { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; background: rgba(14, 16, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 18px; box-shadow: var(--g-hi), var(--g-drop); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); }
+.hud-root.calm.mix .bar::before { content: ""; position: static; transform: none; width: 18px; height: 18px; flex: none; background: var(--ink-2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='16.5' y1='16.5' x2='21' y2='21'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='16.5' y1='16.5' x2='21' y2='21'/%3E%3C/svg%3E") center / contain no-repeat; }
+.hud-root.calm.mix .bar .search { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--ink); font: 400 15px var(--sans); letter-spacing: 0; backdrop-filter: none; }
+.hud-root.calm.mix .bar .search::placeholder { color: var(--ink-3); }
+.hud-root.calm.mix .bar .search:focus { box-shadow: none; outline: none; }
+.hud-root.calm.mix .bar:focus-within { border-color: rgba(127, 227, 255, 0.4); }
+.hud-root.calm.mix .mix3d { width: 44px; height: 44px; flex: none; border-radius: 50%; background: rgba(255, 255, 255, 0.06); color: var(--ink); font: 600 12px var(--sans); }
+.hud-root.calm.mix .mix3d:hover { background: rgba(255, 255, 255, 0.12); }
+.hud-root.calm.mix .bar .mic { position: relative; width: 52px; height: 52px; margin: -4px 0; flex: none; border: 0; border-radius: 50%; background: var(--cyan); color: transparent; font-size: 0; box-shadow: 0 0 24px rgba(127, 227, 255, 0.3); }
+.hud-root.calm.mix .bar .mic::before { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; background: #04121a;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E") center / contain no-repeat; }
+.hud-root.calm.mix .bar .mic:hover { box-shadow: 0 0 30px rgba(127, 227, 255, 0.45); }
+.hud-root.calm.mix .bar .mic.on { background: #ff6b78; box-shadow: 0 0 24px rgba(255, 107, 120, 0.5); }
+.hud-root.calm.mix .timebar { position: static; transform: none; display: flex; align-items: center; gap: 12px; padding: 0 4px; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; font: 11px var(--mono); letter-spacing: 0; color: var(--ink-2); }
+.hud-root.calm.mix .timebar .btn.small { min-width: 30px; min-height: 30px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 10px; }
+.hud-root.mix .trange { flex: 1; width: auto; height: 3px; accent-color: var(--cyan); }
+.hud-root.mix .tlabel { font-size: 11px; color: var(--ink-2); }
+.hud-root.calm.mix .tc > .chip.replay { position: static; transform: none; align-self: center; }
+.hud-root.calm.mix .results { padding: 6px; border-radius: 14px; }
+.hud-root.mix .res { border: 0; border-radius: 10px; padding: 9px 12px; font-size: 13px; }
+.hud-root.mix .res:hover { background: rgba(255, 255, 255, 0.07); }
+.hud-root.mix .rsub { font-size: 12px; color: var(--ink-2); }
+.hud-root.calm.mix .answer { margin: 0; padding: 14px 40px 14px 16px; }
+.hud-root.mix .answer .atext { font-size: 14px; letter-spacing: 0; }
+.hud-root.mix .answer .asrc { font-size: 11px; letter-spacing: 0.04em; }
+.hud-root.calm.mix .status { left: 50%; right: auto; bottom: 6px; transform: translateX(-50%); max-width: min(680px, 90vw); padding: 0; background: none; font: 11px var(--sans); letter-spacing: 0; color: var(--ink-3); }
+.hud-root.calm.mix .status::before { content: none; }
+.mixcredit { position: absolute; left: 40px; bottom: 32px; max-width: 220px; text-align: left; font: 400 11px/1.5 var(--sans); color: var(--ink-3); }
+.mixcredit:hover { color: var(--ink); }
+.hud-root.mix .attrib { left: 40px; bottom: 56px; font: 10px/1.5 var(--sans); letter-spacing: 0; color: var(--ink-3); }
+
+/* Drawers and pop-ups in the same glass. */
+body.mixed .drawer { background: rgba(14, 16, 22, 0.9); border-left: 1px solid var(--g-line); box-shadow: var(--g-drop); backdrop-filter: var(--g-blur); font: 13px/1.5 var(--sans); letter-spacing: 0; }
+body.mixed .mbox { background: rgba(14, 16, 22, 0.94); border: 1px solid var(--g-line); border-radius: 16px; box-shadow: var(--g-hi), var(--g-drop); font: 13px/1.5 var(--sans); letter-spacing: 0; }
+body.mixed .modal { background: rgba(3, 5, 9, 0.6); }
+body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); letter-spacing: 0.06em; }
+
+/* The compass ring round the globe. It never takes clicks. */
+.mixring { position: fixed; left: 50%; top: 50%; width: min(82vh, 82vw); height: min(82vh, 82vw); transform: translate(-50%, -50%); color: #fff; pointer-events: none; z-index: 0; opacity: 1; transition: opacity 0.4s; }
+.mixring .mixnorth { fill: var(--cyan); }
+.mixring.dragging { opacity: 0.4; }
+.mixring.away { opacity: 0; }
+
+@media (max-width: 1100px) {
+  .mixbrand, .mixside { width: auto; }
+  .mixhead { padding: 0 20px; }
+  .mixhero { left: 20px; top: 84px; }
+  .mixnum { font-size: 32px; }
+  .hud-root.calm.mix .panel.left { left: 20px; top: 200px; }
+  .hud-root.calm.mix .panel.right, .hud-root.calm.mix .card { right: 20px; top: 84px; }
+  .hud-root.calm.mix .rail { right: 20px; }
+  .mixcredit, .hud-root.mix .attrib { left: 20px; }
+}
+@media (max-width: 900px) {
+  .mixhead { height: auto; padding: 12px 14px 0; flex-wrap: wrap; gap: 10px; }
+  .mixtabs { order: 3; width: 100%; justify-content: space-between; }
+  .mixtab { flex: 1; padding: 0 6px; }
+  .hud-root.calm.mix .mixside .coords { display: none; }
+  .mixhero { top: 116px; left: 14px; }
+  .mixkick, .mixsub, .mixnum { display: none; }
+  .mixdock { bottom: 16px; width: calc(100% - 28px); }
+  .hud-root.calm.mix .card { left: 14px; right: 14px; top: auto; bottom: 150px; width: auto; max-height: 40vh; }
+  .hud-root.calm.mix .panel:not(.shut) { top: 160px; left: 14px; right: 14px; bottom: 150px; width: auto; }
+  .hud-root.calm.mix .rail { top: auto; bottom: 150px; transform: none; right: 14px; }
+  .hud-root.calm.mix .toasts { display: none; }
+  .mixcredit { display: none; }
+  .hud-root.calm.mix .status { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mixring { transition: none; }
+}
+/* The dock and the top bar let clicks through to the globe between their parts. */
+.hud-root.mix .mixdock .tc { pointer-events: none; }
+.hud-root.mix .mixdock .tc > * { pointer-events: auto; }
+.hud-root.mix label.btn { display: inline-block; }

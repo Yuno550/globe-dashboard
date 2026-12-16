@@ -5,7 +5,7 @@ import json, os, shutil, sys
 bundle, web, out = sys.argv[1:4]
 shutil.rmtree(out, ignore_errors=True)
 os.makedirs(out)
-for f in ["styles.css", "boot.js", "calm.js"]:
+for f in ["styles.css", "boot.js", "calm.js", "mix.js"]:
     shutil.copy(os.path.join(web, f), out)
 shutil.copytree(os.path.join(bundle, "pkg"), os.path.join(out, "pkg"))
 shutil.copytree(os.path.join(web, "data"), os.path.join(out, "data"))

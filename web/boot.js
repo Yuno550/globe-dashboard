@@ -1,6 +1,7 @@
 // The whole app is Rust compiled to WebAssembly. This only loads it.
 import init, { start } from "./pkg/globe.js";
 import { calm } from "./calm.js";
+import { mix } from "./mix.js";
 
 const boot = document.getElementById("boot");
 try {
@@ -8,6 +9,8 @@ try {
   start();
   // The calm layout is extra: if it fails, the app still runs as built.
   try { calm(); } catch (e) { console.warn("calm layout off:", e); }
+  // The mixed glass look sits on top of the calm layout.
+  try { mix(); } catch (e) { console.warn("mixed look off:", e); }
   boot?.remove();
 } catch (err) {
   if (boot) {

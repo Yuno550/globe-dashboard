@@ -132,6 +132,15 @@ jobs:
               --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
               --screenshot=shots/shot$n.png "http://127.0.0.1:8792/$v" 2>/dev/null || true
           done
+          # The mixed look: a phone-size picture, and a check that it switched on.
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=390,844 --virtual-time-budget=15000 \
+            --screenshot=shots/phone.png "http://127.0.0.1:8792/" 2>/dev/null || true
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8792/" > shots/dom.html 2>/dev/null || true
+          grep -q 'class="hud-root calm mix' shots/dom.html
+          for part in mixhead mixtabs mixhero mixdock mixring mixmore; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
+          echo "mixed look is on"
           ls -la shots
           kill %1 || true
       - name: Live feeds check
