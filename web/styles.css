@@ -285,3 +285,64 @@ label.btn { cursor: pointer; }
   .rail { top: auto; bottom: 96px; transform: none; }
   .railtip { top: auto; bottom: 96px; transform: none; }
 }
+
+/* Command-center look (Dec 16): calm glass, thin brackets, globe first.
+   Everything here is styling on top of the calm layout; no new feeds. */
+.hud-root.calm {
+  --glass: linear-gradient(180deg, rgba(14, 30, 40, 0.72), rgba(4, 12, 18, 0.66));
+  --edge: rgba(120, 230, 255, 0.16);
+  --hi: inset 0 1px 0 rgba(180, 245, 255, 0.10);
+}
+.hud-root.calm .btn,
+.hud-root.calm .rbtn,
+.hud-root.calm .chip,
+.hud-root.calm .search,
+.hud-root.calm .mic { border-color: var(--edge); background: var(--glass); box-shadow: var(--hi); border-radius: 3px; transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.hud-root.calm .btn:hover, .hud-root.calm .btn.on,
+.hud-root.calm .rbtn:hover, .hud-root.calm .rbtn.on, .hud-root.calm .rbtn:focus-visible { background: rgba(54, 220, 255, 0.16); color: var(--cyan); border-color: var(--cyan); box-shadow: var(--hi), 0 0 14px rgba(54, 220, 255, 0.25); }
+.hud-root.calm .panel, .hud-root.calm .card, .hud-root.calm .menu, .hud-root.calm .answer, .hud-root.calm .toast, .hud-root.calm .timebar { background: var(--glass); border-color: var(--edge); box-shadow: var(--hi), 0 18px 40px rgba(0, 0, 0, 0.35); border-radius: 4px; backdrop-filter: blur(14px) saturate(1.2); }
+.hud-root.calm .card, .hud-root.calm .menu, .hud-root.calm .answer { border-color: rgba(54, 220, 255, 0.45); }
+.hud-root.calm .ptitle { color: rgba(140, 235, 255, 0.85); border-bottom-color: var(--edge); }
+.hud-root.calm .brand { letter-spacing: 0.32em; }
+.hud-root.calm .clock { font-variant-numeric: tabular-nums; letter-spacing: 0.2em; }
+.hud-root.calm .search { padding: 11px 16px 11px 40px; background-image: var(--glass); }
+.hud-root.calm .bar { position: relative; }
+.hud-root.calm .bar::before { content: "⌕"; position: absolute; left: 14px; top: 50%; transform: translateY(-52%); font-size: 17px; color: rgba(140, 235, 255, 0.7); pointer-events: none; z-index: 1; }
+.cmdhint { position: absolute; right: 56px; top: 50%; transform: translateY(-50%); padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 9px; letter-spacing: 0.1em; color: var(--dim); pointer-events: none; }
+.hud-root.calm .bar:focus-within .cmdhint { display: none; }
+
+/* A thin frame with corner brackets round the whole screen. */
+.ccframe { position: fixed; inset: 8px; pointer-events: none; z-index: 0; }
+.ccframe i { position: absolute; width: 22px; height: 22px; border: solid rgba(54, 220, 255, 0.45); }
+.ccframe i:nth-child(1) { top: 0; left: 0; border-width: 1px 0 0 1px; }
+.ccframe i:nth-child(2) { top: 0; right: 0; border-width: 1px 1px 0 0; }
+.ccframe i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+.ccframe i:nth-child(4) { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+/* Soft dark edges so the globe sits in the middle of the room. */
+.ccvignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 4, 8, 0.55) 100%); z-index: 0; }
+/* A faint reticle at the centre of the view. It fades while you drag. */
+.ccreticle { position: fixed; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none; z-index: 0; opacity: 0.55; transition: opacity 0.3s; }
+.ccreticle::before, .ccreticle::after { content: ""; position: absolute; background: rgba(140, 235, 255, 0.7); }
+.ccreticle::before { left: 50%; top: 0; bottom: 0; width: 1px; -webkit-mask: linear-gradient(#000 0 30%, transparent 30% 70%, #000 70%); mask: linear-gradient(#000 0 30%, transparent 30% 70%, #000 70%); }
+.ccreticle::after { top: 50%; left: 0; right: 0; height: 1px; mask: linear-gradient(90deg, #000 0 30%, transparent 30% 70%, #000 70%); -webkit-mask: linear-gradient(90deg, #000 0 30%, transparent 30% 70%, #000 70%); }
+.ccreticle b { position: absolute; inset: 15px; border: 1px solid rgba(140, 235, 255, 0.5); border-radius: 50%; }
+.ccreticle.dragging { opacity: 0.12; }
+
+/* The control rail as one glass capsule. */
+.hud-root.calm .rail { padding: 6px; gap: 4px; background: var(--glass); border: 1px solid var(--edge); border-radius: 6px; box-shadow: var(--hi), 0 18px 40px rgba(0, 0, 0, 0.35); backdrop-filter: blur(14px); }
+.hud-root.calm .rail .rbtn { border-color: transparent; background: transparent; box-shadow: none; }
+.hud-root.calm .rail .rsep { height: 1px; margin: 2px 4px; background: var(--edge); }
+
+/* The command menu: a glass sheet with sections. */
+.hud-root.calm .menubtn { color: var(--cyan); border-color: rgba(54, 220, 255, 0.5); }
+.hud-root.calm .menu { width: 330px; padding: 12px 14px 14px; }
+.hud-root.calm .menu .ptitle::before { content: "▸ "; color: var(--cyan); }
+.hud-root.calm .status { background: linear-gradient(to top, rgba(2, 6, 10, 0.85), transparent); letter-spacing: 0.22em; }
+.hud-root.calm .status::before { content: "● "; color: var(--green); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-root.calm .btn, .hud-root.calm .rbtn, .ccreticle { transition: none; }
+}
+@media (max-width: 900px) {
+  .ccframe, .ccreticle, .cmdhint { display: none; }
+}

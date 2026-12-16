@@ -43,7 +43,7 @@ export function calm() {
 
   // One small menu holds the nine view buttons and the tools.
   const wrap = mk("div", "menuwrap");
-  const menuBtn = mk("button", "btn menubtn", "☰ MENU");
+  const menuBtn = mk("button", "btn menubtn", "◈ COMMAND");
   menuBtn.setAttribute("aria-haspopup", "true");
   menuBtn.setAttribute("aria-expanded", "false");
   menuBtn.title = "View, tools and feed health (M)";
@@ -91,9 +91,28 @@ export function calm() {
   const sample = () => !!root.querySelector(".chip.live.sample");
   railBtn("+", "Zoom in (+)", () => press("+"));
   railBtn("−", "Zoom out (−)", () => press("-"));
+  rail.append(mk("div", "rsep"));
   railBtn("3D", "Dive into the 3D city view here (D)", dive);
   const camBtn = railBtn("◎", "Ride along with a plane: chase, cockpit, off (C)", cam);
   root.append(rail, tip);
+
+  // Command-center dressing: soft dark edges, corner brackets and a faint
+  // reticle at the centre. None of them take clicks.
+  const vignette = mk("div", "ccvignette");
+  const frame = mk("div", "ccframe");
+  for (let i = 0; i < 4; i++) frame.append(mk("i"));
+  const reticle = mk("div", "ccreticle");
+  reticle.append(mk("b"));
+  document.body.insertBefore(vignette, root);
+  document.body.insertBefore(frame, root);
+  document.body.insertBefore(reticle, root);
+  if (canvas) {
+    canvas.addEventListener("pointerdown", () => reticle.classList.add("dragging"));
+    window.addEventListener("pointerup", () => reticle.classList.remove("dragging"));
+  }
+  // "/" jumps to the command bar (the app handles the key); this is the hint.
+  const bar = root.querySelector(".bar");
+  if (bar) bar.append(mk("span", "cmdhint", "/"));
 
   // Drops from wherever you are to about 5 km over the ground, tilted.
   function dive() {
