@@ -198,6 +198,10 @@ jobs:
           for t in vt/14/4824/6160 terrain/12/1206/1540 ground/8/75/96; do
             echo "tile $t -> $(curl -s -o tile.bin -w '%{http_code} %{content_type}' -m 60 "http://127.0.0.1:8791/tiles/$t") $(stat -c %s tile.bin) bytes"
           done
+          echo "--- close-up 3D tiles in other cities and over the sea"
+          for t in vt/14/8186/5448 vt/14/14552/6451 vt/14/2621/6331 vt/14/15073/9831 terrain/13/7276/3225 ground/8/227/100 vt/10/400/400 terrain/10/400/400; do
+            echo "tile $t -> $(curl -s -o tile.bin -w '%{http_code} %{content_type}' -m 60 "http://127.0.0.1:8791/tiles/$t") $(stat -c %s tile.bin) bytes"
+          done
           python3 -c "import json;d=json.load(open('live.json'));f=[e for e in d['events'] if e['kind']=='flood'];print('floods:', len(f), [x['title'][:50] for x in f[:3]], 'city3d:', d.get('city3d'))"
           for u in https://www.receiverbook.de/map https://rx-tx.info/map-sdr-points; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
           curl -sfD exp.h http://127.0.0.1:8791/api/export -o export.globe && grep -i content-disposition exp.h && python3 -c "import json;f=json.load(open('export.globe'));print('export', f['format'], len(f['data']['events']))"
@@ -216,6 +220,9 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" shots/live-3d.png || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.748,-73.985,30000.00,0,200.0,62.0" shots/live-3d-midtown.png || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" shots/live-3d-high.png 40 || true
+          # Somewhere never opened before (nothing saved), to see how fast a new place appears.
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6812,139.7671,8000.00,0,200.0,65.0" shots/live-3d-tokyo.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=51.5007,-0.1246,1500.00,0,320.0,60.0" shots/live-3d-london.png 90 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))
@@ -291,7 +298,7 @@ jobs:
           retention-days: 14
 
   # A static, clickable preview: the real page with sample data (marked SAMPLE),
-  # the Earth pictures and New York's 3D tiles. Printed into the log as one block.
+  # the Earth pictures and 3D tiles for a few cities. Printed into the log as one block.
   preview:
     name: Preview bundle (sample data)
     runs-on: ubuntu-latest

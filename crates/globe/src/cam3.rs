@@ -314,15 +314,16 @@ pub fn tiles_for(cam: &Cam3) -> Vec<(u32, u32, u32)> {
         let (sh, ch) = (cam.hdg * RAD).sin_cos();
         let ahead = if cam.tilt > 45.0 { 1.0 } else { 0.0 };
         let (ox, oy) = ((sh * ahead).round() as i64, (-ch * ahead).round() as i64);
-        for dy in -r..=r {
-            for dx in -r..=r {
-                let (x, y) = ((cx as i64 + dx + ox).rem_euclid(n), cy as i64 + dy + oy);
-                if y < 0 || y >= n {
-                    continue;
-                }
-                if seen.insert((z, x, y)) {
-                    out.push((z, x as u32, y as u32));
-                }
+        // Middle first, then outward: what's in front of the eye loads first.
+        let mut offs: Vec<(i64, i64)> = (-r..=r).flat_map(|dy| (-r..=r).map(move |dx| (dx, dy))).collect();
+        offs.sort_by_key(|(dx, dy)| dx * dx + dy * dy);
+        for (dx, dy) in offs {
+            let (x, y) = ((cx as i64 + dx + ox).rem_euclid(n), cy as i64 + dy + oy);
+            if y < 0 || y >= n {
+                continue;
+            }
+            if seen.insert((z, x, y)) {
+                out.push((z, x as u32, y as u32));
             }
         }
     }
@@ -374,6 +375,11 @@ mod tests {
         let c = Cam3::new(40.7, -74.0, 1500.0, 0.0, 30.0, 1000.0, 800.0);
         let t = tiles_for(&c);
         assert!(t.iter().any(|t| t.0 >= 13), "{t:?}");
+        // Within each zoom, the tile under the eye comes first.
+        let fine = t.iter().map(|k| k.0).max().unwrap();
+        let first = t.iter().find(|k| k.0 == fine).unwrap();
+        let (cx, cy) = tile_of(c.lat, c.lon, fine);
+        assert_eq!((first.1, first.2), (cx, cy));
         assert!((tile_metres(0, 0.0) - 40_030_173.0).abs() < 1000.0);
     }
 }

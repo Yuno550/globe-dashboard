@@ -13,12 +13,15 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 let last = '';
 let ready = false;
+let first = null;
+const tStart = Date.now();
 page.on('console', (m) => {
   const t = m.text();
   if (/3D (view|tile)|panicked|error/i.test(t)) console.log('page:', t);
   const g = t.match(/3D view: (\d+) of (\d+) tiles drawn, \d+ kept, (\d+) loading/);
   if (g) {
     last = t;
+    if (first === null && +g[1] > 0) first = Math.round((Date.now() - tStart) / 100) / 10;
     if (+g[2] > 0 && +g[1] >= +g[2] * 0.9 && +g[3] === 0) ready = true;
   }
 });
@@ -27,6 +30,7 @@ await page.goto(url, { waitUntil: 'load', timeout: 60000 });
 const t0 = Date.now();
 while (!ready && Date.now() - t0 < +maxS * 1000) await new Promise((r) => setTimeout(r, 1000));
 await new Promise((r) => setTimeout(r, 2500));
-console.log(`shot ${out} after ${Math.round((Date.now() - t0) / 1000)} s, ready=${ready}, last: ${last}`);
+const line = await page.evaluate(() => document.querySelector('.load3d')?.textContent || '').catch(() => '');
+console.log(`shot ${out} after ${Math.round((Date.now() - t0) / 1000)} s, ready=${ready}, first tiles after ${first ?? '-'} s, loading line "${line}", last: ${last}`);
 await page.screenshot({ path: out });
 await browser.close();

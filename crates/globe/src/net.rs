@@ -55,6 +55,45 @@ pub async fn get_bytes(path: &str) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&buf).to_vec())
 }
 
+/// Starts a same-site GET right away, so several can run at once; await the
+/// result with `bytes_of`.
+pub fn start_get(path: &str) -> Result<JsFuture, String> {
+    let init = RequestInit::new();
+    init.set_method("GET");
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let req = Request::new_with_str_and_init(path, &init).map_err(err)?;
+    let win = web_sys::window().ok_or("no window")?;
+    Ok(JsFuture::from(win.fetch_with_request(&req)))
+}
+
+/// The body of a GET started with `start_get`. Anything but 200 is an error.
+pub async fn bytes_of(started: JsFuture, path: &str) -> Result<Vec<u8>, String> {
+    let resp: Response = started.await.map_err(err)?.dyn_into().map_err(err)?;
+    if resp.status() != 200 {
+        return Err(format!("{} answered {}", path, resp.status()));
+    }
+    let buf = JsFuture::from(resp.array_buffer().map_err(err)?).await.map_err(err)?;
+    Ok(js_sys::Uint8Array::new(&buf).to_vec())
+}
+
+/// Starts loading a same-site picture right away; await it with `image_of`.
+pub fn start_image(path: &str) -> Result<(web_sys::HtmlImageElement, JsFuture), String> {
+    let img = web_sys::HtmlImageElement::new().map_err(err)?;
+    let img2 = img.clone();
+    let p = js_sys::Promise::new(&mut |ok, bad| {
+        img2.set_onload(Some(&ok));
+        img2.set_onerror(Some(&bad));
+    });
+    img.set_src(path);
+    Ok((img, JsFuture::from(p)))
+}
+
+/// The picture started with `start_image`, once it has loaded.
+pub async fn image_of(started: (web_sys::HtmlImageElement, JsFuture), path: &str) -> Result<web_sys::HtmlImageElement, String> {
+    started.1.await.map_err(|_| format!("{path} didn't load"))?;
+    Ok(started.0)
+}
+
 /// Loads a same-site picture and waits until it's ready.
 pub async fn load_image(path: &str) -> Result<web_sys::HtmlImageElement, String> {
     let img = web_sys::HtmlImageElement::new().map_err(err)?;

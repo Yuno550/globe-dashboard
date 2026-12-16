@@ -21,11 +21,38 @@ for v in "#v=40.758,-73.985,7.00,0,30.0,50.0" "#v=40.706,-74.011,7.40,0,200.0,55
   google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
     --window-size=1400,850 --virtual-time-budget=40000 --dump-dom "http://127.0.0.1:8795/$v" >/dev/null 2>&1 || true
 done
-sleep 60   # the home tiles are kept by a background job that starts after 20 s
+# A few more cities, saved straight through the app: the streets and buildings
+# around each centre, and the coarser map and hills around them.
+python3 - > /tmp/citytiles.txt <<'PY2'
+import math
+cities = {"London": (51.5074, -0.1278), "Paris": (48.8566, 2.3522), "Tokyo": (35.6812, 139.7671), "San Francisco": (37.7880, -122.4075)}
+def tile(lat, lon, z):
+    n = 2 ** z
+    r = math.radians(lat)
+    return int((lon + 180) / 360 * n), int((1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n)
+for name, (lat, lon) in cities.items():
+    plan = [("vt", 14, 1), ("vt", 13, 1), ("vt", 12, 1), ("vt", 11, 0), ("vt", 10, 0), ("terrain", 12, 1), ("terrain", 11, 0), ("terrain", 10, 0)]
+    for kind, z, r in plan:
+        cx, cy = tile(lat, lon, z)
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
+                print(f"{kind}/{z}/{cx + dx}/{cy + dy}")
+    for z in range(5, 9):
+        cx, cy = tile(lat, lon, z)
+        print(f"ground/{z}/{cx}/{cy}")
+PY2
+ok=0; bad=0
+while read t; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 "http://127.0.0.1:8795/tiles/$t")
+  if [ "$code" = 200 ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "city tile $t -> $code"; fi
+done < /tmp/citytiles.txt
+echo "city tiles saved: $ok, missing: $bad"
+sleep 30   # the home tiles are kept by a background job that starts after 20 s
 kill $LIVE || true
 cp -r data/tex/*.jpg $OUT/tex/ 2>/dev/null || true
 ls data/tex/clouds/*.png 2>/dev/null | sort | tail -2 | while read f; do cp "$f" $OUT/tex/clouds-$(basename "$f"); done
 [ -d data/tiles ] && cp -r data/tiles/. $OUT/tiles/
+echo '["New York", "London", "Paris", "Tokyo", "San Francisco"]' > $OUT/api/cities3d.json
 CLOUDS=$(ls $OUT/tex | sed -n 's/^clouds-\([0-9]*\)\.png$/\1/p' | paste -sd, -)
 
 # 2. The sample data, exactly as the program serves it with --demo.
@@ -64,7 +91,7 @@ echo "=====PREVIEW END"
 
 # 3. Put the static preview together and check it starts with no program behind it,
 #    served from a sub-folder the way the preview host serves it.
-python3 $GITHUB_WORKSPACE/tools/preview/build_site.py /tmp/preview $GITHUB_WORKSPACE/web /tmp/site/sub/preview > /dev/null
+python3 $GITHUB_WORKSPACE/tools/preview/build_site.py /tmp/preview $GITHUB_WORKSPACE/web /tmp/site/sub/preview "${GITHUB_SHA:0:7}"
 (cd /tmp/site && python3 -m http.server 8899 > /dev/null 2>&1) &
 SRV=$!
 sleep 2
@@ -73,14 +100,21 @@ google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsaf
   --window-size=1400,850 --virtual-time-budget=20000 --dump-dom "http://127.0.0.1:8899/sub/preview/index.html" > /tmp/pdom.html 2>/dev/null || true
 if grep -q "COULD NOT START" /tmp/pdom.html; then grep -o "COULD NOT START[^<]*" /tmp/pdom.html; exit 1; fi
 grep -q "SAMPLE DATA" /tmp/pdom.html || { echo "preview did not show the SAMPLE DATA chip"; exit 1; }
-n=0
-for v in "" "#v=40.712,-74.006,7.00,0,30.0,50.0"; do
-  n=$((n+1))
-  google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
-    --hide-scrollbars --window-size=1400,850 --virtual-time-budget=25000 \
-    --screenshot=/tmp/pshots/preview$n.png "http://127.0.0.1:8899/sub/preview/index.html$v" 2>/dev/null || true
-done
+google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+  --hide-scrollbars --window-size=1400,850 --virtual-time-budget=25000 \
+  --screenshot=/tmp/pshots/preview1.png "http://127.0.0.1:8899/sub/preview/index.html" 2>/dev/null || true
+# Close-ups in the static preview: saved cities must draw their tiles, and a
+# place with nothing saved must still show ground (the whole-Earth picture).
+(cd $GITHUB_WORKSPACE/tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+P=http://127.0.0.1:8899/sub/preview/index.html
+node $GITHUB_WORKSPACE/tools/ci/shoot.mjs "$P#v=40.706,-74.011,8000.00,0,30.0,70.0" /tmp/pshots/preview-nyc.png 60 | tee /tmp/p-nyc.txt || true
+node $GITHUB_WORKSPACE/tools/ci/shoot.mjs "$P#v=51.5074,-0.1278,8000.00,0,30.0,70.0" /tmp/pshots/preview-london.png 60 | tee /tmp/p-london.txt || true
+node $GITHUB_WORKSPACE/tools/ci/shoot.mjs "$P#v=35.6812,139.7671,8000.00,0,200.0,65.0" /tmp/pshots/preview-tokyo.png 60 | tee /tmp/p-tokyo.txt || true
+node $GITHUB_WORKSPACE/tools/ci/shoot.mjs "$P#v=-33.8688,151.2093,8000.00,0,30.0,70.0" /tmp/pshots/preview-sydney.png 45 | tee /tmp/p-sydney.txt || true
 kill $SRV || true
+for c in nyc london tokyo sydney; do
+  grep -q "ready=true" /tmp/p-$c.txt || { echo "preview close-up $c didn't finish drawing"; exit 1; }
+done
 for f in /tmp/pshots/*.png; do
   echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
 done

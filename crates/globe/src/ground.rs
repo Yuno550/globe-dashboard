@@ -292,7 +292,9 @@ pub struct Ground {
     mdl: Prog,
     models: HashMap<&'static str, (Mesh, f32, f32)>,
     model_inbox: Rc<RefCell<Vec<(&'static str, crate::models::Model)>>>,
-    model_wanted: HashSet<&'static str>,
+    /// Models asked for: when they may be asked for again (never, once on the way).
+    model_wanted: HashMap<&'static str, f64>,
+    model_failed: Rc<RefCell<Vec<&'static str>>>,
     empty: WebGlVertexArrayObject,
     tiles: HashMap<Key, Tile>,
     inbox: Rc<RefCell<Vec<Loaded>>>,
@@ -305,7 +307,7 @@ pub struct Ground {
 }
 
 const COMMON: &[&str] = &["u_mode", "u_time"];
-const MAX_LOADING: usize = 6;
+const MAX_LOADING: usize = 8;
 const KEEP_TILES: usize = 160;
 
 fn names(extra: &[&'static str]) -> Vec<&'static str> {
@@ -348,7 +350,8 @@ impl Ground {
             mdl,
             models: HashMap::new(),
             model_inbox: Rc::new(RefCell::new(Vec::new())),
-            model_wanted: HashSet::new(),
+            model_wanted: HashMap::new(),
+            model_failed: Rc::new(RefCell::new(Vec::new())),
             empty,
             tiles: HashMap::new(),
             inbox: Rc::new(RefCell::new(Vec::new())),
@@ -358,6 +361,11 @@ impl Ground {
             last_log: 0.0,
             shown: (0, 0),
         })
+    }
+
+    /// For the on-screen loading line: tiles drawn, wanted, loading and failed.
+    pub fn progress(&self) -> (usize, usize, usize, usize) {
+        (self.shown.0, self.shown.1, self.loading.borrow().len(), self.failed.borrow().len())
     }
 
     fn mesh(&self, data: &[f32], idx: Option<&[u32]>, layout: &[(u32, i32)], stride: usize) -> Option<Mesh> {
@@ -447,6 +455,11 @@ impl Ground {
                 self.models.insert(name, (mesh, m.length(), -m.lo[1]));
             }
         }
+        // A model that failed to load is asked for again after a while.
+        let now_ms = js_sys::Date::now();
+        for name in self.model_failed.borrow_mut().drain(..) {
+            self.model_wanted.insert(name, now_ms + 15_000.0);
+        }
         if objs.is_empty() {
             return;
         }
@@ -464,13 +477,20 @@ impl Ground {
         let px = cam.m_per_px().max(0.01);
         for o in objs {
             let Some((mesh, built, _)) = self.models.get(o.model) else {
-                if self.model_wanted.insert(o.model) {
-                    let (inbox, name) = (self.model_inbox.clone(), o.model);
+                if now_ms >= self.model_wanted.get(o.model).copied().unwrap_or(0.0) {
+                    self.model_wanted.insert(o.model, f64::INFINITY);
+                    let (inbox, failed, name) = (self.model_inbox.clone(), self.model_failed.clone(), o.model);
                     wasm_bindgen_futures::spawn_local(async move {
                         match net::get_bytes(&format!("/models/{name}.gmesh")).await.map(|b| crate::models::parse(&b)) {
                             Ok(Some(m)) => inbox.borrow_mut().push((name, m)),
-                            Ok(None) => web_sys::console::warn_1(&format!("model {name}: unreadable file").into()),
-                            Err(e) => web_sys::console::warn_1(&format!("model {name}: {e}").into()),
+                            Ok(None) => {
+                                web_sys::console::warn_1(&format!("model {name}: unreadable file").into());
+                                failed.borrow_mut().push(name);
+                            }
+                            Err(e) => {
+                                web_sys::console::warn_1(&format!("model {name}: {e}").into());
+                                failed.borrow_mut().push(name);
+                            }
                         }
                     });
                 }
@@ -712,24 +732,48 @@ fn canvas(size: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), St
     Ok((c, ctx))
 }
 
-async fn heights(z: u32, x: u32, y: u32) -> Option<Vec<f32>> {
-    let img = net::load_image(&format!("/tiles/terrain/{z}/{x}/{y}.png")).await.ok()?;
+/// Ground heights from a Terrarium picture.
+fn heights_of(img: &HtmlImageElement) -> Option<Vec<f32>> {
     let (c, ctx) = canvas(256).ok()?;
-    ctx.draw_image_with_html_image_element_and_dw_and_dh(&img, 0.0, 0.0, 256.0, 256.0).ok()?;
+    ctx.draw_image_with_html_image_element_and_dw_and_dh(img, 0.0, 0.0, 256.0, 256.0).ok()?;
     let data = ctx.get_image_data(0.0, 0.0, 256.0, 256.0).ok()?.data();
     drop(c);
     Some(mesh::decode_terrarium(&data))
 }
 
-async fn photo(z: u32, x: u32, y: u32) -> Option<(HtmlImageElement, [f64; 4])> {
+/// The NASA picture tile (zoom 8 at most) holding this tile, and the part of it to use.
+fn photo_part(z: u32, x: u32, y: u32, img: &HtmlImageElement) -> [f64; 4] {
     let zg = z.min(8);
     let s = z - zg;
     let (ax, ay) = (x >> s, y >> s);
-    let img = net::load_image(&format!("/tiles/ground/{zg}/{ax}/{ay}.jpg")).await.ok()?;
     let n = (1u32 << s) as f64;
     let size = img.natural_width().max(1) as f64 / n;
     let (sx, sy) = ((x - (ax << s)) as f64 * size, (y - (ay << s)) as f64 * size);
-    Some((img, [sx, sy, size, size]))
+    [sx, sy, size, size]
+}
+
+thread_local! {
+    /// The whole-Earth day picture, kept once loaded: the ground of last resort.
+    static WORLD: RefCell<Option<HtmlImageElement>> = const { RefCell::new(None) };
+}
+
+async fn world_picture() -> Option<HtmlImageElement> {
+    if let Some(i) = WORLD.with(|w| w.borrow().clone()) {
+        return Some(i);
+    }
+    let img = net::load_image("/tex/day").await.ok()?;
+    WORLD.with(|w| *w.borrow_mut() = Some(img.clone()));
+    Some(img)
+}
+
+/// Where a map tile sits on the whole-Earth picture (plate carrée), in pixels.
+pub fn world_part(z: u32, x: u32, y: u32, w: f64, h: f64) -> [f64; 4] {
+    let n = (1u64 << z) as f64;
+    let lon0 = x as f64 / n * 360.0 - 180.0;
+    let lon1 = (x + 1) as f64 / n * 360.0 - 180.0;
+    let lat = |t: f64| (std::f64::consts::PI * (1.0 - 2.0 * t / n)).sinh().atan().to_degrees();
+    let (top, bot) = (lat(y as f64), lat((y + 1) as f64));
+    [(lon0 + 180.0) / 360.0 * w, (90.0 - top) / 180.0 * h, (lon1 - lon0) / 360.0 * w, (top - bot) / 180.0 * h]
 }
 
 const PIC: f64 = 512.0;
@@ -818,21 +862,59 @@ pub fn paint(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
 
 async fn load(key: Key) -> Result<Loaded, String> {
     let (z, x, y) = key;
-    let terrain = heights(z.min(15), x, y).await;
+    // All three requests start at once; waiting on them one after another was
+    // most of the time a close-up took to appear.
+    let zg = z.min(8);
+    let (ax, ay) = (x >> (z - zg), y >> (z - zg));
+    let terrain_url = format!("/tiles/terrain/{}/{x}/{y}.png", z.min(15));
+    let photo_url = format!("/tiles/ground/{zg}/{ax}/{ay}.jpg");
+    let vt_url = format!("/tiles/vt/{z}/{x}/{y}.pbf");
+    let terrain_go = net::start_image(&terrain_url);
+    let photo_go = net::start_image(&photo_url);
+    let vt_go = if z >= 6 { net::start_get(&vt_url).ok() } else { None };
+
+    let terrain = match terrain_go {
+        Ok(go) => net::image_of(go, &terrain_url).await.ok().and_then(|i| heights_of(&i)),
+        Err(_) => None,
+    };
     let (pic, ctx) = canvas(PIC as u32)?;
     ctx.set_fill_style_str("#0b1820");
     ctx.fill_rect(0.0, 0.0, PIC, PIC);
     let mut have_photo = false;
-    if let Some((img, r)) = photo(z, x, y).await {
-        ctx.draw_image_with_html_image_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(&img, r[0], r[1], r[2], r[3], 0.0, 0.0, PIC, PIC)
-            .map_err(|_| "draw")?;
-        have_photo = true;
+    if let Ok(img) = match photo_go {
+        Ok(go) => net::image_of(go, &photo_url).await,
+        Err(e) => Err(e),
+    } {
+        let r = photo_part(z, x, y, &img);
+        have_photo = ctx
+            .draw_image_with_html_image_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(&img, r[0], r[1], r[2], r[3], 0.0, 0.0, PIC, PIC)
+            .is_ok();
+    }
+    if !have_photo {
+        // No NASA tile for this spot (offline, or not saved): use the whole-Earth picture,
+        // so the ground is never a black hole.
+        if let Some(img) = world_picture().await {
+            let r = world_part(z, x, y, img.natural_width() as f64, img.natural_height() as f64);
+            have_photo = ctx
+                .draw_image_with_html_image_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
+                    &img,
+                    r[0],
+                    r[1],
+                    r[2].max(0.05),
+                    r[3].max(0.05),
+                    0.0,
+                    0.0,
+                    PIC,
+                    PIC,
+                )
+                .is_ok();
+        }
     }
     let mut bld = Vec::new();
     let frame = mesh::tile_frame(z, x, y);
     let mut have_map = false;
-    if z >= 6 {
-        if let Ok(b) = net::get_bytes(&format!("/tiles/vt/{z}/{x}/{y}.pbf")).await {
+    if let Some(go) = vt_go {
+        if let Ok(b) = net::bytes_of(go, &vt_url).await {
             let layers = mvt::decode(&b);
             if !layers.is_empty() {
                 // Calm the photo a little so the map reads on top of it.
@@ -851,4 +933,23 @@ async fn load(key: Key) -> Result<Loaded, String> {
     }
     let (_, gv, gi) = mesh::ground(z, x, y, terrain.as_deref());
     Ok(Loaded { key, frame, gv, gi, picture: pic, bld })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn world_part_finds_the_tile_on_the_earth_picture() {
+        // The whole world at zoom 0 is the picture between the Mercator limits.
+        let r = world_part(0, 0, 0, 4096.0, 2048.0);
+        assert!(r[0].abs() < 1e-9 && (r[2] - 4096.0).abs() < 1e-9);
+        assert!((r[1] - (90.0 - 85.0511) / 180.0 * 2048.0).abs() < 0.1, "{r:?}");
+        // A New York tile at zoom 14 is a tiny spot near lon -74, lat 40.7.
+        let r = world_part(14, 4824, 6159, 4096.0, 2048.0);
+        let lon = r[0] / 4096.0 * 360.0 - 180.0;
+        let lat = 90.0 - r[1] / 2048.0 * 180.0;
+        assert!((lon + 74.0).abs() < 0.05 && (lat - 40.72).abs() < 0.05, "{lon} {lat}");
+        assert!(r[2] > 0.0 && r[3] > 0.0 && r[2] < 1.0);
+    }
 }

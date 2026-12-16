@@ -100,11 +100,19 @@ pub struct Tiles {
     gate: Semaphore,
     vt_template: Mutex<Option<String>>,
     pub on: bool,
-    /// Per kind: when the source failed last, and why.
-    down: Mutex<[(f64, String); 3]>,
+    /// Per kind: when the source was last set to rest, why, and failures in a row since.
+    down: Mutex<[(f64, String, u32); 3]>,
 }
 
-const RESTING_MS: f64 = 120_000.0;
+const RESTING_MS: f64 = 60_000.0;
+/// Failures in a row before a source is left alone for a while. One slow or
+/// missing tile used to stop every tile of that kind for two minutes.
+const FAILS_TO_REST: u32 = 3;
+
+/// A missing tile (a 4xx answer other than 429) says nothing about the source being down.
+pub fn means_down(e: &str) -> bool {
+    !(e.contains(" answered 4") && !e.contains(" answered 429"))
+}
 
 /// Web Mercator tile holding a point.
 pub fn tile_of(lat: f64, lon: f64, z: u32) -> (u32, u32) {
@@ -154,7 +162,7 @@ impl Tiles {
         Tiles {
             fx,
             dir: cfg.data_dir.join("tiles"),
-            gate: Semaphore::new(6),
+            gate: Semaphore::new(8),
             vt_template: Mutex::new(None),
             on: cfg.city3d && !cfg.demo,
             down: Mutex::new(Default::default()),
@@ -192,8 +200,16 @@ impl Tiles {
         }
         let _permit = self.gate.acquire().await.map_err(|_| "busy")?;
         let body = self.fetch(kind, z, x, y).await;
-        if let (Err(e), Ok(mut d)) = (&body, self.down.lock()) {
-            d[i] = (crate::util::now_ms(), e.chars().take(160).collect());
+        if let Ok(mut d) = self.down.lock() {
+            match &body {
+                Err(e) if means_down(e) => {
+                    d[i].2 += 1;
+                    if d[i].2 >= FAILS_TO_REST {
+                        d[i] = (crate::util::now_ms(), e.chars().take(160).collect(), 0);
+                    }
+                }
+                _ => d[i].2 = 0,
+            }
         }
         let body = body?;
         if let Some(d) = p.parent() {
@@ -354,6 +370,14 @@ mod tests {
         assert_eq!(parse_zxy(Kind::Vector, "2", "..", "0"), None);
         assert_eq!(fill(TERRAIN_URLS[0], 1, 2, 3), "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/1/2/3.png");
         assert!(fill(GROUND_URL, 4, 5, 6).ends_with("/4/6/5.jpeg"));
+    }
+
+    #[test]
+    fn only_real_outages_rest_a_source() {
+        assert!(!means_down("tiles.openfreemap.org answered 404"));
+        assert!(means_down("tiles.openfreemap.org answered 429"));
+        assert!(means_down("s3.amazonaws.com answered 503"));
+        assert!(means_down("operation timed out"));
     }
 
     #[test]
