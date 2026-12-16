@@ -307,6 +307,8 @@ jobs:
         run: bash tools/ci/cams-probe.sh
       - name: What the open city model catalog sends now
         run: bash tools/ci/city-probe.sh
+      - name: Candidate feeds for more countries
+        run: bash tools/ci/more-probe.sh
 
   windows:
     name: Windows build
