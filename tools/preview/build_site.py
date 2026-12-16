@@ -1,41 +1,62 @@
 #!/usr/bin/env python3
 """Turns the CI preview bundle plus the repo's web/ folder into a static site.
-usage: build_site.py <bundle dir> <repo web dir> <out dir>"""
-import json, os, shutil, sys
+usage: build_site.py <bundle dir> <repo web dir> <out dir> [build name]
+
+With a build name, every file but index.html goes in a folder named after the
+build (v-<name>/), so a browser never mixes a new page with old cached files.
+Binary files are written as base64 text, the only way the preview host serves
+them: each 3D model on its own, and the map tiles in small packs, so a close-up
+downloads only what it shows."""
+import base64, json, os, shutil, sys
+
 bundle, web, out = sys.argv[1:4]
+build = sys.argv[4] if len(sys.argv) > 4 else ""
+sub = f"v-{build}/" if build else ""
 shutil.rmtree(out, ignore_errors=True)
-os.makedirs(out)
+files = os.path.join(out, sub)
+os.makedirs(files)
 for f in ["styles.css", "boot.js", "calm.js", "mix.js"]:
-    shutil.copy(os.path.join(web, f), out)
-shutil.copytree(os.path.join(bundle, "pkg"), os.path.join(out, "pkg"))
-shutil.copytree(os.path.join(web, "data"), os.path.join(out, "data"))
-os.makedirs(os.path.join(out, "tex"))
+    shutil.copy(os.path.join(web, f), files)
+shutil.copytree(os.path.join(bundle, "pkg"), os.path.join(files, "pkg"))
+shutil.copytree(os.path.join(web, "data"), os.path.join(files, "data"))
+os.makedirs(os.path.join(files, "tex"))
 for f in os.listdir(os.path.join(bundle, "tex")):
-    shutil.copy(os.path.join(bundle, "tex", f), os.path.join(out, "tex", f))
+    shutil.copy(os.path.join(bundle, "tex", f), os.path.join(files, "tex", f))
 
-def pack(files, name):
-    idx, off = {}, 0
-    with open(os.path.join(out, name), "wb") as o:
-        for key, path in sorted(files.items()):
-            b = open(path, "rb").read()
-            o.write(b)
-            idx[key] = [off, len(b)]
-            off += len(b)
-    return idx
 
-models = {f[:-6]: os.path.join(web, "models", f) for f in os.listdir(os.path.join(web, "models")) if f.endswith(".gmesh")}
-tiles = {}
-troot = os.path.join(bundle, "tiles")
+def b64(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as o:
+        o.write(base64.b64encode(data).decode())
+
+
+# Models: one file each.
+models = sorted(f[:-6] for f in os.listdir(os.path.join(web, "models")) if f.endswith(".gmesh"))
+for m in models:
+    b64(os.path.join(files, "models", m + ".b64.txt"), open(os.path.join(web, "models", m + ".gmesh"), "rb").read())
+
+# Tiles: packs of about 1.5 MB, filled in address order so neighbours share a pack.
+PACK = 1_500_000
+tiles, troot = {}, os.path.join(bundle, "tiles")
 for d, _, fs in os.walk(troot):
     for f in fs:
+        if f.endswith(".part"):
+            continue
         p = os.path.join(d, f)
         tiles[os.path.relpath(p, troot).replace(os.sep, "/")] = p
-idx = {"models": pack(models, "models.bin"), "tiles": pack(tiles, "tiles.bin")}
-import base64
-for n in ["models", "tiles"]:
-    b = open(os.path.join(out, n + ".bin"), "rb").read()
-    open(os.path.join(out, n + ".b64.txt"), "w").write(base64.b64encode(b).decode())
-    os.remove(os.path.join(out, n + ".bin"))
+idx, buf, n = {}, bytearray(), 0
+for key in sorted(tiles):
+    b = open(tiles[key], "rb").read()
+    if buf and len(buf) + len(b) > PACK:
+        b64(os.path.join(files, "tiles", f"pack-{n}.b64.txt"), bytes(buf))
+        buf, n = bytearray(), n + 1
+    idx[key] = [n, len(buf), len(b)]
+    buf += b
+if buf:
+    b64(os.path.join(files, "tiles", f"pack-{n}.b64.txt"), bytes(buf))
+
+cities_path = os.path.join(bundle, "api", "cities3d.json")
+cities = json.load(open(cities_path)) if os.path.exists(cities_path) else ["New York"]
 api = {
     "globe": json.load(open(os.path.join(bundle, "api/globe.json"))),
     "history": json.load(open(os.path.join(bundle, "api/history.json"))),
@@ -43,12 +64,17 @@ api = {
     "ask": json.load(open(os.path.join(bundle, "api/ask-status.json"))),
     "raw": {f[:-4]: open(os.path.join(bundle, "api/raw", f), encoding="utf-8", errors="replace").read()
             for f in os.listdir(os.path.join(bundle, "api/raw"))},
-    "packs": idx,
+    "packs": {"tiles": idx, "models": models, "cities": cities},
 }
-json.dump(api, open(os.path.join(out, "api.json"), "w"), separators=(",", ":"))
-shell = open(os.path.join(os.path.dirname(__file__), "index.html")).read().replace("__CAPTURED_AT__", str(int(api["globe"]["generated_at"])))
+json.dump(api, open(os.path.join(files, "api.json"), "w"), separators=(",", ":"))
+shell = (open(os.path.join(os.path.dirname(__file__), "index.html")).read()
+         .replace("__CAPTURED_AT__", str(int(api["globe"]["generated_at"])))
+         .replace("__DIR__", sub)
+         .replace("__BUILD__", build or "dev"))
 open(os.path.join(out, "index.html"), "w").write(shell)
-print("models", len(models), "tiles", len(tiles), "raw", len(api["raw"]))
+print("models", len(models), "tiles", len(tiles), "packs", n + 1 if tiles else 0, "raw", len(api["raw"]), "cities", cities)
+total = 0
 for d, _, fs in os.walk(out):
     for f in fs:
-        p = os.path.join(d, f); print(f"{os.path.getsize(p):>10}  {os.path.relpath(p, out)}")
+        total += os.path.getsize(os.path.join(d, f))
+print("files", sum(len(fs) for _, _, fs in os.walk(out)), "bytes", total)

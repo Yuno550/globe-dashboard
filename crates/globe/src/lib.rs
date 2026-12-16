@@ -133,6 +133,9 @@ struct App {
     /// The close-up 3D view (same GPU canvas), and its map credit line.
     ground: Option<ground::Ground>,
     attrib: HtmlElement,
+    /// "Loading 3D map" line while close-up tiles arrive.
+    load3d: HtmlElement,
+    load3d_text: String,
     tex_started: HashSet<String>,
     gl_canvas: HtmlCanvasElement,
     canvas: HtmlCanvasElement,
@@ -1637,6 +1640,16 @@ impl App {
                 clock / 1000.0,
             );
         }
+        // The loading line for the close-up; set only when it changes.
+        let line = match self.ground.as_ref().filter(|_| three_d).map(|g| g.progress()) {
+            Some(p) => load3d_line(p),
+            None => String::new(),
+        };
+        if line != self.load3d_text {
+            self.load3d.set_text_content(Some(&line));
+            self.load3d.class_list().toggle_with_force("hidden", line.is_empty()).ok();
+            self.load3d_text = line;
+        }
 
         let p = render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: Default::default() };
         p.clear(dpr);
@@ -1884,7 +1897,9 @@ impl App {
             }
         }
         if !three_d {
-            p.reticle(CAPTION);
+            // The glass look has its own title; the turning caption only adds clutter there.
+            let mixed = ui::doc().body().is_some_and(|b| b.class_list().contains("mixed"));
+            p.reticle(if mixed { "" } else { CAPTION });
         }
         p.frame();
         if self.mode == 3 {
@@ -2702,6 +2717,9 @@ pub fn start() -> Result<(), JsValue> {
         "3D MAP © OPENSTREETMAP CONTRIBUTORS · OPENFREEMAP · OPENMAPTILES · TERRAIN: MAPZEN · USGS · NOAA · COPERNICUS AND OTHERS (SEE CREDITS) · IMAGERY: NASA GIBS",
     );
     root.append_child(&attrib)?;
+    let load3d = ui::el("div", "load3d hidden", "");
+    load3d.set_attribute("role", "status").ok();
+    root.append_child(&load3d)?;
     let ctx: CanvasRenderingContext2d = overlay.get_context("2d")?.ok_or("no 2d")?.dyn_into()?;
     let earth = match gl::EarthGl::new(&gl_canvas) {
         Ok(g) => Some(g),
@@ -2768,6 +2786,8 @@ pub fn start() -> Result<(), JsValue> {
         }),
         earth,
         attrib,
+        load3d,
+        load3d_text: String::new(),
         tex_started: HashSet::new(),
         gl_canvas,
         canvas: overlay,
@@ -2851,8 +2871,34 @@ pub fn start() -> Result<(), JsValue> {
     Ok(())
 }
 
+/// The line under a close-up while its map pieces arrive: empty once most are in.
+fn load3d_line((drawn, wanted, loading, failed): (usize, usize, usize, usize)) -> String {
+    if wanted == 0 || drawn * 10 >= wanted * 9 {
+        return String::new();
+    }
+    if loading == 0 && failed > 0 {
+        return if drawn == 0 {
+            "3D map isn't available for this spot right now".into()
+        } else {
+            format!("3D map: {drawn} of {wanted} pieces here, the rest aren't available right now")
+        };
+    }
+    format!("Loading 3D map · {drawn} of {wanted}")
+}
+
 #[cfg(test)]
 mod tests {
+    use super::load3d_line;
+
+    #[test]
+    fn loading_line_says_what_is_happening() {
+        assert_eq!(load3d_line((0, 0, 0, 0)), "");
+        assert_eq!(load3d_line((12, 50, 8, 0)), "Loading 3D map · 12 of 50");
+        assert_eq!(load3d_line((46, 50, 4, 0)), "");
+        assert_eq!(load3d_line((0, 50, 0, 50)), "3D map isn't available for this spot right now");
+        assert!(load3d_line((20, 50, 0, 30)).contains("20 of 50"));
+    }
+
     #[test]
     fn reads_shared_links() {
         let s = crate::parse_hash("#v=40.7,-74,6,4,30,45&track=plane:sample-a1&inspect=sat:25544&near=250").unwrap();

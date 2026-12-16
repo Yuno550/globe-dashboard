@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Globe dashboard preview</title>
-<meta name="claude:search" content="A clickable preview of a 3D globe dashboard built in Rust and WebAssembly. Spin the Earth, open earthquakes, planes, ships and news pins, switch sensor looks and fly into a 3D close-up of New York with buildings and vehicle models. Every pin is sample data, marked as such; live feeds, voice and the Ask box need the downloaded program.">
+<meta name="claude:search" content="A clickable preview of a 3D globe dashboard built in Rust and WebAssembly. Spin the Earth, open earthquakes, planes, ships and news pins, switch sensor looks and fly into 3D close-ups of saved cities with buildings and vehicle models. Every pin is sample data, marked as such; live feeds, voice and the Ask box need the downloaded program.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./__DIR__styles.css">
 <style>
 #pv{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;
   max-width:min(92vw,720px);padding:8px 10px 8px 14px;border-radius:999px;background:rgba(8,14,22,.88);color:#e8f1ff;
@@ -19,21 +19,28 @@
 <script>
 {
   // Preview only: the real page, fed from files saved here instead of the program.
-  const base = new URL("./", location.href);
+  // Each build keeps its files in its own folder, so a browser never mixes in old copies.
+  const root = new URL("./", location.href);
+  const base = new URL("__DIR__", root);
   const realNow = Date.now.bind(Date);
   const t0 = realNow();
   // The sample was made at one moment; the page's clock runs on from that moment.
   const cap = __CAPTURED_AT__;
   Date.now = () => cap + (realNow() - t0);
-  let apiP = null, packs = {};
+  let apiP = null, packs = {}, models = {};
   const loadApi = () => apiP ||= fetchReal(new URL("api.json", base)).then(r => r.json());
   const fetchReal = window.fetch.bind(window);
-  // Binary packs are stored as base64 text, the only way this host serves them.
-  const loadPack = name => packs[name] ||= fetchReal(new URL(name + ".b64.txt", base)).then(r => r.text()).then(t => {
+  // Binary files are stored as base64 text, the only way this host serves them.
+  // Tiles come in small packs and each 3D model is its own file, so a close-up
+  // only downloads what it shows.
+  const unb64 = t => {
     const s = atob(t.trim()), b = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
     return b.buffer;
-  });
+  };
+  const getText = u => fetchReal(u).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); });
+  const loadPack = n => packs[n] ||= getText(new URL("tiles/pack-" + n + ".b64.txt", base)).then(unb64).catch(e => { delete packs[n]; throw e; });
+  const loadModel = n => models[n] ||= getText(new URL("models/" + n + ".b64.txt", base)).then(unb64).catch(e => { delete models[n]; throw e; });
   const types = { pbf: "application/x-protobuf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
   const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
   const text = (v, status = 200) => new Response(v, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -44,16 +51,29 @@
     try { url = new URL(u, location.href); } catch { return null; }
     if (url.origin !== location.origin) return null;
     const p = url.pathname + url.search;
-    if (base.pathname !== "/" && url.pathname.startsWith(base.pathname)) return null;
+    if (root.pathname !== "/" && url.pathname.startsWith(root.pathname)) return null;
     return /^\/(api|tiles|models|data|tex|mcp)(\/|$)/.test(p) ? p : null;
   }
 
-  async function packed(pack, key) {
+  // One note, once, when a close-up has no saved streets and buildings here.
+  let missNoted = false;
+  function noteMiss(key) {
+    const m = /^vt\/(\d+)\//.exec(key);
+    if (missNoted || !m || +m[1] < 12) return;
+    missNoted = true;
+    loadApi().then(a => {
+      const pv = document.getElementById("pv"), cities = (a.packs.cities || []).join(", ");
+      if (!pv || !cities) return;
+      pv.querySelector("span").textContent = "3D streets and buildings are saved in this preview for " + cities + ". The download loads them anywhere.";
+    });
+  }
+
+  async function tile(key) {
     const a = await loadApi();
-    const at = a.packs[pack][key];
-    if (!at) return null;
-    const buf = await loadPack(pack);
-    return buf.slice(at[0], at[0] + at[1]);
+    const at = a.packs.tiles[key];
+    if (!at) { noteMiss(key); return null; }
+    const buf = await loadPack(at[0]);
+    return buf.slice(at[1], at[1] + at[2]);
   }
 
   async function answer(p, method) {
@@ -73,12 +93,15 @@
     if (path.startsWith("/api/voice/") || path.startsWith("/api/ask"))
       return text("Voice and the Ask box run in the downloaded program, not in this preview.", 501);
     if (path.startsWith("/models/")) {
-      const b = await packed("models", path.slice(8).replace(/\.gmesh$/, ""));
-      return b ? new Response(b, { headers: { "content-type": "application/octet-stream" } }) : text("", 404);
+      const name = path.slice(8).replace(/\.gmesh$/, "");
+      if (!a.packs.models.includes(name)) return text("", 404);
+      try {
+        return new Response(await loadModel(name), { headers: { "content-type": "application/octet-stream" } });
+      } catch { return text("Couldn't load this model.", 502); }
     }
     if (path.startsWith("/tiles/")) {
       const key = path.slice(7);
-      const b = await packed("tiles", key);
+      const b = await tile(key).catch(() => null);
       return b ? new Response(b, { headers: { "content-type": types[key.split(".").pop()] || "application/octet-stream" } })
                : text("Not saved in this preview.", 404);
     }
@@ -109,7 +132,7 @@
       }
       if (path.startsWith("/tiles/")) {
         const img = this;
-        packed("tiles", path.slice(7)).then(b => {
+        tile(path.slice(7)).then(b => {
           if (!b) return desc.set.call(img, "data:,");
           const type = types[path.split(".").pop()] || "image/png";
           desc.set.call(img, URL.createObjectURL(new Blob([b], { type })));
@@ -119,10 +142,21 @@
       return desc.set.call(this, "data:,");
     },
   });
+  // Each preview build starts in the newest look once, even if this browser
+  // picked the classic look on an older build. The menu still switches back.
+  try {
+    if (localStorage.getItem("globe.preview.build") !== "__BUILD__") {
+      const s = JSON.parse(localStorage.getItem("globe.mix.v1") || "{}") || {};
+      delete s.classic;
+      localStorage.setItem("globe.mix.v1", JSON.stringify(s));
+      sessionStorage.removeItem("globe.mixfail");
+      localStorage.setItem("globe.preview.build", "__BUILD__");
+    }
+  } catch { /* private mode */ }
   loadApi();
 }
 </script>
-<script type="module" src="./boot.js"></script>
+<script type="module" src="./__DIR__boot.js"></script>
 </head>
 <body>
 <noscript><p class="noscript">This dashboard needs JavaScript and WebAssembly turned on.</p></noscript>
