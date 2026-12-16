@@ -256,6 +256,14 @@ jobs:
           path: shots
           retention-days: 7
 
+  cameras:
+    name: Public camera catalogs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: What each camera catalog sends now
+        run: bash tools/ci/cams-probe.sh
+
   windows:
     name: Windows build
     runs-on: windows-latest
