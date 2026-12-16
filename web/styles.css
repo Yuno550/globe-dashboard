@@ -273,3 +273,15 @@ label.btn { cursor: pointer; }
   .hud-root.calm .coords { display: none; }
   .menu { width: min(300px, calc(100vw - 36px)); }
 }
+/* Control rail: zoom, 3D city view, ride-along camera. */
+.rail { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 6; transition: right 0.2s; }
+.rbtn { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(6px); color: var(--cyan); font-size: 15px; letter-spacing: 0.04em; }
+.rbtn:hover, .rbtn:focus-visible, .rbtn.on { background: var(--cyan); color: var(--bg); box-shadow: var(--glow); }
+.hud-root.calm .panel.right:not(.shut) ~ .rail { right: 290px; }
+.railtip { position: absolute; right: 66px; top: 50%; transform: translateY(-50%); max-width: 260px; padding: 8px 10px; background: rgba(4, 14, 20, 0.92); border: 1px solid var(--line); border-left: 2px solid var(--cyan); font-size: 10px; letter-spacing: 0.06em; line-height: 1.5; z-index: 6; pointer-events: none; }
+.hud-root.calm .panel.right:not(.shut) ~ .railtip { right: 338px; }
+@media (max-width: 900px) {
+  .hud-root.calm .panel:not(.shut) ~ .rail, .hud-root.calm .panel:not(.shut) ~ .railtip { display: none; }
+  .rail { top: auto; bottom: 96px; transform: none; }
+  .railtip { top: auto; bottom: 96px; transform: none; }
+}

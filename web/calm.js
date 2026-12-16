@@ -18,6 +18,18 @@ function mk(tag, cls, text) {
   return e;
 }
 
+// Reads "40.71°N 74.01°W" into numbers.
+function parseLatLon(text) {
+  const m = /([\d.]+)°([NS])\s+([\d.]+)°([EW])/.exec(text || "");
+  if (!m) return null;
+  return [(m[2] === "S" ? -1 : 1) * parseFloat(m[1]), (m[4] === "W" ? -1 : 1) * parseFloat(m[3])];
+}
+
+// The app listens for keys on the window; a key press here is the same as one typed.
+function press(key) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+}
+
 export function calm() {
   const root = document.querySelector(".hud-root");
   if (!root || root.classList.contains("calm")) return;
@@ -55,6 +67,89 @@ export function calm() {
   infoBtn.title = "Telemetry, sources, home alerts and cyber (I)";
   dock.append(layersBtn, infoBtn, wrap);
   tr.append(dock);
+
+  // A slim control rail on the right edge: zoom, the 3D city view, cameras.
+  const rail = mk("div", "rail");
+  const tip = mk("div", "railtip hidden");
+  tip.setAttribute("aria-live", "polite");
+  let tipTimer = 0;
+  function say(text) {
+    tip.textContent = text;
+    tip.classList.remove("hidden");
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => tip.classList.add("hidden"), 6000);
+  }
+  function railBtn(text, label, onClick) {
+    const b = mk("button", "rbtn", text);
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", onClick);
+    rail.append(b);
+    return b;
+  }
+  const canvas = document.querySelector("canvas.overlay");
+  const sample = () => !!root.querySelector(".chip.live.sample");
+  railBtn("+", "Zoom in (+)", () => press("+"));
+  railBtn("−", "Zoom out (−)", () => press("-"));
+  railBtn("3D", "Dive into the 3D city view here (D)", dive);
+  const camBtn = railBtn("◎", "Ride along with a plane: chase, cockpit, off (C)", cam);
+  root.append(rail, tip);
+
+  // Drops from wherever you are to about 5 km over the ground, tilted.
+  function dive() {
+    const zoomCell = [...right.querySelectorAll(".tcell")].find((c) => c.querySelector(".tk")?.textContent === "ZOOM");
+    const zoom = parseFloat(zoomCell?.querySelector(".tv")?.textContent || "");
+    const here = parseLatLon(tr.querySelector(".coords")?.textContent);
+    // The preview only carries buildings for downtown New York.
+    if (sample() && (!here || Math.abs(here[0] - 40.71) > 0.6 || Math.abs(here[1] + 74.0) > 0.8)) {
+      say("The preview has 3D buildings for New York only. Taking you there.");
+      location.hash = "v=40.7075,-74.0110,2600,0,20,58";
+      location.reload();
+      return;
+    }
+    if (!zoom || !canvas) return;
+    const target = 2600;
+    if (zoom >= target * 0.8) {
+      say("You're already in the 3D view. Drag to move, right-drag to turn.");
+      return;
+    }
+    const r = canvas.getBoundingClientRect();
+    const deltaY = -Math.log(target / zoom) / 0.0015;
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, clientX: r.width / 2, clientY: r.height / 2, bubbles: true, cancelable: true }));
+    const tilt = tr.querySelector('[data-key="tilt"]');
+    if (tilt && !tilt.classList.contains("on")) tilt.click();
+    say(sample() ? "3D city view. Drag to move, right-drag to turn, + and − to zoom." : "3D view. Buildings load as you get close.");
+  }
+
+  // Runs a command as if typed into the command bar.
+  function run(cmd) {
+    const input = root.querySelector("input.search");
+    if (!input) return;
+    input.value = cmd;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    input.value = "";
+  }
+
+  // Chase, then cockpit, then back out. Needs a plane picked first.
+  function cam() {
+    const mode = camBtn.dataset.mode || "";
+    if (mode === "cockpit") {
+      press("Escape");
+      return;
+    }
+    const next = mode === "chase" ? "cockpit" : "chase";
+    run(next === "chase" ? "chase cam" : "cockpit view");
+    const ans = root.querySelector(".answer:not(.hidden)");
+    if (ans && /pick a plane/i.test(ans.textContent || "")) {
+      camBtn.dataset.mode = "";
+      camBtn.classList.remove("on");
+      if (sample()) say("In the preview, planes fly around New York and London. Click one, then ◎.");
+      return;
+    }
+    camBtn.dataset.mode = next;
+    camBtn.classList.add("on");
+    say(next === "chase" ? "Chase cam. Press ◎ again for the cockpit, Esc to leave." : "Cockpit. Press ◎ or Esc to leave.");
+  }
 
   const state = load();
   const narrow = () => window.matchMedia("(max-width: 900px)").matches;
@@ -101,9 +196,14 @@ export function calm() {
   window.addEventListener("keydown", (e) => {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Escape") setMenu(false);
-    else if (e.key === "m" || e.key === "M") setMenu(menu.classList.contains("hidden"));
+    if (e.key === "Escape") {
+      setMenu(false);
+      camBtn.dataset.mode = "";
+      camBtn.classList.remove("on");
+    } else if (e.key === "m" || e.key === "M") setMenu(menu.classList.contains("hidden"));
     else if (e.key === "l" || e.key === "L") toggle("layers");
     else if (e.key === "i" || e.key === "I") toggle("info");
+    else if (e.key === "d" || e.key === "D") dive();
+    else if (e.key === "c" || e.key === "C") cam();
   });
 }
