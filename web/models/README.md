@@ -9,5 +9,5 @@ unchanged from the same place.
 They were unpacked from their compressed GLB files into the plain
 .gmesh format by tools/convert_models.mjs, in the GitHub workflow
 "Unpack GEV models". No shapes were changed. REPORT.txt lists each one.
-The ISS (NASA, public domain) and Tiangong models unpacked too but are
-not included: this app has no space-station close-up to draw them in.
+The ISS and Tiangong models are drawn at their live orbit positions
+in the station close-up view (the ISS file alone is about 16 MB).

@@ -293,7 +293,9 @@ pub fn tile_metres(z: u32, lat: f64) -> f64 {
 
 /// The tiles to draw: rings from coarse to fine around the target.
 pub fn tiles_for(cam: &Cam3) -> Vec<(u32, u32, u32)> {
-    let h = (cam.eye[2] - cam.alt.min(cam.eye[2])).max(cam.dist * 0.3).max(60.0);
+    // From orbit (the station view) the ground is the eye's whole height away.
+    let h = if cam.alt > 100_000.0 { cam.eye[2] } else { cam.eye[2] - cam.alt.min(cam.eye[2]) };
+    let h = h.max(cam.dist * 0.3).max(60.0);
     let span = 40_075_000.0 * (cam.lat * RAD).cos().max(0.05);
     let fine = ((span / (h * 2.2)).log2().round() as i64).clamp(2, 14) as u32;
     let far = cam.tilt > 50.0 || cam.eye[2] > 20_000.0;

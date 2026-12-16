@@ -70,6 +70,18 @@ pub fn parse(b: &[u8]) -> Option<Model> {
     Some(Model { data, idx, lo, hi })
 }
 
+/// The two crewed space stations have their own models; other satellites don't.
+pub fn for_station(name: &str) -> Option<&'static str> {
+    let up = name.to_uppercase();
+    if up.starts_with("ISS") || up.contains("ZARYA") {
+        Some("iss")
+    } else if up.contains("TIANHE") || up.starts_with("CSS") || up.contains("TIANGONG") {
+        Some("tiangong")
+    } else {
+        None
+    }
+}
+
 /// Every plane gets the narrow-body airliner: the feed carries no aircraft type.
 pub fn for_plane() -> &'static str {
     "a320"

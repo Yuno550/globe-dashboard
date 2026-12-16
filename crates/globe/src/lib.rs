@@ -422,6 +422,27 @@ impl App {
                 selected: false,
             });
         }
+        // The two space stations, at their orbit height, when the close-up
+        // camera is near them or riding along (the station view).
+        if !self.off.contains("sats") {
+            for s in &d.sats {
+                let Some(model) = models::for_station(&s.name) else { continue };
+                let Some((la, lo)) = motion::along_track(&s.track, t) else { continue };
+                let riding = self.cam == Some("station") && self.target == Some(Target::Sat(s.id));
+                if !riding && distance_km(clat, clon, la, lo) > s.alt_km.max(400.0) * 2.0 {
+                    continue;
+                }
+                out.push(ground::Obj {
+                    model,
+                    lat: la,
+                    lon: lo,
+                    alt: s.alt_km * 1000.0,
+                    hdg: sat_heading(s, t),
+                    len: 0.0,
+                    selected: self.sel_sat == Some(s.id),
+                });
+            }
+        }
         // Nearest first, and only so many, to keep the frame rate up.
         out.sort_by(|a, b| {
             distance_km(clat, clon, a.lat, a.lon).partial_cmp(&distance_km(clat, clon, b.lat, b.lon)).unwrap_or(std::cmp::Ordering::Equal)
@@ -495,6 +516,10 @@ impl App {
 
     /// Rides along with the selected plane: "chase" sits behind it, "cockpit" at it.
     fn start_cam(&mut self, mode: &str) {
+        if mode == "station" {
+            self.start_station_cam();
+            return;
+        }
         let Some(id) = self.sel_plane.clone() else { return };
         let Some(pl) = self.plane(&id).cloned() else { return };
         let mode: &'static str = if mode == "cockpit" { "cockpit" } else { "chase" };
@@ -510,12 +535,52 @@ impl App {
     }
 
     fn end_cam(&mut self) {
-        if self.cam.take().is_some() {
+        if let Some(was) = self.cam.take() {
             self.view.alt = 0.0;
             self.view.dist_override = None;
+            if was == "station" {
+                // The station view lifts the zoom limit; put it back.
+                let near =
+                    if self.data.as_ref().is_some_and(|d| d.city3d) && self.ground.is_some() { view::MAX_ZOOM } else { view::THREE_D };
+                self.view.max_zoom = near;
+            }
             let (la, lo) = (self.view.lat, self.view.lon);
             self.view.set(la, lo, 40.0);
         }
+    }
+
+    /// The selected (or tracked) satellite, if it is the ISS or Tiangong.
+    fn station_id(&self) -> Option<u64> {
+        let d = self.data.as_ref()?;
+        let tracked = match &self.target {
+            Some(Target::Sat(id)) => Some(*id),
+            _ => None,
+        };
+        let pick = |id: u64| d.sats.iter().find(|s| s.id == id && models::for_station(&s.name).is_some()).map(|s| s.id);
+        self.sel_sat.and_then(pick).or_else(|| tracked.and_then(pick))
+    }
+
+    /// Rides alongside the ISS or Tiangong at its orbit height, with the 3D
+    /// model drawn where the orbit data puts it right now.
+    fn start_station_cam(&mut self) {
+        if self.ground.is_none() {
+            self.note("STATION VIEW NEEDS WEBGL2");
+            return;
+        }
+        let Some(id) = self.station_id() else { return };
+        let Some(s) = self.data.as_ref().and_then(|d| d.sats.iter().find(|s| s.id == id)).cloned() else { return };
+        let t = now();
+        let Some((la, lo)) = motion::along_track(&s.track, t) else { return };
+        self.track(Target::Sat(id));
+        self.cam = Some("station");
+        self.fly = None;
+        // The orbit is far above the 3D map's usual reach.
+        self.view.max_zoom = view::MAX_ZOOM;
+        self.view.alt = s.alt_km * 1000.0;
+        self.view.dist_override = Some(if s.alt_km > 0.0 && s.name.contains("ISS") { 190.0 } else { 120.0 });
+        self.view.set(la, lo, view::MAX_ZOOM / 2.0);
+        self.view.orient(sat_heading(&s, t) + 35.0, 72.0);
+        self.note(&format!("{} · LIVE ORBIT POSITION · ESC TO LEAVE", s.name.to_uppercase()));
     }
 
     fn select_plane(&mut self, id: &str, fly: bool) {
@@ -568,6 +633,7 @@ impl App {
             lon,
             links: vec![],
             cams: self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d),
+            station: false,
         }
     }
 
@@ -619,6 +685,7 @@ impl App {
             lon,
             links: vec![],
             cams: false,
+            station: false,
         }
     }
 
@@ -649,6 +716,9 @@ impl App {
                     }
                     // Public shortwave receivers anyone can tune in a browser.
                     l.push(("https://www.receiverbook.de/map".to_string(), "OPENWEBRX RECEIVERS ↗".to_string()));
+                    // KiwiSDR receivers: kiwisdr.com itself only serves http, so this is
+                    // the rx-tx.info map, which lists KiwiSDR, WebSDR and OpenWebRX over https.
+                    l.push(("https://rx-tx.info/map-sdr-points".to_string(), "KIWISDR RECEIVERS ↗".to_string()));
                     l
                 },
                 ..Default::default()
@@ -733,6 +803,7 @@ impl App {
             lon,
             links: vec![],
             cams: false,
+            station: models::for_station(&s.name).is_some() && self.ground.is_some(),
         };
         self.selected = None;
         self.sel_plane = None;
@@ -1198,7 +1269,7 @@ impl App {
 
     fn apply(&mut self, d: GlobeData) {
         let t = now();
-        let near = if d.city3d && self.ground.is_some() { view::MAX_ZOOM } else { view::THREE_D };
+        let near = if (d.city3d || self.cam == Some("station")) && self.ground.is_some() { view::MAX_ZOOM } else { view::THREE_D };
         self.view.limit_zoom(near);
         self.prep_planes(&d, t);
         // Counts per layer.
@@ -1417,7 +1488,14 @@ impl App {
                 self.fly = None;
             }
         } else if let (Some((la, lo)), None) = (tpos, self.drag) {
-            if self.cam.is_some() {
+            if self.cam == Some("station") {
+                // The camera keeps its own angle so you can look around the station.
+                if let Some(Target::Sat(id)) = self.target.clone() {
+                    if let Some(s) = self.data.as_ref().and_then(|d| d.sats.iter().find(|s| s.id == id)) {
+                        self.view.alt = s.alt_km * 1000.0;
+                    }
+                }
+            } else if self.cam.is_some() {
                 if let Some(Target::Plane(id)) = self.target.clone() {
                     if let Some(pl) = self.plane(&id).cloned() {
                         self.view.alt = pl.alt_m.max(0.0);
@@ -2738,5 +2816,18 @@ mod tests {
         }
         assert!(crate::gl::VERT.starts_with("#version 300 es"));
         assert!(crate::gl::FRAG.starts_with("#version 300 es"));
+    }
+}
+
+/// A satellite's heading over the ground right now, from the next ten seconds of track.
+fn sat_heading(s: &globe_core::model::Sat, t: f64) -> f64 {
+    match (motion::along_track(&s.track, t), motion::along_track(&s.track, t + 10_000.0)) {
+        (Some((a1, o1)), Some((a2, o2))) => {
+            let (p1, p2, dl) = (a1 * globe_core::geo::RAD, a2 * globe_core::geo::RAD, (o2 - o1) * globe_core::geo::RAD);
+            let y = dl.sin() * p2.cos();
+            let x = p1.cos() * p2.sin() - p1.sin() * p2.cos() * dl.cos();
+            y.atan2(x).to_degrees().rem_euclid(360.0)
+        }
+        _ => 0.0,
     }
 }

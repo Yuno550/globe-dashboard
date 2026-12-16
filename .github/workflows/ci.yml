@@ -181,7 +181,7 @@ jobs:
             echo "tile $t -> $(curl -s -o tile.bin -w '%{http_code} %{content_type}' -m 60 "http://127.0.0.1:8791/tiles/$t") $(stat -c %s tile.bin) bytes"
           done
           python3 -c "import json;d=json.load(open('live.json'));f=[e for e in d['events'] if e['kind']=='flood'];print('floods:', len(f), [x['title'][:50] for x in f[:3]], 'city3d:', d.get('city3d'))"
-          for u in https://www.receiverbook.de/map; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
+          for u in https://www.receiverbook.de/map https://rx-tx.info/map-sdr-points; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
           curl -sfD exp.h http://127.0.0.1:8791/api/export -o export.globe && grep -i content-disposition exp.h && python3 -c "import json;f=json.load(open('export.globe'));print('export', f['format'], len(f['data']['events']))"
           if python3 -c "import json,sys;sys.exit(0 if json.load(open('live.json'))['clouds'] else 1)"; then
             CT=$(curl -s http://127.0.0.1:8791/api/globe | jq -r '.clouds[-1] | floor'); curl -sfI http://127.0.0.1:8791/tex/clouds-$CT | grep -i "image/png"

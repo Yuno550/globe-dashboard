@@ -308,6 +308,28 @@ impl App {
                     self.answer("Pick a plane first, or say \"track\" and its call sign.", "", spoken);
                 }
             }
+            Command::Station(which) => {
+                let id = self
+                    .data
+                    .as_ref()
+                    .and_then(|d| d.sats.iter().find(|s| crate::models::for_station(&s.name) == Some(which)).map(|s| s.id));
+                match id {
+                    Some(id) if self.ground.is_some() => {
+                        self.select_sat(id);
+                        self.start_station_cam();
+                        self.ui.hide_answer();
+                    }
+                    Some(id) => {
+                        self.select_sat(id);
+                        self.track(crate::track::Target::Sat(id));
+                        self.answer("The station view needs WebGL2, so the globe follows it from above instead.", "", spoken);
+                    }
+                    None => {
+                        let name = if which == "iss" { "The ISS" } else { "Tiangong" };
+                        self.answer(&format!("{name} isn't in the satellite data right now."), "", spoken);
+                    }
+                }
+            }
             Command::SaveScene(name) => {
                 let v = &self.view;
                 let name = if name.trim().is_empty() { format!("Scene {}", self.talk.scenes.len() + 1) } else { clean(&name, 40) };

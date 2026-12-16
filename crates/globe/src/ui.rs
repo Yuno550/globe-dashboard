@@ -94,6 +94,8 @@ pub struct Inspect {
     pub links: Vec<(String, String)>,
     /// Offer the chase and cockpit cameras (planes, when the 3D view works).
     pub cams: bool,
+    /// Offer the station view (the ISS and Tiangong, when the 3D view works).
+    pub station: bool,
 }
 
 /// One row of the Nearby list: the attribute that opens it, its text, how far.
@@ -771,6 +773,11 @@ impl Ui {
                 b.set_attribute("data-cam", m).ok();
                 add(&acts, &b);
             }
+        }
+        if i.station {
+            let b = el("button", "btn small", "STATION VIEW");
+            b.set_attribute("data-cam", "station").ok();
+            add(&acts, &b);
         }
         if !i.raw.is_empty() {
             let raw = el("button", "btn small", "RAW PAYLOAD");

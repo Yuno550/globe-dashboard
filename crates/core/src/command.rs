@@ -46,6 +46,8 @@ pub enum Command {
     StopTracking,
     /// "chase" or "cockpit".
     Cam(&'static str),
+    /// Ride alongside a space station: "iss" or "tiangong".
+    Station(&'static str),
     SaveScene(String),
     PlayScenes,
     StopScenes,
@@ -239,6 +241,13 @@ pub fn parse(input: &str) -> Command {
     if t.contains("chase cam") || t.contains("chase view") || t.contains("chase camera") || t == "chase" {
         return Command::Cam("chase");
     }
+    if t.contains("tiangong") || t.contains("chinese space station") || t.contains("tianhe") {
+        return Command::Station("tiangong");
+    }
+    let words: Vec<&str> = t.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    if words.contains(&"iss") || t.contains("international space station") || t == "station view" || t == "space station" {
+        return Command::Station("iss");
+    }
     if matches!(t, "play scenes" | "director mode" | "director" | "play director" | "play the tour" | "tour") {
         return Command::PlayScenes;
     }
@@ -373,6 +382,7 @@ pub const HELP: &[&str] = &[
     "show lightning / hide clouds",
     "zoom in / zoom out / go home / reset",
     "track UAL123 / chase cam / cockpit / stop tracking",
+    "show the ISS / Tiangong (station view)",
     "save scene Harbor / play scenes / stop scenes",
     "note check this storm / clear notes",
     "what is the population of Japan (Ask box)",
@@ -412,6 +422,9 @@ mod tests {
         assert_eq!(parse("save scene as Harbor"), Command::SaveScene("harbor".into()));
         assert_eq!(parse("note check this storm"), Command::Note("check this storm".into()));
         assert_eq!(parse("cockpit view"), Command::Cam("cockpit"));
+        assert_eq!(parse("show me the ISS"), Command::Station("iss"));
+        assert_eq!(parse("Tiangong up close"), Command::Station("tiangong"));
+        assert_eq!(parse("fly to Mississippi"), Command::FlyTo("mississippi".into()));
         assert_eq!(parse("where is Lagos"), Command::FlyTo("lagos".into()));
     }
 
