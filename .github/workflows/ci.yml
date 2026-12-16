@@ -68,6 +68,7 @@ jobs:
           curl -sfI http://127.0.0.1:8790/pkg/globe_bg.wasm | grep -i "application/wasm"
           curl -sf http://127.0.0.1:8790/data/countries.txt | head -3
           curl -sf http://127.0.0.1:8790/api/globe > demo.json
+          python3 -c 'import json; assert json.load(open("demo.json"))["city3d"] is True, "3D close-ups work in the demo"'
           curl -sfD raw.h http://127.0.0.1:8790/api/raw/sample-q1 > raw.txt
           grep -i "text/plain" raw.h
           head -5 raw.txt
@@ -159,6 +160,7 @@ jobs:
           NYC_SUBWAY: "true"
           BOSTON_BUSES: "true"
           RADIO: "true"
+          CAMERAS_EXTRA: "true"
         run: |
           ./target/release/globe-dashboard --no-browser --port 8791 &
           # Ships, lightning, transit and clouds load only while someone is looking.
@@ -194,6 +196,30 @@ jobs:
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events'] if not e['id'].startswith('sample')),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
+          echo "--- public road cameras"
+          curl -sf http://127.0.0.1:8791/api/cameras > cams.json
+          python3 - <<'PY' > cam-ids.txt
+          import json, collections, sys
+          c = json.load(open("cams.json"))
+          n = collections.Counter("-".join(x[0].split("-")[:2]) for x in c["cams"])
+          print("sample:", c["sample"], "total:", len(c["cams"]), dict(n), file=sys.stderr)
+          seen = set()
+          for x in c["cams"]:
+              k = "-".join(x[0].split("-")[:2])
+              if k not in seen:
+                  seen.add(k); print(x[0])
+          assert not c["sample"], "live cameras"
+          assert len(n) >= 5, "cameras from at least five agencies"
+          PY
+          got=0
+          while read -r id; do
+            r=$(curl -s -o cam.bin -w '%{http_code} %{content_type}' -m 40 "http://127.0.0.1:8791/cam/$id")
+            echo "camera $id -> $r $(stat -c %s cam.bin) bytes"
+            case "$r" in 200\ image/*) got=$((got+1));; *) echo "  said: $(head -c 300 cam.bin)";; esac
+          done < cam-ids.txt
+          echo "pictures fetched: $got"
+          [ "$got" -ge 3 ]
+          CAM1=$(head -1 cam-ids.txt)
           echo "--- close-up 3D tiles through the app (New York)"
           for t in vt/14/4824/6160 terrain/12/1206/1540 ground/8/75/96; do
             echo "tile $t -> $(curl -s -o tile.bin -w '%{http_code} %{content_type}' -m 60 "http://127.0.0.1:8791/tiles/$t") $(stat -c %s tile.bin) bytes"
@@ -244,6 +270,12 @@ jobs:
               --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
               --screenshot=shots/live-track.png "http://127.0.0.1:8791/$hash" 2>/dev/null || true
           fi
+          # A road camera card with its latest picture.
+          camhash=$(python3 -c "import json;c=json.load(open('cams.json'));x=next(x for x in c['cams'] if x[0]=='$CAM1');print(f'#v={x[2]:.4f},{x[3]:.4f},14.00,0,0.0,0.0&inspect=cam:{x[0]}')")
+          echo "camera link: $camhash"
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \
+            --screenshot=shots/live-camera.png "http://127.0.0.1:8791/$camhash" 2>/dev/null || true
           kill %1 || true
           # Print the pictures into the log, for reviewers who can't download artifacts.
           for f in shots/*.png; do
@@ -255,6 +287,14 @@ jobs:
           name: screenshots
           path: shots
           retention-days: 7
+
+  cameras:
+    name: Public camera catalogs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: What each camera catalog sends now
+        run: bash tools/ci/cams-probe.sh
 
   windows:
     name: Windows build
@@ -394,7 +434,11 @@ jobs:
             wait_model voice $id
             curl -sf -X POST -H "$H" "$U/api/voice/use?id=$id"
             for clip in say kokoro; do
-              curl -sf -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @$clip.f32 "$U/api/voice/stt?lang=en" | tee heard.json; echo
+              for try in 1 2; do
+                code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @$clip.f32 "$U/api/voice/stt?lang=en")
+                echo "stt $id $clip try $try -> $code $(cat heard.json)"
+                [ "$code" = 200 ] && break; sleep 3
+              done
               # espeak's robot voice is hard to hear, so for that clip the check is that the
               # model gave words back. Kokoro's voice is clear, so there it has to catch "Tokyo".
               CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); assert t.strip(), "no words"; assert ok or c=="say", "missed Tokyo in a clear clip"' || { tail -20 server.log; exit 1; }

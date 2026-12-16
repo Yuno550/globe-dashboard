@@ -47,6 +47,9 @@ struct App {
     history: Mutex<history::History>,
     tiles: Arc<tiles::Tiles>,
     baselines: Mutex<globe_core::baseline::Baselines>,
+    fx: Fetcher,
+    /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
+    cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -76,6 +79,8 @@ async fn main() {
         history: Mutex::new(hist),
         tiles: tiles.clone(),
         baselines: Mutex::new(if cfg.demo { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
+        fx: fx.clone(),
+        cam_pics: Mutex::new(Default::default()),
     });
 
     if !cfg.demo {
@@ -99,6 +104,7 @@ async fn main() {
             t2.keep_home(home.lat, home.lon).await;
         });
     } else {
+        tokio::spawn(tiles::prune_loop(tiles.clone()));
         // Demo: a made-up "while you were away" built from the sample items.
         let d = sample::build(&cfg.home, util::now_ms(), vec![]);
         if let Ok(mut h) = app.history.lock() {
@@ -113,6 +119,8 @@ async fn main() {
         .route("/api/refresh", post(refresh))
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
+        .route("/api/cameras", get(cameras_list))
+        .route("/cam/{id}", get(camera_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .route("/api/voice/status", get(voice_status))
@@ -488,7 +496,10 @@ async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, bo
         let data = app.cfg.data_dir.clone();
         match tokio::task::spawn_blocking(move || voice::transcribe(&data, &samples, &lang)).await {
             Ok(Ok(text)) => no_store(Json(serde_json::json!({"text": text})).into_response()),
-            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Ok(Err(e)) => {
+                eprintln!("speech to text: {e}");
+                fail(StatusCode::SERVICE_UNAVAILABLE, &e)
+            }
             Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the speech model stopped"),
         }
     }
@@ -597,6 +608,9 @@ async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Respo
 async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, String, String, String)>) -> Response {
     let Some(k) = tiles::Kind::parse(&kind) else { return StatusCode::NOT_FOUND.into_response() };
     let Some((z, x, y)) = tiles::parse_zxy(k, &z, &x, &y) else { return StatusCode::NOT_FOUND.into_response() };
+    if !app.tiles.has(k, z, x, y) {
+        app.tiles.warm(k, z, x, y);
+    }
     match app.tiles.get(k, z, x, y).await {
         Ok(b) => {
             let mut res = Response::new(Body::from(b));
@@ -607,6 +621,77 @@ async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, 
         }
         Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
     }
+}
+
+/// Every public road camera that loaded, without picture addresses: the page
+/// asks /cam/<id> for a picture. Sample cameras when nothing live has loaded.
+async fn cameras_list(State(app): State<Arc<App>>) -> Response {
+    use sources::cameras;
+    let mut cams: Vec<cameras::Camera> = Vec::new();
+    if !app.cfg.demo {
+        for f in cameras::FEEDS {
+            if let Some(slot) = app.store.get(f.id) {
+                cams.extend(slot.out.cameras);
+            }
+        }
+    }
+    let sample = cams.is_empty();
+    if sample {
+        cams = cameras::sample();
+    }
+    let feeds: serde_json::Map<String, serde_json::Value> = cameras::FEEDS
+        .iter()
+        .map(|f| {
+            (
+                f.key.to_string(),
+                serde_json::json!({"label": f.label, "credit": f.credit, "license": f.license, "license_url": f.license_url, "page": f.page}),
+            )
+        })
+        .collect();
+    let list: Vec<serde_json::Value> = cams.iter().map(|c| serde_json::json!([c.id, c.name, c.lat, c.lon])).collect();
+    no_store(Json(serde_json::json!({"sample": sample, "feeds": feeds, "cams": list})).into_response())
+}
+
+/// One camera's latest still picture, fetched from that agency's own image host
+/// only, checked to be a picture, and kept for 45 seconds.
+async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    use sources::cameras;
+    const KEEP_MS: f64 = 45_000.0;
+    let now = util::now_ms();
+    let send = |kind: &'static str, b: Vec<u8>| {
+        let mut res = Response::new(Body::from(b));
+        let h = res.headers_mut();
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=30"));
+        res
+    };
+    if let Some((_, kind, b)) = app.cam_pics.lock().ok().and_then(|m| m.get(&id).filter(|e| now - e.0 < KEEP_MS).cloned()) {
+        return send(kind, b);
+    }
+    let Some(feed) = cameras::feed_of(&id) else { return StatusCode::NOT_FOUND.into_response() };
+    let img = app.store.get(feed.id).and_then(|slot| slot.out.cameras.into_iter().find(|c| c.id == id)).map(|c| c.img);
+    let Some(img) = img.filter(|u| cameras::allowed(feed, u)) else {
+        return (StatusCode::NOT_FOUND, "no picture for this camera").into_response();
+    };
+    let b = match app.fx.bytes(&img, "image/jpeg, image/png, image/gif, image/webp", 4 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(e) => return (StatusCode::BAD_GATEWAY, e).into_response(),
+    };
+    let Some(kind) = cameras::image_type(&b) else {
+        let start: String = b.iter().take(24).map(|&c| if c.is_ascii_graphic() || c == b' ' { c as char } else { '.' }).collect();
+        return (
+            StatusCode::BAD_GATEWAY,
+            format!("the camera sent something that isn't a picture ({} bytes, starting \"{start}\")", b.len()),
+        )
+            .into_response();
+    };
+    if let Ok(mut m) = app.cam_pics.lock() {
+        m.retain(|_, e| now - e.0 < KEEP_MS);
+        if m.len() < 64 {
+            m.insert(id, (now, kind, b.clone()));
+        }
+    }
+    send(kind, b)
 }
 
 async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response {

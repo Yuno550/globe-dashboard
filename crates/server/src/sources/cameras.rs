@@ -1,0 +1,765 @@
+//! Public traffic and road-weather cameras, from the camera lists that road
+//! agencies publish as open data. Each agency is its own feed, with its own
+//! license and credit in Feed Health. A camera's still picture is never sent
+//! to the page straight from the agency: the page asks this server for
+//! /cam/<id>, and the server fetches it only from that agency's own image host.
+//!
+//! On by default: agencies whose camera data comes with a stated open license.
+//! Opt-in: Caltrans, WSDOT and Austin (public, but no data license stated;
+//! CAMERAS_EXTRA=true) and NYC DOT (its feed needs a data-sharing agreement;
+//! NYC_DOT_CAMERAS=true only if you have one).
+
+use crate::http::{host, looks_like_html, Fetcher};
+use crate::sources::{Id, Out};
+use crate::util::{f, s, valid_lat_lon};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// One camera. `img` stays on the server; the page gets the rest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Camera {
+    /// "<feed key>-<the agency's own id>"
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// The still picture, always https on the agency's own image host.
+    pub img: String,
+}
+
+/// Which .env switch turns a camera feed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gate {
+    /// CAMERAS (on by default): a stated open license.
+    Open,
+    /// CAMERAS_EXTRA (off by default): public, but no data license stated.
+    Extra,
+    /// NYC_DOT_CAMERAS (off by default): needs NYC DOT's data-sharing agreement.
+    Nyc,
+}
+
+/// The fixed facts about one agency's camera feed.
+pub struct Feed {
+    pub id: Id,
+    pub key: &'static str,
+    pub label: &'static str,
+    /// Who to credit on the picture card.
+    pub credit: &'static str,
+    pub license: &'static str,
+    pub license_url: &'static str,
+    /// The camera list.
+    pub list: &'static str,
+    /// The only hosts a still picture may come from.
+    pub hosts: &'static [&'static str],
+    /// The agency's own camera page, linked from the card.
+    pub page: &'static str,
+    pub gate: Gate,
+}
+
+pub const FEEDS: &[Feed] = &[
+    Feed {
+        id: Id::CamTfl,
+        key: "cam-tfl",
+        label: "Cameras, London (TfL JamCams)",
+        credit: "Powered by TfL Open Data. Contains OS data © Crown copyright and database rights",
+        license: "TfL open data terms; credit \"Powered by TfL Open Data\"",
+        license_url: "https://tfl.gov.uk/info-for/open-data-users/",
+        list: "https://api.tfl.gov.uk/Place/Type/JamCam",
+        hosts: &["s3-eu-west-1.amazonaws.com"],
+        page: "https://tfl.gov.uk/traffic/status/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamFinland,
+        key: "cam-fi",
+        label: "Cameras, Finland roads (Fintraffic Digitraffic)",
+        credit: "Fintraffic / digitraffic.fi, license CC BY 4.0",
+        license: "CC BY 4.0, source: Fintraffic / digitraffic.fi",
+        license_url: "https://www.digitraffic.fi/en/terms-of-service/",
+        list: "https://tie.digitraffic.fi/api/weathercam/v1/stations",
+        hosts: &["weathercam.digitraffic.fi"],
+        page: "https://liikennetilanne.fintraffic.fi/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamDriveBc,
+        key: "cam-bc",
+        label: "Cameras, British Columbia highways (DriveBC)",
+        credit: "DriveBC. Contains information licensed under the Open Government Licence – British Columbia",
+        license: "Open Government Licence – British Columbia",
+        license_url: "https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc",
+        list: "https://www.drivebc.ca/api/webcams/",
+        hosts: &["www.drivebc.ca"],
+        page: "https://www.drivebc.ca/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamNsw,
+        key: "cam-nsw",
+        label: "Cameras, New South Wales (Live Traffic NSW)",
+        credit: "Live Traffic NSW, Transport for NSW (CC BY 4.0)",
+        license: "CC BY 4.0, Transport for NSW",
+        license_url: "https://opendata.transport.nsw.gov.au/dataset/live-traffic-cameras",
+        list: "https://data.livetraffic.com/cameras/traffic-cam.json",
+        hosts: &["webcams.transport.nsw.gov.au"],
+        page: "https://www.livetraffic.com/traffic-cameras",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamCalgary,
+        key: "cam-yyc",
+        label: "Cameras, Calgary (Open Calgary)",
+        credit: "Contains information licensed under the Open Government Licence – City of Calgary",
+        license: "Open Government Licence – City of Calgary",
+        license_url: "https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa",
+        list: "https://data.calgary.ca/resource/k7p9-kppz.json?$limit=1000",
+        hosts: &["trafficcam.calgary.ca"],
+        page: "https://www.calgary.ca/roads/traffic/cameras.html",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamToronto,
+        key: "cam-yyz",
+        label: "Cameras, Toronto streets (City of Toronto)",
+        credit: "Contains information licensed under the Open Government Licence – Toronto",
+        license: "Open Government Licence – Toronto",
+        license_url: "https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/",
+        list: "https://opendata.toronto.ca/transportation/tmc/rescucameraimages/Data/tmcearthcameras.json",
+        hosts: &["opendata.toronto.ca"],
+        page: "https://www.toronto.ca/services-payments/streets-parking-transportation/road-restrictions-closures/traffic-cameras/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamHongKong,
+        key: "cam-hk",
+        label: "Cameras, Hong Kong (Transport Department)",
+        credit: "Hong Kong Transport Department / DATA.GOV.HK",
+        license: "DATA.GOV.HK terms of use (free reuse with credit)",
+        license_url: "https://data.gov.hk/en/terms-and-conditions",
+        list: "https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml",
+        hosts: &["tdcctv.data.one.gov.hk"],
+        page: "https://www.hkemobility.gov.hk/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamIceland,
+        key: "cam-is",
+        label: "Cameras, Iceland roads (Vegagerðin)",
+        credit: "Icelandic Road and Coastal Administration (Vegagerðin), CC BY 4.0",
+        license: "CC BY 4.0, Icelandic Road and Coastal Administration",
+        license_url: "https://www.vegagerdin.is/vegagerdin/gagnasafn/vefthjonustur/terms-and-conditions",
+        list: "https://gagnaveita.vegagerdin.is/api/vefmyndavelar2014_1",
+        hosts: &["www.vegagerdin.is"],
+        page: "https://umferdin.is/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamNorway,
+        key: "cam-no",
+        label: "Cameras, Norway roads (Statens vegvesen)",
+        credit: "Contains data under the Norwegian licence for Open Government data (NLOD) distributed by Statens vegvesen",
+        license: "NLOD 2.0, Statens vegvesen",
+        license_url: "https://data.norge.no/nlod/en/2.0",
+        list: "https://ogckart-sn1.atlas.vegvesen.no/ogc/features/v1/collections/datex_3_1:CctvSimple/items?f=application/geo%2Bjson&limit=5000",
+        hosts: &["kamera.atlas.vegvesen.no"],
+        page: "https://www.vegvesen.no/trafikk/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamCaltrans,
+        key: "cam-ca",
+        label: "Cameras, California highways (Caltrans, opt-in)",
+        credit: "Caltrans, cwwp2.dot.ca.gov",
+        license: "Public Caltrans data; no license stated, so opt-in (CAMERAS_EXTRA)",
+        license_url: "https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm",
+        list: "https://cwwp2.dot.ca.gov/data/d4/cctv/cctvStatusD04.json",
+        hosts: &["cwwp2.dot.ca.gov"],
+        page: "https://quickmap.dot.ca.gov/",
+        gate: Gate::Extra,
+    },
+    Feed {
+        id: Id::CamWsdot,
+        key: "cam-wa",
+        label: "Cameras, Washington highways (WSDOT, opt-in)",
+        credit: "Washington State Department of Transportation",
+        license: "WSDOT travel information disclaimer; no license stated, so opt-in (CAMERAS_EXTRA)",
+        license_url: "https://wsdot.wa.gov/about/policies/travel-information-disclaimer",
+        list: "https://data.wsdot.wa.gov/travelcenter/Cameras.json",
+        hosts: &["images.wsdot.wa.gov"],
+        page: "https://wsdot.com/travel/real-time/map/",
+        gate: Gate::Extra,
+    },
+    Feed {
+        id: Id::CamAustin,
+        key: "cam-atx",
+        label: "Cameras, Austin (City of Austin, opt-in)",
+        credit: "City of Austin, TX, data.austintexas.gov",
+        license: "City of Austin open data terms of use; not confirmed here, so opt-in (CAMERAS_EXTRA)",
+        license_url: "https://data.austintexas.gov/",
+        list: "https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=2000",
+        hosts: &["cctv.austinmobility.io"],
+        page: "https://data.mobility.austin.gov/",
+        gate: Gate::Extra,
+    },
+    Feed {
+        id: Id::CamNyc,
+        key: "cam-nyc",
+        label: "Cameras, New York City (NYC DOT, opt-in)",
+        credit: "NYC DOT Traffic Management Center",
+        license: "NYC DOT requires a data-sharing agreement for this feed; on only with NYC_DOT_CAMERAS",
+        license_url: "https://www.nyc.gov/html/dot/html/about/datafeeds.shtml",
+        list: "https://webcams.nyctmc.org/api/cameras",
+        hosts: &["webcams.nyctmc.org"],
+        page: "https://webcams.nyctmc.org/",
+        gate: Gate::Nyc,
+    },
+];
+
+pub fn feed(id: Id) -> Option<&'static Feed> {
+    FEEDS.iter().find(|f| f.id == id)
+}
+
+/// The feed a camera id belongs to ("cam-tfl-00001.02151" → TfL).
+pub fn feed_of(cam_id: &str) -> Option<&'static Feed> {
+    FEEDS.iter().filter(|f| cam_id.starts_with(f.key) && cam_id[f.key.len()..].starts_with('-')).max_by_key(|f| f.key.len())
+}
+
+/// True when `url` is https on one of the feed's own image hosts.
+pub fn allowed(feed: &Feed, url: &str) -> bool {
+    let h = exact_host(url);
+    url.starts_with("https://")
+        && !url.contains('@')
+        && feed.hosts.iter().any(|x| h.eq_ignore_ascii_case(x))
+        // TfL's pictures sit in a shared Amazon address: only TfL's own folder there.
+        && (feed.id != Id::CamTfl || url[8 + h.len()..].starts_with("/jamcams.tfl.gov.uk/"))
+}
+
+/// The host exactly as written (the shared helper drops "www.", which these lists keep).
+fn exact_host(url: &str) -> &str {
+    let rest = url.strip_prefix("https://").unwrap_or("");
+    rest.split(['/', '?', '#']).next().unwrap_or("")
+}
+
+fn cam(feed: &Feed, id: &str, name: &str, lat: f64, lon: f64, img: String) -> Option<Camera> {
+    let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).take(80).collect();
+    if id.is_empty() || !valid_lat_lon(lat, lon) || (lat == 0.0 && lon == 0.0) || !allowed(feed, &img) {
+        return None;
+    }
+    let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
+    Some(Camera { id: format!("{}-{id}", feed.key), name: if name.is_empty() { "Camera".into() } else { name }, lat, lon, img })
+}
+
+fn list(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn features(v: &Value) -> &[Value] {
+    v.get("features").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+}
+
+/// [lon, lat] from a GeoJSON point.
+fn point(g: Option<&Value>) -> Option<(f64, f64)> {
+    let c = g?.get("coordinates")?.as_array()?;
+    Some((c.get(1)?.as_f64()?, c.first()?.as_f64()?))
+}
+
+fn feed_for(id: Id) -> &'static Feed {
+    feed(id).expect("a camera feed")
+}
+
+pub fn parse_tfl(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamTfl);
+    list(v)
+        .iter()
+        .filter_map(|p| {
+            let props = p.get("additionalProperties").and_then(Value::as_array)?;
+            let prop = |k: &str| props.iter().find(|x| x.get("key").and_then(Value::as_str) == Some(k)).map(|x| s(x, "value"));
+            if prop("available").as_deref() != Some("true") {
+                return None;
+            }
+            let id = s(p, "id");
+            cam(fd, id.trim_start_matches("JamCams_"), &s(p, "commonName"), f(p, "lat")?, f(p, "lon")?, prop("imageUrl")?)
+        })
+        .collect()
+}
+
+pub fn parse_finland(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamFinland);
+    let mut out = Vec::new();
+    for x in features(v) {
+        let Some(p) = x.get("properties") else { continue };
+        if !s(p, "collectionStatus").eq_ignore_ascii_case("GATHERING") {
+            continue;
+        }
+        let Some((lat, lon)) = point(x.get("geometry")) else { continue };
+        let name = s(p, "name");
+        for pr in p.get("presets").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+            if pr.get("inCollection").and_then(Value::as_bool) != Some(true) {
+                continue;
+            }
+            let pid = s(pr, "id");
+            if pid.is_empty() || !pid.chars().all(|c| c.is_ascii_alphanumeric()) {
+                continue;
+            }
+            let img = format!("https://weathercam.digitraffic.fi/{pid}.jpg");
+            out.extend(cam(fd, &pid, &name, lat, lon, img));
+        }
+    }
+    out
+}
+
+pub fn parse_drivebc(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamDriveBc);
+    list(v)
+        .iter()
+        .filter_map(|x| {
+            if x.get("is_on").and_then(Value::as_bool) != Some(true) || x.get("should_appear").and_then(Value::as_bool) != Some(true) {
+                return None;
+            }
+            let id = x.get("id").and_then(Value::as_u64).filter(|n| *n > 0)?;
+            let (lat, lon) = point(x.get("location"))?;
+            let caption = s(x, "caption");
+            let name = if caption.is_empty() { s(x, "name") } else { format!("{}: {caption}", s(x, "name")) };
+            cam(fd, &id.to_string(), &name, lat, lon, format!("https://www.drivebc.ca/images/{id}.jpg"))
+        })
+        .collect()
+}
+
+pub fn parse_nsw(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamNsw);
+    features(v)
+        .iter()
+        .filter_map(|x| {
+            let p = x.get("properties")?;
+            let (lat, lon) = point(x.get("geometry"))?;
+            let view = s(p, "view");
+            let name = if view.is_empty() { s(p, "title") } else { format!("{}: {view}", s(p, "title")) };
+            cam(fd, &s(x, "id"), &name, lat, lon, s(p, "href"))
+        })
+        .collect()
+}
+
+pub fn parse_calgary(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamCalgary);
+    list(v)
+        .iter()
+        .filter_map(|x| {
+            let u = x.get("camera_url")?;
+            let img = s(u, "url").replacen("http://", "https://", 1);
+            let file = img.rsplit('/').next().unwrap_or_default().trim_end_matches(".jpg").to_string();
+            let (lat, lon) = point(x.get("point"))?;
+            cam(fd, &file, &s(x, "camera_location"), lat, lon, img)
+        })
+        .collect()
+}
+
+/// Toronto's list is JSONP: jsonTMCEarthCamerasCallback({"Data":[...]}).
+pub fn parse_toronto(body: &str) -> Vec<Camera> {
+    let fd = feed_for(Id::CamToronto);
+    let (Some(a), Some(b)) = (body.find('{'), body.rfind('}')) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<Value>(&body[a..=b]) else { return vec![] };
+    v.get("Data")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|x| {
+            let n = s(x, "Number");
+            if n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let img = format!("https://opendata.toronto.ca/transportation/tmc/rescucameraimages/CameraImages/loc{n}.jpg");
+            cam(fd, &n, &s(x, "Name"), f(x, "Latitude")?, f(x, "Longitude")?, img)
+        })
+        .collect()
+}
+
+/// The text inside the first <tag>…</tag> of `block`.
+fn tag<'a>(block: &'a str, name: &str) -> &'a str {
+    let open = format!("<{name}>");
+    let close = format!("</{name}>");
+    block
+        .find(&open)
+        .and_then(|a| block[a + open.len()..].find(&close).map(|b| block[a + open.len()..a + open.len() + b].trim()))
+        .unwrap_or("")
+}
+
+fn unescape(t: &str) -> String {
+    t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+pub fn parse_hk(xml: &str) -> Vec<Camera> {
+    let fd = feed_for(Id::CamHongKong);
+    xml.split("<image>")
+        .skip(1)
+        .filter_map(|b| {
+            let key = tag(b, "key");
+            if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return None;
+            }
+            let lat = tag(b, "latitude").parse::<f64>().ok()?;
+            let lon = tag(b, "longitude").parse::<f64>().ok()?;
+            let name = unescape(tag(b, "description"));
+            cam(fd, key, &name, lat, lon, format!("https://tdcctv.data.one.gov.hk/{key}.JPG"))
+        })
+        .collect()
+}
+
+pub fn parse_iceland(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamIceland);
+    list(v)
+        .iter()
+        .filter_map(|x| {
+            let img = s(x, "Slod");
+            let file = img.rsplit('/').next().unwrap_or_default().trim_end_matches(".jpg").to_string();
+            let what = s(x, "Skyring");
+            let name = if what.is_empty() { s(x, "Myndavel") } else { what };
+            cam(fd, &file, &name, f(x, "Breidd")?, f(x, "Lengd")?, img)
+        })
+        .collect()
+}
+
+pub fn parse_norway(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamNorway);
+    features(v)
+        .iter()
+        .filter_map(|x| {
+            let p = x.get("properties")?;
+            if s(p, "status.stillImageAvailability").starts_with("no") {
+                return None;
+            }
+            let (lat, lon) = point(x.get("geometry"))?;
+            let (place, toward) = (s(p, "description"), s(p, "orientationDescription"));
+            let road = s(p, "roadNumber");
+            let mut name = if toward.is_empty() { place } else { format!("{place}, toward {toward}") };
+            if !road.is_empty() {
+                name = format!("{road} {name}");
+            }
+            cam(fd, &s(p, "cameraId"), &name, lat, lon, s(p, "stillImageUrl"))
+        })
+        .collect()
+}
+
+/// One Caltrans district's list.
+pub fn parse_caltrans(v: &Value, district: u32) -> Vec<Camera> {
+    let fd = feed_for(Id::CamCaltrans);
+    v.get("data")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|r| {
+            let c = r.get("cctv")?;
+            if s(c, "inService") != "true" {
+                return None;
+            }
+            let loc = c.get("location")?;
+            let img = s(c.get("imageData")?.get("static")?, "currentImageURL");
+            let full = s(loc, "locationName");
+            let (code, place) = full.split_once("--").map(|(a, b)| (a.trim().to_string(), b.trim().to_string())).unwrap_or_default();
+            let near = s(loc, "nearbyPlace");
+            let name = if near.is_empty() { place } else { format!("{place} ({near})") };
+            let code = if code.is_empty() { s(c, "index") } else { code.to_ascii_lowercase() };
+            cam(fd, &format!("d{district}-{code}"), &name, f(loc, "latitude")?, f(loc, "longitude")?, img)
+        })
+        .collect()
+}
+
+/// Web Mercator (EPSG:3857) metres to latitude and longitude.
+fn from_mercator(x: f64, y: f64) -> (f64, f64) {
+    const R: f64 = 6_378_137.0;
+    let lon = (x / R).to_degrees();
+    let lat = (2.0 * (y / R).exp().atan() - std::f64::consts::FRAC_PI_2).to_degrees();
+    (lat, lon)
+}
+
+pub fn parse_wsdot(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamWsdot);
+    features(v)
+        .iter()
+        .filter_map(|x| {
+            let a = x.get("attributes")?;
+            let g = x.get("geometry")?;
+            let (lat, lon) = from_mercator(f(g, "x")?, f(g, "y")?);
+            // The list also carries Oregon's cameras; only WSDOT's own pictures are kept.
+            cam(fd, &s(a, "CameraID"), &s(a, "CameraTitle"), lat, lon, s(a, "ImageURL"))
+        })
+        .collect()
+}
+
+pub fn parse_austin(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamAustin);
+    list(v)
+        .iter()
+        .filter_map(|x| {
+            if s(x, "camera_status") != "TURNED_ON" {
+                return None;
+            }
+            let (lat, lon) = point(x.get("location"))?;
+            cam(fd, &s(x, "camera_id"), &s(x, "location_name"), lat, lon, s(x, "screenshot_address"))
+        })
+        .collect()
+}
+
+pub fn parse_nyc(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamNyc);
+    list(v)
+        .iter()
+        .filter_map(|x| {
+            if s(x, "isOnline") != "true" {
+                return None;
+            }
+            let area = s(x, "area");
+            let name = if area.is_empty() { s(x, "name") } else { format!("{} ({area})", s(x, "name")) };
+            cam(fd, &s(x, "id"), &name, f(x, "latitude")?, f(x, "longitude")?, s(x, "imageUrl"))
+        })
+        .collect()
+}
+
+fn done(cams: Vec<Camera>, url: &str) -> Result<Out, String> {
+    if cams.is_empty() {
+        return Err("the camera list had no cameras this app can show".into());
+    }
+    Ok(Out { note: format!("{} cameras", cams.len()), cameras: cams, url: url.into(), ..Default::default() })
+}
+
+/// JSON read leniently (a byte-order mark or a wrapper around it), saying what came back when it isn't.
+fn loose_json(t: &str, url: &str) -> Result<Value, String> {
+    let t = t.trim_start_matches('\u{feff}').trim();
+    let (Some(a), Some(b)) = (t.find(['{', '[']), t.rfind(['}', ']'])) else {
+        return Err(format!("{} sent no JSON (starting \"{}\")", host(url), t.chars().take(40).collect::<String>()));
+    };
+    // Esri services write a missing number as NaN, which JSON doesn't allow.
+    let body = t[a..=b].replace(": NaN", ": null").replace(":NaN", ":null");
+    serde_json::from_str(&body).map_err(|e| {
+        format!("{} sent JSON this app couldn't read ({e}; starting \"{}\")", host(url), t.chars().take(40).collect::<String>())
+    })
+}
+
+async fn text(fx: &Fetcher, url: &str) -> Result<String, String> {
+    let b = fx.bytes(url, "application/json, application/xml, text/xml, text/plain, */*", 24 * 1024 * 1024).await?;
+    if looks_like_html(&b) {
+        return Err(format!("{} sent a web page instead of a camera list", host(url)));
+    }
+    Ok(String::from_utf8_lossy(&b).into_owned())
+}
+
+pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
+    let fd = feed_for(id);
+    let url = fd.list;
+    let cams = match id {
+        Id::CamTfl => parse_tfl(&fx.json(url).await?),
+        Id::CamFinland => parse_finland(&fx.json(url).await?),
+        Id::CamDriveBc => parse_drivebc(&fx.json(url).await?),
+        Id::CamNsw => parse_nsw(&fx.json(url).await?),
+        Id::CamCalgary => parse_calgary(&fx.json(url).await?),
+        Id::CamToronto => parse_toronto(&text(fx, url).await?),
+        Id::CamHongKong => parse_hk(&text(fx, url).await?),
+        Id::CamIceland => parse_iceland(&fx.json(url).await?),
+        Id::CamNorway => parse_norway(&fx.json(url).await?),
+        Id::CamWsdot => parse_wsdot(&loose_json(&text(fx, url).await?, url)?),
+        Id::CamAustin => parse_austin(&fx.json(url).await?),
+        Id::CamNyc => parse_nyc(&fx.json(url).await?),
+        Id::CamCaltrans => {
+            // One list per district; a district that fails doesn't darken the rest.
+            let (mut all, mut errs) = (Vec::new(), Vec::new());
+            for d in 1..=12u32 {
+                let u = format!("https://cwwp2.dot.ca.gov/data/d{d}/cctv/cctvStatusD{d:02}.json");
+                match fx.json(&u).await {
+                    Ok(v) => all.extend(parse_caltrans(&v, d)),
+                    Err(e) => errs.push(format!("district {d}: {e}")),
+                }
+            }
+            if all.is_empty() {
+                return Err(errs.join("; "));
+            }
+            let n = all.len();
+            let mut out = done(all, url)?;
+            out.note = if errs.is_empty() { format!("{n} cameras, 12 districts") } else { format!("{n} cameras; {}", errs.join("; ")) };
+            return Ok(out);
+        }
+        _ => return Err("not a camera feed".into()),
+    };
+    done(cams, url)
+}
+
+/// What a still picture is, from its first bytes. Anything else is refused.
+pub fn image_type(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Cameras for the demo and the preview: real places, clearly marked SAMPLE, no pictures.
+pub fn sample() -> Vec<Camera> {
+    [
+        ("cam-tfl", "Westminster Bridge", 51.5008, -0.1218),
+        ("cam-tfl", "Trafalgar Square", 51.5080, -0.1281),
+        ("cam-fi", "Helsinki ring road", 60.2201, 24.8720),
+        ("cam-bc", "Sea-to-Sky Highway", 49.6955, -123.1558),
+        ("cam-nsw", "Sydney Harbour Bridge", -33.8523, 151.2108),
+        ("cam-yyc", "Deerfoot Trail", 51.0560, -114.0290),
+        ("cam-yyz", "Gardiner Expressway", 43.6386, -79.3949),
+        ("cam-hk", "Cross Harbour Tunnel", 22.2950, 114.1800),
+        ("cam-is", "Hellisheiði", 64.0183, -21.3426),
+        ("cam-no", "E16 Flåm", 60.8611, 7.1050),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (k, n, lat, lon))| Camera {
+        id: format!("{k}-sample-{i}"),
+        name: format!("{n} (sample)"),
+        lat: *lat,
+        lon: *lon,
+        img: String::new(),
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn every_feed_has_safe_hosts() {
+        for fd in FEEDS {
+            assert!(fd.list.starts_with("https://") && fd.page.starts_with("https://") && fd.license_url.starts_with("https://"));
+            assert!(fd.key.starts_with("cam-") && !fd.hosts.is_empty());
+            assert_eq!(feed(fd.id).map(|x| x.key), Some(fd.key));
+        }
+        let tfl = feed(Id::CamTfl).unwrap();
+        assert!(allowed(tfl, "https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00002.00865.jpg"));
+        assert!(!allowed(tfl, "http://s3-eu-west-1.amazonaws.com/x.jpg"), "https only");
+        assert!(!allowed(tfl, "https://evil.example/x.jpg"));
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com@evil.example/x.jpg"));
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/someone-else/x.jpg"), "only TfL's folder");
+        let bc = feed(Id::CamDriveBc).unwrap();
+        assert!(allowed(bc, "https://www.drivebc.ca/images/160.jpg"), "www. is part of the host here");
+        assert!(!allowed(bc, "https://drivebc.ca.evil.example/images/160.jpg"));
+        assert_eq!(feed_of("cam-tfl-00001.02151").map(|f| f.key), Some("cam-tfl"));
+        assert_eq!(feed_of("cam-nyc-abc").map(|f| f.key), Some("cam-nyc"));
+        assert!(feed_of("cam-tflx").is_none());
+    }
+
+    #[test]
+    fn tfl() {
+        let v = json!([
+            {"id":"JamCams_00002.00865","commonName":"A406 Billet Upass E","lat":51.60067,"lon":-0.01594,
+             "additionalProperties":[{"key":"available","value":"true"},{"key":"imageUrl","value":"https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00002.00865.jpg"}]},
+            {"id":"JamCams_9","commonName":"Off","lat":51.5,"lon":0.0,
+             "additionalProperties":[{"key":"available","value":"false"},{"key":"imageUrl","value":"https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/9.jpg"}]},
+            {"id":"JamCams_8","commonName":"Elsewhere","lat":51.5,"lon":0.1,
+             "additionalProperties":[{"key":"available","value":"true"},{"key":"imageUrl","value":"https://evil.example/8.jpg"}]}
+        ]);
+        let c = parse_tfl(&v);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].id, "cam-tfl-00002.00865");
+        assert_eq!(c[0].name, "A406 Billet Upass E");
+    }
+
+    #[test]
+    fn finland() {
+        let v = json!({"features":[
+            {"geometry":{"coordinates":[24.87,60.22,10.0]},"properties":{"id":"C01502","name":"vt1_Espoo","collectionStatus":"GATHERING",
+             "presets":[{"id":"C0150201","inCollection":true},{"id":"C0150202","inCollection":false}]}},
+            {"geometry":{"coordinates":[25.0,61.0]},"properties":{"id":"C9","name":"x","collectionStatus":"REMOVED_TEMPORARILY","presets":[{"id":"C9","inCollection":true}]}}
+        ]});
+        let c = parse_finland(&v);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].img, "https://weathercam.digitraffic.fi/C0150201.jpg");
+        assert!((c[0].lat - 60.22).abs() < 1e-9);
+    }
+
+    #[test]
+    fn drivebc() {
+        let v = json!([
+            {"id":160,"name":"Rossland southound","caption":"Highway 3B at Highway 22","location":{"type":"Point","coordinates":[-117.815844,49.078292]},"is_on":true,"should_appear":true},
+            {"id":161,"name":"Off","location":{"type":"Point","coordinates":[-117.0,49.0]},"is_on":false,"should_appear":true}
+        ]);
+        let c = parse_drivebc(&v);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].img, "https://www.drivebc.ca/images/160.jpg");
+        assert_eq!(c[0].name, "Rossland southound: Highway 3B at Highway 22");
+    }
+
+    #[test]
+    fn nsw_calgary_norway_austin_nyc() {
+        let nsw = json!({"features":[{"id":"023651ee-389c","geometry":{"coordinates":[151.10533,-34.02977]},
+            "properties":{"title":"5 Ways (Miranda)","view":"Looking west.","href":"https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/5_ways_miranda.jpeg"}}]});
+        assert_eq!(parse_nsw(&nsw)[0].id, "cam-nsw-023651ee-389c");
+        let yyc = json!([{"camera_url":{"url":"https://trafficcam.calgary.ca/loc0.jpg"},"camera_location":"Glenmore Trail / Macleod Trail S",
+            "point":{"type":"Point","coordinates":[-114.0715855,50.993989]}}]);
+        let c = parse_calgary(&yyc);
+        assert_eq!((c[0].id.as_str(), c[0].img.as_str()), ("cam-yyc-loc0", "https://trafficcam.calgary.ca/loc0.jpg"));
+        let no = json!({"features":[{"geometry":{"coordinates":[7.1049676,60.861065]},"properties":{"stillImageUrl":"https://kamera.atlas.vegvesen.no/api/images/1429020_1",
+            "cameraId":"1429020_1","roadNumber":"E16","orientationDescription":"Aurland","description":"Flåm","status.stillImageAvailability":"videoOrImagesAvailable"}}]});
+        let c = parse_norway(&no);
+        assert_eq!(c[0].name, "E16 Flåm, toward Aurland");
+        let atx = json!([{"camera_id":"229","location_name":" BEN WHITE BLVD SVRD / LAMAR BLVD SVRD","camera_status":"TURNED_ON",
+            "screenshot_address":"https://cctv.austinmobility.io/image/229.jpg","location":{"type":"Point","coordinates":[-97.796661,30.233683]}}]);
+        assert_eq!(parse_austin(&atx)[0].name, "BEN WHITE BLVD SVRD / LAMAR BLVD SVRD");
+        let nyc = json!([{"id":"0039e6bf","name":"Atlantic Ave @ 111 St","latitude":40.692157,"longitude":-73.834927,"area":"Brooklyn","isOnline":"true",
+            "imageUrl":"https://webcams.nyctmc.org/api/cameras/0039e6bf/image"}]);
+        assert_eq!(parse_nyc(&nyc)[0].name, "Atlantic Ave @ 111 St (Brooklyn)");
+    }
+
+    #[test]
+    fn toronto_hk_iceland() {
+        let t = "jsonTMCEarthCamerasCallback({\"Data\":[\n{\"Number\":\"8001\",\"Name\":\"YORK ST & BREMNER BLVD\",\"Latitude\":\"43.643120\",\"Longitude\":\"-79.381386\"},\n{\"Number\":\"x1\",\"Name\":\"bad\",\"Latitude\":\"43.6\",\"Longitude\":\"-79.3\"}]});";
+        let c = parse_toronto(t);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].img, "https://opendata.toronto.ca/transportation/tmc/rescucameraimages/CameraImages/loc8001.jpg");
+        let x = "<image-list>\n<image>\n<key>H429F</key>\n<description>Aberdeen Praya Road near Fish Market [H429F]</description>\n<latitude>22.24845</latitude>\n<longitude>114.1505</longitude>\n<url>https://tdcctv.data.one.gov.hk/H429F.JPG</url>\n</image>\n</image-list>";
+        let c = parse_hk(x);
+        assert_eq!((c[0].id.as_str(), c[0].img.as_str()), ("cam-hk-H429F", "https://tdcctv.data.one.gov.hk/H429F.JPG"));
+        let is = json!([{"Myndavel":"Hellisheiði","Skyring":"Hellisheiði séð til vesturs","Slod":"https://www.vegagerdin.is/vgdata/vefmyndavelar/hellisheidi_1.jpg","Breidd":64.018296,"Lengd":-21.342636}]);
+        assert_eq!(parse_iceland(&is)[0].id, "cam-is-hellisheidi_1");
+    }
+
+    #[test]
+    fn lenient_json() {
+        assert_eq!(loose_json("\u{feff}{\"a\":1}", "https://x.example/").unwrap()["a"].as_i64(), Some(1));
+        assert!(loose_json("<xml/>", "https://x.example/").unwrap_err().contains("no JSON"));
+        let v = loose_json(r#"{"features":[{"geometry":{"x": NaN, "y":NaN}}]}"#, "https://x.example/").unwrap();
+        assert!(v["features"][0]["geometry"]["x"].is_null());
+    }
+
+    #[test]
+    fn caltrans_and_wsdot() {
+        let v = json!({"data":[{"cctv":{"index":"1","inService":"true",
+            "location":{"locationName":"TV102 -- I-580 : West of SR-24","nearbyPlace":"Oakland","longitude":"-122.27291","latitude":"37.82539"},
+            "imageData":{"static":{"currentImageURL":"https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv102i580westofsr24/tv102i580westofsr24.jpg"}}}}]});
+        let c = parse_caltrans(&v, 4);
+        assert_eq!(c[0].id, "cam-ca-d4-tv102");
+        assert_eq!(c[0].name, "I-580 : West of SR-24 (Oakland)");
+        let w = json!({"features":[
+            {"attributes":{"CameraID":1003,"CameraTitle":"I-5 at MP 3.2: Main St","ImageURL":"https://images.wsdot.wa.gov/sw/005vc00320.jpg"},"geometry":{"x":-13655105.3,"y":5725939.28}},
+            {"attributes":{"CameraID":1001,"CameraTitle":"Oregon","ImageURL":"https://www.tripcheck.com/RoadCams/cams/x.jpg"},"geometry":{"x":-13656007.1,"y":5719738.5}}]});
+        let c = parse_wsdot(&w);
+        assert_eq!(c.len(), 1, "only WSDOT's own pictures");
+        assert!((c[0].lat - 45.64).abs() < 0.05 && (c[0].lon + 122.67).abs() < 0.05, "{:?}", (c[0].lat, c[0].lon));
+    }
+
+    #[test]
+    fn samples_name_their_feed() {
+        for c in sample() {
+            assert!(feed_of(&c.id).is_some() && c.id.contains("-sample-") && c.img.is_empty(), "{}", c.id);
+        }
+    }
+
+    #[test]
+    fn pictures() {
+        assert_eq!(image_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(image_type(b"<html>"), None);
+    }
+}

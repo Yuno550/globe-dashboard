@@ -14,8 +14,9 @@
 
 use crate::config::Config;
 use crate::http::Fetcher;
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
 
 pub const TERRAIN_URLS: &[&str] = &[
@@ -31,6 +32,20 @@ pub const GROUND_URL: &str =
 pub const GROUND_MAX_Z: u32 = 8;
 /// Most tiles kept on disk for each kind; the oldest go first.
 const KEEP: usize = 6000;
+
+/// Holds a tile's place in the busy set and frees it however the fetch ends.
+struct Claim<'a> {
+    set: &'a Mutex<HashSet<(u8, u32, u32, u32)>>,
+    key: (u8, u32, u32, u32),
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut b) = self.set.lock() {
+            b.remove(&self.key);
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -97,14 +112,45 @@ pub fn fill(t: &str, z: u32, x: u32, y: u32) -> String {
 pub struct Tiles {
     fx: Fetcher,
     dir: PathBuf,
-    gate: Semaphore,
+    /// One gate per kind, so slow terrain never holds up the street map.
+    gates: [Semaphore; 3],
+    /// Tiles being fetched right now, so two asks for one tile fetch it once.
+    busy: Mutex<HashSet<(u8, u32, u32, u32)>>,
+    /// Middles of areas already fetched ahead, newest last.
+    warmed: Mutex<Vec<(u8, u32, u32, u32)>>,
     vt_template: Mutex<Option<String>>,
     pub on: bool,
+    ahead: bool,
     /// Per kind: when the source was last set to rest, why, and failures in a row since.
     down: Mutex<[(f64, String, u32); 3]>,
 }
 
 const RESTING_MS: f64 = 60_000.0;
+/// Fetches at once for each kind of tile.
+const GATE: usize = 10;
+/// From this zoom, a first look at a new spot also fetches the 5x5 block around it.
+const WARM_FROM_Z: u32 = 11;
+/// Areas remembered so the same block isn't fetched ahead twice.
+const WARM_MEMORY: usize = 64;
+
+/// Whether a tile asked for at (z, x, y) starts a new area, given the middles of
+/// areas already fetched ahead: true unless it's within two tiles of one.
+pub fn new_area(warmed: &[(u8, u32, u32, u32)], k: u8, z: u32, x: u32, y: u32) -> bool {
+    !warmed.iter().any(|&(wk, wz, wx, wy)| wk == k && wz == z && wx.abs_diff(x) <= 2 && wy.abs_diff(y) <= 2)
+}
+
+/// The 5x5 block around a tile, nearest first, without the tile itself.
+pub fn around(z: u32, x: u32, y: u32) -> Vec<(u32, u32)> {
+    let n = 1i64 << z;
+    let mut out: Vec<(i64, i64)> = (-2..=2i64).flat_map(|dy| (-2..=2i64).map(move |dx| (dx, dy))).filter(|d| *d != (0, 0)).collect();
+    out.sort_by_key(|(dx, dy)| dx * dx + dy * dy);
+    out.into_iter()
+        .filter_map(|(dx, dy)| {
+            let ty = y as i64 + dy;
+            (0..n).contains(&ty).then(|| ((x as i64 + dx).rem_euclid(n) as u32, ty as u32))
+        })
+        .collect()
+}
 /// Failures in a row before a source is left alone for a while. One slow or
 /// missing tile used to stop every tile of that kind for two minutes.
 const FAILS_TO_REST: u32 = 3;
@@ -162,9 +208,13 @@ impl Tiles {
         Tiles {
             fx,
             dir: cfg.data_dir.join("tiles"),
-            gate: Semaphore::new(8),
+            gates: [Semaphore::new(GATE), Semaphore::new(GATE), Semaphore::new(GATE)],
+            busy: Mutex::new(HashSet::new()),
+            warmed: Mutex::new(Vec::new()),
             vt_template: Mutex::new(None),
-            on: cfg.city3d && !cfg.demo,
+            // The demo uses made-up feed data, but the map under it is the real map.
+            on: cfg.city3d,
+            ahead: cfg.fetch_ahead,
             down: Mutex::new(Default::default()),
         }
     }
@@ -198,8 +248,25 @@ impl Tiles {
         if let Some(why) = self.down.lock().ok().and_then(|d| (crate::util::now_ms() - d[i].0 < RESTING_MS).then(|| d[i].1.clone())) {
             return Err(format!("source resting after a failure, saved tiles only: {why}"));
         }
-        let _permit = self.gate.acquire().await.map_err(|_| "busy")?;
-        let body = self.fetch(kind, z, x, y).await;
+        let key = (kind as u8, z, x, y);
+        // Claim the tile in one step, so a visible request and the fetch-ahead never
+        // both fetch it. Whoever finds it claimed waits for that copy on disk.
+        let mut tries = 0;
+        while !self.busy.lock().map(|mut b| b.insert(key)).unwrap_or(true) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            if let Ok(b) = tokio::fs::read(&p).await {
+                return Ok(b);
+            }
+            tries += 1;
+            if tries >= 120 {
+                return Err("still waiting for this tile; try again".into());
+            }
+        }
+        let _claim = Claim { set: &self.busy, key };
+        let body = {
+            let _permit = self.gates[i].acquire().await.map_err(|_| "busy")?;
+            self.fetch(kind, z, x, y).await
+        };
         if let Ok(mut d) = self.down.lock() {
             match &body {
                 Err(e) if means_down(e) => {
@@ -220,6 +287,42 @@ impl Tiles {
             let _ = tokio::fs::rename(&tmp, &p).await;
         }
         Ok(body)
+    }
+
+    /// A first look at a new spot close up: fetch the block around it now, on
+    /// the server, instead of waiting for the page to ask for each tile in turn
+    /// (a browser asks this program for only a few tiles at a time).
+    pub fn warm(self: &Arc<Self>, kind: Kind, z: u32, x: u32, y: u32) {
+        if !self.on || !self.ahead || kind == Kind::Ground || z < WARM_FROM_Z {
+            return;
+        }
+        let k = kind as u8;
+        {
+            let Ok(mut w) = self.warmed.lock() else { return };
+            if !new_area(&w, k, z, x, y) {
+                return;
+            }
+            w.push((k, z, x, y));
+            if w.len() > WARM_MEMORY {
+                w.remove(0);
+            }
+        }
+        let me = self.clone();
+        tokio::spawn(async move {
+            for (tx, ty) in around(z, x, y) {
+                if me.path(kind, z, tx, ty).is_file() {
+                    continue;
+                }
+                let me = me.clone();
+                tokio::spawn(async move {
+                    let _ = me.get(kind, z, tx, ty).await;
+                });
+            }
+        });
+    }
+
+    pub fn has(&self, kind: Kind, z: u32, x: u32, y: u32) -> bool {
+        self.path(kind, z, x, y).is_file()
     }
 
     /// Saves the area around home ahead of time, and marks saved tiles as
@@ -359,6 +462,19 @@ pub async fn prune_loop(t: std::sync::Arc<Tiles>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fetch_ahead_once_per_area() {
+        let a = around(14, 4824, 6160);
+        assert_eq!(a.len(), 24);
+        assert!(a[..8].iter().all(|(x, y)| x.abs_diff(4824) <= 1 && y.abs_diff(6160) <= 1), "nearest first");
+        assert_eq!(around(2, 0, 0).len(), 14, "rows off the map are skipped, columns wrap");
+        let w = vec![(1u8, 14, 4824, 6160)];
+        assert!(!new_area(&w, 1, 14, 4826, 6158), "inside the block already fetched");
+        assert!(new_area(&w, 1, 14, 4827, 6160), "a step further is a new area");
+        assert!(new_area(&w, 0, 14, 4824, 6160), "terrain is its own list");
+        assert!(new_area(&w, 1, 13, 2412, 3080), "another zoom is its own list");
+    }
 
     #[test]
     fn tile_addresses_are_checked() {

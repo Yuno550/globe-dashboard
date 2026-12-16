@@ -67,6 +67,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("transit", "Trains & buses", "plane"),
     ("places", "Places near home", "neutral"),
     ("radio", "Radio stations", "good"),
+    ("cams", "Road cameras", "neutral"),
     ("boxes", "Detection boxes", "neutral"),
     ("borders", "Borders", "neutral"),
     ("labels", "Place names", "neutral"),
@@ -97,6 +98,8 @@ pub struct Inspect {
     pub cams: bool,
     /// Offer the station view (the ISS and Tiangong, when the 3D view works).
     pub station: bool,
+    /// A road camera's latest still, from this server (/cam/<id>).
+    pub image: String,
 }
 
 /// One row of the Nearby list: the attribute that opens it, its text, how far.
@@ -811,6 +814,28 @@ impl Ui {
         add(&self.card, &el("div", "ctitle", &i.title));
         if !i.sub.is_empty() {
             add(&self.card, &el("div", "cplace", &i.sub));
+        }
+        if !i.image.is_empty() {
+            let wrap = el("div", "camwrap", "");
+            let img: web_sys::HtmlImageElement = doc().create_element("img").expect("img").dyn_into().expect("img element");
+            img.set_class_name("camimg");
+            img.set_alt(&format!("Latest picture from {}", i.title));
+            let note = el("div", "camnote", "LOADING THE LATEST PICTURE…");
+            let (n1, n2) = (note.clone(), note.clone());
+            let ok = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+                n1.set_text_content(Some("LATEST STILL · A NEW ONE EVERY MINUTE"));
+            });
+            let bad = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+                n2.set_text_content(Some("NO PICTURE FROM THIS CAMERA RIGHT NOW"));
+            });
+            img.add_event_listener_with_callback("load", ok.as_ref().unchecked_ref()).ok();
+            img.add_event_listener_with_callback("error", bad.as_ref().unchecked_ref()).ok();
+            ok.forget();
+            bad.forget();
+            img.set_src(&i.image);
+            add(&wrap, &img);
+            add(&wrap, &note);
+            add(&self.card, &wrap);
         }
         let grid = el("div", "fgrid", "");
         for (k, v) in &i.fields {

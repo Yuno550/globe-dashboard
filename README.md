@@ -19,8 +19,9 @@ last good copy with a STALE badge.
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
 
-Run `globe-dashboard.exe --demo` to see sample data with no network calls, and
-`--no-browser` to start without opening a tab.
+Run `globe-dashboard.exe --demo` to see sample data instead of live feeds (zooming in
+close still loads the real street map; set `CITY_3D=false` too for no network calls at all),
+and `--no-browser` to start without opening a tab.
 
 ## Use it on your phone (Tailscale)
 

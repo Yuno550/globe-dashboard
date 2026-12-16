@@ -62,6 +62,9 @@ api = {
     "history": json.load(open(os.path.join(bundle, "api/history.json"))),
     "voice": json.load(open(os.path.join(bundle, "api/voice-status.json"))),
     "ask": json.load(open(os.path.join(bundle, "api/ask-status.json"))),
+    "cameras": (json.load(open(os.path.join(bundle, "api/cameras.json")))
+                if os.path.exists(os.path.join(bundle, "api/cameras.json"))
+                else {"sample": True, "feeds": {}, "cams": []}),
     "raw": {f[:-4]: open(os.path.join(bundle, "api/raw", f), encoding="utf-8", errors="replace").read()
             for f in os.listdir(os.path.join(bundle, "api/raw"))},
     "packs": {"tiles": idx, "models": models, "cities": cities},

@@ -9,7 +9,7 @@ OUT=/tmp/preview && rm -rf $OUT && mkdir -p $OUT/api/raw $OUT/tex $OUT/tiles
 
 # 1. A live run, only to save the Earth pictures, clouds and 3D tiles.
 mkdir -p /tmp/plive && cp $B /tmp/plive/ && cd /tmp/plive
-OPEN_BROWSER=false ./globe-dashboard --no-browser --port 8795 > live.log 2>&1 &
+OPEN_BROWSER=false FETCH_AHEAD=false ./globe-dashboard --no-browser --port 8795 > live.log 2>&1 &
 LIVE=$!
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:8795/api/health >/dev/null && break; sleep 1; done
 for i in $(seq 1 60); do
@@ -25,7 +25,9 @@ done
 # around each centre, and the coarser map and hills around them.
 python3 - > /tmp/citytiles.txt <<'PY2'
 import math
-cities = {"London": (51.5074, -0.1278), "Paris": (48.8566, 2.3522), "Tokyo": (35.6812, 139.7671), "San Francisco": (37.7880, -122.4075)}
+cities = {"London": (51.5074, -0.1278), "Paris": (48.8566, 2.3522), "Tokyo": (35.6812, 139.7671), "San Francisco": (37.7880, -122.4075),
+          "Chicago": (41.8827, -87.6233), "Dubai": (25.1972, 55.2744), "Sydney": (-33.8568, 151.2153), "Hong Kong": (22.2830, 114.1588),
+          "Rome": (41.8902, 12.4922)}
 def tile(lat, lon, z):
     n = 2 ** z
     r = math.radians(lat)
@@ -52,7 +54,7 @@ kill $LIVE || true
 cp -r data/tex/*.jpg $OUT/tex/ 2>/dev/null || true
 ls data/tex/clouds/*.png 2>/dev/null | sort | tail -2 | while read f; do cp "$f" $OUT/tex/clouds-$(basename "$f"); done
 [ -d data/tiles ] && cp -r data/tiles/. $OUT/tiles/
-echo '["New York", "London", "Paris", "Tokyo", "San Francisco"]' > $OUT/api/cities3d.json
+echo '["New York", "London", "Paris", "Tokyo", "San Francisco", "Chicago", "Dubai", "Sydney", "Hong Kong", "Rome"]' > $OUT/api/cities3d.json
 CLOUDS=$(ls $OUT/tex | sed -n 's/^clouds-\([0-9]*\)\.png$/\1/p' | paste -sd, -)
 
 # 2. The sample data, exactly as the program serves it with --demo.
@@ -64,6 +66,7 @@ curl -sf http://127.0.0.1:8796/api/globe > $OUT/api/globe.json
 curl -sf "http://127.0.0.1:8796/api/history?since=0" > $OUT/api/history.json || echo '{}' > $OUT/api/history.json
 curl -sf http://127.0.0.1:8796/api/voice/status > $OUT/api/voice-status.json
 curl -sf http://127.0.0.1:8796/api/ask/status > $OUT/api/ask-status.json
+curl -sf http://127.0.0.1:8796/api/cameras > $OUT/api/cameras.json || echo '{"sample":true,"feeds":{},"cams":[]}' > $OUT/api/cameras.json
 for id in $(python3 -c 'import json; d=json.load(open("/tmp/preview/api/globe.json")); print(" ".join(sorted({e["id"] for e in d["events"]} | {p["id"] for p in d.get("planes",[])} | {s["id"] for s in d.get("ships",[])})))'); do
   case "$id" in sample-*) curl -sf "http://127.0.0.1:8796/api/raw/$id" > "$OUT/api/raw/$id.txt" || true;; esac
 done

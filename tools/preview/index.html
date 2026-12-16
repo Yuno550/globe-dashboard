@@ -84,6 +84,8 @@
     if (path === "/api/history") return json(a.history);
     if (path === "/api/voice/status") return json(a.voice);
     if (path === "/api/ask/status") return json(a.ask);
+    if (path === "/api/cameras") return json(a.cameras || { sample: true, feeds: {}, cams: [] });
+    if (path.startsWith("/cam/")) return text("Camera pictures come live in the downloaded program.", 404);
     if (path.startsWith("/api/raw/")) {
       const id = decodeURIComponent(path.slice(9));
       return id in a.raw ? text(a.raw[id]) : text("Not in this preview.", 404);

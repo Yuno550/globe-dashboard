@@ -89,6 +89,12 @@ export function calm() {
   }
   const canvas = document.querySelector("canvas.overlay");
   const sample = () => !!root.querySelector(".chip.live.sample");
+  // The static preview carries 3D tiles for a few cities only; the program's own demo has them everywhere.
+  let preview = false;
+  fetch("/api/health")
+    .then((r) => r.json())
+    .then((j) => (preview = !!j.preview))
+    .catch(() => {});
   railBtn("+", "Zoom in (+)", () => press("+"));
   railBtn("−", "Zoom out (−)", () => press("-"));
   rail.append(mk("div", "rsep"));
@@ -122,6 +128,11 @@ export function calm() {
     ["Paris", 48.8566, 2.3522],
     ["Tokyo", 35.6812, 139.7671],
     ["San Francisco", 37.788, -122.4075],
+    ["Chicago", 41.8827, -87.6233],
+    ["Dubai", 25.1972, 55.2744],
+    ["Sydney", -33.8568, 151.2153],
+    ["Hong Kong", 22.283, 114.1588],
+    ["Rome", 41.8902, 12.4922],
   ];
 
   function dive() {
@@ -129,7 +140,7 @@ export function calm() {
     const zoom = parseFloat(zoomCell?.querySelector(".tv")?.textContent || "");
     const here = parseLatLon(tr.querySelector(".coords")?.textContent);
     // The preview only carries buildings for a few city centres: go to the nearest one.
-    if (sample()) {
+    if (preview) {
       const at = here || [40.71, -74.0];
       const d = (c) => Math.hypot(c[1] - at[0], (((c[2] - at[1] + 540) % 360) - 180) * Math.cos((at[0] * Math.PI) / 180));
       const near = SAVED_3D.reduce((a, c) => (d(c) < d(a) ? c : a));
@@ -176,7 +187,7 @@ export function calm() {
     if (ans && /pick a plane/i.test(ans.textContent || "")) {
       camBtn.dataset.mode = "";
       camBtn.classList.remove("on");
-      if (sample()) say("In the preview, planes fly around New York and London. Click one, then ◎.");
+      if (sample()) say("With the sample data, planes fly around New York and London. Click one, then ◎.");
       return;
     }
     camBtn.dataset.mode = next;
