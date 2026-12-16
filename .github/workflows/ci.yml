@@ -271,7 +271,7 @@ jobs:
               --screenshot=shots/live-track.png "http://127.0.0.1:8791/$hash" 2>/dev/null || true
           fi
           # A road camera card with its latest picture.
-          camhash=$(python3 -c "import json;c=json.load(open('cams.json'));x=next(x for x in c['cams'] if x[0]=='$CAM1');print(f'#v={x[2]:.4f},{x[3]:.4f},5.00,0,0.0,0.0&inspect=cam:{x[0]}')")
+          camhash=$(python3 -c "import json;c=json.load(open('cams.json'));x=next(x for x in c['cams'] if x[0]=='$CAM1');print(f'#v={x[2]:.4f},{x[3]:.4f},14.00,0,0.0,0.0&inspect=cam:{x[0]}')")
           echo "camera link: $camhash"
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \

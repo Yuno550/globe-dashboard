@@ -1369,7 +1369,7 @@ impl App {
                     })
                 });
                 if let Some((la, lo)) = at {
-                    let z = self.view.zoom.max(5.0);
+                    let z = self.view.zoom.max(if kind == "cam" { 14.0 } else { 5.0 });
                     self.fly_to(la, lo, z);
                 }
             }
@@ -2129,7 +2129,7 @@ impl App {
                 consider(px, py, z, 8.0, 2.0, Pick::Misc(format!("vehicle:{}", v.id)));
             }
         }
-        if !self.off.contains("cams") && self.view.zoom >= 2.5 {
+        if !self.off.contains("cams") && self.view.zoom >= layers::CAMS_FULL_ZOOM {
             for c in &self.cams.cams {
                 let (px, py, z) = self.view.project(to_vec(c.2, c.3));
                 consider(px, py, z, 7.0, 3.5, Pick::Misc(format!("cam:{}", c.0)));

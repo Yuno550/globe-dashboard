@@ -324,14 +324,19 @@ impl Painter<'_> {
     /// Road cameras: small cyan squares, a ring on the one whose card is open.
     pub fn cameras(&self, list: impl Iterator<Item = (f64, f64, bool)>) {
         let c = self.ctx;
-        let r = if self.view.zoom >= 6.0 {
-            2.6
-        } else if self.view.zoom >= 3.0 {
-            1.8
+        // Thousands of cameras: faint dust from far away, clear squares once you're close.
+        let z = self.view.zoom;
+        if z < CAMS_SHOW_ZOOM {
+            return;
+        }
+        let (r, fill) = if z >= 20.0 {
+            (3.0, "rgba(110,231,255,0.9)")
+        } else if z >= CAMS_FULL_ZOOM {
+            (2.2, "rgba(110,231,255,0.8)")
         } else {
-            1.1
+            (0.8, "rgba(110,231,255,0.35)")
         };
-        c.set_fill_style_str("rgba(110,231,255,0.8)");
+        c.set_fill_style_str(fill);
         for (lat, lon, mark) in list {
             let (x, y, z) = self.view.project(to_vec(lat, lon));
             if !on_screen(self, x, y, z) {
@@ -490,3 +495,8 @@ mod tests {
         assert_eq!(sat_color("weather"), "#7dffb0");
     }
 }
+
+/// Road cameras start to show (faintly) from this zoom...
+pub const CAMS_SHOW_ZOOM: f64 = 3.0;
+/// ...and become clear, clickable squares from this one.
+pub const CAMS_FULL_ZOOM: f64 = 8.0;
