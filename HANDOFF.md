@@ -1,8 +1,8 @@
 # Hand-off: Globe Dashboard v2 (Rust)
 
-State on 2026-12-15. Everything is on the branch `claude/project-thread-m73amg`
-in the private repo, on draft pull request #1. Nothing is merged to main, the repo is
-private, and there is no release.
+State on 2026-12-16. Everything is on the branch `claude/project-thread-m73amg`
+on draft pull request #1. The owner made the repo public on 2026-12-15. Nothing is
+merged to main and there is no release.
 
 ## How to run it
 
@@ -84,11 +84,28 @@ God's Eye View is credited under MIT (Copyright (c) 2026 Bilawal Sidhu) as the
 inspiration and the source of the 3D fleet models. The product's own name is
 Globe Dashboard.
 
+## The mixed look and its helpers (added 2026-12-16)
+
+- Top bar with Live, Replay, City 3D and Ask; one big tracking number; five pinned layers
+  with "All 21 layers"; search, 3D and mic in one dock at the bottom; zoom rail on the right.
+- `?` lists every keyboard shortcut. `H` hides the controls so only the globe shows.
+- A dot by the clock shows feed health (green, amber, red); click it for Feed Health.
+- Recent searches show when you click into the empty search box.
+- Menu, Look: Shortcuts, Hide controls, Bigger text, Classic look.
+- Ways back: the Classic look switch, or open the page with `?look=classic`. If the new
+  look ever fails to start, the page reopens once in the classic look by itself.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
   inside, sample-data smoke test, token lock, MCP origin check, live feeds check,
   headless Chrome screenshots of the globe and the 3D close-up.
+- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 32 features one by
+  one on sample data and fails the build if any miss. It covers the layers list, fly to a
+  place, place search, recent searches, Ask, the menu, every keyboard helper, zoom keys and
+  rail, sensor looks, the Info panel, all five drawers, Feed Health, Credits, Bigger text,
+  City 3D, Replay, an Inspect card from a link, export, the Classic switch and back, phone
+  width, and no script errors.
 - Windows: builds and starts with sample data.
 - Full build on Linux: plays a robot voice (espeak) saying "Fly to Tokyo" into each
   speech model. Parakeet heard "Fly to Tokyo". Moonshine heard "Fly tatoo kino", so it
