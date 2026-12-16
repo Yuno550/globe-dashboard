@@ -495,7 +495,10 @@ async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, bo
         let data = app.cfg.data_dir.clone();
         match tokio::task::spawn_blocking(move || voice::transcribe(&data, &samples, &lang)).await {
             Ok(Ok(text)) => no_store(Json(serde_json::json!({"text": text})).into_response()),
-            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Ok(Err(e)) => {
+                eprintln!("speech to text: {e}");
+                fail(StatusCode::SERVICE_UNAVAILABLE, &e)
+            }
             Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the speech model stopped"),
         }
     }

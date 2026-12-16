@@ -36,7 +36,11 @@ fn load(data: &Path, id: &str) -> Result<Engine, String> {
 pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, String> {
     let id = models::active(data).ok_or("No speech model is installed yet. Open Voice and Ask in Tools.")?;
     if id == "whisper" {
-        return whisper(data, samples, lang);
+        // The helper is a fresh process each time; one quick retry covers a start that went wrong.
+        return whisper(data, samples, lang).or_else(|e| {
+            eprintln!("whisper, trying once more: {e}");
+            whisper(data, samples, lang)
+        });
     }
     let mut slot = LOADED.lock().map_err(|_| "speech model busy")?;
     if slot.as_ref().map(|(i, _)| i != &id).unwrap_or(true) {

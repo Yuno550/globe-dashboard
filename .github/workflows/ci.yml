@@ -433,7 +433,11 @@ jobs:
             wait_model voice $id
             curl -sf -X POST -H "$H" "$U/api/voice/use?id=$id"
             for clip in say kokoro; do
-              curl -sf -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @$clip.f32 "$U/api/voice/stt?lang=en" | tee heard.json; echo
+              for try in 1 2; do
+                code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @$clip.f32 "$U/api/voice/stt?lang=en")
+                echo "stt $id $clip try $try -> $code $(cat heard.json)"
+                [ "$code" = 200 ] && break; sleep 3
+              done
               # espeak's robot voice is hard to hear, so for that clip the check is that the
               # model gave words back. Kokoro's voice is clear, so there it has to catch "Tokyo".
               CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); assert t.strip(), "no words"; assert ok or c=="say", "missed Tokyo in a clear clip"' || { tail -20 server.log; exit 1; }
