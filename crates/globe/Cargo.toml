@@ -1,0 +1,31 @@
+[package]
+name = "globe"
+description = "The globe page itself, in Rust compiled to WebAssembly: Earth, pins, labels and the HUD."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+globe_core = { path = "../core" }
+serde_json = "1"
+wasm-bindgen = "=0.2.100"
+wasm-bindgen-futures = "=0.4.50"
+js-sys = "=0.3.77"
+
+[dependencies.web-sys]
+version = "=0.3.77"
+features = [
+  "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlImageElement", "HtmlInputElement",
+  "HtmlAnchorElement", "Node", "NodeList", "DomTokenList", "CssStyleDeclaration", "DomRect", "EventTarget", "Event",
+  "MouseEvent", "PointerEvent", "WheelEvent", "KeyboardEvent", "FocusEvent", "CanvasRenderingContext2d", "TextMetrics",
+  "WebGl2RenderingContext", "WebGlProgram", "WebGlShader", "WebGlBuffer", "WebGlTexture", "WebGlUniformLocation",
+  "WebGlVertexArrayObject", "Performance", "Location", "History", "Storage", "Headers", "Request", "RequestInit",
+  "RequestMode", "RequestCredentials", "Response", "Navigator", "Clipboard", "console", "Url",
+  "AudioContext", "BaseAudioContext", "AudioNode", "AudioParam", "AudioDestinationNode", "AudioScheduledSourceNode",
+  "OscillatorNode", "OscillatorType", "GainNode", "File", "FileList", "Blob", "ImageData",
+  "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "MediaStreamAudioSourceNode",
+  "ScriptProcessorNode", "AudioProcessingEvent", "AudioBuffer", "AudioBufferSourceNode", "SpeechSynthesis", "SpeechSynthesisUtterance",
+]

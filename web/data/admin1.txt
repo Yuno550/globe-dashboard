@@ -1,0 +1,3363 @@
+Kalimantan Timur|Indonesia|1.29|116.35|2
+Ladakh|India|34.03|77.48|2
+Xinjiang|China|41.12|85.43|2
+Xizang|China|31.45|88.41|2
+Arunachal Pradesh|India|28.41|94.47|2
+Northern Cape|South Africa|-29.74|21.00|2
+Rio Grande do Sul|Brazil|-29.73|-53.66|2
+Inner Mongol|China|41.59|111.62|2
+Gansu|China|38.74|100.73|2
+Karachay-Cherkess|Russia|43.71|41.69|2
+Kabardin-Balkar|Russia|43.38|43.40|2
+North Ossetia|Russia|43.00|44.17|2
+Ingush|Russia|43.37|44.85|2
+Chechnya|Russia|43.22|45.76|2
+Dagestan|Russia|42.36|47.14|2
+Yunnan|China|24.46|101.66|2
+Roraima|Brazil|1.94|-61.33|2
+Pará|Brazil|-4.44|-52.65|2
+Acre|Brazil|-8.93|-70.30|2
+Karelia|Russia|63.53|33.14|2
+Leningrad|Russia|59.99|32.77|2
+Amapá|Brazil|1.41|-51.68|2
+Sikkim|India|27.57|88.45|2
+West Bengal|India|23.05|87.73|2
+Assam|India|26.33|92.99|2
+Nusa Tenggara Timur|Indonesia|-8.58|120.69|2
+Kalimantan Barat|Indonesia|-0.06|111.30|2
+Uttarakhand|India|30.06|79.28|2
+Mato Grosso do Sul|Brazil|-20.68|-54.55|2
+Paraná|Brazil|-24.66|-51.32|2
+Santa Catarina|Brazil|-27.04|-51.16|2
+Buryat|Russia|52.91|109.34|2
+Tuva|Russia|51.61|93.99|2
+Heilongjiang|China|46.85|127.97|2
+Amur|Russia|52.92|128.35|2
+Yevrey|Russia|48.64|132.76|2
+Primor'ye|Russia|44.86|134.59|2
+Jilin|China|43.30|126.47|2
+Liaoning|China|41.39|123.07|2
+Nagaland|India|26.11|94.57|2
+Manipur|India|24.74|93.85|2
+Mizoram|India|23.20|92.84|2
+KwaZulu-Natal|South Africa|-28.75|30.82|2
+Free State|South Africa|-28.58|26.49|2
+Eastern Cape|South Africa|-32.06|26.64|2
+Limpopo|South Africa|-23.59|29.13|2
+North West|South Africa|-26.40|25.74|2
+Guangxi|China|23.75|108.76|2
+Tripura|India|23.85|91.70|2
+Sylhet|Bangladesh|24.65|91.70|2
+Meghalaya|India|25.48|91.30|2
+Washington|United States of America|47.49|-120.36|2
+British Columbia|Canada|54.69|-124.66|2
+Idaho|United States of America|43.78|-114.13|2
+Montana|United States of America|47.00|-110.04|2
+Alberta|Canada|55.28|-115.00|2
+Saskatchewan|Canada|54.50|-105.68|2
+North Dakota|United States of America|47.47|-100.30|2
+Manitoba|Canada|54.85|-97.38|2
+Minnesota|United States of America|46.06|-93.36|2
+Ontario|Canada|50.52|-84.79|2
+Michigan|United States of America|43.43|-84.95|2
+Ohio|United States of America|40.09|-82.67|2
+Pennsylvania|United States of America|40.86|-77.61|2
+New York|United States of America|43.20|-75.32|2
+Québec|Canada|52.26|-73.72|2
+Vermont|United States of America|44.09|-72.73|2
+New Hampshire|United States of America|43.60|-71.63|2
+Maine|United States of America|45.15|-69.20|2
+New Brunswick|Canada|46.58|-66.46|2
+Arizona|United States of America|34.30|-111.94|2
+California|United States of America|36.75|-119.59|2
+New Mexico|United States of America|34.50|-106.02|2
+Texas|United States of America|31.13|-98.76|2
+Amazonas|Brazil|-4.22|-63.79|2
+Rondônia|Brazil|-10.97|-63.14|2
+Mato Grosso|Brazil|-13.39|-55.92|2
+Papua|Indonesia|-4.11|138.69|2
+Altay|Russia|52.43|82.87|2
+Mpumalanga|South Africa|-25.99|30.14|2
+Punjab|India|31.02|75.38|2
+Rajasthan|India|26.75|73.86|2
+Gujarat|India|22.75|71.30|2
+Alaska|United States of America|65.36|-151.60|2
+Yukon|Canada|63.61|-135.70|2
+Guangdong|China|23.79|113.72|2
+Himachal Pradesh|India|31.68|77.29|2
+Jammu and Kashmir|India|33.97|76.64|2
+Bihar|India|25.69|85.81|2
+Uttar Pradesh|India|26.72|81.00|2
+Maranhão|Brazil|-5.02|-45.39|2
+Piauí|Brazil|-8.09|-43.20|2
+Ceará|Brazil|-5.38|-39.34|2
+Rio Grande do Norte|Brazil|-5.66|-36.55|2
+Paraíba|Brazil|-7.34|-36.27|2
+Pernambuco|Brazil|-8.47|-37.30|2
+Alagoas|Brazil|-9.77|-36.69|2
+Sergipe|Brazil|-10.59|-37.38|2
+Bahia|Brazil|-12.37|-41.80|2
+Espírito Santo|Brazil|-19.69|-40.54|2
+Rio de Janeiro|Brazil|-22.40|-43.12|2
+São Paulo|Brazil|-22.23|-48.52|2
+Western Australia|Australia|-25.85|121.65|2
+Northern Territory|Australia|-20.10|133.78|2
+South Australia|Australia|-29.65|135.78|2
+Queensland|Australia|-23.14|144.78|2
+New South Wales|Australia|-32.48|146.78|2
+Jervis Bay Territory|Australia|-35.15|150.69|2
+Victoria|Australia|-37.01|144.75|2
+Western Cape|South Africa|-33.50|20.97|2
+Jawa Timur|Indonesia|-7.88|112.62|2
+Maluku|Indonesia|-8.25|128.16|2
+Nusa Tenggara Barat|Indonesia|-8.57|116.29|2
+Sulawesi Selatan|Indonesia|-3.74|119.99|2
+Jawa Tengah|Indonesia|-7.29|109.90|2
+Jawa Barat|Indonesia|-6.91|107.64|2
+Banten|Indonesia|-6.26|106.17|2
+Sulawesi Tenggara|Indonesia|-4.07|122.12|2
+Papua Barat|Indonesia|-1.33|132.82|2
+Sulawesi Tengah|Indonesia|-1.30|120.15|2
+Maluku Utara|Indonesia|-2.29|125.98|2
+Kepulauan Riau|Indonesia|-0.14|104.60|2
+Riau|Indonesia|0.40|101.75|2
+Sulawesi Utara|Indonesia|0.85|124.45|2
+Sulawesi Barat|Indonesia|-2.70|119.32|2
+Sumatera Selatan|Indonesia|-3.38|104.07|2
+Lampung|Indonesia|-4.92|105.06|2
+Sumatera Barat|Indonesia|-0.64|100.61|2
+Sumatera Utara|Indonesia|2.36|99.22|2
+Kalimantan Tengah|Indonesia|-1.84|113.29|2
+Kalimantan Selatan|Indonesia|-3.01|115.45|2
+Andhra Pradesh|India|16.49|79.21|2
+Hainan|China|19.19|109.83|2
+Fujian|China|26.41|118.18|2
+Louisiana|United States of America|30.53|-92.00|2
+Mississippi|United States of America|32.87|-89.72|2
+Alabama|United States of America|32.86|-86.72|2
+Florida|United States of America|28.16|-81.62|2
+Georgia|United States of America|32.85|-83.41|2
+South Carolina|United States of America|33.86|-80.65|2
+North Carolina|United States of America|35.62|-78.87|2
+Virginia|United States of America|37.74|-78.24|2
+Maryland|United States of America|39.39|-77.05|2
+Delaware|United States of America|38.87|-75.41|2
+New Jersey|United States of America|40.04|-74.47|2
+Connecticut|United States of America|41.65|-72.76|2
+Rhode Island|United States of America|41.62|-71.51|2
+Massachusetts|United States of America|42.37|-72.00|2
+Zhejiang|China|29.11|119.97|2
+Kagoshima|Japan|29.46|129.60|2
+Jiangsu|China|32.98|119.94|2
+Nagasaki|Japan|32.67|128.75|2
+Oregon|United States of America|43.83|-120.39|2
+Nunavut|Canada|64.39|-97.14|2
+Newfoundland and Labrador|Canada|48.66|-56.22|2
+Nova Scotia|Canada|45.23|-62.81|2
+Odisha|India|20.62|84.43|2
+Shandong|China|36.33|118.11|2
+Hebei|China|38.52|115.31|2
+Maga Buryatdan|Russia|62.63|153.80|2
+Maharashtra|India|19.47|75.46|2
+Goa|India|15.31|74.00|2
+Karnataka|India|14.37|75.67|2
+Kerala|India|10.37|76.52|2
+Puducherry|India|10.92|79.78|2
+Tamil Nadu|India|11.02|78.27|2
+Sakhalin|Russia|47.35|152.47|2
+Chukchi Autonomous Okrug|Russia|66.75|170.52|2
+Yamal-Nenets|Russia|65.41|75.19|2
+Nenets|Russia|67.83|56.29|2
+Northwest Territories|Canada|64.08|-119.94|2
+Sakha (Yakutia)|Russia|65.60|130.99|2
+Lakshadweep|India|11.22|72.78|2
+Andaman and Nicobar|India|6.84|93.79|2
+Kalmyk|Russia|46.52|45.47|2
+Tasmania|Australia|-42.14|146.60|2
+Bali|Indonesia|-8.34|115.18|2
+Hawaii|United States of America|21.49|-158.00|2
+Okinawa|Japan|24.33|123.80|2
+Kamchatka|Russia|56.53|160.19|2
+Bangka-Belitung|Indonesia|-2.96|106.82|2
+Prince Edward Island|Canada|46.34|-63.39|2
+Jharkhand|India|23.52|85.06|2
+Madhya Pradesh|India|22.94|78.42|2
+Utah|United States of America|39.50|-111.54|2
+Wyoming|United States of America|43.00|-107.55|2
+Nevada|United States of America|39.43|-117.02|2
+Colorado|United States of America|39.00|-105.54|2
+South Dakota|United States of America|44.47|-100.25|2
+Nebraska|United States of America|41.50|-99.69|2
+Kansas|United States of America|38.50|-98.33|2
+Oklahoma|United States of America|35.45|-97.13|2
+Iowa|United States of America|42.04|-93.39|2
+Missouri|United States of America|38.55|-92.45|2
+Gauteng|South Africa|-26.17|28.21|2
+Gunma|Japan|36.56|139.03|2
+Sichuan|China|30.54|102.38|2
+Chongqing|China|30.02|107.73|2
+Guizhou|China|26.80|106.56|2
+Hunan|China|27.67|111.71|2
+Ningxia|China|37.18|106.04|2
+Shaanxi|China|33.77|108.36|2
+Qinghai|China|35.27|96.24|2
+Shanxi|China|37.76|112.39|2
+Jiangxi|China|27.64|116.02|2
+Henan|China|33.91|113.48|2
+Hubei|China|30.99|112.26|2
+Anhui|China|31.95|117.25|2
+Goiás|Brazil|-15.86|-49.58|2
+Minas Gerais|Brazil|-18.59|-44.48|2
+Tocantins|Brazil|-10.22|-48.25|2
+Bashkortostan|Russia|54.21|56.56|2
+Khanty-Mansiy|Russia|61.43|71.38|2
+Tatarstan|Russia|55.37|50.74|2
+Khakass|Russia|53.36|89.84|2
+Mordovia|Russia|54.12|44.46|2
+Nizhegorod|Russia|56.14|44.78|2
+Chuvash|Russia|55.49|47.17|2
+Moskovskaya|Russia|55.15|38.67|2
+Mariy-El|Russia|56.54|47.91|2
+Udmurt|Russia|57.34|52.80|2
+Komi|Russia|64.12|55.82|2
+Adygey|Russia|44.47|40.13|2
+Chhattisgarh|India|21.80|82.31|2
+Haryana|India|29.10|76.27|2
+Telangana|India|17.43|78.47|2
+Wisconsin|United States of America|44.37|-89.58|2
+Illinois|United States of America|39.95|-89.20|2
+Kentucky|United States of America|37.40|-85.57|2
+Arkansas|United States of America|34.76|-92.14|2
+Tennessee|United States of America|35.75|-86.34|2
+West Virginia|United States of America|38.64|-80.71|2
+Indiana|United States of America|39.89|-86.14|2
+Entre Ríos|Argentina|-32.03|-59.28|3
+Tarapacá|Chile|-20.24|-69.37|3
+Jujuy|Argentina|-23.18|-65.71|3
+Southern Nations, Nationalities and Peoples|Ethiopia|6.21|36.45|3
+Eastern Equatoria|S. Sudan|4.80|33.54|3
+Somali|Ethiopia|7.09|43.53|3
+Sachsen|Germany|51.01|13.46|3
+Bayern|Germany|49.01|11.40|3
+Rheinland-Pfalz|Germany|49.87|7.37|3
+Saarland|Germany|49.40|6.87|3
+Nord|France|50.40|3.23|3
+Ardennes|France|49.54|4.62|3
+Aisne|France|49.57|3.52|3
+Meuse|France|48.95|5.51|3
+Meurthe-et-Moselle|France|48.71|6.28|3
+Moselle|France|49.08|6.52|3
+Schleswig-Holstein|Germany|54.13|9.85|3
+Central Darfur|Sudan|12.20|23.35|3
+Southern Darfur|Sudan|11.37|24.60|3
+Western Bahr el Ghazal|S. Sudan|7.31|26.38|3
+Western Equatoria|S. Sudan|5.41|28.62|3
+Central Equatoria|S. Sudan|4.68|31.29|3
+Afar|Ethiopia|12.12|41.02|3
+Aoste|Italy|45.71|7.35|3
+Verbano-Cusio-Ossola|Italy|46.07|8.34|3
+Varese|Italy|45.79|8.76|3
+Como|Italy|45.94|9.16|3
+Sondrio|Italy|46.20|9.81|3
+Bozen|Italy|46.71|11.44|3
+Niedersachsen|Germany|52.77|8.86|3
+Nordrhein-Westfalen|Germany|51.61|7.66|3
+Imperia|Italy|44.01|7.82|3
+Alpes-Maritimes|France|43.87|7.19|3
+Cuneo|Italy|44.49|7.63|3
+Alpes-de-Haute-Provence|France|44.05|6.25|3
+Hautes-Alpes|France|44.67|6.38|3
+Turin|Italy|45.16|7.47|3
+Savoie|France|45.48|6.47|3
+Haute-Savoie|France|46.05|6.52|3
+Kebbi|Nigeria|11.77|4.07|3
+Niger|Nigeria|9.96|5.45|3
+Kwara|Nigeria|8.80|4.47|3
+Ogun|Nigeria|7.02|3.29|3
+Oyo|Nigeria|8.19|3.62|3
+Northern Areas|Pakistan|35.79|74.98|3
+Rimini|Italy|44.00|12.56|3
+Pesaro e Urbino|Italy|43.70|12.64|3
+Borno|Nigeria|12.00|13.15|3
+Belluno|Italy|46.32|12.14|3
+Udine|Italy|46.08|13.20|3
+Gorizia|Italy|45.86|13.49|3
+Trieste|Italy|45.69|13.78|3
+Pyrénées-Atlantiques|France|43.26|-0.75|3
+Navarra|Spain|42.75|-1.64|3
+Gipuzkoa|Spain|43.15|-2.22|3
+Huesca|Spain|42.19|-0.01|3
+Haute-Garonne|France|43.55|1.42|3
+Lérida|Spain|42.01|1.12|3
+Hautes-Pyrénées|France|43.06|0.14|3
+Ariège|France|42.90|1.54|3
+Pyrénées-Orientales|France|42.57|2.55|3
+Gerona|Spain|42.08|2.79|3
+Misiones|Argentina|-27.13|-54.84|3
+Chaco|Argentina|-26.51|-60.88|3
+Baden-Württemberg|Germany|48.59|9.00|3
+Bas-Rhin|France|48.62|7.57|3
+Haute-Rhin|France|47.89|7.25|3
+Territoire de Belfort|France|47.66|6.94|3
+Doubs|France|47.16|6.32|3
+Ain|France|46.08|5.38|3
+Jura|France|46.73|5.73|3
+Badajoz|Spain|38.57|-6.27|3
+Brandenburg|Germany|52.82|12.92|3
+Mecklenburg-Vorpommern|Germany|53.75|12.56|3
+Amhara|Ethiopia|11.70|37.72|3
+Gedarif|Sudan|14.03|35.04|3
+Tigray|Ethiopia|14.10|38.22|3
+Benshangul-Gumaz|Ethiopia|10.54|35.60|3
+Blue Nile|Sudan|11.17|34.12|3
+Sennar|Sudan|13.21|34.25|3
+Gambela Peoples|Ethiopia|7.87|34.18|3
+Upper Nile|S. Sudan|10.36|32.53|3
+Oromiya|Ethiopia|7.56|40.22|3
+Jonglei|S. Sudan|7.25|32.58|3
+Adamawa|Nigeria|9.48|12.58|3
+Taraba|Nigeria|7.94|10.54|3
+Benue|Nigeria|7.49|8.71|3
+Cross River|Nigeria|5.94|8.68|3
+Zamfara|Nigeria|12.01|6.13|3
+Yobe|Nigeria|12.32|11.59|3
+Jigawa|Nigeria|12.07|9.36|3
+Cádiz|Spain|36.48|-5.82|3
+Atacama|Chile|-27.45|-69.91|3
+Coquimbo|Chile|-30.58|-70.77|3
+Valparaíso|Chile|-32.49|-70.94|3
+Maule|Chile|-35.61|-71.58|3
+Libertador General Bernardo O'Higgins|Chile|-34.53|-71.08|3
+Neuquén|Argentina|-38.36|-69.98|3
+Ñuble|Chile|-36.62|-72.07|3
+La Araucanía|Chile|-38.74|-72.38|3
+Bío-Bío|Chile|-36.98|-72.35|3
+Los Ríos|Chile|-40.12|-72.68|3
+Chubut|Argentina|-44.00|-67.86|3
+Los Lagos|Chile|-41.06|-72.90|3
+Río Negro|Argentina|-40.13|-67.36|3
+Aisén del General Carlos Ibáñez del Campo|Chile|-46.87|-73.39|3
+Santa Cruz|Argentina|-49.04|-69.66|3
+Magallanes y Antártica Chilena|Chile|-53.47|-71.40|3
+Tierra del Fuego|Argentina|-54.39|-67.53|3
+K.P.|Pakistan|34.94|72.64|3
+F.A.T.A.|Pakistan|32.61|69.90|3
+Baluchistan|Pakistan|27.52|65.55|3
+Northern|Sudan|19.32|28.83|3
+River Nile|Sudan|17.56|33.76|3
+North Darfur|Sudan|16.46|25.51|3
+Western Darfur|Sudan|14.21|23.09|3
+Red Sea|Sudan|19.53|35.89|3
+Kassala|Sudan|15.63|35.60|3
+Punjab|Pakistan|31.36|72.34|3
+Sind|Pakistan|26.37|68.87|3
+White Nile|Sudan|13.60|32.36|3
+South Kordufan|Sudan|11.45|29.83|3
+Unity|S. Sudan|9.00|29.89|3
+Northern Bahr el Ghazal|S. Sudan|8.90|27.54|3
+Eastern Darfur|Sudan|11.03|26.53|3
+Azad Kashmir|Pakistan|33.87|73.80|3
+Orense|Spain|42.16|-7.59|3
+Cáceres|Spain|39.73|-6.08|3
+Salamanca|Spain|40.83|-5.99|3
+Zamora|Spain|41.68|-5.84|3
+Pontevedra|Spain|42.53|-8.50|3
+Huelva|Spain|37.62|-6.90|3
+Buenos Aires|Argentina|-36.67|-60.11|3
+Ciudad de Buenos Aires|Argentina|-34.62|-58.45|3
+Ondo|Nigeria|7.14|5.19|3
+Delta|Nigeria|5.44|5.88|3
+Bayelsa|Nigeria|4.74|5.97|3
+Rivers|Nigeria|5.00|6.82|3
+Akwa Ibom|Nigeria|4.90|7.91|3
+Venezia|Italy|45.46|12.16|3
+Padova|Italy|45.36|11.84|3
+Rovigo|Italy|45.05|11.87|3
+Ferrara|Italy|44.77|11.93|3
+Ravenna|Italy|44.42|12.09|3
+Forlì-Cesena|Italy|44.06|12.08|3
+Ancona|Italy|43.54|13.11|3
+Macerata|Italy|43.19|13.22|3
+Fermo|Italy|43.12|13.63|3
+Ascoli Piceno|Italy|42.91|13.59|3
+Teramo|Italy|42.67|13.73|3
+Pescara|Italy|42.31|13.89|3
+Chieti|Italy|42.10|14.40|3
+Campobasso|Italy|41.64|14.74|3
+Foggia|Italy|41.55|15.51|3
+Barletta-Andria Trani|Italy|41.16|16.14|3
+Bari|Italy|40.93|16.77|3
+Brindisi|Italy|40.62|17.71|3
+Lecce|Italy|40.17|18.21|3
+Taranto|Italy|40.61|17.11|3
+Matera|Italy|40.45|16.49|3
+Cosenza|Italy|39.56|16.31|3
+Crotene|Italy|39.16|16.95|3
+Catanzaro|Italy|38.88|16.47|3
+Reggio Calabria|Italy|38.24|16.02|3
+Vibo Valentia|Italy|38.64|16.19|3
+Potenza|Italy|40.33|15.94|3
+Salerno|Italy|40.44|15.22|3
+Napoli|Italy|40.88|14.42|3
+Caserta|Italy|41.22|14.14|3
+Latina|Italy|41.38|13.09|3
+Roma|Italy|41.97|12.73|3
+Viterbo|Italy|42.43|11.97|3
+Grosseto|Italy|42.82|11.20|3
+Livorno|Italy|43.06|10.62|3
+Pisa|Italy|43.55|10.68|3
+Lucca|Italy|43.99|10.45|3
+Massa-Carrara|Italy|44.23|10.03|3
+La Spezia|Italy|44.21|9.69|3
+Genova|Italy|44.47|9.15|3
+Savona|Italy|44.29|8.29|3
+Var|France|43.41|6.27|3
+Bouches-du-Rhône|France|43.53|5.40|3
+Gard|France|43.99|4.19|3
+Hérault|France|43.55|3.27|3
+Aude|France|43.10|2.48|3
+Barcelona|Spain|41.66|2.01|3
+Tarragona|Spain|41.15|0.87|3
+Almería|Spain|37.16|-2.22|3
+Granada|Spain|37.27|-3.24|3
+Málaga|Spain|36.84|-4.69|3
+Sevilla|Spain|37.44|-5.74|3
+La Coruña|Spain|43.10|-8.40|3
+Lugo|Spain|42.95|-7.44|3
+Asturias|Spain|43.33|-5.84|3
+Cantabria|Spain|43.22|-4.02|3
+Bizkaia|Spain|43.24|-2.80|3
+Landes|France|43.96|-0.79|3
+Gironde|France|44.73|-0.52|3
+Charente-Maritime|France|45.84|-0.71|3
+Vendée|France|46.69|-1.32|3
+Loire-Atlantique|France|47.36|-1.60|3
+Morbihan|France|47.87|-2.89|3
+Finistère|France|48.33|-3.93|3
+Côtes-d'Armor|France|48.44|-2.93|3
+Ille-et-Vilaine|France|48.14|-1.66|3
+Manche|France|49.16|-1.35|3
+Calvados|France|49.06|-0.29|3
+Eure|France|49.04|0.93|3
+Seine-Maritime|France|49.59|1.15|3
+Somme|France|49.88|2.36|3
+Pas-de-Calais|France|50.47|2.36|3
+Trapani|Italy|37.85|12.70|3
+Messina|Italy|38.05|14.91|3
+Palermo|Italy|37.89|13.56|3
+Agrigento|Italy|37.45|13.49|3
+Caltanissetta|Italy|37.22|14.16|3
+Ragusa|Italy|36.91|14.65|3
+Siracusa|Italy|37.09|15.05|3
+Catania|Italy|37.59|14.97|3
+Baleares|Spain|39.62|2.99|3
+Carbonia-Iglesias|Italy|39.24|8.58|3
+Sassari|Italy|40.64|8.68|3
+Nuoro|Italy|40.33|9.40|3
+Olbia-Tempio|Italy|40.93|9.29|3
+Oristrano|Italy|40.00|8.73|3
+Medio Campidano|Italy|39.51|8.73|3
+Cagliari|Italy|39.45|9.26|3
+Ogliastra|Italy|39.89|9.52|3
+Haute-Corse|France|42.40|9.23|3
+Corse-du-Sud|France|41.84|9.02|3
+Cocos (Keeling) Islands|Indian Ocean Territories|-12.19|96.91|3
+Lord Howe Island|Australia|-31.59|159.08|3
+Christmas Island|Indian Ocean Territories|-10.49|105.65|3
+Gezira|Sudan|14.68|33.34|3
+North Kordufan|Sudan|14.53|29.61|3
+Lakes|S. Sudan|6.88|30.14|3
+Warrap|S. Sudan|7.86|28.70|3
+Zaragoza|Spain|41.58|-1.05|3
+La Rioja|Spain|42.32|-2.40|3
+Álava|Spain|42.89|-2.70|3
+Albacete|Spain|38.83|-1.94|3
+Teruel|Spain|40.62|-0.81|3
+Cuenca|Spain|39.91|-2.15|3
+Toledo|Spain|39.74|-3.95|3
+León|Spain|42.60|-5.76|3
+Soria|Spain|41.65|-2.56|3
+Burgos|Spain|42.35|-3.61|3
+Ávila|Spain|40.56|-4.88|3
+F.C.T.|Pakistan|33.70|73.06|3
+Hessen|Germany|50.61|8.96|3
+Thüringen|Germany|50.91|11.10|3
+Sachsen-Anhalt|Germany|51.93|11.68|3
+Tucumán|Argentina|-26.97|-65.34|3
+La Pampa|Argentina|-37.39|-65.84|3
+Córdoba|Argentina|-32.33|-63.75|3
+Abia|Nigeria|5.57|7.56|3
+Ebonyi|Nigeria|6.33|7.98|3
+Anambra|Nigeria|6.31|6.98|3
+Edo|Nigeria|6.52|5.85|3
+Plateau|Nigeria|8.95|9.61|3
+Nassarawa|Nigeria|8.50|8.28|3
+Gombe|Nigeria|10.43|11.24|3
+Kogi|Nigeria|7.78|6.61|3
+Osun|Nigeria|7.48|4.55|3
+Imo|Nigeria|5.55|7.02|3
+Federal Capital Territory|Nigeria|8.79|7.19|3
+Harari People|Ethiopia|9.29|42.17|3
+Enna|Italy|37.66|14.45|3
+Benevento|Italy|41.23|14.77|3
+Asti|Italy|44.92|8.17|3
+Bergamo|Italy|45.81|9.77|3
+Brescia|Italy|45.63|10.36|3
+Cremona|Italy|45.23|10.00|3
+Mantova|Italy|45.14|10.74|3
+Milano|Italy|45.44|9.12|3
+Lecco|Italy|45.76|9.37|3
+Monza e Brianza|Italy|45.63|9.28|3
+Lodi|Italy|45.25|9.55|3
+Siena|Italy|43.22|11.42|3
+Arezzo|Italy|43.53|11.78|3
+Firenze|Italy|43.73|11.32|3
+Vercelli|Italy|45.84|8.16|3
+Pavia|Italy|45.14|9.26|3
+Rieti|Italy|42.34|12.94|3
+Novara|Italy|45.59|8.54|3
+Alessandria|Italy|44.81|8.75|3
+Trento|Italy|46.04|10.99|3
+Vicenza|Italy|45.71|11.48|3
+Verona|Italy|45.45|11.04|3
+Treviso|Italy|45.81|12.23|3
+Piacenza|Italy|44.87|9.58|3
+Parma|Italy|44.64|10.04|3
+Reggio Emilia|Italy|44.67|10.62|3
+Modena|Italy|44.43|10.85|3
+Bologna|Italy|44.39|11.41|3
+Pistoia|Italy|43.95|10.86|3
+Terni|Italy|42.58|12.49|3
+Perugia|Italy|43.10|12.49|3
+Frosinone|Italy|41.61|13.56|3
+Avellino|Italy|40.94|15.10|3
+L'Aquila|Italy|42.06|13.60|3
+Pordenone|Italy|46.21|12.70|3
+Isernia|Italy|41.65|14.24|3
+Biella|Italy|45.59|8.09|3
+Prato|Italy|43.90|11.08|3
+Gers|France|43.68|0.54|3
+Haute-Vienne|France|45.85|1.22|3
+Corrèze|France|45.35|1.90|3
+Tarn-et-Garonne|France|44.07|1.23|3
+Tarn|France|43.80|2.14|3
+Isère|France|45.25|5.42|3
+Drôme|France|44.74|5.13|3
+Aveyron|France|44.29|2.66|3
+Lot|France|44.63|1.61|3
+Indre-et-Loire|France|47.29|0.71|3
+Indre|France|46.80|1.62|3
+Loir-et-Cher|France|47.55|1.59|3
+Creuse|France|46.07|2.04|3
+Mayenne|France|48.16|-0.64|3
+Sarthe|France|47.97|0.17|3
+Vaucluse|France|44.00|5.22|3
+Haute-Marne|France|48.16|5.24|3
+Marne|France|49.02|4.26|3
+Dordogne|France|45.16|0.78|3
+Rhône|France|45.84|4.65|3
+Vosges|France|48.24|6.67|3
+Ardèche|France|44.80|4.50|3
+Loire|France|45.71|4.16|3
+Puy-de-Dôme|France|45.81|3.27|3
+Allier|France|46.41|3.19|3
+Loiret|France|47.90|2.19|3
+Maine-et-Loire|France|47.38|-0.53|3
+Aube|France|48.31|4.16|3
+Paris|France|48.86|2.34|3
+Hauts-de-Seine|France|48.86|2.20|3
+Seine-Saint-Denis|France|48.93|2.52|3
+Val-d'Oise|France|49.08|2.23|3
+Yvelines|France|48.82|1.90|3
+Charente|France|45.70|0.15|3
+Cher|France|47.14|2.52|3
+Eure-et-Loir|France|48.36|1.37|3
+Haute-Loire|France|45.13|3.72|3
+Cantal|France|45.16|2.75|3
+Lot-et-Garonne|France|44.38|0.45|3
+Lozère|France|44.49|3.55|3
+Nièvre|France|47.15|3.57|3
+Côte-d'Or|France|47.40|4.77|3
+Oise|France|49.40|2.64|3
+Orne|France|48.65|0.06|3
+Haute-Saône|France|47.70|6.17|3
+Saône-et-Loire|France|46.68|4.51|3
+Deux-Sèvres|France|46.57|-0.30|3
+Vienne|France|46.53|0.41|3
+Yonne|France|47.77|3.64|3
+Essonne|France|48.56|2.30|3
+Seien-et-Marne|France|48.55|2.84|3
+Val-de-Marne|France|48.78|2.52|3
+Palencia|Spain|42.34|-4.60|3
+Ciudad Real|Spain|38.89|-3.75|3
+Córdoba|Spain|37.97|-4.75|3
+Guadalajara|Spain|40.84|-2.53|3
+Jaén|Spain|37.98|-3.44|3
+Segovia|Spain|41.21|-4.05|3
+Valladolid|Spain|41.57|-4.83|3
+Potosí|Bolivia|-20.90|-66.77|4
+Rift Valley|Kenya|1.16|36.02|4
+Karas|Namibia|-27.03|17.49|4
+Ferghana|Uzbekistan|39.93|71.73|4
+East Kazakhstan|Kazakhstan|48.34|81.98|4
+Dornod|Mongolia|48.78|114.26|4
+Hovd|Mongolia|46.80|92.46|4
+Sühbaatar|Mongolia|46.18|113.90|4
+Dornogovi|Mongolia|44.41|109.83|4
+Govi-Altay|Mongolia|45.46|95.78|4
+Ömnögovi|Mongolia|43.46|103.76|4
+Zhambyl|Kazakhstan|44.32|72.49|4
+South Kazakhstan|Kazakhstan|42.72|68.75|4
+Madre de Dios|Peru|-11.87|-70.68|4
+Ghadamis|Libya|30.33|10.62|4
+An Nuqat al Khams|Libya|32.67|12.01|4
+Muchinga|Zambia|-11.37|32.02|4
+Eastern|Zambia|-13.76|31.83|4
+West Azarbaijan|Iran|36.67|45.67|4
+Northern|Zambia|-9.80|30.75|4
+Ash Sharqiyah|Saudi Arabia|22.99|50.17|4
+North-West|Botswana|-19.61|23.47|4
+Central|Botswana|-21.88|26.61|4
+North-East|Botswana|-20.94|27.45|4
+Lac|Chad|13.43|14.67|4
+Timbuktu|Mali|19.91|-3.29|4
+East Azarbaijan|Iran|37.85|46.77|4
+Gilan|Iran|37.05|49.52|4
+Hövsgöl|Mongolia|50.15|99.82|4
+Bulgan|Mongolia|49.00|103.20|4
+Uvs|Mongolia|49.69|92.84|4
+Selenge|Mongolia|48.85|106.46|4
+Dzavhan|Mongolia|48.62|96.17|4
+Hentiy|Mongolia|47.71|110.54|4
+Sirdaryo|Uzbekistan|39.95|68.80|4
+Jizzakh|Uzbekistan|40.39|67.66|4
+Samarkand|Uzbekistan|39.99|66.31|4
+Kashkadarya|Uzbekistan|38.78|66.02|4
+Surkhandarya|Uzbekistan|37.98|67.43|4
+Chardzhou|Turkmenistan|38.64|63.45|4
+Ahal|Turkmenistan|38.81|59.08|4
+Kordestan|Iran|35.58|46.86|4
+Khuzestan|Iran|31.35|48.76|4
+Kgatleng|Botswana|-24.20|26.43|4
+South-East|Botswana|-24.99|25.74|4
+Southern|Botswana|-25.00|24.37|4
+Kgalagadi|Botswana|-24.84|22.24|4
+Southern|Zambia|-16.69|26.96|4
+Sila|Chad|12.23|21.13|4
+Salamat|Chad|10.58|20.61|4
+Moyen-Chari|Chad|9.09|18.48|4
+Mandoul|Chad|8.68|17.55|4
+Logone Oriental|Chad|8.13|16.23|4
+Hadjer-Lamis|Chad|12.77|15.82|4
+Chari-Baguirmi|Chad|11.47|16.21|4
+Ville de N'Djamena|Chad|12.14|15.06|4
+Mayo-Kebbi Est|Chad|9.72|15.44|4
+Mayo-Kebbi Ouest|Chad|9.26|14.74|4
+Ségou|Mali|13.59|-5.52|4
+Cabo Delgado|Mozambique|-12.51|39.31|4
+Niassa|Mozambique|-13.49|36.42|4
+Sonora|Mexico|29.53|-110.48|4
+Baja California|Mexico|30.34|-115.21|4
+Coahuila|Mexico|27.45|-101.89|4
+Tamaulipas|Mexico|24.08|-98.52|4
+Nuevo León|Mexico|25.62|-99.83|4
+Quintana Roo|Mexico|19.39|-88.34|4
+Tabasco|Mexico|18.13|-92.83|4
+Chiapas|Mexico|16.53|-92.58|4
+Loreto|Peru|-4.27|-73.89|4
+Amazonas|Peru|-5.05|-77.97|4
+Chuquisaca|Bolivia|-20.08|-63.95|4
+Ucayali|Peru|-10.00|-73.25|4
+Pando|Bolivia|-11.27|-67.43|4
+El Beni|Bolivia|-14.04|-64.58|4
+Puno|Peru|-15.17|-69.98|4
+Balkan|Turkmenistan|39.72|55.26|4
+Mangghystau|Kazakhstan|44.04|53.85|4
+Karakalpakstan|Uzbekistan|43.85|59.22|4
+Tashauz|Turkmenistan|41.40|58.77|4
+Khorezm|Uzbekistan|41.25|61.25|4
+North Khorasan|Iran|37.58|57.05|4
+Golestan|Iran|37.31|55.00|4
+Razavi Khorasan|Iran|35.58|58.80|4
+South Khorasan|Iran|32.46|59.49|4
+Sistan and Baluchestan|Iran|27.43|61.05|4
+North Kazakhstan|Kazakhstan|54.45|69.07|4
+West Kazakhstan|Kazakhstan|49.89|50.51|4
+Al Hudud ash Shamaliyah|Saudi Arabia|29.23|43.31|4
+Al Jawf|Saudi Arabia|29.56|38.37|4
+`Asir|Saudi Arabia|19.35|42.95|4
+Al Kufrah|Libya|23.72|22.07|4
+Ennedi|Chad|18.13|22.10|4
+Borkou|Chad|18.82|19.48|4
+Murzuq|Libya|25.00|15.26|4
+Tibesti|Chad|21.47|16.62|4
+Tiris Zemmour|Mauritania|24.33|-8.99|4
+Kanem|Chad|15.26|15.80|4
+Eastern|Kenya|2.61|37.79|4
+North-Eastern|Kenya|1.01|40.27|4
+Kidal|Mali|19.43|1.09|4
+Ouaddaï|Chad|13.47|21.11|4
+Wadi Fira|Chad|15.05|21.56|4
+Al Butnan|Libya|30.07|24.06|4
+Coast|Kenya|-2.52|39.58|4
+Nyanza|Kenya|-0.51|34.42|4
+Brakna|Mauritania|17.08|-13.63|4
+Trarza|Mauritania|17.93|-14.61|4
+Gorgol|Mauritania|16.03|-12.86|4
+Guidimaka|Mauritania|15.34|-12.12|4
+Hodh ech Chargui|Mauritania|18.02|-7.19|4
+Hodh el Gharbi|Mauritania|16.48|-9.69|4
+Assaba|Mauritania|16.58|-11.71|4
+Western|Zambia|-15.78|23.76|4
+Cuando Cubango|Angola|-16.31|19.92|4
+Moxico|Angola|-13.28|21.00|4
+North-Western|Zambia|-12.73|24.78|4
+Kunene|Namibia|-19.88|13.98|4
+Cunene|Angola|-16.63|15.28|4
+Omusati|Namibia|-18.31|14.89|4
+Ohangwena|Namibia|-17.58|16.78|4
+Kavango|Namibia|-18.52|19.50|4
+Caprivi|Namibia|-17.85|23.12|4
+Manica|Mozambique|-20.81|33.47|4
+Gaza|Mozambique|-23.12|32.88|4
+Zaire|Angola|-6.78|13.61|4
+Lunda Norte|Angola|-8.47|19.63|4
+Lunda Sul|Angola|-10.23|20.38|4
+Hardap|Namibia|-24.51|17.22|4
+Otjozondjupa|Namibia|-20.00|18.29|4
+Omaheke|Namibia|-22.05|19.47|4
+Ash Shati'|Libya|27.87|12.84|4
+Ghat|Libya|25.92|10.43|4
+Luapula|Zambia|-11.65|29.40|4
+Copperbelt|Zambia|-13.10|27.93|4
+Central|Zambia|-14.52|28.38|4
+Zambezia|Mozambique|-16.42|37.13|4
+Western|Kenya|0.54|34.53|4
+Anosy|Madagascar|-24.22|46.29|4
+Androy|Madagascar|-24.82|45.51|4
+Atsimo-Andrefana|Madagascar|-23.31|44.40|4
+Menabe|Madagascar|-20.31|45.05|4
+Cuanza Sul|Angola|-10.92|15.05|4
+Erongo|Namibia|-22.22|15.08|4
+Sofala|Mozambique|-18.77|34.85|4
+Lima|Peru|-11.06|-77.08|4
+Áncash|Peru|-9.54|-77.66|4
+La Libertad|Peru|-8.21|-78.28|4
+Lambayeque|Peru|-6.25|-79.90|4
+Bengo|Angola|-9.00|13.91|4
+Al Marqab|Libya|32.54|14.14|4
+Tajura' wa an Nawahi al Arba|Libya|32.69|13.52|4
+Inchiri|Mauritania|20.07|-15.35|4
+Nayarit|Mexico|21.79|-104.82|4
+Baja California Sur|Mexico|25.07|-111.45|4
+Sinaloa|Mexico|25.60|-108.00|4
+Yucatán|Mexico|20.66|-88.98|4
+Jalisco|Mexico|20.30|-103.60|4
+Michoacán|Mexico|19.25|-101.94|4
+Guerrero|Mexico|17.76|-100.09|4
+Hormozgan|Iran|27.65|56.25|4
+Al Qubbah|Libya|31.82|22.58|4
+Al Jabal al Akhdar|Libya|32.01|21.72|4
+Al Marj|Libya|32.17|21.01|4
+Martinique|France|14.72|-61.06|4
+Mazandaran|Iran|36.23|52.21|4
+Al Quassim|Saudi Arabia|25.95|43.27|4
+Al Bahah|Saudi Arabia|20.16|41.42|4
+Apurímac|Peru|-14.03|-72.97|4
+San Martín|Peru|-7.31|-76.62|4
+Junín|Peru|-11.37|-74.96|4
+Central|Kenya|-0.71|36.85|4
+Barh El Gazel|Chad|14.53|16.95|4
+Tandjilé|Chad|9.67|16.50|4
+Logone Occidental|Chad|8.77|15.93|4
+Guéra|Chad|11.31|18.09|4
+Batha|Chad|14.08|18.62|4
+Kweneng|Botswana|-23.87|24.49|4
+Gaborone|Botswana|-24.62|25.92|4
+Jwaneng|Botswana|-24.58|24.73|4
+Bié|Angola|-12.80|17.49|4
+Cuanza Norte|Angola|-9.70|14.95|4
+Huíla|Angola|-14.73|14.98|4
+Khomas|Namibia|-22.71|17.12|4
+Oshana|Namibia|-18.50|15.66|4
+Oshikoto|Namibia|-18.54|17.02|4
+Darhan-Uul|Mongolia|49.36|106.31|4
+Töv|Mongolia|47.15|106.55|4
+Arhangay|Mongolia|48.01|100.92|4
+Orhon|Mongolia|49.01|104.29|4
+Dundgovi|Mongolia|45.41|106.12|4
+Övörhangay|Mongolia|45.78|102.86|4
+Govĭ-Sümber|Mongolia|47.74|108.35|4
+México|Mexico|19.33|-99.74|4
+Morelos|Mexico|18.74|-99.08|4
+Querétaro|Mexico|20.74|-99.97|4
+Hidalgo|Mexico|20.54|-98.92|4
+Distrito Federal|Mexico|19.33|-99.14|4
+Tagant|Mauritania|18.62|-10.33|4
+Al Jifarah|Libya|32.49|13.04|4
+Al Jufrah|Libya|27.94|17.30|4
+Wadi al Hayaa|Libya|26.36|12.68|4
+Aqmola|Kazakhstan|51.93|69.85|4
+Qaraghandy|Kazakhstan|48.08|70.19|4
+Markazi|Iran|34.56|49.96|4
+Chahar Mahall and Bakhtiari|Iran|32.00|50.53|4
+Kohgiluyeh and Buyer Ahmad|Iran|30.70|50.79|4
+Fars|Iran|29.40|53.08|4
+Lorestan|Iran|33.53|48.41|4
+Astana|Kazakhstan|51.15|71.45|4
+Francistown|Botswana|-21.17|27.50|4
+Lobatse|Botswana|-25.21|25.68|4
+Selebi-Phikwe|Botswana|-21.97|27.86|4
+Sowa|Botswana|-20.58|26.19|4
+Nugaal|Somalia|8.46|48.85|5
+Mudug|Somalia|5.51|48.10|5
+Galguduud|Somalia|5.10|46.68|5
+Hiiraan|Somalia|4.37|45.50|5
+Bakool|Somalia|4.41|43.84|5
+Gedo|Somalia|3.05|42.05|5
+Ruvuma|United Republic of Tanzania|-10.71|36.34|5
+Bari|Somalia|9.96|50.18|5
+Guyane française|France|3.86|-53.13|5
+Laâyoune - Boujdour - Sakia El Hamra|Morocco|25.95|-13.28|5
+Oued el Dahab|Morocco|23.01|-14.98|5
+Volyn|Ukraine|51.12|24.84|5
+Leninabad|Tajikistan|39.63|69.16|5
+Lapland|Finland|67.58|26.56|5
+Tanger - Tétouan|Morocco|35.29|-5.36|5
+Ysyk-Köl|Kyrgyzstan|42.04|77.95|5
+Chuy|Kyrgyzstan|42.65|75.15|5
+Jalal-Abad|Kyrgyzstan|41.59|72.45|5
+Batken|Kyrgyzstan|39.79|70.89|5
+Silesian|Poland|50.20|18.99|5
+Lesser Poland|Poland|49.88|20.31|5
+Subcarpathian|Poland|49.86|22.43|5
+Lower Silesian|Poland|51.01|16.46|5
+Tadzhikistan Territories|Tajikistan|38.98|70.13|5
+Gorno-Badakhshan|Tajikistan|38.25|72.72|5
+Transcarpathia|Ukraine|48.36|23.39|5
+Katavi|United Republic of Tanzania|-6.43|31.34|5
+Rukwa|United Republic of Tanzania|-7.90|31.33|5
+Dihok|Iraq|37.09|43.23|5
+Arbil|Iraq|36.24|44.18|5
+Podlachian|Poland|53.34|22.72|5
+Warmian-Masurian|Poland|53.85|20.97|5
+Northern Ostrobothnia|Finland|65.16|26.24|5
+Kainuu|Finland|64.55|28.44|5
+North Karelia|Finland|62.79|29.96|5
+South Karelia|Finland|61.21|28.56|5
+Kymenlaakso|Finland|60.42|26.58|5
+Matabeleland North|Zimbabwe|-18.76|27.22|5
+Matabeleland South|Zimbabwe|-20.89|28.89|5
+Oriental|Morocco|33.62|-2.52|5
+Al-Basrah|Iraq|30.68|47.56|5
+Al-Muthannia|Iraq|30.44|45.28|5
+Badakhshan|Afghanistan|36.78|70.80|5
+Nariño|Colombia|1.60|-77.98|5
+Putumayo|Colombia|0.42|-75.55|5
+Boquerón|Paraguay|-22.09|-60.98|5
+Presidente Hayes|Paraguay|-23.42|-58.94|5
+Central|Paraguay|-25.67|-57.53|5
+Asunción|Paraguay|-25.31|-57.57|5
+Alto Paraná|Paraguay|-25.38|-54.94|5
+Itapúa|Paraguay|-26.85|-55.68|5
+Ñeembucú|Paraguay|-26.66|-57.93|5
+Misiones|Paraguay|-26.99|-57.12|5
+Alto Paraguay|Paraguay|-21.80|-59.87|5
+Concepción|Paraguay|-22.85|-57.05|5
+Amambay|Paraguay|-23.23|-56.18|5
+Canindeyú|Paraguay|-24.26|-55.20|5
+Lubusz|Poland|52.24|15.46|5
+West Pomeranian|Poland|53.59|15.59|5
+Khatlon|Tajikistan|37.81|69.11|5
+Takhar|Afghanistan|36.83|69.81|5
+Kunduz|Afghanistan|36.90|68.68|5
+Balkh|Afghanistan|36.69|67.22|5
+Jawzjan|Afghanistan|36.90|65.96|5
+Faryab|Afghanistan|35.80|64.77|5
+Badghis|Afghanistan|35.27|63.85|5
+As-Sulaymaniyah|Iraq|35.33|45.43|5
+Diyala|Iraq|33.99|45.10|5
+Wasit|Iraq|32.61|45.56|5
+Maysan|Iraq|31.81|47.07|5
+Mashonaland West|Zimbabwe|-17.02|29.50|5
+Mashonaland Central|Zimbabwe|-16.88|31.39|5
+Kagera|United Republic of Tanzania|-1.78|31.26|5
+Sud|Cameroon|2.79|11.73|5
+Wouleu-Ntem|Gabon|1.44|11.83|5
+Ogooué-Ivindo|Gabon|0.72|12.87|5
+Haut-Ogooué|Gabon|-1.13|13.62|5
+Ogooué-Lolo|Gabon|-0.97|12.53|5
+Ngounié|Gabon|-1.49|11.19|5
+Nyanga|Gabon|-2.98|10.98|5
+Extrême-Nord|Cameroon|10.72|14.54|5
+Nord|Cameroon|8.91|13.89|5
+Adamaoua|Cameroon|6.80|13.22|5
+Nord-Ouest|Cameroon|6.35|10.40|5
+Sud-Ouest|Cameroon|5.13|9.24|5
+Upper East|Ghana|10.82|-0.78|5
+Northern|Ghana|9.27|-1.12|5
+Volta|Ghana|7.34|0.40|5
+Brong Ahafo|Ghana|8.17|-1.43|5
+Western|Ghana|5.70|-2.34|5
+Chocó|Colombia|5.38|-76.73|5
+Guainía|Colombia|2.71|-68.89|5
+Vaupés|Colombia|0.79|-70.59|5
+Amazonas|Colombia|-1.26|-71.92|5
+La Guajira|Colombia|11.42|-72.67|5
+Cesar|Colombia|9.85|-73.43|5
+Norte de Santander|Colombia|8.09|-72.82|5
+Boyacá|Colombia|5.69|-72.93|5
+Vichada|Colombia|4.89|-69.24|5
+Pomeranian|Poland|54.26|18.27|5
+Nimroz|Afghanistan|30.75|62.21|5
+Kunar|Afghanistan|34.90|71.11|5
+Nuristan|Afghanistan|35.29|70.76|5
+Nangarhar|Afghanistan|34.22|70.30|5
+Khost|Afghanistan|33.36|69.82|5
+Paktya|Afghanistan|33.58|69.38|5
+Paktika|Afghanistan|32.51|68.65|5
+Zabul|Afghanistan|32.40|67.14|5
+Hilmand|Afghanistan|30.93|63.98|5
+Al-Anbar|Iraq|33.23|41.53|5
+An-Najaf|Iraq|30.93|43.76|5
+Ninawa|Iraq|35.92|42.75|5
+Meknès - Tafilalet|Morocco|31.79|-4.79|5
+Souss - Massa - Draâ|Morocco|30.67|-7.72|5
+Jubbada Hoose|Somalia|0.01|41.81|5
+Mara|United Republic of Tanzania|-1.59|34.02|5
+Kilimanjaro|United Republic of Tanzania|-4.01|37.65|5
+Estuaire|Gabon|0.32|10.14|5
+Mashonaland East|Zimbabwe|-18.21|31.67|5
+Manicaland|Zimbabwe|-18.94|32.12|5
+Est|Cameroon|3.78|14.17|5
+Upper West|Ghana|10.40|-2.14|5
+Kherson|Ukraine|46.70|33.58|5
+Sala ad-Din|Iraq|34.34|43.73|5
+At-Ta'mim|Iraq|35.33|44.04|5
+Nord|New Caledonia|-21.01|165.06|5
+Pwani|United Republic of Tanzania|-7.87|39.75|5
+Cauca|Colombia|2.62|-77.28|5
+Valle del Cauca|Colombia|3.58|-76.59|5
+Antioquia|Colombia|6.70|-75.51|5
+Córdoba|Colombia|8.44|-75.65|5
+Sucre|Colombia|9.01|-75.13|5
+Bolívar|Colombia|8.58|-74.18|5
+Atlántico|Colombia|10.67|-74.99|5
+Magdalena|Colombia|10.37|-74.35|5
+Littoral|Cameroon|4.19|10.09|5
+Ogooué-Maritime|Gabon|-0.68|9.00|5
+Gharb - Chrarda - Béni Hssen|Morocco|34.54|-5.95|5
+Rabat - Salé - Zemmour - Zaer|Morocco|33.70|-6.42|5
+Chaouia - Ouardigha|Morocco|33.10|-7.08|5
+Doukkala - Abda|Morocco|32.41|-8.71|5
+Central|Ghana|5.49|-1.27|5
+Jubbada Dhexe|Somalia|1.55|42.47|5
+Shabeellaha Hoose|Somalia|1.64|44.19|5
+Banaadir|Somalia|2.12|45.44|5
+Shabeellaha Dhexe|Somalia|3.01|46.05|5
+Uusimaa|Finland|60.42|24.85|5
+Finland Proper|Finland|60.61|22.71|5
+Satakunta|Finland|61.48|22.10|5
+Ostrobothnia|Finland|63.04|22.15|5
+Central Ostrobothnia|Finland|63.68|24.01|5
+San Andrés y Providencia|Colombia|12.54|-81.70|5
+Zanzibar South and Central|United Republic of Tanzania|-6.27|39.42|5
+Kaskazini-Unguja|United Republic of Tanzania|-5.84|39.23|5
+Zanzibar West|United Republic of Tanzania|-6.15|39.24|5
+Kusini-Pemba|United Republic of Tanzania|-5.35|39.75|5
+Kaskazini-Pemba|United Republic of Tanzania|-5.05|39.78|5
+Sud|New Caledonia|-22.61|167.49|5
+Îles Loyauté|New Caledonia|-21.53|167.98|5
+Midlands|Zimbabwe|-19.08|29.43|5
+Bulawayo|Zimbabwe|-20.14|28.55|5
+Manyara|United Republic of Tanzania|-4.89|36.46|5
+Caaguazú|Paraguay|-25.22|-55.88|5
+Cordillera|Paraguay|-25.25|-56.97|5
+Caazapá|Paraguay|-26.20|-56.00|5
+Paraguarí|Paraguay|-25.98|-57.15|5
+Guairá|Paraguay|-25.81|-56.15|5
+Tadla - Azilal|Morocco|32.16|-6.36|5
+Ashanti|Ghana|6.75|-1.33|5
+Eastern|Ghana|6.43|-0.46|5
+Moyen-Ogooué|Gabon|-0.37|10.57|5
+Caquetá|Colombia|0.62|-73.81|5
+Huila|Colombia|2.65|-75.55|5
+Caldas|Colombia|5.29|-75.28|5
+Casanare|Colombia|5.46|-71.46|5
+Meta|Colombia|3.53|-72.98|5
+Santander|Colombia|6.85|-73.50|5
+Tolima|Colombia|3.94|-75.21|5
+Quindío|Colombia|4.47|-75.64|5
+Cundinamarca|Colombia|5.11|-74.06|5
+Risaralda|Colombia|4.83|-75.67|5
+Ouest|Cameroon|5.37|10.59|5
+Centre|Cameroon|4.73|11.74|5
+Uruzgan|Afghanistan|32.81|66.09|5
+Parwan|Afghanistan|35.34|69.76|5
+Laghman|Afghanistan|34.73|70.21|5
+Logar|Afghanistan|34.09|69.30|5
+Kapisa|Afghanistan|34.97|69.66|5
+Wardak|Afghanistan|34.43|68.11|5
+Sari Pul|Afghanistan|35.71|66.22|5
+Ghor|Afghanistan|34.00|64.92|5
+Samangan|Afghanistan|36.05|67.68|5
+Geita|United Republic of Tanzania|-3.10|31.70|5
+Bay|Somalia|2.67|43.55|5
+Masovian|Poland|52.23|21.19|5
+Kuyavian-Pomeranian|Poland|53.03|18.52|5
+Greater Poland|Poland|52.15|17.45|5
+Świętokrzyskie|Poland|50.70|20.80|5
+Babil|Iraq|32.68|44.51|5
+Al-Qādisiyyah|Iraq|31.61|45.11|5
+Dhi-Qar|Iraq|31.19|46.42|5
+Karbala'|Iraq|32.50|43.77|5
+Northern Savonia|Finland|63.19|27.57|5
+Southern Savonia|Finland|61.82|27.97|5
+Central Finland|Finland|62.52|25.39|5
+Southern Ostrobothnia|Finland|62.75|23.15|5
+Pirkanmaa|Finland|61.69|23.76|5
+Tavastia Proper|Finland|60.92|24.42|5
+Päijät-Häme|Finland|61.20|25.69|5
+Dushanbe|Tajikistan|38.55|68.77|5
+Paysandú|Uruguay|-32.09|-57.22|6
+Sabah|Malaysia|5.31|117.09|6
+La Paz|Bolivia|-14.83|-68.21|6
+Oruro|Bolivia|-18.72|-67.60|6
+Antofagasta|Chile|-23.32|-68.87|6
+Salta|Argentina|-25.02|-64.47|6
+Mbeya|United Republic of Tanzania|-8.30|33.53|6
+Njombe|United Republic of Tanzania|-9.40|34.89|6
+Sipaliwini|Suriname|3.53|-55.99|6
+Mahaica-Berbice|Guyana|2.57|-57.49|6
+Gangwon|South Korea|37.80|128.22|6
+Kangwŏn-do|North Korea|38.73|127.52|6
+Gyeonggi|South Korea|37.26|127.20|6
+Hwanghae-bukto|North Korea|38.60|126.30|6
+Guelmim - Es-Semara|Morocco|28.16|-10.05|6
+Likouala|Republic of the Congo|1.45|17.53|6
+Équateur|Democratic Republic of the Congo|1.22|20.47|6
+Cuvette|Republic of the Congo|-0.39|15.95|6
+Plateaux|Republic of the Congo|-2.04|15.38|6
+Bandundu|Democratic Republic of the Congo|-4.62|18.45|6
+Pool|Republic of the Congo|-3.71|15.04|6
+Brazzaville|Republic of the Congo|-4.07|15.33|6
+Kinshasa City|Democratic Republic of the Congo|-4.50|15.85|6
+Bas-Congo|Democratic Republic of the Congo|-5.32|14.21|6
+Bouenza|Republic of the Congo|-4.36|13.49|6
+Niari|Republic of the Congo|-2.98|12.36|6
+Almaty|Kazakhstan|45.07|78.22|6
+Bayanhongor|Mongolia|45.83|99.70|6
+Ústecký|Czech Republic|50.50|13.84|6
+Liberecký|Czech Republic|50.73|14.92|6
+Karlovarský|Czech Republic|50.16|12.73|6
+Plzeňský|Czech Republic|49.65|13.20|6
+Jihočeský|Czech Republic|49.07|14.56|6
+Pskov|Russia|57.24|29.12|6
+Krasnodar|Russia|45.84|39.47|6
+Artvin|Turkey|41.02|41.83|6
+Phôngsali|Laos|21.62|102.25|6
+Oudômxai|Laos|20.16|101.55|6
+Pomeroon-Supenaam|Guyana|6.18|-59.98|6
+Potaro-Siparuni|Guyana|4.93|-59.22|6
+Upper Demerara-Berbice|Guyana|2.67|-58.96|6
+Bihor|Romania|47.09|22.12|6
+Timis|Romania|45.60|21.39|6
+Královéhradecký|Czech Republic|50.37|15.88|6
+Olomoucký|Czech Republic|49.69|17.12|6
+Pardubický|Czech Republic|49.87|16.28|6
+Moravskoslezský|Czech Republic|49.77|17.97|6
+Dytiki Makedonia|Greece|40.38|21.46|6
+Ipeiros|Greece|39.64|20.69|6
+Orientale|Democratic Republic of the Congo|2.40|26.79|6
+Sud-Kivu|Democratic Republic of the Congo|-3.10|28.12|6
+Katanga|Democratic Republic of the Congo|-8.48|26.25|6
+Debubawi Keyih Bahri|Eritrea|13.57|41.74|6
+Niederösterreich|Austria|48.25|15.74|6
+Jihomoravský|Czech Republic|49.11|16.75|6
+Oberösterreich|Austria|48.24|13.86|6
+Sirnak|Turkey|37.40|42.55|6
+Burgenland|Austria|47.43|16.36|6
+Vorarlberg|Austria|47.26|9.87|6
+Tirol|Austria|47.21|11.38|6
+Kankan|Guinea|10.13|-9.13|6
+Mandiana|Guinea|10.72|-8.67|6
+Murmansk|Russia|67.96|34.32|6
+Kayes|Mali|13.80|-10.20|6
+Kédougou|Senegal|12.84|-12.19|6
+Tambacounda|Senegal|13.93|-13.29|6
+Kouilou|Republic of the Congo|-4.37|11.95|6
+Perlis|Malaysia|6.52|100.25|6
+Kedah|Malaysia|5.81|100.65|6
+Kelantan|Malaysia|5.40|102.00|6
+Perak|Malaysia|4.75|101.06|6
+Sarawak|Malaysia|2.45|113.34|6
+Kärnten|Austria|46.72|13.87|6
+Adrar|Algeria|25.70|-0.94|6
+Kentriki Makedonia|Greece|40.88|22.85|6
+Nickerie|Suriname|5.65|-56.90|6
+Marowijne|Suriname|5.58|-54.37|6
+Formosa|Argentina|-24.91|-59.95|6
+Corrientes|Argentina|-28.84|-57.65|6
+Santa Cruz|Bolivia|-16.52|-61.14|6
+Steiermark|Austria|47.39|14.86|6
+Zlínský|Czech Republic|49.18|17.77|6
+Mehedinti|Romania|44.58|22.93|6
+Dolj|Romania|44.22|23.57|6
+Teleorman|Romania|44.08|25.18|6
+Olt|Romania|44.33|24.38|6
+Caras-Severin|Romania|45.06|22.02|6
+Anatoliki Makedonia kai Thraki|Greece|41.10|25.21|6
+Maramures|Romania|47.64|24.00|6
+Smolensk|Russia|54.67|33.08|6
+Voronezh|Russia|50.78|40.52|6
+Rostov|Russia|47.99|41.26|6
+Chita|Russia|52.16|116.56|6
+Khabarovsk|Russia|57.02|135.44|6
+Hamgyŏng-bukto|North Korea|41.87|129.42|6
+Rasŏn|North Korea|42.34|130.37|6
+Ryanggang|North Korea|40.96|127.88|6
+Chagang-do|North Korea|40.65|126.40|6
+P'yŏngan-bukto|North Korea|39.52|124.70|6
+Mary|Turkmenistan|36.80|62.59|6
+Hasaka (Al Haksa)|Syria|36.35|40.91|6
+Aleppo|Syria|36.11|37.60|6
+Lattakia|Syria|35.55|36.01|6
+Karnali|Nepal|29.47|82.46|6
+Mahakali|Nepal|29.52|80.56|6
+Seti|Nepal|29.31|81.16|6
+Dhawalagiri|Nepal|28.48|83.56|6
+Gandaki|Nepal|28.33|84.30|6
+Bagmati|Nepal|27.85|85.35|6
+Janakpur|Nepal|27.18|85.97|6
+Sagarmatha|Nepal|27.27|86.66|6
+Bhojpur|Nepal|27.09|87.32|6
+Mechi|Nepal|27.16|87.81|6
+Bokeo|Laos|20.30|100.67|6
+Xaignabouri|Laos|17.75|101.14|6
+Bolikhamxai|Laos|18.54|104.04|6
+Savannakhét|Laos|16.49|105.77|6
+Vientiane [prefecture]|Laos|18.10|102.56|6
+Vientiane|Laos|18.92|102.16|6
+Houaphan|Laos|20.37|104.04|6
+Xékong|Laos|15.64|106.98|6
+Masvingo|Zimbabwe|-20.78|31.09|6
+Nord-Kivu|Democratic Republic of the Congo|-0.66|28.59|6
+Sangha|Republic of the Congo|1.13|15.75|6
+Cuvette-Ouest|Republic of the Congo|0.03|14.56|6
+Lékoumou|Republic of the Congo|-3.24|13.47|6
+Tahoua|Niger|15.60|5.27|6
+Diffa|Niger|15.77|13.09|6
+Zinder|Niger|14.53|9.66|6
+Tillabéri|Niger|13.88|2.20|6
+Savanes|Togo|10.51|0.42|6
+Kara|Togo|9.59|0.82|6
+Centre|Togo|8.59|1.00|6
+Plateaux|Togo|7.38|1.06|6
+Maritime|Togo|6.43|1.25|6
+Gao|Mali|16.45|1.26|6
+Mopti|Mali|14.79|-3.22|6
+Sikasso|Mali|11.15|-6.54|6
+Siguiri|Guinea|11.57|-9.39|6
+Koulikoro|Mali|13.75|-7.54|6
+Chihuahua|Mexico|28.97|-106.23|6
+Campeche|Mexico|18.66|-90.28|6
+Barima-Waini|Guyana|7.74|-59.75|6
+Delta Amacuro|Venezuela|8.79|-61.59|6
+Bolívar|Venezuela|6.01|-63.86|6
+Amazonas|Venezuela|3.36|-65.62|6
+Catamarca|Argentina|-26.77|-67.01|6
+La Rioja|Argentina|-29.38|-67.53|6
+San Juan|Argentina|-30.97|-68.66|6
+Mendoza|Argentina|-34.85|-68.54|6
+Zulia|Venezuela|9.58|-72.55|6
+Táchira|Venezuela|7.86|-72.00|6
+Apure|Venezuela|7.04|-68.55|6
+Sandaun|Papua New Guinea|-3.46|141.74|6
+Western|Papua New Guinea|-7.49|142.01|6
+Qyzylorda|Kazakhstan|44.60|63.62|6
+Aqtöbe|Kazakhstan|48.03|58.94|6
+Navoi|Uzbekistan|42.17|64.27|6
+Kandahar|Afghanistan|31.14|65.72|6
+Tyumen'|Russia|57.26|68.52|6
+Kurgan|Russia|55.43|65.35|6
+Omsk|Russia|56.05|73.40|6
+Qostanay|Kazakhstan|51.29|64.13|6
+Pavlodar|Kazakhstan|52.21|76.38|6
+Novosibirsk|Russia|55.31|80.08|6
+Chelyabinsk|Russia|54.11|60.24|6
+Orenburg|Russia|51.52|56.21|6
+Saratov|Russia|51.67|46.64|6
+Volgograd|Russia|49.50|44.45|6
+Atyrau|Kazakhstan|47.77|51.76|6
+Shamal Sina'|Egypt|30.51|33.67|6
+Dayr Az Zawr|Syria|35.07|40.27|6
+Hadramawt|Yemen|16.38|48.91|6
+Al Mahrah|Yemen|16.88|51.64|6
+Najran|Saudi Arabia|18.29|45.69|6
+Al Jawf|Yemen|16.56|45.61|6
+Agadez|Niger|19.45|10.10|6
+Tamanghasset|Algeria|23.01|6.40|6
+Tindouf|Algeria|27.50|-5.83|6
+Al Bahr al Ahmar|Egypt|25.22|33.73|6
+Béchar|Algeria|30.19|-2.82|6
+Dakhlet Nouadhibou|Mauritania|20.84|-16.14|6
+Adrar|Mauritania|20.76|-10.33|6
+El Tarf|Algeria|36.70|8.15|6
+El Oued|Algeria|33.11|7.04|6
+Ouargla|Algeria|31.00|6.25|6
+Matruh|Egypt|29.61|27.51|6
+Ajdabiya|Libya|29.04|21.74|6
+Al Wadi at Jadid|Egypt|24.83|28.96|6
+Saint-Louis|Senegal|16.31|-14.99|6
+Matam|Senegal|15.46|-13.51|6
+Namibe|Angola|-15.82|12.65|6
+Tete|Mozambique|-15.43|32.78|6
+Uíge|Angola|-6.96|15.45|6
+Kasaï-Occidental|Democratic Republic of the Congo|-4.88|21.71|6
+Malanje|Angola|-9.15|16.97|6
+Ghanzi|Botswana|-22.16|22.71|6
+Central River|Gambia|13.64|-14.98|6
+North Bank|Gambia|13.52|-15.98|6
+Upper River|Gambia|13.38|-14.19|6
+Lower River|Gambia|13.41|-15.70|6
+West Coast|Gambia|13.22|-16.31|6
+Illizi|Algeria|26.85|8.76|6
+Debub|Eritrea|15.62|40.17|6
+Semenawi Keyih Bahri|Eritrea|16.63|37.92|6
+Gash Barka|Eritrea|15.03|37.61|6
+Maekel|Eritrea|14.86|38.97|6
+Naâma|Algeria|33.16|-0.83|6
+Baykonur lease in Qyzylorda|Baykonur Cosmodrome|45.96|63.35|6
+Crimea|Russia|45.31|34.28|6
+Narayani|Nepal|27.37|84.72|6
+Lumbini|Nepal|27.70|83.55|6
+Rapti|Nepal|28.33|82.55|6
+Bheri|Nepal|28.45|81.78|6
+Cerro Largo|Uruguay|-32.30|-54.23|6
+San José|Uruguay|-34.31|-56.77|6
+Colonia|Uruguay|-34.20|-57.68|6
+Soriano|Uruguay|-33.48|-57.76|6
+Río Negro|Uruguay|-32.74|-57.49|6
+Boeny|Madagascar|-16.32|46.31|6
+Sofia|Madagascar|-15.29|48.46|6
+Analanjirofo|Madagascar|-16.58|49.56|6
+Atsinanana|Madagascar|-18.91|48.90|6
+Vatovavy-Fitovinany|Madagascar|-21.40|47.92|6
+Atsimo-Atsinanana|Madagascar|-23.31|47.38|6
+Melaky|Madagascar|-17.62|44.89|6
+Inhambane|Mozambique|-21.67|35.46|6
+Nampula|Mozambique|-14.95|38.78|6
+Lindi|United Republic of Tanzania|-9.44|38.42|6
+East Sepik|Papua New Guinea|-4.25|143.39|6
+Morobe|Papua New Guinea|-6.40|146.83|6
+Northern|Papua New Guinea|-9.11|148.23|6
+Milne Bay|Papua New Guinea|-11.58|153.49|6
+Central|Papua New Guinea|-9.84|148.03|6
+National Capital District|Papua New Guinea|-9.45|147.17|6
+Gulf|Papua New Guinea|-7.22|144.81|6
+Arequipa|Peru|-15.88|-72.42|6
+Jambi|Indonesia|-1.65|102.82|6
+Aceh|Indonesia|4.42|97.00|6
+Demerara-Mahaica|Guyana|6.54|-58.38|6
+Mérida|Venezuela|8.49|-71.24|6
+Falcón|Venezuela|11.09|-69.76|6
+Yaracuy|Venezuela|10.35|-68.74|6
+Carabobo|Venezuela|10.15|-67.97|6
+Aragua|Venezuela|10.16|-67.33|6
+Miranda|Venezuela|10.26|-66.32|6
+Anzoátegui|Venezuela|9.06|-64.19|6
+Sucre|Venezuela|10.47|-63.35|6
+Monagas|Venezuela|9.50|-63.09|6
+Cuyuni-Mazaruni|Guyana|7.17|-58.82|6
+Upper Takutu-Upper Essequibo|Guyana|5.36|-58.25|6
+East Berbice-Corentyne|Guyana|6.56|-58.09|6
+Essequibo Islands-West Demerara|Guyana|6.24|-57.83|6
+Coronie|Suriname|5.64|-56.25|6
+Saramacca|Suriname|5.70|-55.61|6
+Wanica|Suriname|5.73|-55.19|6
+Commewijne|Suriname|5.71|-54.90|6
+Pointe Noire|Republic of the Congo|-4.81|11.86|6
+Boumerdès|Algeria|36.75|3.61|6
+Tipaza|Algeria|36.53|2.34|6
+Aïn Témouchent|Algeria|35.27|-1.00|6
+Taza - Al Hoceima - Taounate|Morocco|34.55|-4.22|6
+Marrakech - Tensift - Al Haouz|Morocco|31.35|-8.44|6
+Banjul|Gambia|13.41|-16.68|6
+Janub Sina'|Egypt|28.93|33.77|6
+Tabuk|Saudi Arabia|27.91|36.80|6
+Al Madinah|Saudi Arabia|24.93|39.44|6
+Makkah|Saudi Arabia|21.43|40.25|6
+Abyan|Yemen|13.83|46.21|6
+Shabwah|Yemen|14.90|47.10|6
+Oaxaca|Mexico|16.94|-96.21|6
+Bushehr|Iran|28.83|51.42|6
+Ad Daqahliyah|Egypt|31.03|31.49|6
+Ash Sharqiyah|Egypt|30.82|31.88|6
+Al Buhayrah|Egypt|30.59|30.25|6
+Saga|Japan|33.01|130.15|6
+Kumamoto|Japan|32.59|130.83|6
+Miyazaki|Japan|32.10|131.29|6
+Tokushima|Japan|33.85|134.20|6
+Kagawa|Japan|34.22|134.00|6
+Ehime|Japan|33.81|132.92|6
+Kōchi|Japan|33.61|133.44|6
+Shimane|Japan|35.10|132.60|6
+South Chungcheong|South Korea|36.46|126.87|6
+Yamaguchi|Japan|34.22|131.65|6
+Tottori|Japan|35.37|133.82|6
+Hyōgo|Japan|35.06|134.84|6
+Fukui|Japan|35.93|136.32|6
+Ishikawa|Japan|36.57|136.68|6
+Toyama|Japan|36.60|137.25|6
+Niigata|Japan|37.55|139.00|6
+Yamagata|Japan|38.40|140.08|6
+Akita|Japan|39.73|140.33|6
+Aomori|Japan|40.64|140.77|6
+Iwate|Japan|39.57|141.36|6
+Miyagi|Japan|38.53|140.97|6
+Fukushima|Japan|37.42|140.10|6
+Ibaraki|Japan|36.28|140.26|6
+Chiba|Japan|35.49|140.32|6
+Kanagawa|Japan|35.44|139.34|6
+Shizuoka|Japan|35.04|138.31|6
+Aichi|Japan|35.00|137.21|6
+Mie|Japan|34.57|136.39|6
+Wakayama|Japan|33.93|135.40|6
+Okayama|Japan|34.85|133.83|6
+Hokkaidō|Japan|43.37|142.81|6
+Pulau Pinang|Malaysia|5.37|100.26|6
+Selangor|Malaysia|3.31|101.43|6
+Pahang|Malaysia|3.85|102.49|6
+P'yŏngan-namdo|North Korea|39.50|126.16|6
+Hwanghae-namdo|North Korea|37.73|125.28|6
+Incheon|South Korea|37.50|126.51|6
+North Jeolla|South Korea|35.68|127.08|6
+South Jeolla|South Korea|34.82|126.88|6
+South Gyeongsang|South Korea|35.32|128.22|6
+Ulsan|South Korea|35.50|129.23|6
+North Gyeongsang|South Korea|36.34|128.71|6
+Hamgyŏng-namdo|North Korea|40.23|127.92|6
+Sevastopol|Russia|44.52|33.64|6
+Mersin|Turkey|36.66|33.83|6
+Arkhangel'sk|Russia|63.31|41.99|6
+Krasnoyarsk|Russia|65.56|95.20|6
+Ayion Oros|Greece|40.29|24.19|6
+Thessalia|Greece|39.53|22.19|6
+Stereá Elláda|Greece|38.64|22.61|6
+Attiki|Greece|38.06|23.80|6
+Peloponnisos|Greece|37.33|22.35|6
+Dytiki Ellada|Greece|38.03|21.73|6
+Castellón|Spain|40.22|-0.10|6
+Valencia|Spain|39.30|-0.71|6
+Alicante|Spain|38.54|-0.53|6
+Nueva Esparta|Venezuela|10.97|-63.97|6
+Dependencias Federales|Venezuela|10.93|-65.31|6
+Isla de la Juventud|Cuba|21.68|-82.81|6
+Villa Clara|Cuba|22.60|-79.95|6
+Kriti|Greece|35.19|25.07|6
+Notio Aigaio|Greece|37.05|25.49|6
+Voreio Aigaio|Greece|39.95|25.23|6
+Ionioi Nisoi|Greece|38.24|20.56|6
+Labuan|Malaysia|5.33|115.22|6
+Rennell and Bellona|Solomon Islands|-11.62|160.27|6
+Makira|Solomon Islands|-10.28|161.74|6
+Temotu|Solomon Islands|-12.28|168.81|6
+Malaita|Solomon Islands|-9.76|161.96|6
+Capital Territory (Honiara)|Solomon Islands|-9.45|160.02|6
+Guadalcanal|Solomon Islands|-9.62|160.21|6
+Central|Solomon Islands|-9.14|159.82|6
+Western|Solomon Islands|-8.73|157.55|6
+Isabel|Solomon Islands|-8.45|159.62|6
+North Solomons|Papua New Guinea|-5.24|154.63|6
+West New Britain|Papua New Guinea|-5.91|149.81|6
+East New Britain|Papua New Guinea|-5.65|151.51|6
+New Ireland|Papua New Guinea|-2.52|150.25|6
+Manus|Papua New Guinea|-2.30|147.81|6
+Choiseul|Solomon Islands|-7.41|157.55|6
+Granma|Cuba|20.32|-76.84|6
+Southland|New Zealand|-45.65|167.93|6
+Marlborough District|New Zealand|-41.64|173.66|6
+Tasman District|New Zealand|-41.67|172.68|6
+West Coast|New Zealand|-43.36|170.40|6
+Otago|New Zealand|-45.43|169.89|6
+Canterbury|New Zealand|-43.40|171.81|6
+Wellington|New Zealand|-41.23|175.20|6
+Manawatu-Wanganui|New Zealand|-39.85|175.63|6
+Taranaki|New Zealand|-39.34|174.41|6
+Northland|New Zealand|-35.59|173.98|6
+Bay of Plenty|New Zealand|-38.22|176.86|6
+Hawke's Bay|New Zealand|-39.54|176.60|6
+Sana'a|Yemen|15.23|44.37|6
+Raymah|Yemen|14.67|43.76|6
+Amran|Yemen|16.09|44.01|6
+Al Dali'|Yemen|13.90|44.79|6
+Al Mahwit|Yemen|15.38|43.65|6
+Tacuarembó|Uruguay|-32.11|-55.66|6
+Flores|Uruguay|-33.59|-56.88|6
+Lavalleja|Uruguay|-33.88|-54.87|6
+Guárico|Venezuela|8.72|-66.48|6
+Cojedes|Venezuela|9.30|-68.37|6
+Lara|Venezuela|10.16|-69.81|6
+Portuguesa|Venezuela|9.16|-69.38|6
+Chimbu|Papua New Guinea|-6.27|144.89|6
+Enga|Papua New Guinea|-5.49|143.50|6
+Western Highlands|Papua New Guinea|-5.77|144.40|6
+Southern Highlands|Papua New Guinea|-6.39|143.45|6
+Eastern Highlands|Papua New Guinea|-6.48|145.56|6
+Morogoro|United Republic of Tanzania|-8.70|36.92|6
+Semnan|Iran|35.42|54.44|6
+Para|Suriname|5.49|-55.30|6
+Ar Riyad|Saudi Arabia|23.34|45.14|6
+Ha'il|Saudi Arabia|27.27|41.71|6
+Bistrita-Nasaud|Romania|47.18|24.51|6
+Salaj|Romania|47.15|23.16|6
+Dâmbovita|Romania|44.85|25.60|6
+Arges|Romania|44.99|24.89|6
+Gorj|Romania|44.98|23.20|6
+Hunedoara|Romania|45.74|22.98|6
+Vâlcea|Romania|45.01|24.06|6
+Prahova|Romania|45.11|26.02|6
+Covasna|Romania|45.89|25.97|6
+Vrancea|Romania|45.80|26.98|6
+Mures|Romania|46.59|24.63|6
+Harghita|Romania|46.64|25.59|6
+Neamt|Romania|46.97|26.46|6
+Kuala Lumpur|Malaysia|3.14|101.70|6
+Putrajaya|Malaysia|2.94|101.71|6
+Ialomita|Romania|44.63|27.19|6
+Cusco|Peru|-13.16|-72.25|6
+Fès - Boulemane|Morocco|33.23|-4.17|6
+Analamanga|Madagascar|-18.47|47.48|6
+Betsiboka|Madagascar|-17.23|47.20|6
+Bongolava|Madagascar|-18.63|46.11|6
+Vakinankaratra|Madagascar|-19.74|46.89|6
+Amoron'i Mania|Madagascar|-20.54|46.78|6
+Alaotra-Mangoro|Madagascar|-17.80|48.39|6
+Nagano|Japan|36.07|138.02|6
+Tochigi|Japan|36.66|139.79|6
+Shiga|Japan|35.18|136.09|6
+Saitama|Japan|36.02|139.29|6
+Yamanashi|Japan|35.61|138.65|6
+Nara|Japan|34.28|135.88|6
+Kérouané|Guinea|9.33|-8.91|6
+Kouroussa|Guinea|10.72|-10.02|6
+Anseba|Eritrea|15.28|39.06|6
+Al Jizah|Egypt|29.35|29.72|6
+Al Minufiyah|Egypt|30.51|31.00|6
+Al Qalyubiyah|Egypt|30.27|31.32|6
+Al Gharbiyah|Egypt|30.85|31.03|6
+Suhaj|Egypt|26.51|31.80|6
+Guaviare|Colombia|1.85|-71.83|6
+Kasaï-Oriental|Democratic Republic of the Congo|-4.41|24.08|6
+Maniema|Democratic Republic of the Congo|-3.26|26.03|6
+Cochabamba|Bolivia|-17.29|-65.61|6
+Santa Fe|Argentina|-30.78|-60.86|6
+Santiago del Estero|Argentina|-27.69|-63.45|6
+San Luis|Argentina|-33.95|-66.14|6
+Tissemsilt|Algeria|35.73|1.78|6
+Aïn Defla|Algeria|36.17|2.11|6
+Relizane|Algeria|35.82|0.82|6
+El Bayadh|Algeria|32.78|0.97|6
+Ghardaïa|Algeria|31.15|3.11|6
+Tiaret|Algeria|34.90|1.56|6
+M'Sila|Algeria|35.36|4.38|6
+Khenchela|Algeria|34.89|7.03|6
+Mila|Algeria|36.24|6.13|6
+Aksaray|Turkey|38.36|33.88|6
+Bayburt|Turkey|40.29|40.31|6
+Tabora|United Republic of Tanzania|-6.82|32.66|6
+Iringa|United Republic of Tanzania|-7.84|35.55|6
+Simiyu|United Republic of Tanzania|-2.97|34.22|6
+Shinyanga|United Republic of Tanzania|-3.65|33.20|6
+Sverdlovsk|Russia|58.90|61.71|6
+Tomsk|Russia|58.45|82.23|6
+Kemerovo|Russia|54.65|87.17|6
+Irkutsk|Russia|56.83|105.97|6
+Kostroma|Russia|58.39|43.47|6
+Yaroslavl'|Russia|57.73|39.25|6
+Ryazan'|Russia|54.34|40.63|6
+North Chungcheong|South Korea|36.75|127.67|6
+Gwangju|South Korea|35.20|126.93|6
+Daegu|South Korea|35.90|128.63|6
+Vologda|Russia|59.64|40.93|6
+Novgorod|Russia|58.42|32.95|6
+Tver'|Russia|57.03|34.54|6
+Kirov|Russia|58.19|50.11|6
+Perm'|Russia|58.87|56.59|6
+Samara|Russia|53.18|50.44|6
+P'yŏngyang|North Korea|38.98|125.95|6
+Zacatecas|Mexico|23.38|-102.58|6
+Durango|Mexico|24.57|-104.81|6
+Esfahan|Iran|32.98|52.42|6
+Kerman|Iran|30.12|56.96|6
+Yazd|Iran|32.71|55.52|6
+Vysočina|Czech Republic|49.41|15.77|6
+Středočeský|Czech Republic|49.75|14.46|6
+Almaty City|Kazakhstan|43.27|76.94|6
+Niamey|Niger|13.56|2.12|6
+Bamako|Mali|12.64|-8.02|6
+Ihorombe|Madagascar|-22.41|46.21|6
+Haute Matsiatra|Madagascar|-21.44|46.57|6
+Itasy|Madagascar|-18.99|46.77|6
+Arica y Parinacota|Chile|-18.32|-69.68|7
+Tacna|Peru|-17.57|-70.34|7
+Nkhata Bay|Malawi|-11.63|34.16|7
+Chernihiv|Ukraine|51.26|32.03|7
+Gomel|Belarus|52.20|29.52|7
+Brest|Belarus|52.43|25.38|7
+Rivne|Ukraine|51.05|26.38|7
+Zhytomyr|Ukraine|50.69|28.46|7
+Kiev|Ukraine|50.09|31.02|7
+Homs (Hims)|Syria|34.15|38.14|7
+Tartus|Syria|34.93|36.09|7
+Rif Dimashq|Syria|33.53|37.07|7
+Musandam|Oman|25.97|56.29|7
+Likoma|Malawi|-12.07|34.71|7
+Vitebsk|Belarus|55.31|28.67|7
+Utenos|Lithuania|55.53|25.62|7
+Vilniaus|Lithuania|54.73|25.16|7
+Grodno|Belarus|53.49|25.08|7
+Alytaus|Lithuania|54.25|24.17|7
+Artigas|Uruguay|-30.57|-56.94|7
+Bayan-Ölgiy|Mongolia|48.88|89.81|7
+Gorno-Altay|Russia|50.98|86.94|7
+Viljandi|Estonia|58.30|25.56|7
+Panevezio|Lithuania|56.07|24.91|7
+Telšiai|Lithuania|56.04|22.11|7
+Klaipedos|Lithuania|55.63|21.39|7
+Šiauliai|Lithuania|55.96|23.27|7
+Troms|Norway|68.91|19.08|7
+Norrbotten|Sweden|66.84|20.45|7
+Nordland|Norway|66.73|14.72|7
+Västerbotten|Sweden|64.70|18.37|7
+Jämtland|Sweden|63.33|14.48|7
+Nord-Trøndelag|Norway|64.28|12.26|7
+Sør-Trøndelag|Norway|62.96|10.70|7
+Hedmark|Norway|61.53|11.27|7
+Dalarna|Sweden|60.81|14.44|7
+Värmland|Sweden|59.81|13.08|7
+Akershus|Norway|60.14|11.22|7
+Østfold|Norway|59.41|11.21|7
+Västra Götaland|Sweden|58.24|12.84|7
+Finnmark|Norway|69.56|24.48|7
+Kon Tum|Vietnam|14.75|107.97|7
+Rôtânôkiri|Cambodia|13.24|107.08|7
+Đắk Nông|Vietnam|12.14|107.66|7
+Môndól Kiri|Cambodia|12.63|106.96|7
+Đắk Lắk|Vietnam|12.77|108.13|7
+Gia Lai|Vietnam|13.85|108.16|7
+Bình Phước|Vietnam|11.68|106.90|7
+Krâchéh|Cambodia|12.66|106.18|7
+Tây Ninh|Vietnam|11.41|106.14|7
+Kâmpóng Cham|Cambodia|12.12|105.63|7
+Svay Rieng|Cambodia|11.04|105.89|7
+Prey Vêng|Cambodia|11.36|105.47|7
+Long An|Vietnam|10.69|106.13|7
+Ðong Tháp|Vietnam|10.66|105.59|7
+An Giang|Vietnam|10.57|105.15|7
+Kândal|Cambodia|11.55|104.97|7
+Takêv|Cambodia|10.93|104.75|7
+Kiên Giang|Vietnam|9.86|105.28|7
+Kâmpôt|Cambodia|10.85|104.33|7
+West Flanders|Belgium|51.03|3.02|7
+Hainaut|Belgium|50.52|3.89|7
+Namur|Belgium|50.32|4.89|7
+Luxembourg|Belgium|49.96|5.50|7
+Liege|Belgium|50.58|5.68|7
+Abkhazia|Georgia|43.15|41.07|7
+Samegrelo-Zemo Svaneti|Georgia|42.55|42.36|7
+Shida Kartli|Georgia|42.16|44.00|7
+Racha-Lechkhumi-Kvemo Svaneti|Georgia|42.63|43.13|7
+Mtskheta-Mtianeti|Georgia|42.21|44.74|7
+Kakheti|Georgia|41.65|45.86|7
+Elbasan|Albania|41.03|20.14|7
+Ardahan|Turkey|41.18|42.83|7
+Samtskhe-Javakheti|Georgia|41.51|43.23|7
+Ajaria|Georgia|41.66|42.05|7
+Louang Namtha|Laos|20.91|101.15|7
+Naryn|Kyrgyzstan|41.34|75.98|7
+Osh|Kyrgyzstan|40.11|73.18|7
+Kvemo Kartli|Georgia|41.48|44.50|7
+Talas|Kyrgyzstan|42.48|72.27|7
+Syddanmark|Denmark|55.35|9.13|7
+Tataouine|Tunisia|32.15|9.89|7
+Satu Mare|Romania|47.66|22.90|7
+Szabolcs-Szatmár-Bereg|Hungary|47.95|22.18|7
+Arad|Romania|46.30|21.73|7
+Békés|Hungary|46.59|20.84|7
+Hajdú-Bihar|Hungary|47.29|21.37|7
+Csongrád|Hungary|46.60|20.14|7
+Tashkent|Uzbekistan|41.25|69.95|7
+Namangan|Uzbekistan|40.87|71.30|7
+Andijon|Uzbekistan|40.45|72.37|7
+Žilinský|Slovakia|49.17|19.21|7
+Prešov|Slovakia|49.14|21.20|7
+Opole|Poland|50.55|17.80|7
+Mzimba|Malawi|-11.88|33.66|7
+Mchinji|Malawi|-13.70|33.01|7
+Košický|Slovakia|48.66|21.28|7
+Northern|Sierra Leone|9.14|-11.95|7
+Faranah|Guinea|9.99|-10.88|7
+Kindia|Guinea|10.06|-12.73|7
+Mamou|Guinea|10.34|-11.89|7
+Dabola|Guinea|10.78|-11.20|7
+Forécariah|Guinea|9.39|-13.06|7
+Guéckédou|Guinea|8.70|-10.22|7
+Eastern|Sierra Leone|8.27|-10.93|7
+Grand Cape Mount|Liberia|7.10|-11.00|7
+Southern|Sierra Leone|7.85|-12.05|7
+Gbapolu|Liberia|7.52|-10.18|7
+Lofa|Liberia|8.13|-9.88|7
+Dikhil|Djibouti|11.39|42.23|7
+Kigoma|United Republic of Tanzania|-4.42|30.41|7
+Obock|Djibouti|12.28|43.05|7
+Hakkari|Turkey|37.61|44.08|7
+Gyor-Moson-Sopron|Hungary|47.72|17.17|7
+Sopron|Hungary|47.69|16.60|7
+Vas|Hungary|47.17|16.81|7
+Iğdir|Turkey|39.81|44.03|7
+Agri|Turkey|39.59|43.36|7
+Van|Turkey|38.52|43.57|7
+Marijampoles|Lithuania|54.68|23.18|7
+Groningen|Netherlands|53.28|6.73|7
+Beyla|Guinea|8.81|-8.41|7
+Lola|Guinea|7.86|-8.33|7
+Al Batnah North|Oman|23.98|56.82|7
+Al Buraymi|Oman|24.39|55.99|7
+Al Dhahira|Oman|22.91|55.93|7
+Bács-Kiskun|Hungary|46.61|19.47|7
+Szeged|Hungary|46.27|20.14|7
+Koundara|Guinea|12.35|-13.18|7
+Kolda|Senegal|12.96|-14.42|7
+Mali|Guinea|12.02|-12.12|7
+Alibori|Benin|11.43|2.93|7
+Borgou|Benin|9.81|2.90|7
+Plateau|Benin|7.15|2.60|7
+Collines|Benin|8.01|2.17|7
+Lagos|Nigeria|6.43|3.52|7
+Ouémé|Benin|6.59|2.55|7
+Cabinda|Angola|-4.80|12.54|7
+Zala|Hungary|46.67|16.80|7
+Somogy|Hungary|46.36|17.55|7
+Baranya|Hungary|45.96|17.96|7
+Burgas|Bulgaria|42.54|27.26|7
+Kirklareli|Turkey|41.62|27.49|7
+Yambol|Bulgaria|42.29|26.61|7
+Edirne|Turkey|40.96|26.47|7
+Haskovo|Bulgaria|41.85|25.88|7
+Otdar Mean Chey|Cambodia|14.17|103.55|7
+Surin|Thailand|14.94|103.59|7
+Preah Vihéar|Cambodia|13.73|105.12|7
+Si Sa Ket|Thailand|14.82|104.42|7
+Ubon Ratchathani|Thailand|15.01|105.02|7
+Siemréab|Cambodia|13.57|104.04|7
+Bântéay Méanchey|Cambodia|13.74|102.87|7
+Sa Kaeo|Thailand|13.86|102.38|7
+Buri Ram|Thailand|14.70|102.97|7
+Kaôh Kong|Cambodia|11.56|103.47|7
+Trat|Thailand|12.39|102.54|7
+Pouthisat|Cambodia|12.34|103.55|7
+Batdâmbâng|Cambodia|12.97|103.07|7
+Krong Pailin|Cambodia|12.89|102.61|7
+Chanthaburi|Thailand|12.81|102.14|7
+Satun|Thailand|6.86|99.96|7
+Songkhla|Thailand|6.81|100.57|7
+Yala|Thailand|6.14|101.22|7
+Narathiwat|Thailand|6.18|101.73|7
+Nord-Est|Haiti|19.49|-71.91|7
+Centre|Haiti|19.03|-72.00|7
+Ouest|Haiti|18.55|-72.24|7
+Sud-Est|Haiti|18.29|-72.37|7
+Salzburg|Austria|47.25|13.01|7
+Maputo|Mozambique|-25.56|32.32|7
+Rakhine|Myanmar|20.27|93.64|7
+Chittagong|Bangladesh|22.42|92.13|7
+Chin|Myanmar|21.93|93.37|7
+Vidin|Bulgaria|43.81|22.70|7
+Pernik|Bulgaria|42.61|22.85|7
+Sofia|Bulgaria|42.29|23.61|7
+Montana|Bulgaria|43.49|23.18|7
+Kyustendil|Bulgaria|42.24|22.94|7
+Blagoevgrad|Bulgaria|41.74|23.52|7
+Herzegovina-Neretva|Bosnia and Herzegovina|43.32|17.89|7
+Trebinje|Bosnia and Herzegovina|43.10|18.34|7
+Guantánamo|Cuba|20.24|-74.81|7
+Podujevo|Kosovo|42.87|21.18|7
+Priština|Kosovo|42.69|21.25|7
+Lempira|Honduras|14.44|-88.65|7
+Intibucá|Honduras|14.40|-88.18|7
+Valle|Honduras|13.58|-87.60|7
+Olancho|Honduras|14.81|-85.99|7
+Gracias a Dios|Honduras|15.12|-84.37|7
+El Paraíso|Honduras|14.04|-86.56|7
+Esmeraldas|Ecuador|1.29|-78.94|7
+Carchi|Ecuador|0.69|-78.02|7
+Sucumbios|Ecuador|-0.09|-76.61|7
+Tarija|Bolivia|-21.50|-63.80|7
+East Flanders|Belgium|50.97|3.83|7
+Antwerp|Belgium|51.25|4.72|7
+Limburg|Belgium|51.00|5.41|7
+Évora|Portugal|38.60|-7.88|7
+Portalegre|Portugal|39.28|-7.65|7
+Foča|Bosnia and Herzegovina|43.44|18.74|7
+Banja Luka|Bosnia and Herzegovina|44.81|17.26|7
+Una-Sana|Bosnia and Herzegovina|44.64|16.30|7
+Doboj|Bosnia and Herzegovina|44.93|18.07|7
+Posavina|Bosnia and Herzegovina|45.06|18.30|7
+Brčko Distrikt|Bosnia and Herzegovina|44.83|18.85|7
+Bijeljina|Bosnia and Herzegovina|44.75|19.15|7
+West Bosnia|Bosnia and Herzegovina|43.98|16.86|7
+West Herzegovina|Bosnia and Herzegovina|43.39|17.41|7
+Vlasenica|Bosnia and Herzegovina|44.20|19.08|7
+Bratislavský|Slovakia|48.29|17.19|7
+Trnavský|Slovakia|48.34|17.70|7
+Trenciansky|Slovakia|48.88|18.10|7
+Borsod-Abaúj-Zemplén|Hungary|48.21|21.10|7
+Banskobystrický|Slovakia|48.52|19.48|7
+Nógrád|Hungary|47.97|19.51|7
+Salgótarján|Hungary|48.11|19.79|7
+Nitriansky|Slovakia|48.14|18.40|7
+Komárom-Esztergom|Hungary|47.67|18.22|7
+Pest|Hungary|47.43|19.44|7
+Silistra|Bulgaria|43.94|27.01|7
+Calarasi|Romania|44.31|27.15|7
+Ruse|Bulgaria|43.62|25.93|7
+Giurgiu|Romania|44.11|25.98|7
+Constanta|Romania|44.51|28.48|7
+Dobrich|Bulgaria|43.69|27.90|7
+Vratsa|Bulgaria|43.43|23.83|7
+Pleven|Bulgaria|43.50|24.62|7
+Veliko Tarnovo|Bulgaria|42.81|25.62|7
+Kardzhali|Bulgaria|41.54|25.59|7
+Smolyan|Bulgaria|41.66|24.61|7
+Botosani|Romania|47.87|26.77|7
+Iasi|Romania|47.21|27.30|7
+Vaslui|Romania|46.52|27.73|7
+Galati|Romania|45.79|27.73|7
+Chernivtsi|Ukraine|48.29|26.22|7
+Suceava|Romania|47.21|25.81|7
+Ivano-Frankivs'k|Ukraine|48.66|24.64|7
+Odessa|Ukraine|46.03|29.76|7
+Tulcea|Romania|45.03|28.62|7
+Vinnytsya|Ukraine|48.96|28.72|7
+Lublin|Poland|51.21|22.89|7
+L'viv|Ukraine|49.82|24.04|7
+Kaliningrad|Russia|54.66|21.23|7
+Taurages|Lithuania|55.27|22.65|7
+Mogilev|Belarus|53.82|30.40|7
+Bryansk|Russia|53.09|33.28|7
+Sumy|Ukraine|50.82|34.32|7
+Kursk|Russia|51.74|36.29|7
+Belgorod|Russia|50.88|37.28|7
+Kharkiv|Ukraine|49.47|36.46|7
+Luhans'k|Ukraine|48.91|39.00|7
+Donets'k|Ukraine|48.15|37.79|7
+Kars|Turkey|40.37|43.07|7
+Ardebil|Iran|38.91|47.72|7
+Hirat|Afghanistan|34.16|62.48|7
+Mardin|Turkey|37.43|40.95|7
+Ar Raqqah|Syria|36.01|38.91|7
+Sanliurfa|Turkey|37.32|39.05|7
+Kilis|Turkey|36.83|37.00|7
+Gaziantep|Turkey|37.00|37.25|7
+Hatay|Turkey|36.49|36.23|7
+Idlib|Syria|35.85|36.68|7
+Kermanshah|Iran|34.28|46.69|7
+Ilam|Iran|33.24|46.81|7
+Irbid|Jordan|32.56|35.82|7
+Madaba|Jordan|31.59|35.67|7
+Karak|Jordan|31.18|35.77|7
+Tafilah|Jordan|30.79|35.64|7
+Aqaba|Jordan|29.63|35.34|7
+Balqa|Jordan|31.83|35.72|7
+Kachin|Myanmar|25.79|97.30|7
+Sagaing|Myanmar|23.70|95.18|7
+Chiang Rai|Thailand|19.96|99.91|7
+Shan|Myanmar|21.52|98.16|7
+Chiang Mai|Thailand|18.84|98.70|7
+Mae Hong Son|Thailand|18.40|97.89|7
+Kayah|Myanmar|19.27|97.35|7
+Kayin|Myanmar|17.40|97.65|7
+Tak|Thailand|17.00|98.84|7
+Kanchanaburi|Thailand|14.33|99.30|7
+Mon|Myanmar|16.30|97.81|7
+Tanintharyi|Myanmar|13.61|98.77|7
+Prachuap Khiri Khan|Thailand|12.31|99.73|7
+Phetchaburi|Thailand|12.87|99.60|7
+Ratchaburi|Thailand|13.50|99.61|7
+Chumphon|Thailand|10.38|99.08|7
+Ranong|Thailand|9.52|98.58|7
+Phayao|Thailand|19.19|100.16|7
+Nan|Thailand|18.83|100.84|7
+Uttaradit|Thailand|17.72|100.53|7
+Phitsanulok|Thailand|16.97|100.49|7
+Loei|Thailand|17.41|101.52|7
+Bueng Kan|Thailand|18.16|103.75|7
+Nong Khai|Thailand|17.76|102.75|7
+Nakhon Phanom|Thailand|17.22|104.63|7
+Khammouan|Laos|17.62|105.34|7
+Mukdahan|Thailand|16.56|104.53|7
+Amnat Charoen|Thailand|15.86|104.77|7
+Saravan|Laos|15.76|106.25|7
+Champasak|Laos|14.11|106.00|7
+Điện Biên|Vietnam|21.75|103.23|7
+Louangphrabang|Laos|20.08|102.55|7
+Son La|Vietnam|21.30|104.16|7
+Thanh Hóa|Vietnam|20.09|105.22|7
+Nghệ An|Vietnam|19.35|104.83|7
+Xiangkhoang|Laos|19.51|103.46|7
+Ha Tinh|Vietnam|18.36|105.80|7
+Quảng Bình|Vietnam|17.47|106.36|7
+Quảng Trị|Vietnam|16.72|106.97|7
+Thừa Thiên - Huế|Vietnam|16.31|107.63|7
+Quàng Nam|Vietnam|15.65|107.95|7
+Attapu|Laos|14.78|106.87|7
+Mokhotlong|Lesotho|-29.20|29.00|7
+Maseru|Lesotho|-29.56|27.75|7
+Lusaka|Zambia|-15.44|29.08|7
+Sokoto|Nigeria|13.06|5.44|7
+Dosso|Niger|12.81|3.55|7
+Maradi|Niger|14.11|7.41|7
+Katsina|Nigeria|12.51|7.59|7
+Atakora|Benin|10.70|1.56|7
+Nimba|Liberia|6.86|-8.74|7
+Grand Gedeh|Liberia|5.87|-8.16|7
+River Gee|Liberia|5.29|-7.91|7
+Maryland|Liberia|4.64|-7.70|7
+Macenta|Guinea|8.55|-9.32|7
+Yomou|Guinea|7.62|-9.08|7
+Bong|Liberia|7.00|-9.81|7
+Nzérékoré|Guinea|8.05|-8.74|7
+Gaoual|Guinea|11.75|-13.39|7
+Gabú|Guinea Bissau|12.16|-14.11|7
+Boke|Guinea|11.17|-14.31|7
+Koubia|Guinea|11.62|-11.71|7
+Tougué|Guinea|11.45|-11.47|7
+Dinguiraye|Guinea|11.56|-10.67|7
+Stœng Trêng|Cambodia|13.67|106.09|7
+Hà Giang|Vietnam|22.77|104.97|7
+Cao Bằng|Vietnam|22.76|106.05|7
+Lào Cai|Vietnam|22.36|104.10|7
+Lai Chau|Vietnam|22.35|103.25|7
+Lạng Sơn|Vietnam|21.78|106.72|7
+Quảng Ninh|Vietnam|21.22|107.18|7
+Dhaka|Bangladesh|24.17|90.41|7
+Rangpur|Bangladesh|25.76|89.11|7
+Rajshahi|Bangladesh|24.67|89.04|7
+Khulna|Bangladesh|22.92|89.37|7
+Mtwara|United Republic of Tanzania|-10.81|39.22|7
+Petén|Guatemala|16.89|-90.03|7
+Alta Verapaz|Guatemala|15.65|-90.11|7
+Izabal|Guatemala|15.52|-88.94|7
+Cortés|Honduras|15.53|-88.04|7
+Chiriquí|Panama|8.31|-82.10|7
+Kuna Yala|Panama|9.28|-78.33|7
+Emberá|Panama|7.86|-78.14|7
+Darién|Panama|7.90|-77.71|7
+Orellana|Ecuador|-0.88|-76.42|7
+Pastaza|Ecuador|-1.85|-76.88|7
+Morona Santiago|Ecuador|-2.45|-77.81|7
+Zamora Chinchipe|Ecuador|-3.94|-78.86|7
+Cajamarca|Peru|-6.82|-78.61|7
+Loja|Ecuador|-4.16|-79.81|7
+Tumbes|Peru|-3.88|-80.61|7
+El Oro|Ecuador|-3.44|-79.86|7
+Piura|Peru|-5.10|-80.29|7
+Región Metropolitana de Santiago|Chile|-33.46|-70.75|7
+Arauca|Colombia|6.64|-70.89|7
+Bukhoro|Uzbekistan|39.95|63.77|7
+Farah|Afghanistan|32.53|62.65|7
+Astrakhan'|Russia|47.03|47.72|7
+Mafraq|Jordan|32.25|37.62|7
+As Suwayda'|Syria|32.76|36.92|7
+Ma`an|Jordan|30.49|36.64|7
+Amman|Jordan|31.62|36.44|7
+Zarqa|Jordan|31.81|36.83|7
+Al Ahmadi|Kuwait|28.87|47.94|7
+Dhofar|Oman|18.50|54.29|7
+Al Wusta|Oman|20.43|56.87|7
+Sa`dah|Yemen|16.99|44.04|7
+Hajjah|Yemen|16.18|43.18|7
+Jizan|Saudi Arabia|17.30|42.73|7
+Aswan|Egypt|22.65|32.28|7
+Jendouba|Tunisia|36.62|8.62|7
+Kebili|Tunisia|33.36|8.85|7
+Tozeur|Tunisia|33.95|8.07|7
+Gafsa|Tunisia|34.42|8.80|7
+Bafatá|Guinea Bissau|12.14|-14.71|7
+Sédhiou|Senegal|12.88|-15.62|7
+Cacheu|Guinea Bissau|12.19|-16.06|7
+Ziguinchor|Senegal|12.48|-16.34|7
+Arusha|United Republic of Tanzania|-3.03|36.09|7
+Tanga|United Republic of Tanzania|-5.19|38.14|7
+Kaffrine|Senegal|14.24|-15.20|7
+Kaolack|Senegal|13.88|-15.98|7
+Fatick|Senegal|13.87|-16.42|7
+Manzini|Swaziland|-26.63|31.24|7
+Donga|Benin|9.32|1.77|7
+Zou|Benin|7.23|2.09|7
+Kouffo|Benin|6.98|1.81|7
+Mono|Benin|6.49|1.79|7
+Nkhotakota|Malawi|-12.84|34.17|7
+Mangochi|Malawi|-14.37|35.35|7
+Machinga|Malawi|-14.95|35.54|7
+Dedza|Malawi|-14.21|34.18|7
+Lilongwe|Malawi|-14.04|33.77|7
+Nsanje|Malawi|-17.05|35.10|7
+Mwanza|Malawi|-15.64|34.51|7
+Neno|Malawi|-15.44|34.69|7
+Ntcheu|Malawi|-14.78|34.69|7
+Mulanje|Malawi|-15.99|35.54|7
+Tlemcen|Algeria|34.74|-1.49|7
+Salto|Uruguay|-31.44|-57.04|7
+Rivera|Uruguay|-31.47|-55.33|7
+Rocha|Uruguay|-33.91|-53.96|7
+Treinta y Tres|Uruguay|-33.10|-54.17|7
+Viana do Castelo|Portugal|41.91|-8.50|7
+Castelo Branco|Portugal|40.00|-7.58|7
+Guarda|Portugal|40.29|-7.32|7
+Bragança|Portugal|41.52|-6.82|7
+Vila Real|Portugal|41.53|-7.65|7
+Braga|Portugal|41.57|-8.32|7
+Faro|Portugal|37.17|-7.94|7
+Beja|Portugal|37.85|-7.89|7
+Flemish Brabant|Belgium|50.87|4.54|7
+Walloon Brabant|Belgium|50.64|4.55|7
+Central Bosnia|Bosnia and Herzegovina|44.10|17.65|7
+Zenica-Doboj|Bosnia and Herzegovina|44.28|18.25|7
+Tuzla|Bosnia and Herzegovina|44.53|18.55|7
+Sarajevo-romanija|Bosnia and Herzegovina|43.93|18.75|7
+Bosnian Podrinje|Bosnia and Herzegovina|43.68|18.82|7
+Guria|Georgia|41.96|42.18|7
+Maldonado|Uruguay|-34.69|-54.97|7
+Canelones|Uruguay|-34.55|-55.92|7
+Diana|Madagascar|-13.59|49.08|7
+Sava|Madagascar|-14.31|49.86|7
+Benguela|Angola|-12.80|13.81|7
+Yogyakarta|Indonesia|-7.84|110.44|7
+Guayas|Ecuador|-1.98|-79.86|7
+Galápagos|Ecuador|-1.37|-89.69|7
+Madang|Papua New Guinea|-5.09|145.09|7
+Gorontalo|Indonesia|0.76|122.33|7
+Moquegua|Peru|-16.68|-70.75|7
+Ica|Peru|-14.23|-75.68|7
+Santa Elena|Ecuador|-2.15|-80.58|7
+Manabi|Ecuador|-0.73|-80.16|7
+Coclé|Panama|8.58|-80.43|7
+Sulu|Philippines|5.54|120.86|7
+Bengkulu|Indonesia|-3.49|102.37|7
+Davao del Norte|Philippines|7.45|125.65|7
+Veraguas|Panama|8.23|-81.14|7
+Zamboanga Sibugay|Philippines|7.71|122.93|7
+Palawan|Philippines|9.03|117.91|7
+Sóc Trăng|Vietnam|9.56|105.90|7
+Surigao del Norte|Philippines|9.66|125.96|7
+Surigao del Sur|Philippines|8.81|126.10|7
+Agusan del Norte|Philippines|9.17|125.56|7
+Butuan|Philippines|8.94|125.54|7
+Misamis Oriental|Philippines|8.74|124.99|7
+Cagayan de Oro|Philippines|8.46|124.69|7
+Iligan|Philippines|8.26|124.40|7
+Lanao del Norte|Philippines|8.06|124.12|7
+Zamboanga del Sur|Philippines|7.84|123.31|7
+Misamis Occidental|Philippines|8.34|123.72|7
+Zamboanga del Norte|Philippines|8.03|122.73|7
+Zamboanga|Philippines|7.04|122.06|7
+Lanao del Sur|Philippines|7.90|124.33|7
+Maguindanao|Philippines|6.98|124.44|7
+Cotabato|Philippines|7.23|124.25|7
+Sultan Kudarat|Philippines|6.53|124.38|7
+Sarangani|Philippines|5.96|125.30|7
+General Santos|Philippines|6.14|125.14|7
+Davao del Sur|Philippines|6.35|125.51|7
+Davao|Philippines|7.08|125.59|7
+Compostela Valley|Philippines|7.53|125.98|7
+Davao Oriental|Philippines|7.06|126.29|7
+Southern Leyte|Philippines|10.07|125.22|7
+Tiền Giang|Vietnam|10.46|106.22|7
+Bà Rịa - Vũng Tàu|Vietnam|10.40|107.14|7
+Krong Preah Sihanouk|Cambodia|10.49|103.78|7
+Hồ Chí Minh city|Vietnam|10.41|106.93|7
+Leyte|Philippines|10.99|124.88|7
+Eastern Samar|Philippines|10.73|125.75|7
+Biliran|Philippines|11.59|124.49|7
+Samar|Philippines|11.83|125.00|7
+Khánh Hòa|Vietnam|12.60|109.36|7
+Trujillo|Venezuela|9.50|-70.55|7
+Vargas|Venezuela|10.58|-66.86|7
+Sud|Haiti|18.29|-73.79|7
+Luanda|Angola|-8.96|13.32|7
+Surt|Libya|30.20|17.45|7
+Misratah|Libya|32.22|15.02|7
+Az Zawiyah|Libya|32.46|12.49|7
+Mahdia|Tunisia|35.36|10.66|7
+Monastir|Tunisia|35.62|10.75|7
+Sousse|Tunisia|35.93|10.43|7
+Nabeul|Tunisia|36.68|10.73|7
+Ben Arous (Tunis Sud)|Tunisia|36.61|10.19|7
+Bizerte|Tunisia|37.11|9.67|7
+Skikda|Algeria|36.76|6.82|7
+Jijel|Algeria|36.71|5.95|7
+Béjaïa|Algeria|36.62|4.92|7
+Tizi Ouzou|Algeria|36.68|4.19|7
+Chlef|Algeria|36.23|1.21|7
+Mostaganem|Algeria|35.96|0.31|7
+Oran|Algeria|35.52|-0.61|7
+Nouakchott|Mauritania|18.14|-15.92|7
+Louga|Senegal|15.42|-15.52|7
+Thiès|Senegal|14.69|-16.87|7
+Biombo|Guinea Bissau|11.81|-15.78|7
+Bolama|Guinea Bissau|11.52|-15.96|7
+Boffa|Guinea|10.40|-14.08|7
+Dubréka|Guinea|10.11|-13.47|7
+Coyah|Guinea|9.79|-13.35|7
+Western|Sierra Leone|8.31|-13.09|7
+Bomi|Liberia|6.75|-10.78|7
+Montserrado|Liberia|6.43|-10.58|7
+Margibi|Liberia|6.63|-10.18|7
+Grand Bassa|Liberia|6.12|-9.73|7
+River Cess|Liberia|5.83|-9.40|7
+Sinoe|Liberia|5.39|-8.87|7
+Grand Kru|Liberia|4.87|-8.26|7
+Atlantique|Benin|6.62|2.22|7
+Littoral|Benin|6.37|2.42|7
+Colima|Mexico|19.13|-103.92|7
+Grand'Anse|Haiti|18.51|-74.13|7
+Aurora|Philippines|16.13|121.76|7
+Quezon|Philippines|13.87|122.04|7
+Camarines Norte|Philippines|14.19|122.70|7
+Camarines Sur|Philippines|13.67|123.36|7
+Albay|Philippines|13.23|123.56|7
+Sorsogon|Philippines|12.74|124.00|7
+Lucena|Philippines|13.92|121.58|7
+Cavite|Philippines|14.26|120.84|7
+Bulacan|Philippines|14.96|121.00|7
+Pampanga|Philippines|15.02|120.65|7
+Bataan|Philippines|14.66|120.42|7
+Olongapo|Philippines|14.86|120.28|7
+Zambales|Philippines|15.05|120.16|7
+Pangasinan|Philippines|15.87|120.34|7
+Dagupan|Philippines|16.03|120.34|7
+La Union|Philippines|16.56|120.44|7
+Ilocos Sur|Philippines|16.98|120.60|7
+Ilocos Norte|Philippines|18.20|120.71|7
+Cagayan|Philippines|17.92|121.64|7
+Isabela|Philippines|17.00|121.93|7
+Nord-Ouest|Haiti|19.83|-73.02|7
+Al Hudaydah|Yemen|14.93|43.22|7
+Ta`izz|Yemen|13.43|43.73|7
+Lahij|Yemen|13.18|44.66|7
+Ash Sharqiyah South|Oman|21.60|58.96|7
+Ash Sharqiyah North|Oman|22.29|58.56|7
+Muscat|Oman|23.25|58.68|7
+Al Batnah South|Oman|23.43|57.65|7
+Ngöbe Buglé|Panama|8.68|-81.76|7
+Colón|Honduras|15.78|-85.72|7
+Atlántida|Honduras|15.63|-87.08|7
+Veracruz|Mexico|19.09|-96.60|7
+Suchitepéquez|Guatemala|14.52|-91.38|7
+Santa Rosa|Guatemala|14.17|-90.34|7
+Los Santos|Panama|7.58|-80.39|7
+Herrera|Panama|7.86|-80.66|7
+Shanghai|China|31.09|121.41|7
+Al Isma`iliyah|Egypt|30.68|32.28|7
+Ōita|Japan|33.20|131.45|7
+Fukuoka|Japan|33.49|130.62|7
+Kyōto|Japan|35.21|135.45|7
+Tokyo|Japan|35.66|139.41|7
+Ōsaka|Japan|34.60|135.52|7
+Hiroshima|Japan|34.61|132.85|7
+Barisal|Bangladesh|22.44|90.24|7
+Ayeyarwady|Myanmar|16.75|95.11|7
+Yangon|Myanmar|17.11|96.11|7
+Bago|Myanmar|18.52|96.15|7
+Phangnga|Thailand|8.58|98.39|7
+Krabi|Thailand|8.13|98.98|7
+Trang|Thailand|7.57|99.65|7
+Negeri Sembilan|Malaysia|2.71|102.15|7
+Melaka|Malaysia|2.32|102.29|7
+Johor|Malaysia|2.01|103.41|7
+Terengganu|Malaysia|4.94|103.01|7
+Pattani|Thailand|6.74|101.38|7
+Phatthalung|Thailand|7.47|100.06|7
+Nakhon Si Thammarat|Thailand|8.37|99.78|7
+Surat Thani|Thailand|9.00|99.01|7
+Bangkok Metropolis|Thailand|13.79|100.63|7
+Chachoengsao|Thailand|13.63|101.42|7
+Chon Buri|Thailand|13.30|101.28|7
+Rayong|Thailand|12.81|101.40|7
+Kep|Cambodia|10.53|104.35|7
+Cà Mau|Vietnam|9.06|105.07|7
+Bạc Liêu|Vietnam|9.34|105.57|7
+Hau Giang|Vietnam|9.84|105.66|7
+Trà Vinh|Vietnam|9.83|106.29|7
+Bến Tre|Vietnam|10.17|106.50|7
+Đông Nam Bộ|Vietnam|11.13|107.18|7
+Bình Thuận|Vietnam|11.13|108.23|7
+Ninh Thuận|Vietnam|11.62|108.92|7
+Phú Yên|Vietnam|13.16|109.06|7
+Bình Định|Vietnam|14.11|108.97|7
+Quảng Ngãi|Vietnam|15.00|108.69|7
+Đà Nẵng|Vietnam|16.09|108.10|7
+Ninh Bình|Vietnam|20.27|105.85|7
+Nam Định|Vietnam|20.23|106.25|7
+Thái Bình|Vietnam|20.53|106.37|7
+Hải Phòng|Vietnam|20.79|106.64|7
+Tianjin|China|39.37|117.35|7
+Zaporizhzhya|Ukraine|47.33|35.71|7
+Mykolayiv|Ukraine|47.09|31.65|7
+Varna|Bulgaria|43.21|27.58|7
+Istanbul|Turkey|41.13|28.85|7
+Tekirdag|Turkey|41.08|27.45|7
+Çanakkale|Turkey|40.06|26.82|7
+City of St. Petersburg|Russia|59.81|30.29|7
+Västernorrland|Sweden|62.91|17.37|7
+Gävleborg|Sweden|61.37|16.50|7
+Uppsala|Sweden|60.15|17.79|7
+Stockholm|Sweden|59.37|17.87|7
+Södermanland|Sweden|59.08|16.63|7
+Östergötland|Sweden|58.37|15.70|7
+Kalmar|Sweden|57.28|16.09|7
+Blekinge|Sweden|56.29|15.22|7
+Skåne|Sweden|55.91|13.52|7
+Halland|Sweden|56.97|12.80|7
+Buskerud|Norway|60.43|9.05|7
+Vestfold|Norway|59.31|10.13|7
+Telemark|Norway|59.55|8.49|7
+Aust-Agder|Norway|58.67|8.15|7
+Vest-Agder|Norway|58.45|7.31|7
+Rogaland|Norway|59.16|6.42|7
+Hordaland|Norway|60.11|6.90|7
+Sogn og Fjordane|Norway|61.55|6.43|7
+Møre og Romsdal|Norway|62.55|8.35|7
+Rize|Turkey|40.95|40.87|7
+Trabzon|Turkey|40.80|39.80|7
+Giresun|Turkey|40.54|38.61|7
+Ordu|Turkey|40.84|37.42|7
+Samsun|Turkey|41.28|36.02|7
+Sinop|Turkey|41.59|34.82|7
+Kastamonu|Turkey|41.51|33.64|7
+Bartın|Turkey|41.59|32.47|7
+Zinguldak|Turkey|41.25|31.82|7
+Düzce|Turkey|40.86|31.32|7
+Sakarya|Turkey|40.66|30.44|7
+Kocaeli|Turkey|40.90|29.94|7
+Yalova|Turkey|40.62|29.20|7
+Bursa|Turkey|40.13|29.06|7
+Balikesir|Turkey|39.72|27.84|7
+Izmir|Turkey|38.24|27.40|7
+Aydin|Turkey|37.73|27.96|7
+Mugla|Turkey|37.05|28.65|7
+Antalya|Turkey|37.11|30.96|7
+Adana|Turkey|37.40|35.76|7
+Fier|Albania|40.81|19.60|7
+Murcia|Spain|37.91|-1.46|7
+Setúbal|Portugal|38.21|-8.57|7
+Lisboa|Portugal|38.98|-9.13|7
+Santarém|Portugal|39.29|-8.40|7
+Leiria|Portugal|39.76|-8.76|7
+Coimbra|Portugal|40.16|-8.32|7
+Aveiro|Portugal|40.67|-8.44|7
+Porto|Portugal|41.21|-8.33|7
+Midtjylland|Denmark|56.24|9.27|7
+Nordjylland|Denmark|56.83|9.73|7
+Kommuneqarfik Sermersooq|Greenland|64.06|-44.04|7
+Nationalparken|Greenland|77.06|-33.46|7
+Qaasuitsup Kommunia|Greenland|74.56|-49.33|7
+Pituffik|Greenland|76.44|-68.36|7
+Qeqqata Kommunia|Greenland|66.55|-47.38|7
+Kommune Kujalleq|Greenland|61.55|-44.30|7
+Islas de la Bahía|Honduras|16.10|-86.93|7
+Nord|Haiti|19.64|-72.33|7
+L'Artibonite|Haiti|19.31|-72.51|7
+Nippes|Haiti|18.43|-73.39|7
+Camagüey|Cuba|21.37|-77.93|7
+Ciego de Ávila|Cuba|21.96|-78.64|7
+Holguín|Cuba|20.81|-76.19|7
+Sancti Spíritus|Cuba|21.96|-79.38|7
+Matanzas|Cuba|22.62|-81.19|7
+Madeira|Portugal|32.74|-16.95|7
+Azores|Portugal|38.64|-28.04|7
+Sjaælland|Denmark|55.44|11.75|7
+Hovedstaden|Denmark|55.85|12.32|7
+Gotland|Sweden|57.47|18.48|7
+Jeju|South Korea|33.37|126.56|7
+Eastern|Fiji|-20.67|-178.72|7
+Tawi-Tawi|Philippines|4.81|119.83|7
+Basilan|Philippines|6.50|122.06|7
+Camiguin|Philippines|9.17|124.72|7
+Siquijor|Philippines|9.18|123.60|7
+Bohol|Philippines|9.85|124.25|7
+Guimaras|Philippines|10.56|122.61|7
+Bacolod|Philippines|10.66|122.99|7
+Negros Occidental|Philippines|10.41|122.98|7
+Negros Oriental|Philippines|9.76|123.03|7
+Puerto Princesa|Philippines|9.89|118.67|7
+Tacloban|Philippines|11.24|124.98|7
+Ormoc|Philippines|11.02|124.57|7
+Aklan|Philippines|11.56|122.22|7
+Antique|Philippines|11.85|121.47|7
+Iloilo|Philippines|10.97|122.59|7
+Capiz|Philippines|11.37|122.63|7
+Romblon|Philippines|12.40|122.56|7
+Northern Samar|Philippines|12.38|124.81|7
+Masbate|Philippines|12.23|123.61|7
+Mindoro Oriental|Philippines|12.85|121.36|7
+Mindoro Occidental|Philippines|12.66|121.08|7
+Marinduque|Philippines|13.37|121.97|7
+Catanduanes|Philippines|13.83|124.22|7
+Batanes|Philippines|21.12|121.95|7
+Western|Fiji|-21.69|174.61|7
+Central|Fiji|-18.38|178.13|7
+Northern|Fiji|-16.81|178.31|7
+Rotuma|Fiji|-12.50|177.07|7
+Las Tunas|Cuba|21.03|-77.07|7
+Mayabeque|Cuba|22.88|-82.03|7
+Artemisa|Cuba|22.85|-82.69|7
+Pinar del Río|Cuba|22.50|-83.67|7
+Cienfuegos|Cuba|22.33|-80.48|7
+Santiago de Cuba|Cuba|20.20|-76.21|7
+Auckland|New Zealand|-36.63|174.60|7
+Waikato|New Zealand|-38.04|175.44|7
+Gisborne District|New Zealand|-38.34|177.93|7
+Ma'rib|Yemen|15.54|45.74|7
+Al Bayda'|Yemen|14.29|45.34|7
+Ibb|Yemen|14.05|44.20|7
+Dhamar|Yemen|14.68|44.20|7
+Hòa Bình|Vietnam|20.73|105.34|7
+Tuyên Quang|Vietnam|22.13|105.23|7
+Yên Bái|Vietnam|21.75|104.51|7
+Vĩnh Phúc|Vietnam|21.35|105.55|7
+Phú Thọ|Vietnam|21.31|105.14|7
+Ha Noi|Vietnam|21.13|105.87|7
+Đông Bắc|Vietnam|22.15|105.87|7
+Đồng Bằng Sông Hồng|Vietnam|20.81|106.08|7
+Bắc Ninh|Vietnam|21.10|106.12|7
+Bắc Giang|Vietnam|21.35|106.49|7
+Thái Nguyên|Vietnam|21.58|105.89|7
+Hải Dương|Vietnam|20.96|106.36|7
+Hà Nam|Vietnam|20.56|105.98|7
+Bình Dương|Vietnam|11.14|106.66|7
+Lâm Đồng|Vietnam|11.54|108.00|7
+Can Tho|Vietnam|10.24|105.69|7
+Durazno|Uruguay|-33.10|-56.09|7
+Florida|Uruguay|-33.84|-55.81|7
+Barinas|Venezuela|8.22|-69.98|7
+Poltava|Ukraine|49.70|33.77|7
+Khmel'nyts'kyy|Ukraine|49.55|27.02|7
+Ternopil'|Ukraine|49.47|25.54|7
+Dnipropetrovs'k|Ukraine|48.63|34.96|7
+Cherkasy|Ukraine|49.15|31.22|7
+Kirovohrad|Ukraine|48.43|31.83|7
+Siliana|Tunisia|35.56|9.34|7
+Zaghouan|Tunisia|36.34|9.97|7
+Bolu|Turkey|40.59|31.68|7
+Ankara|Turkey|39.83|32.58|7
+Bilecik|Turkey|40.04|30.20|7
+Eskisehir|Turkey|39.63|31.09|7
+Çankiri|Turkey|40.71|33.21|7
+Karabük|Turkey|41.23|32.51|7
+Khon Kaen|Thailand|16.58|102.68|7
+Sakon Nakhon|Thailand|17.36|103.84|7
+Suphan Buri|Thailand|14.43|100.03|7
+Chai Nat|Thailand|15.11|100.01|7
+Saraburi|Thailand|14.49|100.91|7
+Nakhon Ratchasima|Thailand|14.89|102.10|7
+Nakhon Nayok|Thailand|14.22|101.21|7
+Uthai Thani|Thailand|15.27|99.53|7
+Kalasin|Thailand|16.62|103.68|7
+Roi Et|Thailand|15.96|103.83|7
+Maha Sarakham|Thailand|15.92|103.19|7
+Nong Bua Lam Phu|Thailand|17.24|102.31|7
+Lop Buri|Thailand|15.11|100.94|7
+Udon Thani|Thailand|17.45|102.88|7
+Phra Nakhon Si Ayutthaya|Thailand|14.40|100.52|7
+Nakhon Pathom|Thailand|13.92|100.07|7
+Kamphaeng Phet|Thailand|16.40|99.51|7
+Lampang|Thailand|18.63|99.57|7
+Sukhothai|Thailand|17.24|99.70|7
+Nakhon Sawan|Thailand|15.69|100.25|7
+Phetchabun|Thailand|16.26|101.21|7
+Phichit|Thailand|16.23|100.37|7
+Chaiyaphum|Thailand|16.01|101.88|7
+Phrae|Thailand|18.06|99.93|7
+Lamphun|Thailand|18.13|99.00|7
+Prachin Buri|Thailand|14.11|101.59|7
+Yasothon|Thailand|16.02|104.32|7
+Tokat|Turkey|40.44|36.57|7
+Sivas|Turkey|39.43|37.29|7
+Çorum|Turkey|40.61|34.71|7
+Amasya|Turkey|40.64|35.76|7
+Dodoma|United Republic of Tanzania|-5.73|35.96|7
+Zanjan|Iran|36.40|48.30|7
+Qazvin|Iran|36.06|49.70|7
+Hamah|Syria|35.24|37.22|7
+Västmanland|Sweden|59.80|16.42|7
+Jönköping|Sweden|57.55|14.42|7
+Orebro|Sweden|59.39|15.06|7
+Kronoberg|Sweden|56.83|14.58|7
+Brokopondo|Suriname|4.71|-55.12|7
+Khartoum|Sudan|15.73|32.98|7
+Diourbel|Senegal|14.75|-16.19|7
+Cluj|Romania|46.75|23.53|7
+Ilfov|Romania|44.65|26.21|7
+Buzau|Romania|45.21|26.73|7
+Brasov|Romania|45.77|25.37|7
+Sibiu|Romania|45.90|24.30|7
+Bacau|Romania|46.41|26.76|7
+Alba|Romania|46.15|23.57|7
+Oppland|Norway|61.57|9.25|7
+Blantyre|Malawi|-15.69|34.94|7
+Kauno|Lithuania|55.07|23.99|7
+Braila|Romania|45.13|27.62|7
+Viseu|Portugal|40.84|-7.83|7
+Agusan del Sur|Philippines|8.58|125.76|7
+Bukidnon|Philippines|7.99|125.00|7
+South Cotabato|Philippines|6.31|124.81|7
+Ayacucho|Peru|-13.92|-73.98|7
+Huancavelica|Peru|-13.05|-75.04|7
+Huánuco|Peru|-9.59|-75.92|7
+Pasco|Peru|-10.35|-75.46|7
+San Pedro|Paraguay|-24.20|-56.61|7
+Glogovac|Kosovo|42.60|20.88|7
+Ajlun|Jordan|32.29|35.76|7
+Jarash|Jordan|32.22|35.86|7
+Gifu|Japan|35.85|136.94|7
+Francisco Morazán|Honduras|14.35|-87.18|7
+Kissidougou|Guinea|9.26|-9.89|7
+Télimélé|Guinea|10.92|-13.31|7
+Lélouma|Guinea|11.47|-12.63|7
+Dalaba|Guinea|10.83|-12.21|7
+Labé|Guinea|11.52|-12.34|7
+Pita|Guinea|10.93|-12.62|7
+Fria|Guinea|10.47|-13.50|7
+Sacatepéquez|Guatemala|14.61|-90.75|7
+Baja Verapaz|Guatemala|15.08|-90.39|7
+Asyut|Egypt|27.22|31.14|7
+Azuay|Ecuador|-3.15|-79.09|7
+Cañar|Ecuador|-2.54|-79.00|7
+Napo|Ecuador|-1.27|-78.52|7
+Tungurahua|Ecuador|-0.62|-77.74|7
+Chimborazo|Ecuador|-1.89|-78.74|7
+Bolivar|Ecuador|-1.68|-79.12|7
+Imbabura|Ecuador|0.55|-78.41|7
+Cotopaxi|Ecuador|-0.81|-78.86|7
+Los Rios|Ecuador|-1.22|-79.48|7
+Pichincha|Ecuador|-0.09|-78.50|7
+Santo Domingo de los Tsáchilas|Ecuador|-0.35|-79.25|7
+Beijing|China|39.95|116.39|7
+Kâmpóng Chhnang|Cambodia|12.16|104.55|7
+Kâmpóng Thum|Cambodia|12.69|104.97|7
+Kâmpóng Spœ|Cambodia|11.52|104.28|7
+Distrito Federal|Brazil|-15.77|-47.79|7
+Minsk|Belarus|53.19|27.47|7
+Huambo|Angola|-12.56|15.69|7
+Bordj Bou Arréridj|Algeria|36.10|4.67|7
+Bouira|Algeria|36.19|3.84|7
+Blida|Algeria|36.50|2.99|7
+Saïda|Algeria|34.59|0.18|7
+Sidi Bel Abbès|Algeria|34.83|-0.59|7
+Mascara|Algeria|35.36|0.17|7
+Laghouat|Algeria|33.45|2.76|7
+Médéa|Algeria|35.90|2.76|7
+Batna|Algeria|35.59|5.78|7
+Guelma|Algeria|36.44|7.46|7
+Constantine|Algeria|36.37|6.68|7
+Oum el Bouaghi|Algeria|35.89|7.01|7
+Biskra|Algeria|34.76|5.47|7
+Djelfa|Algeria|34.15|3.70|7
+Berat|Albania|40.64|20.09|7
+Ghazni|Afghanistan|33.41|67.80|7
+Kabul|Afghanistan|34.49|69.38|7
+Baghlan|Afghanistan|35.86|68.98|7
+Kütahya|Turkey|39.35|29.55|7
+Konya|Turkey|38.04|32.47|7
+Karaman|Turkey|37.23|33.30|7
+Nigde|Turkey|37.90|34.71|7
+Kayseri|Turkey|38.72|35.93|7
+Isparta|Turkey|37.89|30.82|7
+Manisa|Turkey|38.71|28.13|7
+Denizli|Turkey|37.75|29.28|7
+Burdur|Turkey|37.50|30.16|7
+Nevsehir|Turkey|38.74|34.64|7
+Yozgat|Turkey|39.55|35.13|7
+Kirsehir|Turkey|39.35|34.13|7
+Usak|Turkey|38.49|29.36|7
+Erzincan|Turkey|39.69|39.51|7
+Tunceli|Turkey|39.15|39.64|7
+Afyonkarahisar|Turkey|38.68|30.69|7
+Kinkkale|Turkey|39.90|33.78|7
+K. Maras|Turkey|37.93|37.00|7
+Mus|Turkey|38.91|41.90|7
+Erzurum|Turkey|39.97|41.40|7
+Malatya|Turkey|38.51|38.19|7
+Elazig|Turkey|38.57|39.37|7
+Bitlis|Turkey|38.52|42.35|7
+Bingöl|Turkey|39.07|40.65|7
+Bauchi|Nigeria|10.41|9.89|7
+Enugu|Nigeria|6.55|7.38|7
+Osmaniye|Turkey|37.17|36.30|7
+Adiyaman|Turkey|37.81|38.34|7
+Diyarbakir|Turkey|38.03|40.27|7
+Batman|Turkey|37.73|41.43|7
+Siirt|Turkey|37.92|42.22|7
+Gümüshane|Turkey|40.28|39.35|7
+Singida|United Republic of Tanzania|-5.60|34.41|7
+Mwanza|United Republic of Tanzania|-2.67|32.67|7
+Lipetsk|Russia|52.75|39.21|7
+Tambov|Russia|52.78|41.59|7
+Ul'yanovsk|Russia|53.92|47.38|7
+Penza|Russia|53.06|44.82|7
+Orel|Russia|52.88|36.42|7
+Kaluga|Russia|54.24|35.34|7
+Vladimir|Russia|55.90|40.62|7
+Ivanovo|Russia|57.12|41.62|7
+Tula|Russia|54.07|37.42|7
+Stavropol'|Russia|44.98|43.28|7
+Łódź|Poland|51.64|19.36|7
+Nueva Ecija|Philippines|15.69|121.00|7
+Laguna|Philippines|14.15|121.31|7
+Rizal|Philippines|14.68|121.28|7
+Quirino|Philippines|16.30|121.66|7
+Santiago|Philippines|16.74|121.51|7
+Nueva Vizcaya|Philippines|16.37|121.10|7
+Ifugao|Philippines|16.83|121.21|7
+Mountain Province|Philippines|17.09|121.17|7
+Apayao|Philippines|18.12|121.17|7
+Kalinga|Philippines|17.49|121.32|7
+Abra|Philippines|17.57|120.80|7
+Ad Dakhliyah|Oman|22.47|57.34|7
+Ekiti|Nigeria|7.67|5.36|7
+Kaduna|Nigeria|10.33|7.44|7
+Kano|Nigeria|11.73|8.54|7
+Puebla|Mexico|18.55|-97.89|7
+Guanajuato|Mexico|20.81|-100.90|7
+San Luis Potosí|Mexico|22.45|-100.32|7
+Tlaxcala|Mexico|19.40|-98.16|7
+Mizdah|Libya|30.61|13.29|7
+Sabha|Libya|27.24|15.11|7
+Hamadan|Iran|34.83|48.57|7
+Qom|Iran|34.67|50.98|7
+Tehran|Iran|35.51|51.65|7
+Alborz|Iran|35.97|50.78|7
+Jász-Nagykun-Szolnok|Hungary|47.21|20.52|7
+Fejér|Hungary|46.99|18.65|7
+Veszprém|Hungary|47.14|17.66|7
+Tolna|Hungary|46.51|18.52|7
+Szolnok|Hungary|47.21|20.17|7
+Érd|Hungary|47.37|18.89|7
+Heves|Hungary|47.86|20.18|7
+Eger|Hungary|47.93|20.38|7
+Miskolc|Hungary|48.12|20.73|7
+Hódmezôvásárhely|Hungary|46.38|20.39|7
+Dunaújváros|Hungary|46.95|18.90|7
+Kecskemét|Hungary|46.93|19.67|7
+Tatabánya|Hungary|47.57|18.45|7
+Imereti|Georgia|42.09|42.99|7
+Magway|Myanmar|19.65|94.88|7
+Mandalay|Myanmar|20.63|96.06|7
+Stara Zagora|Bulgaria|42.48|25.57|7
+Sliven|Bulgaria|42.72|26.24|7
+Shumen|Bulgaria|43.29|26.99|7
+Razgrad|Bulgaria|43.63|26.59|7
+Targovishte|Bulgaria|43.23|26.36|7
+Gabrovo|Bulgaria|42.93|25.25|7
+Pazardzhik|Bulgaria|42.19|24.14|7
+Lovech|Bulgaria|43.00|24.54|7
+City of Minsk|Belarus|53.90|27.64|7
+Kiev City|Ukraine|50.38|30.53|7
+Damascus|Syria|33.51|36.29|7
+Bucharest|Romania|44.47|26.10|7
+Gyôr|Hungary|47.66|17.67|7
+Szombathely|Hungary|47.23|16.62|7
+Zalaegerszeg|Hungary|46.85|16.84|7
+Nagykanizsa|Hungary|46.45|16.99|7
+Kaposvár|Hungary|46.36|17.80|7
+Pécs|Hungary|46.07|18.23|7
+Szekszárd|Hungary|46.36|18.70|7
+Székesfehérvár|Hungary|47.20|18.46|7
+Békéscsaba|Hungary|46.75|21.10|7
+Debrecen|Hungary|47.53|21.62|7
+Nyíregyháza|Hungary|47.94|21.76|7
+Naga|Philippines|13.62|123.20|7
+Angeles|Philippines|15.15|120.59|7
+Madrid|Spain|40.46|-3.67|7
+Obilić|Kosovo|42.68|21.05|7
+Kosovo Polje|Kosovo|42.60|21.04|7
+Lipljan|Kosovo|42.50|21.11|7
+HaDarom|Israel|30.93|34.84|8
+HaZafon|Israel|32.82|35.42|8
+HaMerkaz|Israel|31.91|34.85|8
+Chitipa|Malawi|-10.03|33.89|8
+Rumphi|Malawi|-10.71|33.95|8
+Rio San Juan|Nicaragua|11.17|-84.52|8
+Rujienas|Latvia|57.89|25.26|8
+Mazsalacas|Latvia|57.91|25.03|8
+Pärnu|Estonia|58.13|23.98|8
+Alojas|Latvia|57.81|24.82|8
+Valga|Estonia|57.94|26.07|8
+Nauksenu|Latvia|57.93|25.44|8
+Salacgrivas|Latvia|57.75|24.41|8
+Võru|Estonia|57.77|26.96|8
+Apes|Latvia|57.46|26.50|8
+Valkas|Latvia|57.66|26.06|8
+Aluksne|Latvia|57.42|27.17|8
+Vilakas|Latvia|57.18|27.63|8
+Baltinavas|Latvia|56.92|27.60|8
+Karsavas|Latvia|56.76|27.63|8
+Ciblas|Latvia|56.61|27.86|8
+Ludzas|Latvia|56.41|27.80|8
+Zilupes|Latvia|56.34|28.11|8
+Neretas|Latvia|56.32|25.11|8
+Viesites|Latvia|56.29|25.53|8
+Vecumnieku|Latvia|56.48|24.63|8
+Saldus|Latvia|56.64|22.40|8
+Rucavas|Latvia|56.23|21.21|8
+Priekules|Latvia|56.42|21.55|8
+Vainodes|Latvia|56.43|21.83|8
+Auces|Latvia|56.48|22.97|8
+Bauska|Latvia|56.42|24.27|8
+Tervetes|Latvia|56.42|23.31|8
+Jelgava|Latvia|56.49|23.65|8
+Rundales|Latvia|56.41|23.96|8
+Aknistes|Latvia|56.16|25.79|8
+Ilukstes|Latvia|56.00|26.18|8
+Daugavpils|Latvia|56.04|26.59|8
+Dibër|Albania|41.61|20.18|8
+Kukës|Albania|42.09|20.19|8
+Korçë|Albania|40.61|20.66|8
+Dečani|Kosovo|42.53|20.25|8
+Đakovica|Kosovo|42.37|20.41|8
+Dragaš|Kosovo|41.99|20.68|8
+Prizren|Kosovo|42.19|20.73|8
+Leitrim|Ireland|54.05|-7.99|8
+Cavan|Ireland|53.96|-7.27|8
+Monaghan|Ireland|54.21|-6.94|8
+Louth|Ireland|53.93|-6.49|8
+Gjirokastër|Albania|40.19|20.19|8
+Vlorë|Albania|40.19|19.79|8
+Kasungu|Malawi|-12.93|33.45|8
+Vakaga|Central African Republic|9.80|22.24|8
+Haute-Kotto|Central African Republic|7.48|22.85|8
+Haut-Mbomou|Central African Republic|6.16|25.85|8
+Ali Sabieh|Djibouti|11.21|42.90|8
+Arta|Djibouti|11.45|42.80|8
+Tadjourah|Djibouti|11.80|42.50|8
+Drenthe|Netherlands|52.90|6.60|8
+Overijssel|Netherlands|52.43|6.42|8
+Gelderland|Netherlands|52.06|5.96|8
+Limburg|Netherlands|51.22|5.93|8
+Al Jahrah|Kuwait|29.78|48.20|8
+Lubombo|Swaziland|-26.52|31.80|8
+Gnjilane|Kosovo|42.45|21.45|8
+Vitina|Kosovo|42.30|21.37|8
+Kačanik|Kosovo|42.20|21.24|8
+Štrpce|Kosovo|42.22|21.01|8
+Leposavić|Kosovo|43.10|20.79|8
+Zubin Potok|Kosovo|42.92|20.66|8
+Zvečan|Kosovo|42.95|20.77|8
+Istok|Kosovo|42.77|20.49|8
+Kosovska Kamenica|Kosovo|42.60|21.59|8
+Peć|Kosovo|42.66|20.31|8
+Atlántico Norte|Nicaragua|14.00|-84.15|8
+Nueva Segovia|Nicaragua|13.72|-86.26|8
+Madriz|Nicaragua|13.50|-86.41|8
+Zeeland|Netherlands|51.28|3.79|8
+Noord-Brabant|Netherlands|51.60|5.16|8
+Dagdas|Latvia|56.12|27.62|8
+Kraslavas|Latvia|55.93|27.34|8
+Butha-Buthe|Lesotho|-28.83|28.52|8
+Leribe|Lesotho|-28.89|28.21|8
+Qacha's Nek|Lesotho|-29.97|28.68|8
+Thaba-Tseka|Lesotho|-29.60|28.70|8
+Berea|Lesotho|-29.19|27.90|8
+Mafeteng|Lesotho|-29.81|28.18|8
+Mohale's Hoek|Lesotho|-30.07|27.86|8
+Quthing|Lesotho|-30.35|27.94|8
+Kémo|Central African Republic|5.76|19.31|8
+Ouaka|Central African Republic|5.99|20.71|8
+Basse-Kotto|Central African Republic|5.00|21.30|8
+Mbomou|Central African Republic|5.49|23.46|8
+Ombella-M'Poko|Central African Republic|5.18|17.80|8
+Bangui|Central African Republic|4.38|18.55|8
+Lobaye|Central African Republic|4.08|17.68|8
+Bamingui-Bangoran|Central African Republic|8.21|20.63|8
+Ouham|Central African Republic|6.93|17.88|8
+Ouham-Pendé|Central African Republic|6.68|16.01|8
+Tapoa|Burkina Faso|12.02|1.79|8
+Kompienga|Burkina Faso|11.45|0.90|8
+Léraba|Burkina Faso|10.59|-5.24|8
+Komoé|Burkina Faso|10.22|-4.42|8
+Poni|Burkina Faso|10.25|-3.34|8
+Noumbiel|Burkina Faso|10.25|-3.34|8
+Oudalan|Burkina Faso|14.58|-0.41|8
+Soum|Burkina Faso|14.24|-1.32|8
+Loroum|Burkina Faso|13.87|-2.07|8
+Yatenga|Burkina Faso|13.68|-2.33|8
+Sourou|Burkina Faso|13.29|-2.96|8
+Kossi|Burkina Faso|12.96|-3.89|8
+Banwa|Burkina Faso|12.16|-4.11|8
+Houet|Burkina Faso|11.34|-4.19|8
+Kénédougou|Burkina Faso|11.41|-5.03|8
+Tombali|Guinea Bissau|11.29|-14.93|8
+Guanacaste|Costa Rica|10.33|-85.36|8
+Rivas|Nicaragua|11.35|-85.76|8
+Limón|Costa Rica|9.70|-83.15|8
+Oio|Guinea Bissau|12.28|-15.30|8
+Litoral|Equatorial Guinea|1.31|9.80|8
+Kié-Ntem|Equatorial Guinea|2.05|10.87|8
+Centro Sur|Equatorial Guinea|1.46|10.45|8
+Wele-Nzás|Equatorial Guinea|1.34|10.93|8
+Séno|Burkina Faso|13.87|-0.07|8
+Yagha|Burkina Faso|13.32|0.66|8
+Komondjari|Burkina Faso|12.70|0.78|8
+Sangha-Mbaéré|Central African Republic|3.21|16.34|8
+Nana-Mambéré|Central African Republic|5.67|15.46|8
+Mambéré-Kadéï|Central African Republic|4.53|15.89|8
+Hhohho|Swaziland|-26.03|31.32|8
+Shiselweni|Swaziland|-27.02|31.43|8
+Koulpélogo|Burkina Faso|11.41|0.20|8
+Boulgou|Burkina Faso|11.48|-0.44|8
+Nahouri|Burkina Faso|11.20|-1.17|8
+Sissili|Burkina Faso|11.18|-2.11|8
+Ioba|Burkina Faso|11.01|-2.97|8
+Salima|Malawi|-13.76|34.49|8
+Chikwawa|Malawi|-16.15|34.66|8
+Zomba|Malawi|-15.45|35.43|8
+Phalombe|Malawi|-15.69|35.67|8
+Thyolo|Malawi|-16.11|35.11|8
+Ida-Viru|Estonia|59.13|27.44|8
+Põlva|Estonia|58.09|27.17|8
+Tartu|Estonia|58.37|26.80|8
+Jõgeva|Estonia|58.73|26.60|8
+Toledo|Belize|16.38|-88.81|8
+Quinara|Guinea Bissau|11.56|-15.19|8
+Mubarak Al-Kabeer|Kuwait|29.25|48.05|8
+Al Asimah|Kuwait|29.45|48.33|8
+Atlántico Sur|Nicaragua|12.23|-84.21|8
+Stann Creek|Belize|16.81|-88.50|8
+León|Nicaragua|12.42|-86.72|8
+Carazo|Nicaragua|11.77|-86.29|8
+Wicklow|Ireland|52.99|-6.39|8
+Wexford|Ireland|52.44|-6.59|8
+Kerry|Ireland|52.12|-9.55|8
+Clare|Ireland|52.89|-9.11|8
+Mayo|Ireland|53.90|-9.23|8
+Meath|Ireland|53.63|-6.71|8
+Austurland|Iceland|65.44|-15.22|8
+Suðurland|Iceland|64.02|-18.53|8
+Suðurnes|Iceland|63.94|-22.12|8
+Reykjavík|Iceland|64.08|-21.86|8
+Höfuðborgarsvæði|Iceland|64.23|-21.54|8
+Vesturland|Iceland|64.82|-21.36|8
+Vestfirðir|Iceland|65.71|-22.16|8
+Norðurland vestra|Iceland|65.15|-19.70|8
+Norðurland eystra|Iceland|65.38|-17.18|8
+Nicas|Latvia|56.35|21.09|8
+Liepāja|Latvia|56.56|21.04|8
+Grobinas|Latvia|56.48|21.25|8
+Pavilostas|Latvia|56.81|21.25|8
+Ventspils|Latvia|57.34|21.82|8
+Dundagas|Latvia|57.58|22.41|8
+Rojas|Latvia|57.49|22.77|8
+Talsi|Latvia|57.32|22.62|8
+Mersraga|Latvia|57.33|23.06|8
+Engures|Latvia|57.00|23.32|8
+Jurmala|Latvia|56.96|23.74|8
+Carnikavas|Latvia|57.12|24.25|8
+Saulkrastu|Latvia|57.26|24.43|8
+Limbaži|Latvia|57.59|24.69|8
+Lääne|Estonia|59.01|23.25|8
+Harju|Estonia|59.32|25.17|8
+Lääne-Viru|Estonia|59.23|26.38|8
+Tiranë|Albania|41.13|19.84|8
+Zuid-Holland|Netherlands|52.01|4.52|8
+Noord-Holland|Netherlands|52.57|4.90|8
+Friesland|Netherlands|53.08|5.77|8
+Annobón|Equatorial Guinea|-1.45|5.63|8
+Bioko Norte|Equatorial Guinea|3.67|8.80|8
+Bioko Sur|Equatorial Guinea|3.43|8.64|8
+Eysturoyar|Faroe Islands|62.14|-6.96|8
+Saare|Estonia|57.80|23.25|8
+Hiiu|Estonia|58.86|22.54|8
+Svalbard|Norway|78.81|18.07|8
+Dowa|Malawi|-13.62|33.87|8
+Balaka|Malawi|-15.04|35.08|8
+Ntchisi|Malawi|-13.27|33.88|8
+Chontales|Nicaragua|12.03|-85.12|8
+Estelí|Nicaragua|13.22|-86.41|8
+Flevoland|Netherlands|52.55|5.56|8
+Smiltenes|Latvia|57.40|26.01|8
+Balvu|Latvia|57.02|27.43|8
+Strencu|Latvia|57.64|25.79|8
+Beverinas|Latvia|57.53|25.59|8
+Burtnieku|Latvia|57.68|25.34|8
+Kocenu|Latvia|57.54|25.21|8
+Rezeknes|Latvia|56.36|27.26|8
+Vecpiebalgas|Latvia|57.11|25.70|8
+Raunas|Latvia|57.34|25.64|8
+Priekulu|Latvia|57.37|25.44|8
+Pargaujas|Latvia|57.36|25.08|8
+Krimuldas|Latvia|57.28|24.79|8
+Gulbene|Latvia|57.17|26.58|8
+Rugaju|Latvia|56.99|27.11|8
+Jaunpiebalgas|Latvia|57.14|26.01|8
+Aglonas|Latvia|56.10|27.09|8
+Riebinu|Latvia|56.36|26.82|8
+Vilanu|Latvia|56.55|26.89|8
+Babites|Latvia|56.89|23.76|8
+Garkalnes|Latvia|57.02|24.39|8
+Kekavas|Latvia|56.81|24.26|8
+Marupes|Latvia|56.89|23.94|8
+Olaines|Latvia|56.79|23.96|8
+Salaspils|Latvia|56.87|24.36|8
+Stopinu|Latvia|56.94|24.33|8
+Sejas|Latvia|57.20|24.53|8
+Malpils|Latvia|57.00|24.96|8
+Siguldas|Latvia|57.10|24.83|8
+Madona|Latvia|56.80|26.23|8
+Lubanas|Latvia|56.94|26.71|8
+Varaklanu|Latvia|56.63|26.64|8
+Amatas|Latvia|57.08|25.34|8
+Erglu|Latvia|56.90|25.67|8
+Cesvaines|Latvia|57.01|26.27|8
+Ogre|Latvia|56.86|25.13|8
+Ropazu|Latvia|56.96|24.58|8
+Ikskiles|Latvia|56.85|24.57|8
+Baldones|Latvia|56.73|24.36|8
+Keguma|Latvia|56.65|24.73|8
+Iecavas|Latvia|56.61|24.21|8
+Plavinu|Latvia|56.69|25.73|8
+Kokneses|Latvia|56.70|25.44|8
+Aizkraukles|Latvia|56.65|25.23|8
+Skriveru|Latvia|56.68|25.10|8
+Lielvardes|Latvia|56.73|24.95|8
+Jaunjelgavas|Latvia|56.51|25.30|8
+Preilu|Latvia|56.27|26.70|8
+Livanu|Latvia|56.38|26.32|8
+Varkavas|Latvia|56.22|26.51|8
+Jekabpils|Latvia|56.32|25.96|8
+Krustpils|Latvia|56.56|26.20|8
+Salas|Latvia|56.49|25.72|8
+Aizputes|Latvia|56.72|21.59|8
+Kuldigas|Latvia|56.96|21.99|8
+Alsungas|Latvia|56.99|21.56|8
+Skrundas|Latvia|56.64|21.99|8
+Kandavas|Latvia|56.94|22.70|8
+Tukums|Latvia|56.95|23.01|8
+Dobele|Latvia|56.62|23.20|8
+Jaunpils|Latvia|56.77|22.91|8
+Brocenu|Latvia|56.70|22.64|8
+Ozolnieku|Latvia|56.64|23.95|8
+Al Farwaniyah|Kuwait|29.26|47.94|8
+Orahovac|Kosovo|42.39|20.61|8
+Srbica|Kosovo|42.72|20.74|8
+Klina|Kosovo|42.60|20.59|8
+Kosovska Mitrovica|Kosovo|42.94|20.92|8
+Mališevo|Kosovo|42.48|20.74|8
+Kildare|Ireland|53.14|-6.80|8
+Carlow|Ireland|52.72|-6.79|8
+Laoighis|Ireland|53.01|-7.33|8
+Offaly|Ireland|53.26|-7.53|8
+Westmeath|Ireland|53.53|-7.46|8
+Longford|Ireland|53.72|-7.70|8
+North Tipperary|Ireland|52.76|-7.98|8
+South Tipperary|Ireland|52.45|-7.83|8
+Rapla|Estonia|58.98|24.70|8
+Järva|Estonia|58.97|25.68|8
+San José|Costa Rica|9.60|-84.01|8
+Nana-Grébizi|Central African Republic|7.12|19.41|8
+Balé|Burkina Faso|11.83|-3.07|8
+Sanguié|Burkina Faso|12.25|-2.57|8
+Tuy|Burkina Faso|11.37|-3.41|8
+Bougouriba|Burkina Faso|10.90|-3.42|8
+Mou Houn|Burkina Faso|12.35|-3.39|8
+Kouritenga|Burkina Faso|12.16|-0.29|8
+Ganzourgou|Burkina Faso|12.21|-0.77|8
+Zoundwéogo|Burkina Faso|11.57|-0.94|8
+Ziro|Burkina Faso|11.61|-1.83|8
+Boulkiemdé|Burkina Faso|12.31|-2.14|8
+Kadiogo|Burkina Faso|12.33|-1.47|8
+Oubritenga|Burkina Faso|12.65|-1.29|8
+Gourma|Burkina Faso|12.07|0.61|8
+Gnagna|Burkina Faso|12.91|0.12|8
+Bazéga|Burkina Faso|11.93|-1.46|8
+Kourwéogo|Burkina Faso|12.39|-1.84|8
+Nayala|Burkina Faso|12.66|-3.03|8
+Passoré|Burkina Faso|12.87|-2.11|8
+Zondoma|Burkina Faso|13.19|-2.38|8
+Namentenga|Burkina Faso|13.17|-0.50|8
+Sanmatenga|Burkina Faso|13.23|-1.08|8
+Bam|Burkina Faso|13.45|-1.58|8
+Rezekne|Latvia|56.52|27.33|8
+Durbes|Latvia|56.61|21.41|8
+Incukalna|Latvia|57.10|24.64|8
+Ādaži|Latvia|57.11|24.39|8
+Valmiera|Latvia|57.54|25.42|8
+Cesu|Latvia|57.24|25.43|8
+Ligatnes|Latvia|57.18|25.07|8
+Suva Reka|Kosovo|42.34|20.85|8
+Uroševac|Kosovo|42.35|21.14|8
+Novo Brdo|Kosovo|42.58|21.38|8
+Štimlje|Kosovo|42.41|21.00|8
+Vučitrn|Kosovo|42.79|20.98|8
+Haifa|Israel|32.55|34.97|9
+Alajuela|Costa Rica|10.75|-84.80|9
+Ceuta|Spain|35.88|-5.34|9
+Médenine|Tunisia|33.44|10.65|9
+Donegal|Ireland|54.89|-8.03|9
+Derry|United Kingdom|54.97|-7.21|9
+Strabane|United Kingdom|54.81|-7.41|9
+Fermanagh|United Kingdom|54.38|-7.66|9
+Dungannon|United Kingdom|54.48|-6.95|9
+Armagh|United Kingdom|54.33|-6.62|9
+Newry and Mourne|United Kingdom|54.18|-6.27|9
+Denguélé|Ivory Coast|9.53|-7.38|9
+Bafing|Ivory Coast|8.11|-7.68|9
+Dix-Huit Montagnes|Ivory Coast|7.36|-7.73|9
+Severno-Backi|Republic of Serbia|45.93|19.58|9
+Zapadno-Backi|Republic of Serbia|45.71|19.23|9
+Severno-Banatski|Republic of Serbia|45.96|20.20|9
+Melilla|Spain|35.29|-2.94|9
+Jutiapa|Guatemala|14.24|-89.89|9
+Chiquimula|Guatemala|14.67|-89.44|9
+Ambeno|East Timor|-9.32|124.24|9
+Bobonaro|East Timor|-8.98|125.22|9
+Cova Lima|East Timor|-9.31|125.23|9
+Eastern|Rwanda|-1.69|30.42|9
+Southern|Rwanda|-2.38|29.64|9
+Western|Rwanda|-2.13|29.26|9
+Pcinjski|Republic of Serbia|42.55|22.03|9
+Borski|Republic of Serbia|44.38|22.27|9
+Zajecarski|Republic of Serbia|43.68|22.15|9
+Pirotski|Republic of Serbia|43.10|22.55|9
+Jablanicki|Republic of Serbia|42.96|21.96|9
+Northern|Rwanda|-1.61|29.86|9
+Raški|Republic of Serbia|43.38|20.58|9
+Pomoravski|Republic of Serbia|43.52|21.16|9
+Toplicki|Republic of Serbia|43.12|21.36|9
+Zlatiborski|Republic of Serbia|43.63|19.73|9
+Ocotepeque|Honduras|14.52|-89.04|9
+La Paz|Honduras|14.14|-87.91|9
+Jinotega|Nicaragua|13.70|-85.54|9
+Chinandega|Nicaragua|12.75|-87.17|9
+Choluteca|Honduras|13.26|-87.11|9
+Sremski|Republic of Serbia|45.04|19.67|9
+Macvanski|Republic of Serbia|44.60|19.49|9
+Južno-Backi|Republic of Serbia|45.39|19.65|9
+Srednje-Banatski|Republic of Serbia|45.44|20.54|9
+Južno-Banatski|Republic of Serbia|45.01|20.97|9
+Branicevski|Republic of Serbia|44.46|21.54|9
+Shkodër|Albania|42.21|19.76|9
+Zanzan|Ivory Coast|8.61|-3.41|9
+Comoe|Ivory Coast|6.76|-3.48|9
+Sud-Comoé|Ivory Coast|5.52|-3.13|9
+Savanes|Ivory Coast|9.82|-5.37|9
+Cavally|Ivory Coast|5.99|-7.79|9
+Bas-Sassandra|Ivory Coast|5.48|-6.68|9
+Cayo|Belize|16.99|-88.88|9
+Orange Walk|Belize|17.71|-88.86|9
+Corozal|Belize|18.17|-88.35|9
+San Marcos|Guatemala|15.03|-91.93|9
+Huehuetenango|Guatemala|15.64|-91.55|9
+Quiché|Guatemala|15.50|-90.88|9
+Santa Bárbara|Honduras|15.05|-88.33|9
+Copán|Honduras|14.89|-88.94|9
+Zacapa|Guatemala|15.03|-89.51|9
+Bocas del Toro|Panama|9.21|-82.66|9
+Puntarenas|Costa Rica|8.93|-83.23|9
+Dar`a|Syria|32.87|36.17|9
+Tébessa|Algeria|34.94|7.78|9
+Kassérine|Tunisia|35.25|8.79|9
+Le Kef|Tunisia|36.10|8.70|9
+Souk Ahras|Algeria|36.15|7.84|9
+Quneitra|Syria|33.05|35.91|9
+Heredia|Costa Rica|10.46|-83.95|9
+Jerusalem|Israel|31.74|35.02|9
+Flintshire|United Kingdom|53.18|-3.15|9
+Cheshire West and Chester|United Kingdom|53.17|-2.77|9
+Wrexham|United Kingdom|53.02|-3.05|9
+Shropshire|United Kingdom|52.62|-2.72|9
+Powys|United Kingdom|52.34|-3.44|9
+Herefordshire|United Kingdom|52.08|-2.74|9
+Monmouthshire|United Kingdom|51.77|-2.90|9
+Gloucestershire|United Kingdom|51.82|-2.15|9
+Scottish Borders|United Kingdom|55.49|-2.78|9
+Northumberland|United Kingdom|55.32|-2.07|9
+Cumbria|United Kingdom|54.64|-2.89|9
+Dumfries and Galloway|United Kingdom|55.10|-4.02|9
+Brussels|Belgium|50.83|4.36|9
+Sarajevo|Bosnia and Herzegovina|43.80|18.31|9
+Grad Beograd|Republic of Serbia|44.64|20.40|9
+Podunavski|Republic of Serbia|44.48|20.95|9
+Montevideo|Uruguay|-34.83|-56.23|9
+Dar-Es-Salaam|United Republic of Tanzania|-6.89|39.29|9
+Jakarta Raya|Indonesia|-6.22|106.84|9
+Lima Province|Peru|-12.11|-76.92|9
+Callao|Peru|-12.09|-77.22|9
+Panama|Panama|9.09|-78.93|9
+Colón|Panama|9.17|-79.97|9
+Paramaribo|Suriname|5.84|-55.17|9
+Gabès|Tunisia|33.76|9.86|9
+Sfax|Tunisia|34.65|11.03|9
+Tunis|Tunisia|36.78|10.17|9
+Manubah|Tunisia|36.79|9.95|9
+Béja|Tunisia|36.58|9.38|9
+Annaba|Algeria|36.82|7.53|9
+Alger|Algeria|36.70|3.10|9
+Grand Casablanca|Morocco|33.55|-7.56|9
+Dakar|Senegal|14.78|-17.33|9
+Bissau|Guinea Bissau|11.89|-15.61|9
+Conakry|Guinea|9.54|-13.68|9
+Sud-Bandama|Ivory Coast|5.63|-5.49|9
+Lagunes|Ivory Coast|5.46|-4.43|9
+Greater Accra|Ghana|5.84|0.11|9
+Batangas|Philippines|13.93|121.08|9
+Las Pinas|Philippines|14.46|121.00|9
+Paranaque|Philippines|14.49|121.02|9
+Pasay|Philippines|14.54|121.00|9
+Manila|Philippines|14.59|120.99|9
+Navotas|Philippines|14.64|120.95|9
+Djibouti|Djibouti|11.55|43.04|9
+As Suways|Egypt|29.61|32.15|9
+`Adan|Yemen|12.81|44.75|9
+Hawalli|Kuwait|29.32|48.03|9
+District of Columbia|United States of America|38.89|-77.01|9
+Belize|Belize|17.54|-88.42|9
+Retalhuleu|Guatemala|14.40|-91.84|9
+Escuintla|Guatemala|14.17|-91.02|9
+Managua|Nicaragua|12.30|-86.25|9
+Tel Aviv|Israel|32.10|34.81|9
+Bur Sa`id|Egypt|31.12|32.43|9
+Dumyat|Egypt|31.41|31.73|9
+Kafr ash Shaykh|Egypt|31.21|30.85|9
+Al Iskandariyah|Egypt|30.83|29.75|9
+Benghazi|Libya|31.29|20.62|9
+Samut Songkhram|Thailand|13.40|99.97|9
+Samut Sakhon|Thailand|13.57|100.22|9
+Samut Prakan|Thailand|13.61|100.70|9
+Vĩnh Long|Vietnam|10.10|105.97|9
+Busan|South Korea|35.19|129.08|9
+Dadra and Nagar Haveli and Daman and Diu|India|20.18|73.03|9
+Dublin|Ireland|53.37|-6.26|9
+Dún Laoghaire–Rathdown|Ireland|53.26|-6.19|9
+Kilkenny|Ireland|52.58|-7.29|9
+Waterford|Ireland|52.20|-7.59|9
+Cork|Ireland|51.94|-8.84|9
+Limerick|Ireland|52.52|-8.76|9
+Galway|Ireland|53.40|-8.62|9
+Sligo|Ireland|54.13|-8.49|9
+Limavady|United Kingdom|54.99|-6.97|9
+Coleraine|United Kingdom|55.06|-6.69|9
+Moyle|United Kingdom|55.16|-6.26|9
+Larne|United Kingdom|54.86|-5.90|9
+Carrickfergus|United Kingdom|54.74|-5.80|9
+Newtownabbey|United Kingdom|54.72|-5.98|9
+Belfast|United Kingdom|54.61|-5.94|9
+North Down|United Kingdom|54.65|-5.72|9
+Ards|United Kingdom|54.52|-5.63|9
+Down|United Kingdom|54.36|-5.81|9
+Fingal|Ireland|53.49|-6.28|9
+Clackmannanshire|United Kingdom|56.14|-3.71|9
+Stirling|United Kingdom|56.22|-4.29|9
+Falkirk|United Kingdom|55.98|-3.76|9
+West Lothian|United Kingdom|55.89|-3.61|9
+Edinburgh|United Kingdom|55.91|-3.26|9
+Midlothian|United Kingdom|55.82|-3.07|9
+East Lothian|United Kingdom|55.95|-2.71|9
+North Tyneside|United Kingdom|55.02|-1.48|9
+South Tyneside|United Kingdom|54.95|-1.44|9
+Sunderland|United Kingdom|54.86|-1.46|9
+Durham|United Kingdom|54.70|-1.80|9
+Hartlepool|United Kingdom|54.66|-1.28|9
+Redcar and Cleveland|United Kingdom|54.55|-1.00|9
+North Yorkshire|United Kingdom|54.22|-1.38|9
+East Riding of Yorkshire|United Kingdom|53.90|-0.48|9
+Kingston upon Hull|United Kingdom|53.76|-0.37|9
+North Lincolnshire|United Kingdom|53.57|-0.57|9
+North East Lincolnshire|United Kingdom|53.52|-0.13|9
+Lincolnshire|United Kingdom|53.12|-0.22|9
+Norfolk|United Kingdom|52.66|0.95|9
+Suffolk|United Kingdom|52.16|1.06|9
+Essex|United Kingdom|51.77|0.50|9
+Southend-on-Sea|United Kingdom|51.55|0.73|9
+Thurrock|United Kingdom|51.50|0.38|9
+Kent|United Kingdom|51.20|0.72|9
+Medway|United Kingdom|51.35|0.58|9
+East Sussex|United Kingdom|50.95|0.37|9
+Brighton and Hove|United Kingdom|50.84|-0.11|9
+West Sussex|United Kingdom|50.95|-0.46|9
+Hampshire|United Kingdom|51.13|-1.24|9
+Portsmouth|United Kingdom|50.80|-0.98|9
+Southampton|United Kingdom|50.92|-1.38|9
+Dorset|United Kingdom|50.86|-2.31|9
+Bournemouth|United Kingdom|50.74|-1.86|9
+Poole|United Kingdom|50.74|-1.96|9
+Devon|United Kingdom|50.80|-3.86|9
+Torbay|United Kingdom|50.45|-3.57|9
+Plymouth|United Kingdom|50.40|-4.11|9
+Cornwall|United Kingdom|50.44|-4.75|9
+Somerset|United Kingdom|51.03|-3.03|9
+North Somerset|United Kingdom|51.41|-2.79|9
+Bristol|United Kingdom|51.46|-2.60|9
+South Gloucestershire|United Kingdom|51.52|-2.46|9
+Newport|United Kingdom|51.59|-2.95|9
+Cardiff|United Kingdom|51.50|-3.18|9
+Vale of Glamorgan|United Kingdom|51.45|-3.37|9
+Bridgend|United Kingdom|51.54|-3.61|9
+Neath Port Talbot|United Kingdom|51.65|-3.74|9
+Swansea|United Kingdom|51.62|-4.06|9
+Carmarthenshire|United Kingdom|51.86|-4.20|9
+Pembrokeshire|United Kingdom|51.66|-4.90|9
+Ceredigion|United Kingdom|52.18|-4.18|9
+Gwynedd|United Kingdom|52.85|-3.92|9
+Conwy|United Kingdom|53.13|-3.73|9
+Denbighshire|United Kingdom|53.07|-3.34|9
+Halton|United Kingdom|53.37|-3.06|9
+Knowsley|United Kingdom|53.41|-2.83|9
+Liverpool|United Kingdom|53.43|-2.93|9
+Sefton|United Kingdom|53.56|-3.06|9
+Lancashire|United Kingdom|53.86|-2.54|9
+Blackpool|United Kingdom|53.84|-3.00|9
+South Ayrshire|United Kingdom|55.23|-4.74|9
+North Ayshire|United Kingdom|55.71|-4.71|9
+Inverclyde|United Kingdom|55.90|-4.74|9
+Renfrewshire|United Kingdom|55.84|-4.55|9
+West Dunbartonshire|United Kingdom|55.99|-4.48|9
+Argyll and Bute|United Kingdom|56.23|-5.14|9
+Highland|United Kingdom|57.41|-4.81|9
+Moray|United Kingdom|57.46|-3.23|9
+Aberdeenshire|United Kingdom|57.24|-2.78|9
+Aberdeen|United Kingdom|57.17|-2.20|9
+Angus|United Kingdom|56.75|-2.92|9
+Dundee|United Kingdom|56.49|-2.95|9
+Perthshire and Kinross|United Kingdom|56.57|-3.88|9
+Fife|United Kingdom|56.22|-3.16|9
+Riga|Latvia|56.99|24.12|9
+Oslo|Norway|60.02|10.64|9
+Durrës|Albania|41.52|19.65|9
+Lezhë|Albania|41.82|19.86|9
+Bremen|Germany|53.12|8.74|9
+Hamburg|Germany|53.56|10.03|9
+Isle of Wight|United Kingdom|50.68|-1.32|9
+Anglesey|United Kingdom|53.30|-4.38|9
+Eilean Siar|United Kingdom|58.11|-6.75|9
+Orkney|United Kingdom|58.97|-3.16|9
+Shetland Islands|United Kingdom|60.31|-1.24|9
+Phuket|Thailand|7.97|98.35|9
+Ainaro|East Timor|-9.03|125.55|9
+Manufahi|East Timor|-9.00|125.81|9
+Manatuto|East Timor|-8.74|125.97|9
+Viqueque|East Timor|-8.82|126.39|9
+Lautém|East Timor|-8.50|127.00|9
+Baucau|East Timor|-8.54|126.48|9
+Dili|East Timor|-8.55|125.67|9
+Liquica|East Timor|-8.65|125.31|9
+Cebu|Philippines|10.30|123.90|9
+Mandaue|Philippines|10.34|123.93|9
+Tafea|Vanuatu|-20.19|169.82|9
+Shefa|Vanuatu|-16.74|168.30|9
+Malampa|Vanuatu|-16.38|167.49|9
+Sanma|Vanuatu|-15.68|167.16|9
+Penama|Vanuatu|-15.76|168.19|9
+Torba|Vanuatu|-14.23|167.50|9
+Ciudad de la Habana|Cuba|23.07|-82.31|9
+Isles of Scilly|United Kingdom|50.44|-4.75|9
+Nelson City|New Zealand|-41.25|173.39|9
+Lapu-Lapu|Philippines|10.30|123.96|9
+Harare|Zimbabwe|-17.89|31.05|9
+Distrito Capital|Venezuela|10.49|-66.96|9
+Sidi Bou Zid|Tunisia|34.98|9.43|9
+Kairouan|Tunisia|35.62|9.79|9
+Delhi|India|28.69|77.09|9
+Chandigarh|India|30.75|76.76|9
+Sing Buri|Thailand|14.97|100.34|9
+Ang Thong|Thailand|14.63|100.36|9
+Pathum Thani|Thailand|14.03|100.62|9
+Nonthaburi|Thailand|13.89|100.41|9
+Ermera|East Timor|-8.85|125.34|9
+Aileu|East Timor|-8.70|125.62|9
+Nišavski|Republic of Serbia|43.34|21.91|9
+Šumadijski|Republic of Serbia|44.10|20.81|9
+Moravicki|Republic of Serbia|43.71|20.27|9
+Kolubarski|Republic of Serbia|44.32|19.92|9
+Chiradzulu|Malawi|-15.74|35.22|9
+Matagalpa|Nicaragua|13.02|-85.49|9
+Boaco|Nicaragua|12.52|-85.47|9
+Granada|Nicaragua|11.87|-85.97|9
+Masaya|Nicaragua|12.00|-86.12|9
+Utrecht|Netherlands|52.07|5.19|9
+Bishkek|Kyrgyzstan|42.84|74.59|9
+Nairobi|Kenya|-1.29|36.90|9
+Haut-Sassandra|Ivory Coast|7.01|-6.51|9
+Agnéby|Ivory Coast|6.06|-4.02|9
+N'zi-Comoé|Ivory Coast|7.06|-4.24|9
+Marahoué|Ivory Coast|6.95|-5.83|9
+Fromager|Ivory Coast|6.22|-5.81|9
+Vallée du Bandama|Ivory Coast|8.23|-4.86|9
+Lacs|Ivory Coast|6.85|-5.15|9
+Worodougou|Ivory Coast|8.49|-6.29|9
+South Dublin|Ireland|53.28|-6.40|9
+Roscommon|Ireland|53.77|-8.21|9
+Comayagua|Honduras|14.66|-87.68|9
+Yoro|Honduras|15.23|-87.21|9
+Chimaltenango|Guatemala|14.73|-90.89|9
+Guatemala|Guatemala|14.60|-90.49|9
+Jalapa|Guatemala|14.63|-89.97|9
+El Progreso|Guatemala|14.90|-90.09|9
+Sololá|Guatemala|14.74|-91.27|9
+Quezaltenango|Guatemala|14.73|-91.78|9
+Totonicapán|Guatemala|15.05|-91.39|9
+Berlin|Germany|52.51|13.42|9
+Al Qahirah|Egypt|29.98|31.58|9
+Al Minya|Egypt|28.21|30.16|9
+Al Fayyum|Egypt|29.30|30.46|9
+Bani Suwayf|Egypt|28.89|30.50|9
+Qina|Egypt|26.12|32.44|9
+Cartago|Costa Rica|9.78|-83.70|9
+Bogota|Colombia|4.09|-74.24|9
+Phnom Penh|Cambodia|11.57|104.87|9
+Australian Capital Territory|Australia|-35.46|148.98|9
+Wien|Austria|48.22|16.38|9
+Sétif|Algeria|36.05|5.38|9
+Bamyan|Afghanistan|34.97|67.24|9
+Caerphilly|United Kingdom|51.64|-3.18|9
+Rhondda, Cynon, Taff|United Kingdom|51.62|-3.41|9
+Blaenau Gwent|United Kingdom|51.77|-3.20|9
+Torfaen|United Kingdom|51.69|-3.04|9
+Merthyr Tydfil|United Kingdom|51.75|-3.36|9
+North Lanarkshire|United Kingdom|55.87|-3.94|9
+East Dunbartonshire|United Kingdom|55.95|-4.20|9
+Glasgow|United Kingdom|55.84|-4.21|9
+East Renfrewshire|United Kingdom|55.77|-4.37|9
+East Ayrshire|United Kingdom|55.50|-4.29|9
+South Lanarkshire|United Kingdom|55.60|-3.83|9
+Magherafelt|United Kingdom|54.82|-6.72|9
+Omagh|United Kingdom|54.58|-7.31|9
+Mid Ulster|United Kingdom|54.63|-6.71|9
+Craigavon|United Kingdom|54.49|-6.40|9
+Banbridge|United Kingdom|54.35|-6.17|9
+Antrim|United Kingdom|54.69|-6.26|9
+Lisburn|United Kingdom|54.52|-6.08|9
+Ballymoney|United Kingdom|55.05|-6.40|9
+Ballymena|United Kingdom|54.90|-6.23|9
+Castlereagh|United Kingdom|54.54|-5.85|9
+Wandsworth|United Kingdom|51.45|-0.18|9
+Merton|United Kingdom|51.41|-0.18|9
+Westminster|United Kingdom|51.51|-0.16|9
+Kensington and Chelsea|United Kingdom|51.49|-0.18|9
+Hounslow|United Kingdom|51.47|-0.34|9
+Ealing|United Kingdom|51.52|-0.32|9
+Hammersmith and Fulham|United Kingdom|51.49|-0.21|9
+Stockton-on-Tees|United Kingdom|54.54|-1.32|9
+Darlington|United Kingdom|54.52|-1.54|9
+Middlesbrough|United Kingdom|54.54|-1.24|9
+Richmond upon Thames|United Kingdom|51.41|-0.30|9
+City|United Kingdom|51.52|-0.09|9
+Tower Hamlets|United Kingdom|51.52|-0.03|9
+Gateshead|United Kingdom|54.94|-1.67|9
+Newcastle upon Tyne|United Kingdom|54.99|-1.60|9
+York|United Kingdom|53.95|-1.08|9
+Merseyside|United Kingdom|53.44|-2.73|9
+Enfield|United Kingdom|51.64|-0.09|9
+Hertfordshire|United Kingdom|51.81|-0.27|9
+Barnet|United Kingdom|51.61|-0.20|9
+Waltham Forest|United Kingdom|51.59|-0.01|9
+Redbridge|United Kingdom|51.57|0.09|9
+Havering|United Kingdom|51.56|0.24|9
+Cambridgeshire|United Kingdom|52.35|0.02|9
+Bexley|United Kingdom|51.45|0.15|9
+Sutton|United Kingdom|51.36|-0.18|9
+Milton Keynes|United Kingdom|52.06|-0.73|9
+Buckinghamshire|United Kingdom|51.77|-0.81|9
+Hillingdon|United Kingdom|51.53|-0.43|9
+Brent|United Kingdom|51.56|-0.25|9
+Luton|United Kingdom|51.88|-0.41|9
+Harrow|United Kingdom|51.59|-0.33|9
+Central Bedfordshire|United Kingdom|52.02|-0.38|9
+Bedford|United Kingdom|52.18|-0.47|9
+Rutland|United Kingdom|52.66|-0.61|9
+Nottinghamshire|United Kingdom|53.12|-0.98|9
+Northamptonshire|United Kingdom|52.31|-0.88|9
+Camden|United Kingdom|51.55|-0.15|9
+Islington|United Kingdom|51.54|-0.10|9
+Peterborough|United Kingdom|52.58|-0.27|9
+Lambeth|United Kingdom|51.46|-0.11|9
+Southwark|United Kingdom|51.47|-0.07|9
+Doncaster|United Kingdom|53.52|-1.08|9
+Croydon|United Kingdom|51.36|-0.08|9
+Lewisham|United Kingdom|51.44|-0.01|9
+Haringey|United Kingdom|51.58|-0.10|9
+Kingston upon Thames|United Kingdom|51.39|-0.27|9
+Newham|United Kingdom|51.53|0.04|9
+Greenwich|United Kingdom|51.46|0.05|9
+Hackney|United Kingdom|51.55|-0.05|9
+Barking and Dagenham|United Kingdom|51.54|0.13|9
+Leicestershire|United Kingdom|52.49|-1.12|9
+Cheshire East|United Kingdom|53.24|-2.21|9
+Derbyshire|United Kingdom|52.99|-1.59|9
+Rotherham|United Kingdom|53.39|-1.29|9
+Sheffield|United Kingdom|53.41|-1.57|9
+Stoke-on-Trent|United Kingdom|53.00|-2.17|9
+Telford and Wrekin|United Kingdom|52.72|-2.49|9
+Staffordshire|United Kingdom|52.90|-2.02|9
+Bromley|United Kingdom|51.37|0.05|9
+Worcestershire|United Kingdom|52.21|-2.20|9
+Warwickshire|United Kingdom|52.17|-1.55|9
+Oxfordshire|United Kingdom|51.79|-1.29|9
+Wigan|United Kingdom|53.53|-2.61|9
+Stockport|United Kingdom|53.38|-2.14|9
+Warrington|United Kingdom|53.38|-2.55|9
+West Berkshire|United Kingdom|51.45|-1.29|9
+Wokingham|United Kingdom|51.40|-0.91|9
+Bracknell Forest|United Kingdom|51.39|-0.76|9
+Royal Borough of Windsor and Maidenhead|United Kingdom|51.48|-0.70|9
+Slough|United Kingdom|51.48|-0.55|9
+Reading|United Kingdom|51.45|-1.03|9
+Surrey|United Kingdom|51.26|-0.39|9
+Blackburn with Darwen|United Kingdom|53.70|-2.44|9
+Swindon|United Kingdom|51.57|-1.71|9
+Bath and North East Somerset|United Kingdom|51.35|-2.50|9
+Wiltshire|United Kingdom|51.33|-1.92|9
+Calderdale|United Kingdom|53.74|-1.95|9
+Kirklees|United Kingdom|53.62|-1.74|9
+Nottingham|United Kingdom|52.94|-1.17|9
+Leicester|United Kingdom|52.61|-1.12|9
+Derby|United Kingdom|52.89|-1.47|9
+Seoul|South Korea|37.54|126.99|9
+Daejeon|South Korea|36.36|127.40|9
+Sejong|South Korea|36.50|127.23|9
+Moskva|Russia|55.72|37.62|9
+Muntinlupa|Philippines|14.43|121.05|9
+Caloocan|Philippines|14.64|120.99|9
+Malabon|Philippines|14.66|120.96|9
+Valenzuela|Philippines|14.69|120.99|9
+Quezon City|Philippines|14.67|121.07|9
+Taguig|Philippines|14.52|121.06|9
+Marikina|Philippines|14.63|121.12|9
+Pasig|Philippines|14.57|121.10|9
+Benguet|Philippines|16.55|120.69|9
+Tarlac|Philippines|15.47|120.46|9
+Aguascalientes|Mexico|22.04|-102.35|9
+Ulaanbaatar|Mongolia|47.96|106.97|9
+Baghdad|Iraq|33.31|44.38|9
+Budapest|Hungary|47.48|19.13|9
+Tbilisi|Georgia|41.72|44.84|9
+Dire Dawa|Ethiopia|9.56|42.04|9
+Addis Ababa|Ethiopia|8.97|38.78|9
+Plovdiv|Bulgaria|42.31|24.84|9
+Grad Sofiya|Bulgaria|42.68|23.36|9
+Kigali City|Rwanda|-1.93|30.13|9
+Amanat Al Asimah|Yemen|15.35|44.21|9
+Prague|Czech Republic|50.06|14.45|9
+Luxor|Egypt|25.70|32.65|9
+Baguio|Philippines|16.41|120.61|9
+Makati|Philippines|14.55|121.03|9
+Pateros|Philippines|14.54|121.08|9
+Mandaluyong City|Philippines|14.58|121.05|9
+San Juan|Philippines|14.60|121.04|9
+Leeds|United Kingdom|53.81|-1.48|9
+Bradford|United Kingdom|53.85|-1.78|9
+Wakefield|United Kingdom|53.65|-1.39|9
+Barnsley|United Kingdom|53.53|-1.46|9
+Salford|United Kingdom|53.50|-2.41|9
+Bolton|United Kingdom|53.59|-2.43|9
+Trafford|United Kingdom|53.41|-2.38|9
+Manchester|United Kingdom|53.46|-2.27|9
+Oldham|United Kingdom|53.55|-2.04|9
+Rochdale|United Kingdom|53.63|-2.14|9
+Tameside|United Kingdom|53.46|-2.10|9
+Bury|United Kingdom|53.58|-2.31|9
+Solihull|United Kingdom|52.40|-1.71|9
+Coventry|United Kingdom|52.41|-1.53|9
+Birmingham|United Kingdom|52.48|-1.82|9
+Sandwell|United Kingdom|52.51|-2.00|9
+Dudley|United Kingdom|52.47|-2.11|9
+Walsall|United Kingdom|52.60|-1.95|9
+Wolverhampton|United Kingdom|52.60|-2.11|9
+Providenciales and West Caicos|Turks and Caicos Islands|21.80|-72.29|20
+South Caicos and East Caicos|Turks and Caicos Islands|21.70|-71.48|20
+Middle Caicos|Turks and Caicos Islands|21.82|-71.77|20
+North Caicos|Turks and Caicos Islands|21.89|-71.93|20
+Railik Chain|Marshall Islands|7.60|168.96|20
+Ratak Chain|Marshall Islands|9.46|170.24|20
+Grand Turk|Turks and Caicos Islands|21.47|-71.14|20
+Berry Islands|The Bahamas|25.76|-77.85|20
+City of Freeport|The Bahamas|26.53|-78.63|20
+West Grand Bahama|The Bahamas|26.64|-78.91|20
+East Grand Bahama|The Bahamas|26.66|-78.22|20
+Hamilton|Bermuda|32.35|-64.72|20
+Smith's|Bermuda|32.31|-64.73|20
+Devonshire|Bermuda|32.30|-64.76|20
+Pembroke|Bermuda|32.30|-64.80|20
+City of Hamilton|Bermuda|32.29|-64.79|20
+Paget|Bermuda|32.28|-64.78|20
+Warwick|Bermuda|32.27|-64.80|20
+Southampton|Bermuda|32.25|-64.84|20
+Sandys|Bermuda|32.30|-64.87|20
+Saint George's|Bermuda|32.36|-64.70|20
+Brava|Cape Verde|14.85|-24.72|20
+Santa Catarina do Fogo|Cape Verde|14.92|-24.33|20
+Mosteiros|Cape Verde|15.00|-24.35|20
+São Filipe|Cape Verde|14.92|-24.44|20
+Tarrafal|Cape Verde|15.24|-23.72|20
+Santa Catarina|Cape Verde|15.09|-23.70|20
+Ribeira Grande de Santiago|Cape Verde|14.98|-23.64|20
+Praia|Cape Verde|14.95|-23.52|20
+São Domingos|Cape Verde|15.02|-23.53|20
+Santa Cruz|Cape Verde|15.12|-23.55|20
+São Miguel|Cape Verde|15.18|-23.64|20
+Maio|Cape Verde|15.21|-23.18|20
+Boa Vista|Cape Verde|16.10|-22.81|20
+Ribeira Brava|Cape Verde|16.62|-24.29|20
+Tarrafal de São Nicolau|Cape Verde|16.60|-24.35|20
+Sal|Cape Verde|16.73|-22.94|20
+São Vicente|Cape Verde|16.84|-24.97|20
+Ribeira Grande|Cape Verde|17.14|-25.12|20
+Porto Novo|Cape Verde|17.02|-25.23|20
+Paul|Cape Verde|17.12|-25.02|20
+Lumparland|Aland|60.10|20.23|20
+Eckerö|Aland|60.22|19.59|20
+Vårdö|Aland|60.25|20.41|20
+Kumlinge|Aland|60.26|20.81|20
+Jomala|Aland|60.14|19.90|20
+Mariehamn|Aland|60.09|19.94|20
+Kökar|Aland|59.92|20.89|20
+Föglö|Aland|60.00|20.35|20
+Sottunga|Aland|60.13|20.66|20
+Gaga'emauga|Samoa|-13.97|-171.86|20
+Gaga'ifomauga|Samoa|-13.55|-172.47|20
+Vaisigano|Samoa|-13.56|-172.70|20
+Satupa'itea|Samoa|-13.64|-172.63|20
+Palauli|Samoa|-13.72|-172.45|20
+Fa'asaleleaga|Samoa|-13.65|-172.24|20
+Anetan|Nauru|-0.49|166.94|20
+Ewa|Nauru|-0.50|166.93|20
+Baiti|Nauru|-0.50|166.93|20
+Uaboe|Nauru|-0.51|166.92|20
+Nibok|Nauru|-0.51|166.92|20
+Denigomodu|Nauru|-0.52|166.91|20
+Aiwo|Nauru|-0.53|166.91|20
+Boe|Nauru|-0.54|166.92|20
+Yaren|Nauru|-0.54|166.93|20
+Meneng|Nauru|-0.54|166.94|20
+Anibare|Nauru|-0.52|166.95|20
+Ijuw|Nauru|-0.50|166.95|20
+Anabar|Nauru|-0.50|166.94|20
+Atua|Samoa|-14.02|-171.59|20
+Va'a-o-Fonoti|Samoa|-13.96|-171.55|20
+Tuamasaga|Samoa|-13.94|-171.75|20
+A'ana|Samoa|-13.90|-171.92|20
+Aiga-i-le-Tai|Samoa|-13.89|-172.04|20
+Al Manāmah|Bahrain|26.22|50.58|20
+Ash Shamālīyah|Bahrain|26.16|50.49|20
+Al Janūbīyah|Bahrain|25.97|50.56|20
+Al Wusţá|Bahrain|26.14|50.57|20
+Salt Cay|Turks and Caicos Islands|21.33|-71.21|20
+Lemland|Aland|60.04|20.15|20
+Brändö|Aland|60.41|21.05|20
+Al Muḩarraq|Bahrain|26.26|50.64|20
+Buada|Nauru|-0.53|166.93|20
+São Salvador do Mundo|Cape Verde|15.07|-23.62|20
+São Lourenço dos Órgãos|Cape Verde|15.04|-23.58|20
+City of Saint George|Bermuda|32.37|-64.67|20

@@ -1,0 +1,854 @@
+//! The close-up 3D view, drawn on the GPU with the same WebGL2 canvas as the
+//! globe: a sky and far Earth, then map tiles from coarse to fine (ground with
+//! hills, a picture painted from NASA imagery and OpenStreetMap streets, water
+//! and parks), then buildings raised to their mapped heights.
+
+use crate::cam3::{m4_mul, tiles_for, to_f32, Cam3, Frame, M4};
+use crate::{mesh, mvt, net};
+use globe_core::geo::Vec3;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use wasm_bindgen::JsCast;
+use web_sys::{
+    CanvasRenderingContext2d, HtmlCanvasElement, HtmlImageElement, WebGl2RenderingContext as GL, WebGlBuffer, WebGlProgram, WebGlTexture,
+    WebGlUniformLocation, WebGlVertexArrayObject,
+};
+
+type Key = (u32, u32, u32);
+
+/// Colour grades for the sensor looks, the same as on the globe.
+const GRADE: &str = r#"
+uniform int u_mode;
+uniform float u_time;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 grade(vec3 c, vec2 f) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  if (u_mode == 1) {
+    float n = hash(f + floor(u_time * 24.0));
+    return vec3(0.12, 1.0, 0.38) * (l * 1.7 + 0.03) + (n - 0.5) * 0.07;
+  } else if (u_mode == 2) {
+    float t = clamp(l * 1.6, 0.0, 1.0);
+    vec3 a = vec3(0.04, 0.0, 0.22), b = vec3(0.75, 0.0, 0.55), c2 = vec3(1.0, 0.5, 0.0), d = vec3(1.0, 1.0, 0.82);
+    return t < 0.33 ? mix(a, b, t / 0.33) : (t < 0.66 ? mix(b, c2, (t - 0.33) / 0.33) : mix(c2, d, (t - 0.66) / 0.34));
+  } else if (u_mode == 3) {
+    float scan = 0.72 + 0.28 * sin(f.y * 3.14159265);
+    return vec3(0.25, 0.95, 1.0) * l * 1.35 * scan;
+  } else if (u_mode == 4) {
+    return vec3(smoothstep(0.04, 0.55, l));
+  }
+  return c;
+}
+"#;
+
+const SKY_VERT: &str = r#"#version 300 es
+out vec2 v_ndc;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+  v_ndc = p;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+"#;
+
+const SKY_FRAG: &str = r#"
+in vec2 v_ndc;
+uniform vec3 u_eye;
+uniform vec3 u_right;
+uniform vec3 u_up;
+uniform vec3 u_fwd;
+uniform vec2 u_tan;
+uniform vec3 u_sun;
+uniform sampler2D u_day;
+uniform sampler2D u_night;
+uniform float u_has_day;
+uniform float u_lights;
+out vec4 o;
+const float PI = 3.14159265;
+void main() {
+  vec3 d = normalize(u_fwd + v_ndc.x * u_tan.x * u_right + v_ndc.y * u_tan.y * u_up);
+  vec3 upE = normalize(u_eye);
+  float sunE = dot(upE, u_sun);
+  float day = smoothstep(-0.12, 0.12, sunE);
+  vec3 zen = mix(vec3(0.005, 0.012, 0.03), vec3(0.13, 0.32, 0.66), day);
+  vec3 hor = mix(vec3(0.03, 0.06, 0.11), vec3(0.62, 0.74, 0.86), day);
+  hor += vec3(0.9, 0.42, 0.15) * exp(-abs(sunE) * 9.0) * 0.35;
+  float b = dot(u_eye, d);
+  float c = dot(u_eye, u_eye) - 1.0;
+  float disc = b * b - c;
+  float el = dot(d, upE);
+  if (disc > 0.0 && -b - sqrt(disc) > 0.0) {
+    float t = -b - sqrt(disc);
+    vec3 w = normalize(u_eye + d * t);
+    float lat = asin(clamp(w.y, -1.0, 1.0));
+    float lon = atan(w.x, w.z);
+    vec2 uv = vec2(lon / (2.0 * PI) + 0.5, 0.5 - lat / PI);
+    float sd = dot(w, u_sun);
+    vec3 dc = u_has_day > 0.5 ? pow(texture(u_day, uv).rgb, vec3(1.12)) * 0.9 : vec3(0.03, 0.09, 0.13);
+    vec3 nc = texture(u_night, uv).rgb * u_lights;
+    vec3 col = mix(dc * 0.06 + pow(nc, vec3(1.25)) * vec3(1.0, 0.76, 0.46) * 1.8, dc * (0.22 + 0.9 * max(sd, 0.0)), smoothstep(-0.12, 0.18, sd));
+    float km = t * 6371.0;
+    col = mix(col, hor, 1.0 - exp(-km / 260.0));
+    o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+    return;
+  }
+  vec3 col = mix(hor, zen, smoothstep(-0.02, 0.45, el));
+  col += vec3(1.0, 0.9, 0.7) * (pow(max(dot(d, u_sun), 0.0), 900.0) * 3.0 + pow(max(dot(d, u_sun), 0.0), 12.0) * 0.12 * day);
+  float s = hash(floor(gl_FragCoord.xy / 2.0));
+  col += vec3(0.85, 0.92, 1.0) * step(0.9975, s) * (1.0 - day) * smoothstep(0.05, 0.3, el) * 0.6;
+  o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+}
+"#;
+
+const TILE_VERT: &str = r#"#version 300 es
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec2 a_uv;
+layout(location = 2) in vec3 a_n;
+uniform mat4 u_mvp;
+uniform mat4 u_mv;
+uniform mat4 u_model;
+out vec2 v_uv;
+out vec3 v_n;
+out float v_dist;
+void main() {
+  v_uv = a_uv;
+  v_n = mat3(u_model) * a_n;
+  v_dist = length((u_mv * vec4(a_pos, 1.0)).xyz);
+  gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+"#;
+
+const TILE_FRAG: &str = r#"
+in vec2 v_uv;
+in vec3 v_n;
+in float v_dist;
+uniform sampler2D u_tex;
+uniform vec3 u_sunl;
+uniform float u_day;
+uniform vec3 u_fog;
+uniform float u_fogd;
+out vec4 o;
+void main() {
+  vec3 t = texture(u_tex, v_uv).rgb;
+  vec3 n = normalize(v_n);
+  float lit = 0.38 + 0.72 * max(dot(n, u_sunl), 0.0);
+  vec3 col = t * mix(0.3, lit, u_day);
+  // At night, bright streets glow warm.
+  col += (1.0 - u_day) * max(dot(t, vec3(0.333)) - 0.42, 0.0) * vec3(1.0, 0.68, 0.32) * 2.2;
+  col = mix(col, u_fog, 1.0 - exp(-v_dist / u_fogd));
+  o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+}
+"#;
+
+const BLD_VERT: &str = r#"#version 300 es
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec3 a_n;
+layout(location = 2) in vec2 a_w;
+uniform mat4 u_mvp;
+uniform mat4 u_mv;
+uniform mat4 u_model;
+out vec3 v_n;
+out vec2 v_w;
+out float v_dist;
+void main() {
+  v_n = mat3(u_model) * a_n;
+  v_w = a_w;
+  v_dist = length((u_mv * vec4(a_pos, 1.0)).xyz);
+  gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+"#;
+
+const BLD_FRAG: &str = r#"
+in vec3 v_n;
+in vec2 v_w;
+in float v_dist;
+uniform vec3 u_sunl;
+uniform float u_day;
+uniform vec3 u_fog;
+uniform float u_fogd;
+out vec4 o;
+void main() {
+  vec3 n = normalize(v_n);
+  vec3 base = vec3(0.74, 0.77, 0.8);
+  bool roof = v_w.y < 0.0;
+  if (roof) base = vec3(0.6, 0.63, 0.66);
+  float lit = 0.42 + 0.62 * max(dot(n, u_sunl), 0.0) + 0.08 * n.z;
+  vec3 col = base * mix(0.12, lit, u_day);
+  if (!roof) {
+    // Floors about 3.2 m apart; some windows lit after dark.
+    vec2 cell = floor(vec2(v_w.x / 2.8, v_w.y / 3.2));
+    vec2 f = fract(vec2(v_w.x / 2.8, v_w.y / 3.2));
+    float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.3, f.y) * step(f.y, 0.78);
+    col *= 1.0 - win * 0.18 * u_day;
+    float on = step(0.6, hash(cell + floor(v_w.x / 40.0)));
+    col += (1.0 - u_day) * win * on * vec3(1.0, 0.74, 0.4) * 0.85;
+  }
+  col = mix(col, u_fog, 1.0 - exp(-v_dist / u_fogd));
+  o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+}
+"#;
+
+const MDL_VERT: &str = r#"#version 300 es
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec3 a_n;
+layout(location = 2) in vec3 a_c;
+uniform mat4 u_mvp;
+uniform mat4 u_mv;
+uniform mat4 u_model;
+out vec3 v_n;
+out vec3 v_c;
+out float v_dist;
+void main() {
+  v_n = mat3(u_model) * a_n;
+  v_c = a_c;
+  v_dist = length((u_mv * vec4(a_pos, 1.0)).xyz);
+  gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+"#;
+
+const MDL_FRAG: &str = r#"
+in vec3 v_n;
+in vec3 v_c;
+in float v_dist;
+uniform vec3 u_sunl;
+uniform float u_day;
+uniform vec3 u_fog;
+uniform float u_fogd;
+uniform vec3 u_glow;
+out vec4 o;
+void main() {
+  vec3 n = normalize(v_n);
+  float lit = 0.4 + 0.65 * abs(dot(n, u_sunl));
+  vec3 col = v_c * mix(0.22, lit, u_day) + u_glow * (1.0 - u_day) * 0.35;
+  col = mix(col, u_fog, 1.0 - exp(-v_dist / u_fogd));
+  o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+}
+"#;
+
+/// A vehicle to draw as a 3D model in the close-up view.
+pub struct Obj {
+    pub model: &'static str,
+    pub lat: f64,
+    pub lon: f64,
+    /// Metres above sea level.
+    pub alt: f64,
+    /// Degrees clockwise from north.
+    pub hdg: f64,
+    /// Length to draw it at, in metres (life size); 0 keeps the built size.
+    pub len: f64,
+    pub selected: bool,
+}
+
+struct Prog {
+    p: WebGlProgram,
+    u: HashMap<&'static str, WebGlUniformLocation>,
+}
+
+impl Prog {
+    fn new(gl: &GL, vs: &str, fs: &str, names: &[&'static str]) -> Result<Prog, String> {
+        let p = crate::gl::link(gl, vs, fs)?;
+        let mut u = HashMap::new();
+        for n in names {
+            if let Some(l) = gl.get_uniform_location(&p, n) {
+                u.insert(*n, l);
+            }
+        }
+        Ok(Prog { p, u })
+    }
+    fn at(&self, n: &str) -> Option<&WebGlUniformLocation> {
+        self.u.get(n)
+    }
+}
+
+struct Mesh {
+    vao: WebGlVertexArrayObject,
+    bufs: Vec<WebGlBuffer>,
+    count: i32,
+    indexed: bool,
+}
+
+struct Tile {
+    frame: Frame,
+    ground: Mesh,
+    tex: WebGlTexture,
+    bld: Option<Mesh>,
+    used: u64,
+}
+
+/// A tile made ready off the drawing path, waiting to go to the GPU.
+pub struct Loaded {
+    key: Key,
+    frame: Frame,
+    gv: Vec<f32>,
+    gi: Vec<u32>,
+    picture: HtmlCanvasElement,
+    bld: Vec<f32>,
+}
+
+pub struct Ground {
+    gl: GL,
+    sky: Prog,
+    tile: Prog,
+    bld: Prog,
+    mdl: Prog,
+    models: HashMap<&'static str, (Mesh, f32, f32)>,
+    model_inbox: Rc<RefCell<Vec<(&'static str, crate::models::Model)>>>,
+    model_wanted: HashSet<&'static str>,
+    empty: WebGlVertexArrayObject,
+    tiles: HashMap<Key, Tile>,
+    inbox: Rc<RefCell<Vec<Loaded>>>,
+    loading: Rc<RefCell<HashSet<Key>>>,
+    failed: Rc<RefCell<HashSet<Key>>>,
+    tick: u64,
+    last_log: f64,
+    /// Tiles drawn and tiles wanted in the last frame (shown in the HUD).
+    pub shown: (usize, usize),
+}
+
+const COMMON: &[&str] = &["u_mode", "u_time"];
+const MAX_LOADING: usize = 6;
+const KEEP_TILES: usize = 160;
+
+fn names(extra: &[&'static str]) -> Vec<&'static str> {
+    let mut v = COMMON.to_vec();
+    v.extend_from_slice(extra);
+    v
+}
+
+fn frag(body: &str) -> String {
+    format!("#version 300 es\nprecision highp float;\n{GRADE}\n{body}")
+}
+
+impl Ground {
+    pub fn new(gl: GL) -> Result<Ground, String> {
+        let sky = Prog::new(
+            &gl,
+            SKY_VERT,
+            &frag(SKY_FRAG),
+            &names(&["u_eye", "u_right", "u_up", "u_fwd", "u_tan", "u_sun", "u_day", "u_night", "u_has_day", "u_lights"]),
+        )?;
+        let tile = Prog::new(
+            &gl,
+            TILE_VERT,
+            &frag(TILE_FRAG),
+            &names(&["u_mvp", "u_mv", "u_model", "u_tex", "u_sunl", "u_day", "u_fog", "u_fogd"]),
+        )?;
+        let bld = Prog::new(&gl, BLD_VERT, &frag(BLD_FRAG), &names(&["u_mvp", "u_mv", "u_model", "u_sunl", "u_day", "u_fog", "u_fogd"]))?;
+        let mdl = Prog::new(
+            &gl,
+            MDL_VERT,
+            &frag(MDL_FRAG),
+            &names(&["u_mvp", "u_mv", "u_model", "u_sunl", "u_day", "u_fog", "u_fogd", "u_glow"]),
+        )?;
+        let empty = gl.create_vertex_array().ok_or("no vertex array")?;
+        Ok(Ground {
+            gl,
+            sky,
+            tile,
+            bld,
+            mdl,
+            models: HashMap::new(),
+            model_inbox: Rc::new(RefCell::new(Vec::new())),
+            model_wanted: HashSet::new(),
+            empty,
+            tiles: HashMap::new(),
+            inbox: Rc::new(RefCell::new(Vec::new())),
+            loading: Rc::new(RefCell::new(HashSet::new())),
+            failed: Rc::new(RefCell::new(HashSet::new())),
+            tick: 0,
+            last_log: 0.0,
+            shown: (0, 0),
+        })
+    }
+
+    fn mesh(&self, data: &[f32], idx: Option<&[u32]>, layout: &[(u32, i32)], stride: usize) -> Option<Mesh> {
+        let gl = &self.gl;
+        let vao = gl.create_vertex_array()?;
+        gl.bind_vertex_array(Some(&vao));
+        let vb = gl.create_buffer()?;
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&vb));
+        // SAFETY: the view is used at once, before anything can grow wasm memory.
+        unsafe {
+            let arr = js_sys::Float32Array::view(data);
+            gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &arr, GL::STATIC_DRAW);
+        }
+        let mut off = 0;
+        for &(loc, n) in layout {
+            gl.enable_vertex_attrib_array(loc);
+            gl.vertex_attrib_pointer_with_i32(loc, n, GL::FLOAT, false, (stride * 4) as i32, off * 4);
+            off += n;
+        }
+        let mut bufs = vec![vb];
+        let (count, indexed) = match idx {
+            Some(ix) => {
+                let ib = gl.create_buffer()?;
+                gl.bind_buffer(GL::ELEMENT_ARRAY_BUFFER, Some(&ib));
+                // SAFETY: as above.
+                unsafe {
+                    let arr = js_sys::Uint32Array::view(ix);
+                    gl.buffer_data_with_array_buffer_view(GL::ELEMENT_ARRAY_BUFFER, &arr, GL::STATIC_DRAW);
+                }
+                bufs.push(ib);
+                (ix.len() as i32, true)
+            }
+            None => ((data.len() / stride) as i32, false),
+        };
+        gl.bind_vertex_array(Some(&self.empty));
+        Some(Mesh { vao, bufs, count, indexed })
+    }
+
+    fn drop_mesh(&self, m: &Mesh) {
+        for b in &m.bufs {
+            self.gl.delete_buffer(Some(b));
+        }
+        self.gl.delete_vertex_array(Some(&m.vao));
+    }
+
+    fn upload(&mut self, l: Loaded) {
+        let gl = &self.gl;
+        let Some(tex) = gl.create_texture() else { return };
+        gl.bind_texture(GL::TEXTURE_2D, Some(&tex));
+        if gl
+            .tex_image_2d_with_u32_and_u32_and_html_canvas_element(
+                GL::TEXTURE_2D,
+                0,
+                GL::RGBA as i32,
+                GL::RGBA,
+                GL::UNSIGNED_BYTE,
+                &l.picture,
+            )
+            .is_err()
+        {
+            gl.delete_texture(Some(&tex));
+            return;
+        }
+        gl.generate_mipmap(GL::TEXTURE_2D);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR_MIPMAP_LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        let Some(ground) = self.mesh(&l.gv, Some(&l.gi), &[(0, 3), (1, 2), (2, 3)], mesh::GROUND_STRIDE) else {
+            gl.delete_texture(Some(&tex));
+            return;
+        };
+        let bld = if l.bld.is_empty() { None } else { self.mesh(&l.bld, None, &[(0, 3), (1, 3), (2, 2)], mesh::BUILDING_STRIDE) };
+        if let Some(old) = self.tiles.remove(&l.key) {
+            self.free(old);
+        }
+        self.tiles.insert(l.key, Tile { frame: l.frame, ground, tex, bld, used: self.tick });
+    }
+
+    /// Vehicles as 3D models, life size but never smaller than a few pixels,
+    /// so a plane far below still reads as a plane.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_models(&mut self, cam: &Cam3, objs: &[Obj], sunl: [f32; 3], dayk: f32, fog: [f32; 3], fogd: f32, mode: i32, time_s: f64) {
+        let arrived: Vec<(&'static str, crate::models::Model)> = self.model_inbox.borrow_mut().drain(..).collect();
+        for (name, m) in arrived {
+            if let Some(mesh) = self.mesh(&m.data, Some(&m.idx), &[(0, 3), (1, 3), (2, 3)], crate::models::STRIDE) {
+                self.models.insert(name, (mesh, m.length(), -m.lo[1]));
+            }
+        }
+        if objs.is_empty() {
+            return;
+        }
+        let gl = &self.gl;
+        gl.clear(GL::DEPTH_BUFFER_BIT);
+        let p = &self.mdl;
+        gl.use_program(Some(&p.p));
+        gl.uniform3f(p.at("u_sunl"), sunl[0], sunl[1], sunl[2]);
+        gl.uniform1f(p.at("u_day"), dayk);
+        gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
+        gl.uniform1f(p.at("u_fogd"), fogd);
+        gl.uniform1i(p.at("u_mode"), mode);
+        gl.uniform1f(p.at("u_time"), time_s as f32);
+        let eye = cam.eye_world();
+        let px = cam.m_per_px().max(0.01);
+        for o in objs {
+            let Some((mesh, built, _)) = self.models.get(o.model) else {
+                if self.model_wanted.insert(o.model) {
+                    let (inbox, name) = (self.model_inbox.clone(), o.model);
+                    wasm_bindgen_futures::spawn_local(async move {
+                        match net::get_bytes(&format!("/models/{name}.gmesh")).await.map(|b| crate::models::parse(&b)) {
+                            Ok(Some(m)) => inbox.borrow_mut().push((name, m)),
+                            Ok(None) => web_sys::console::warn_1(&format!("model {name}: unreadable file").into()),
+                            Err(e) => web_sys::console::warn_1(&format!("model {name}: {e}").into()),
+                        }
+                    });
+                }
+                continue;
+            };
+            let built = (*built as f64).max(0.1);
+            let want = if o.len > 0.0 { o.len } else { built };
+            // Pixels per metre where the vehicle is, roughly: m_per_px grows with distance.
+            let pos = crate::cam3::ecef(o.lat, o.lon, o.alt);
+            let d = crate::cam3::sub(pos, eye);
+            let dist = globe_core::geo::dot(d, d).sqrt();
+            let near = cam.eye_height().max(50.0);
+            let m_px = px * (dist / near).max(1.0);
+            let min_px = if o.selected { 46.0 } else { 26.0 };
+            let s = want.max(m_px * min_px) / built;
+            let (e, n, u) = crate::cam3::basis(o.lat, o.lon);
+            let frame = Frame { o: pos, e, n, u };
+            // Model axes (glTF: y up, nose toward -x) into east-north-up.
+            let h = o.hdg * globe_core::geo::RAD;
+            let fwd = [h.sin(), h.cos(), 0.0];
+            let side = [-fwd[1], fwd[0], 0.0]; // -(fwd x up)
+            let rot: M4 = [-fwd[0] * s, -fwd[1] * s, 0.0, 0.0, 0.0, 0.0, s, 0.0, side[0] * s, side[1] * s, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+            let model = m4_mul(&frame.to(&cam.frame), &rot);
+            let mv = m4_mul(&cam.view, &model);
+            let mvp = m4_mul(&cam.proj, &mv);
+            gl.uniform_matrix4fv_with_f32_array(p.at("u_mvp"), false, &to_f32(&mvp));
+            gl.uniform_matrix4fv_with_f32_array(p.at("u_mv"), false, &to_f32(&mv));
+            gl.uniform_matrix4fv_with_f32_array(p.at("u_model"), false, &to_f32(&model));
+            let g = if o.selected { [0.2f32, 0.86, 1.0] } else { [0.0, 0.0, 0.0] };
+            gl.uniform3f(p.at("u_glow"), g[0], g[1], g[2]);
+            gl.bind_vertex_array(Some(&mesh.vao));
+            gl.draw_elements_with_i32(GL::TRIANGLES, mesh.count, GL::UNSIGNED_INT, 0);
+        }
+    }
+
+    fn free(&self, t: Tile) {
+        self.drop_mesh(&t.ground);
+        if let Some(b) = &t.bld {
+            self.drop_mesh(b);
+        }
+        self.gl.delete_texture(Some(&t.tex));
+    }
+
+    /// Draws the whole close-up scene. Sizes in device pixels.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &mut self,
+        cam: &Cam3,
+        w: u32,
+        h: u32,
+        sun: Vec3,
+        day: Option<&WebGlTexture>,
+        night: Option<&WebGlTexture>,
+        mode: i32,
+        time_s: f64,
+        objs: &[Obj],
+    ) {
+        self.tick += 1;
+        let arrived: Vec<Loaded> = self.inbox.borrow_mut().drain(..).collect();
+        for l in arrived {
+            self.loading.borrow_mut().remove(&l.key);
+            self.upload(l);
+        }
+        let wanted = tiles_for(cam);
+        for k in &wanted {
+            if !self.tiles.contains_key(k)
+                && !self.failed.borrow().contains(k)
+                && !self.loading.borrow().contains(k)
+                && self.loading.borrow().len() < MAX_LOADING
+            {
+                self.loading.borrow_mut().insert(*k);
+                let (inbox, loading, failed, key) = (self.inbox.clone(), self.loading.clone(), self.failed.clone(), *k);
+                wasm_bindgen_futures::spawn_local(async move {
+                    match load(key).await {
+                        Ok(l) => inbox.borrow_mut().push(l),
+                        Err(e) => {
+                            web_sys::console::warn_1(&format!("3D tile {key:?}: {e}").into());
+                            loading.borrow_mut().remove(&key);
+                            failed.borrow_mut().insert(key);
+                        }
+                    }
+                });
+            }
+        }
+
+        let gl = &self.gl;
+        gl.viewport(0, 0, w as i32, h as i32);
+        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+        gl.clear_depth(1.0);
+        gl.clear(GL::COLOR_BUFFER_BIT | GL::DEPTH_BUFFER_BIT);
+        gl.disable(GL::DEPTH_TEST);
+        gl.disable(GL::CULL_FACE);
+
+        // Camera axes as Earth vectors (in Earth radii for the sky).
+        let f = &cam.frame;
+        let row = |i: usize| [cam.view[i], cam.view[4 + i], cam.view[8 + i]];
+        let to_world = |l: [f64; 3]| {
+            crate::cam3::add(crate::cam3::add(crate::cam3::scale(f.e, l[0]), crate::cam3::scale(f.n, l[1])), crate::cam3::scale(f.u, l[2]))
+        };
+        let (r, u, back) = (to_world(row(0)), to_world(row(1)), to_world(row(2)));
+        let eye = crate::cam3::scale(cam.eye_world(), 1.0 / crate::cam3::EARTH_M);
+        let ty = (cam.fov * globe_core::geo::RAD / 2.0).tan();
+        let aspect = cam.w / cam.h.max(1.0);
+        let sun_up = globe_core::geo::dot(crate::cam3::norm(eye), sun);
+        let dayk = smooth(-0.1, 0.14, sun_up) as f32;
+        let fog = {
+            let k = dayk;
+            let night = [0.03, 0.06, 0.11];
+            let dayc = [0.62, 0.74, 0.86];
+            [night[0] + (dayc[0] - night[0]) * k, night[1] + (dayc[1] - night[1]) * k, night[2] + (dayc[2] - night[2]) * k]
+        };
+        let eye_h = cam.eye_height().max(10.0);
+        let fogd = (60_000.0 + eye_h * 5.0) as f32;
+        let sunl = [globe_core::geo::dot(sun, f.e) as f32, globe_core::geo::dot(sun, f.n) as f32, globe_core::geo::dot(sun, f.u) as f32];
+
+        let s = &self.sky;
+        gl.use_program(Some(&s.p));
+        gl.bind_vertex_array(Some(&self.empty));
+        gl.uniform3f(s.at("u_eye"), eye[0] as f32, eye[1] as f32, eye[2] as f32);
+        gl.uniform3f(s.at("u_right"), r[0] as f32, r[1] as f32, r[2] as f32);
+        gl.uniform3f(s.at("u_up"), u[0] as f32, u[1] as f32, u[2] as f32);
+        gl.uniform3f(s.at("u_fwd"), -back[0] as f32, -back[1] as f32, -back[2] as f32);
+        gl.uniform2f(s.at("u_tan"), (ty * aspect) as f32, ty as f32);
+        gl.uniform3f(s.at("u_sun"), sun[0] as f32, sun[1] as f32, sun[2] as f32);
+        gl.uniform1i(s.at("u_mode"), mode);
+        gl.uniform1f(s.at("u_time"), time_s as f32);
+        gl.active_texture(GL::TEXTURE0);
+        gl.bind_texture(GL::TEXTURE_2D, day);
+        gl.uniform1i(s.at("u_day"), 0);
+        gl.active_texture(GL::TEXTURE1);
+        gl.bind_texture(GL::TEXTURE_2D, night);
+        gl.uniform1i(s.at("u_night"), 1);
+        gl.uniform1f(s.at("u_has_day"), if day.is_some() { 1.0 } else { 0.0 });
+        // The world night picture is too coarse up close: a city becomes one bright blob.
+        gl.uniform1f(s.at("u_lights"), smooth(15_000.0, 120_000.0, eye_h) as f32);
+        gl.draw_arrays(GL::TRIANGLES, 0, 3);
+
+        // Tiles, coarse first; each level gets a fresh depth buffer so finer ground wins.
+        let mut levels: Vec<u32> = wanted.iter().map(|k| k.0).collect();
+        levels.sort_unstable();
+        levels.dedup();
+        gl.enable(GL::DEPTH_TEST);
+        gl.depth_func(GL::LEQUAL);
+        let mut drawn = 0;
+        for z in levels {
+            gl.clear(GL::DEPTH_BUFFER_BIT);
+            let keys: Vec<Key> = wanted.iter().filter(|k| k.0 == z && self.tiles.contains_key(k)).copied().collect();
+            for pass in 0..2 {
+                let p = if pass == 0 { &self.tile } else { &self.bld };
+                gl.use_program(Some(&p.p));
+                gl.uniform3f(p.at("u_sunl"), sunl[0], sunl[1], sunl[2]);
+                gl.uniform1f(p.at("u_day"), dayk);
+                gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
+                gl.uniform1f(p.at("u_fogd"), fogd);
+                gl.uniform1i(p.at("u_mode"), mode);
+                gl.uniform1f(p.at("u_time"), time_s as f32);
+                for k in &keys {
+                    let Some(t) = self.tiles.get_mut(k) else { continue };
+                    t.used = self.tick;
+                    let model: M4 = t.frame.to(&cam.frame);
+                    let mv = m4_mul(&cam.view, &model);
+                    let mvp = m4_mul(&cam.proj, &mv);
+                    gl.uniform_matrix4fv_with_f32_array(p.at("u_mvp"), false, &to_f32(&mvp));
+                    gl.uniform_matrix4fv_with_f32_array(p.at("u_mv"), false, &to_f32(&mv));
+                    gl.uniform_matrix4fv_with_f32_array(p.at("u_model"), false, &to_f32(&model));
+                    let m = if pass == 0 {
+                        gl.active_texture(GL::TEXTURE0);
+                        gl.bind_texture(GL::TEXTURE_2D, Some(&t.tex));
+                        gl.uniform1i(p.at("u_tex"), 0);
+                        drawn += 1;
+                        Some(&t.ground)
+                    } else {
+                        t.bld.as_ref()
+                    };
+                    if let Some(m) = m {
+                        gl.bind_vertex_array(Some(&m.vao));
+                        if m.indexed {
+                            gl.draw_elements_with_i32(GL::TRIANGLES, m.count, GL::UNSIGNED_INT, 0);
+                        } else {
+                            gl.draw_arrays(GL::TRIANGLES, 0, m.count);
+                        }
+                    }
+                }
+            }
+        }
+        self.draw_models(cam, objs, sunl, dayk, fog, fogd, mode, time_s);
+        let gl = &self.gl;
+        gl.disable(GL::DEPTH_TEST);
+        gl.bind_vertex_array(Some(&self.empty));
+        self.shown = (drawn, wanted.len());
+        let now = js_sys::Date::now();
+        if now - self.last_log > 3000.0 {
+            self.last_log = now;
+            web_sys::console::log_1(
+                &format!(
+                    "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m",
+                    wanted.len(),
+                    self.tiles.len(),
+                    self.loading.borrow().len(),
+                    self.failed.borrow().len(),
+                    eye_h
+                )
+                .into(),
+            );
+        }
+
+        // Forget tiles not seen for a while once there are too many.
+        if self.tiles.len() > KEEP_TILES {
+            let mut old: Vec<(u64, Key)> = self.tiles.iter().map(|(k, t)| (t.used, *k)).collect();
+            old.sort_unstable();
+            let extra = self.tiles.len() - KEEP_TILES;
+            for (_, k) in old.into_iter().take(extra) {
+                if let Some(t) = self.tiles.remove(&k) {
+                    self.free(t);
+                }
+            }
+        }
+        // Give failed tiles another chance now and then.
+        if self.tick % 1800 == 0 {
+            self.failed.borrow_mut().clear();
+        }
+    }
+}
+
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn doc() -> Result<web_sys::Document, String> {
+    web_sys::window().and_then(|w| w.document()).ok_or_else(|| "no document".to_string())
+}
+
+fn canvas(size: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), String> {
+    let c: HtmlCanvasElement = doc()?.create_element("canvas").map_err(|_| "canvas")?.dyn_into().map_err(|_| "canvas")?;
+    c.set_width(size);
+    c.set_height(size);
+    let ctx: CanvasRenderingContext2d = c.get_context("2d").ok().flatten().ok_or("2d")?.dyn_into().map_err(|_| "2d")?;
+    Ok((c, ctx))
+}
+
+async fn heights(z: u32, x: u32, y: u32) -> Option<Vec<f32>> {
+    let img = net::load_image(&format!("/tiles/terrain/{z}/{x}/{y}.png")).await.ok()?;
+    let (c, ctx) = canvas(256).ok()?;
+    ctx.draw_image_with_html_image_element_and_dw_and_dh(&img, 0.0, 0.0, 256.0, 256.0).ok()?;
+    let data = ctx.get_image_data(0.0, 0.0, 256.0, 256.0).ok()?.data();
+    drop(c);
+    Some(mesh::decode_terrarium(&data))
+}
+
+async fn photo(z: u32, x: u32, y: u32) -> Option<(HtmlImageElement, [f64; 4])> {
+    let zg = z.min(8);
+    let s = z - zg;
+    let (ax, ay) = (x >> s, y >> s);
+    let img = net::load_image(&format!("/tiles/ground/{zg}/{ax}/{ay}.jpg")).await.ok()?;
+    let n = (1u32 << s) as f64;
+    let size = img.natural_width().max(1) as f64 / n;
+    let (sx, sy) = ((x - (ax << s)) as f64 * size, (y - (ay << s)) as f64 * size);
+    Some((img, [sx, sy, size, size]))
+}
+
+const PIC: f64 = 512.0;
+
+fn path(ctx: &CanvasRenderingContext2d, parts: &[Vec<(f64, f64)>], k: f64) {
+    ctx.begin_path();
+    for p in parts {
+        for (i, q) in p.iter().enumerate() {
+            if i == 0 {
+                ctx.move_to(q.0 * k, q.1 * k);
+            } else {
+                ctx.line_to(q.0 * k, q.1 * k);
+            }
+        }
+    }
+}
+
+/// Paints streets, water, parks and footprints over the photo.
+pub fn paint(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
+    let s = 2f64.powi(z as i32 - 14);
+    let find = |n: &str| layers.iter().find(|l| l.name == n);
+    let fill = |name: &str, pick: &dyn Fn(&mvt::Feature) -> Option<&'static str>| {
+        if let Some(l) = find(name) {
+            let k = PIC / l.extent.max(1.0);
+            for f in l.features.iter().filter(|f| f.kind == 3) {
+                if let Some(c) = pick(f) {
+                    ctx.set_fill_style_str(c);
+                    path(ctx, &f.parts, k);
+                    ctx.fill();
+                }
+            }
+        }
+    };
+    fill("landcover", &|f| match f.get_str("class") {
+        "wood" | "forest" => Some("rgba(34,84,46,0.42)"),
+        "grass" | "farmland" => Some("rgba(70,104,58,0.28)"),
+        "sand" | "rock" => Some("rgba(150,140,110,0.22)"),
+        "ice" => Some("rgba(220,235,245,0.5)"),
+        _ => None,
+    });
+    fill("landuse", &|f| match f.get_str("class") {
+        "residential" | "suburb" | "neighbourhood" => Some("rgba(60,62,74,0.22)"),
+        "industrial" | "commercial" | "retail" => Some("rgba(76,70,78,0.25)"),
+        "cemetery" | "pitch" | "stadium" => Some("rgba(50,96,60,0.3)"),
+        _ => None,
+    });
+    fill("park", &|_| Some("rgba(38,104,58,0.36)"));
+    fill("water", &|_| Some("rgba(8,34,62,0.96)"));
+    fill("aeroway", &|_| Some("rgba(120,124,134,0.32)"));
+    if let Some(l) = find("waterway") {
+        let k = PIC / l.extent.max(1.0);
+        ctx.set_stroke_style_str("rgba(8,34,62,0.95)");
+        ctx.set_line_width((2.2 * s).max(0.6));
+        for f in l.features.iter().filter(|f| f.kind == 2) {
+            path(ctx, &f.parts, k);
+            ctx.stroke();
+        }
+    }
+    if z >= 13 {
+        fill("building", &|_| Some("rgba(150,158,168,0.55)"));
+    }
+    if let Some(l) = find("transportation") {
+        let k = PIC / l.extent.max(1.0);
+        ctx.set_line_cap("round");
+        ctx.set_line_join("round");
+        let order = [
+            ("minor", "#8d989f", 1.2),
+            ("service", "#7d878e", 0.8),
+            ("tertiary", "#c8cfd4", 1.8),
+            ("secondary", "#d8dcd2", 2.2),
+            ("primary", "#ebd8a2", 2.8),
+            ("trunk", "#f2bf6a", 3.4),
+            ("motorway", "#f6a94a", 4.0),
+            ("rail", "#7a848b", 1.0),
+        ];
+        for (class, colour, wdt) in order {
+            ctx.set_stroke_style_str(colour);
+            ctx.set_line_width((wdt * s).max(0.5));
+            for f in l.features.iter().filter(|f| f.kind == 2 && f.get_str("class") == class) {
+                path(ctx, &f.parts, k);
+                ctx.stroke();
+            }
+        }
+    }
+}
+
+async fn load(key: Key) -> Result<Loaded, String> {
+    let (z, x, y) = key;
+    let terrain = heights(z.min(15), x, y).await;
+    let (pic, ctx) = canvas(PIC as u32)?;
+    ctx.set_fill_style_str("#0b1820");
+    ctx.fill_rect(0.0, 0.0, PIC, PIC);
+    let mut have_photo = false;
+    if let Some((img, r)) = photo(z, x, y).await {
+        ctx.draw_image_with_html_image_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(&img, r[0], r[1], r[2], r[3], 0.0, 0.0, PIC, PIC)
+            .map_err(|_| "draw")?;
+        have_photo = true;
+    }
+    let mut bld = Vec::new();
+    let frame = mesh::tile_frame(z, x, y);
+    let mut have_map = false;
+    if z >= 6 {
+        if let Ok(b) = net::get_bytes(&format!("/tiles/vt/{z}/{x}/{y}.pbf")).await {
+            let layers = mvt::decode(&b);
+            if !layers.is_empty() {
+                // Calm the photo a little so the map reads on top of it.
+                ctx.set_fill_style_str(if z >= 12 { "rgba(10,20,28,0.42)" } else { "rgba(10,20,28,0.18)" });
+                ctx.fill_rect(0.0, 0.0, PIC, PIC);
+                paint(&ctx, &layers, z);
+                have_map = true;
+                if z >= 13 {
+                    bld = mesh::buildings(&layers, z, x, y, &frame, terrain.as_deref());
+                }
+            }
+        }
+    }
+    if !have_photo && !have_map {
+        return Err("no picture or map for this tile".into());
+    }
+    let (_, gv, gi) = mesh::ground(z, x, y, terrain.as_deref());
+    Ok(Loaded { key, frame, gv, gi, picture: pic, bld })
+}

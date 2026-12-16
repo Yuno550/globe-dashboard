@@ -1,0 +1,135 @@
+# Hand-off: Globe Dashboard v2 (Rust)
+
+State on 2026-12-16. Everything is on the branch `claude/project-thread-m73amg`
+on draft pull request #1. The owner made the repo public on 2026-12-15. Nothing is
+merged to main and there is no release.
+
+## How to run it
+
+1. On the pull request, open the latest green CI run, then Artifacts.
+2. Download `globe-dashboard-windows-full` (everything) or `globe-dashboard-windows`
+   (no voice or Ask, smaller). Unzip it.
+3. Double-click `globe-dashboard.exe`. The browser opens http://127.0.0.1:8788.
+   Windows may warn because the program isn't signed: "More info", then "Run anyway".
+4. Optional: copy `.env.example` to `.env` next to the exe to set your home place and
+   turn opt-in plugins on. `--demo` shows sample data only; `--no-browser` skips the tab.
+
+Nothing else is installed: no Node, Python, LM Studio, Ollama or Pinokio. Voice and Ask
+models download inside the app only when you press their button.
+
+## What was added (Phases 1 to 5)
+
+- One Rust program (axum and tokio) with the whole page built in (rust-embed). The page is
+  Rust compiled to WebAssembly and draws the Earth with WebGL.
+- Phase 1: feed registry with backoff and on-disk last-good copies, Feed Health panel with
+  each feed's license and source, RAW PAYLOAD as plain text, Cyber panel (CISA KEV, EPSS,
+  NVD, Have I Been Pwned, security news), planes from adsb.lol, NASA GIBS Earth pictures.
+- Phase 2: tilt and heading, sunlit atmosphere and city lights, click-to-track with smooth
+  trails, detection boxes, Inspect cards, Nearby radius, shareable view links.
+- Phase 3: ships (Baltic AIS), lightning, wind, clouds through time, hurricane cones,
+  airports, power plants and hospitals near home, satellite types and passes, place
+  dossiers, "while you were away" replay, `.globe` export files.
+- Phase 4: close-up 3D view with terrain, OpenFreeMap streets and buildings, NASA ground
+  colour, chase and cockpit cameras, Copernicus flood maps.
+- Phase 5: command bar, mic button, Ask box with country facts, optional local speech
+  (Parakeet default, Moonshine) and an optional local Ask model (Qwen3 1.7B),
+  model files checked against pinned SHA-256 fingerprints, read-only local MCP endpoint,
+  director scenes, alert tuning (only ever quieter), 30-day Unusual activity flags,
+  a weekly Feed Doctor issue in GitHub, and saved 3D tiles as the backup when a tile
+  server is down.
+- God's Eye View's 125 fleet models (planes, ships, trains, buses) drawn life size in
+  the close-up view, unpacked by a CI job into plain files, with MIT credit.
+- Security: listens on 127.0.0.1 by default; any other HOST refuses to start without a
+  DASH_TOKEN of 16+ characters, and every request then needs it. Upstream text and AI
+  answers are shown as plain text. Only https links. No keys in the repo.
+
+## What was removed or left out, and why
+
+- LM Studio: removed from every plan, per the spec (zero installs).
+- Nothing else from the earlier left-out list. On Dec 16 these four were added:
+  - Kokoro read-aloud voice (download on request in Voice and Ask). It uses eSpeak NG,
+    which is GPL-3.0, so the full download is GPL-3.0 as a whole. Labeled in CREDITS.md
+    and in the Credits panel. The browser's voices are the fallback.
+  - Whisper speech to text, run by a separate helper program (globe-whisper) next to the
+    main program, so whisper.cpp and llama.cpp never link into one binary.
+  - ISS and Tiangong 3D models, drawn at their live CelesTrak orbit positions. Select the
+    station and press STATION VIEW, or say "show me the ISS" or "Tiangong up close".
+  - Shortwave receiver link on radio cards: the rx-tx.info receiver map (it lists KiwiSDR
+    receivers). kiwisdr.com itself only serves plain http, so it isn't linked.
+- OpenFreeMap backup server: there is no official one, so tiles you've seen are saved on
+  disk and used when it's down. The home area is saved at start.
+- Nepal flood scene: skipped, as asked.
+- The Node v1 globe: kept as is, separate, in `globe-dashboard/` of the project files.
+  The World Dashboard was not touched.
+
+## Opt-in plugins (off by default)
+
+Set these to `true` in `.env`. Each is off because its terms are not one of the open
+licenses the spec allows (non-commercial, account-based or no license stated).
+
+- `OPENSKY`: OpenSky Network planes (non-commercial only).
+- `NYC_SUBWAY`: MTA subway trains (MTA developer terms).
+- `BOSTON_BUSES`: MBTA buses (MassDOT developer license).
+- `RADIO`: Radio Browser stations (no data license stated).
+- Ask box: off until you turn it on in the page; its model downloads only on request.
+
+Open-Meteo weather and wind (CC BY 4.0, free API is non-commercial) and publisher RSS
+headlines stay on and are labeled, as the spec says.
+
+## Licenses
+
+Every default layer, tile, model and voice is public domain, MIT, Apache-2.0, BSD, CC0,
+CC BY or ODbL, each with a link in `CREDITS.md` and in the app's Credits panel.
+God's Eye View is credited under MIT (Copyright (c) 2026 Bilawal Sidhu) as the
+inspiration and the source of the 3D fleet models. The product's own name is
+Globe Dashboard.
+
+## The mixed look and its helpers (added 2026-12-16)
+
+- Top bar with Live, Replay, City 3D and Ask; one big tracking number; five pinned layers
+  with "All 21 layers"; search, 3D and mic in one dock at the bottom; zoom rail on the right.
+- `?` lists every keyboard shortcut. `H` hides the controls so only the globe shows.
+- A dot by the clock shows feed health (green, amber, red); click it for Feed Health.
+- Recent searches show when you click into the empty search box.
+- Menu, Look: Shortcuts, Hide controls, Bigger text, Classic look.
+- Plane emergencies: a plane squawking 7700, 7600 or 7500, or sending an ADS-B emergency
+  status (low fuel, radio failure and so on), gets its own pin and alert, in its own layer
+  ("Plane emergencies"). The plane's card shows its squawk code and what it means, and a
+  MILITARY line when the open aircraft database flags it. Sample data has one (SMP711).
+- `X` measures: click two places for the distance (km and miles) and starting heading,
+  drawn as the shortest path on the globe.
+- `G` follows a random plane in the air.
+- `W` (or Menu, Look, Wall mode) is wall mode: full screen, controls hidden, the globe
+  turning, and a new random plane every 45 seconds. `W` or `Esc` stops it.
+- Ways back: the Classic look switch, or open the page with `?look=classic`. If the new
+  look ever fails to start, the page reopens once in the classic look by itself.
+
+## Checked in CI
+
+- Linux: format, tests, clippy, shader compile, the one-file program with the page
+  inside, sample-data smoke test, token lock, MCP origin check, live feeds check,
+  headless Chrome screenshots of the globe and the 3D close-up.
+- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 37 features one by
+  one on sample data and fails the build if any miss. It covers the layers list, fly to a
+  place, place search, recent searches, Ask, the menu, every keyboard helper, zoom keys and
+  rail, sensor looks, the Info panel, all five drawers, Feed Health, Credits, Bigger text,
+  City 3D, Replay, an Inspect card from a link, export, the Classic switch and back, phone
+  width, and no script errors.
+- Windows: builds and starts with sample data.
+- Full build on Linux: says "Fly to Tokyo" into each speech model twice, once with a
+  robot voice (espeak) and once with the app's own Kokoro voice. Parakeet and Whisper
+  heard "Fly to Tokyo" both times. Moonshine heard the Kokoro clip right ("Fly to
+  Tokyo") but still mishears the robot voice ("Fly Toto Kino"), so it is fine on a
+  natural voice and Parakeet stays the default. The Kokoro clip must contain "Tokyo"
+  for every model or the build fails. Then the Ask model answered "The capital of
+  France is Paris."
+- Full build on Windows: builds, starts, reports voice and Ask as built in.
+
+## Not tested yet
+
+- A real Windows PC: double-click start, the browser opening, SmartScreen warning text.
+- A real microphone, and speech models on Windows (they run in CI on Linux only).
+- GPU drawing on real graphics cards (CI draws with a software renderer).
+- Phone use over Tailscale.
+- The Feed Doctor weekly issue (first run is next Monday).
+- Unusual activity flags need 7 days of history on your computer before they show.

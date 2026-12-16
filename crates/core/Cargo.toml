@@ -1,0 +1,19 @@
+[package]
+name = "globe_core"
+description = "Shared pieces of the globe dashboard: map math, the event model, and the rules for which alerts pop."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[features]
+default = ["serde"]
+serde = ["dep:serde"]
+# The headline readers (mood words, place finder, RSS). The server turns this on;
+# the in-browser globe leaves it off to stay small.
+feeds = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"

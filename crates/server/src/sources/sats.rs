@@ -1,0 +1,255 @@
+//! Satellites from CelesTrak (free, no key). Orbit data is fetched every few
+//! hours; positions are worked out with SGP4 each time the page asks.
+
+use crate::http::Fetcher;
+use crate::sources::Out;
+use globe_core::geo::{from_vec, gmst_rad};
+use globe_core::model::{Pass, Sat};
+
+/// CelesTrak group, our type name, label, and how many to keep from it.
+pub const GROUPS: &[(&str, &str, &str, usize)] = &[
+    ("stations", "stations", "Space stations", 40),
+    ("visual", "brightest", "Brightest", 80),
+    ("weather", "weather", "Weather", 60),
+    ("gnss", "navigation", "GPS and navigation", 60),
+    ("science", "science", "Science", 50),
+    ("resource", "imaging", "Earth imaging", 60),
+];
+pub const MAX_SATS: usize = 350;
+
+/// Our type name for the n-th group CelesTrak sent.
+pub fn group_of(i: usize) -> &'static str {
+    GROUPS.get(i).map(|g| g.1).unwrap_or("other")
+}
+
+pub fn url(group: &str) -> String {
+    format!("https://celestrak.org/NORAD/elements/gp.php?GROUP={group}&FORMAT=json")
+}
+
+/// Earth-fixed lat/lon (degrees) and height (km) from a TEME position in km.
+pub fn teme_to_geo(p: [f64; 3], unix_ms: f64) -> (f64, f64, f64) {
+    let g = gmst_rad(unix_ms);
+    let (sg, cg) = g.sin_cos();
+    // Turn by -GMST around the pole: TEME x,y -> Earth-fixed x,y.
+    let x = cg * p[0] + sg * p[1];
+    let y = -sg * p[0] + cg * p[1];
+    let z = p[2];
+    let r = (x * x + y * y + z * z).sqrt();
+    // Our vectors: x toward lon 90E, y north, z toward lon 0.
+    let (lat, lon) = from_vec([y / r, z / r, x / r]);
+    (lat, lon, r - 6371.0)
+}
+
+/// Each stored group starts with "<type>\n" then CelesTrak's JSON; older caches have no type line.
+pub fn split_group(text: &str, i: usize) -> (&str, &str) {
+    match text.split_once('\n') {
+        Some((g, rest)) if !g.trim_start().starts_with('[') => (g.trim(), rest),
+        _ => (group_of(i), text),
+    }
+}
+
+fn elements(json_groups: &[String]) -> Vec<(String, sgp4::Elements)> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (i, text) in json_groups.iter().enumerate() {
+        let (group, json) = split_group(text, i);
+        let cap = GROUPS.iter().find(|g| g.1 == group).map(|g| g.3).unwrap_or(40);
+        let Ok(list) = serde_json::from_str::<Vec<sgp4::Elements>>(json) else { continue };
+        let mut n = 0;
+        for el in list {
+            if n >= cap || out.len() >= MAX_SATS || !seen.insert(el.norad_id) {
+                continue;
+            }
+            n += 1;
+            out.push((group.to_string(), el));
+        }
+    }
+    out
+}
+
+fn naive(ms: f64) -> chrono::NaiveDateTime {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms as i64).unwrap_or_default().naive_utc()
+}
+
+/// Earth-fixed position in km (x toward lon 90E, y north, z toward lon 0), round Earth.
+fn ecef(lat: f64, lon: f64, h: f64) -> [f64; 3] {
+    let v = globe_core::geo::to_vec(lat, lon);
+    let r = 6371.0 + h;
+    [v[0] * r, v[1] * r, v[2] * r]
+}
+
+/// Height above the horizon and compass bearing (degrees) of a point seen from home.
+pub fn look(home: (f64, f64), lat: f64, lon: f64, h: f64) -> (f64, f64) {
+    let o = ecef(home.0, home.1, 0.0);
+    let p = ecef(lat, lon, h);
+    let d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-9);
+    let up = globe_core::geo::to_vec(home.0, home.1);
+    let (la, lo) = (home.0.to_radians(), home.1.to_radians());
+    // East and north unit vectors in our axes.
+    let east = [lo.cos(), 0.0, -lo.sin()];
+    let north = [-la.sin() * lo.sin(), la.cos(), -la.sin() * lo.cos()];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let el = (dot(d, up) / dist).asin().to_degrees();
+    let az = dot(d, east).atan2(dot(d, north)).to_degrees().rem_euclid(360.0);
+    (el, az)
+}
+
+/// Passes over home in the next `hours` for stations and the brightest, highest 10° or more.
+pub fn passes(json_groups: &[String], home: (f64, f64), now_ms: f64, hours: f64) -> Vec<Pass> {
+    let mut out = Vec::new();
+    let step = 30_000.0;
+    for (group, el) in elements(json_groups).into_iter().filter(|(g, _)| g == "stations" || g == "brightest").take(60) {
+        let Ok(consts) = sgp4::Constants::from_elements(&el) else { continue };
+        let epoch_min = (naive(now_ms) - el.datetime).num_milliseconds() as f64 / 60_000.0;
+        let name = el.object_name.clone().unwrap_or_else(|| format!("NORAD {}", el.norad_id));
+        let mut cur: Option<Pass> = None;
+        let n = (hours * 3_600_000.0 / step) as i64;
+        for i in 0..=n {
+            let t = now_ms + i as f64 * step;
+            let Ok(pred) = consts.propagate(sgp4::MinutesSinceEpoch(epoch_min + i as f64 * step / 60_000.0)) else { break };
+            let (lat, lon, h) = teme_to_geo(pred.position, t);
+            let (elv, az) = look(home, lat, lon, h);
+            if elv > 0.0 {
+                let p = cur.get_or_insert_with(|| Pass {
+                    sat: el.norad_id,
+                    name: name.clone(),
+                    group: group.clone(),
+                    rise: t,
+                    az_rise: az,
+                    ..Default::default()
+                });
+                if elv > p.max_el {
+                    p.max_el = elv;
+                    p.peak = t;
+                }
+                p.set = t;
+                p.az_set = az;
+            } else if let Some(p) = cur.take() {
+                if p.max_el >= 10.0 {
+                    out.push(p);
+                }
+            }
+        }
+        if let Some(p) = cur.take() {
+            if p.max_el >= 10.0 {
+                out.push(p);
+            }
+        }
+    }
+    for p in &mut out {
+        p.max_el = p.max_el.round();
+        p.az_rise = p.az_rise.round();
+        p.az_set = p.az_set.round();
+    }
+    out.sort_by(|a, b| a.rise.total_cmp(&b.rise));
+    out.truncate(40);
+    out
+}
+
+/// Compass word for a bearing.
+pub fn compass(az: f64) -> &'static str {
+    const W: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    W[(((az.rem_euclid(360.0) + 22.5) / 45.0) as usize) % 8]
+}
+
+/// Positions from 10 minutes ago to 100 minutes ahead, every 2 minutes.
+pub fn tracks(json_groups: &[String], now_ms: f64, fetched_at: f64) -> Vec<Sat> {
+    let mut out = Vec::new();
+    let now = naive(now_ms);
+    {
+        for (group, el) in elements(json_groups) {
+            let Ok(consts) = sgp4::Constants::from_elements(&el) else { continue };
+            let base_min = (now - el.datetime).num_milliseconds() as f64 / 60_000.0;
+            let mut track = Vec::new();
+            let mut alt = 0.0;
+            for step in -5..=50 {
+                let dt = step as f64 * 2.0;
+                let Ok(pred) = consts.propagate(sgp4::MinutesSinceEpoch(base_min + dt)) else { continue };
+                let t = now_ms + dt * 60_000.0;
+                let (lat, lon, h) = teme_to_geo(pred.position, t);
+                if step == 0 {
+                    alt = h;
+                }
+                track.push([t, (lat * 100.0).round() / 100.0, (lon * 100.0).round() / 100.0]);
+            }
+            if track.len() < 10 {
+                continue;
+            }
+            out.push(Sat {
+                id: el.norad_id,
+                group: group.clone(),
+                name: el.object_name.clone().unwrap_or_else(|| format!("NORAD {}", el.norad_id)),
+                alt_km: alt.round(),
+                source: "CelesTrak".into(),
+                fetched_at,
+                track,
+            });
+        }
+    }
+    out
+}
+
+pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
+    let mut sat_json = Vec::new();
+    let mut failed = Vec::new();
+    for (g, kind, label, _) in GROUPS {
+        match fx.text(&url(g), "application/json").await {
+            Ok(t) if t.trim_start().starts_with('[') => sat_json.push(format!("{kind}\n{t}")),
+            _ => failed.push(*label),
+        }
+    }
+    if sat_json.is_empty() {
+        return Err("CelesTrak didn't send orbit data".into());
+    }
+    let note = if failed.is_empty() { String::new() } else { format!("Missing: {}", failed.join(", ")) };
+    Ok(Out { sat_json, note, ..Default::default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn teme_on_the_equator() {
+        // With GMST 0 at this instant? Not exactly; check the height and that the
+        // pole stays the pole whatever the Earth's turn.
+        let (lat, _lon, h) = teme_to_geo([0.0, 0.0, 6771.0], 0.0);
+        assert!((lat - 90.0).abs() < 1e-9);
+        assert!((h - 400.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn iss_track_from_sample() {
+        // A real-format CelesTrak record (values from an old public ISS element set).
+        let json = r#"[{"OBJECT_NAME":"ISS (ZARYA)","OBJECT_ID":"1998-067A","EPOCH":"2026-12-14T12:00:00.000000","MEAN_MOTION":15.5,"ECCENTRICITY":0.0005,"INCLINATION":51.64,"RA_OF_ASC_NODE":200.0,"ARG_OF_PERICENTER":60.0,"MEAN_ANOMALY":300.0,"EPHEMERIS_TYPE":0,"CLASSIFICATION_TYPE":"U","NORAD_CAT_ID":25544,"ELEMENT_SET_NO":999,"REV_AT_EPOCH":50000,"BSTAR":0.0002,"MEAN_MOTION_DOT":0.0001,"MEAN_MOTION_DDOT":0}]"#;
+        let now = crate::util::parse_time("2026-12-15T00:00:00Z").unwrap();
+        let sats = tracks(&[json.to_string()], now, now);
+        assert_eq!(sats.len(), 1, "SGP4 should accept the sample");
+        let s = &sats[0];
+        assert_eq!(s.id, 25544);
+        assert!(s.alt_km > 300.0 && s.alt_km < 500.0, "alt {}", s.alt_km);
+        assert!(s.track.iter().all(|p| p[1].abs() <= 52.0), "ISS stays under 52°");
+        assert_eq!(s.group, "stations");
+        // Typed copies (what fetch stores) read the same, with their type.
+        let typed = format!("brightest\n{json}");
+        assert_eq!(tracks(&[typed.clone()], now, now)[0].group, "brightest");
+        let p = passes(&[typed], (40.7, -74.0), now, 24.0);
+        assert!(!p.is_empty(), "the ISS passes over New York at least once a day");
+        assert!(p.iter().all(|x| x.max_el >= 10.0 && x.set >= x.rise && x.peak >= x.rise));
+    }
+
+    #[test]
+    fn looking_up() {
+        // Straight overhead.
+        let (el, _) = look((40.0, -74.0), 40.0, -74.0, 400.0);
+        assert!((el - 90.0).abs() < 0.01, "{el}");
+        // Due north and low.
+        let (el, az) = look((0.0, 0.0), 20.0, 0.0, 400.0);
+        assert!(el < 10.0 && (az < 1.0 || az > 359.0), "{el} {az}");
+        let (_, az) = look((0.0, 0.0), 0.0, 20.0, 400.0);
+        assert!((az - 90.0).abs() < 1.0, "east {az}");
+        assert_eq!(compass(91.0), "E");
+        assert_eq!(compass(350.0), "N");
+    }
+}

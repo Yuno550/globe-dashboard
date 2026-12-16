@@ -1,0 +1,177 @@
+Argentina|-33.50|-64.17|2
+Australia|-24.13|134.05|2
+Belgium|50.79|4.80|2
+Brazil|-12.10|-49.56|2
+Canada|60.32|-101.91|2
+Chile|-38.15|-72.32|2
+China|32.50|106.34|2
+Colombia|3.37|-73.17|2
+Dem. Rep. Congo|-1.86|23.46|2
+Egypt|26.19|29.45|2
+Ethiopia|8.03|39.09|2
+France|46.70|2.55|2
+Germany|50.96|9.68|2
+India|22.69|79.36|2
+Indonesia|-0.95|101.89|2
+Iran|32.17|54.93|2
+Italy|44.73|11.08|2
+Japan|36.14|138.44|2
+Kenya|0.55|37.91|2
+Mexico|23.92|-102.29|2
+New Zealand|-39.76|172.79|2
+Nigeria|9.44|7.50|2
+Pakistan|29.33|68.55|2
+Papua New Guinea|-5.70|143.91|2
+Peru|-12.98|-72.90|2
+Philippines|11.20|122.47|2
+Portugal|39.61|-8.27|2
+Russia|58.25|44.69|2
+Saudi Arabia|23.81|44.70|2
+South Africa|-29.71|23.67|2
+South Korea|36.38|128.13|2
+Spain|40.09|-3.46|2
+Turkey|39.35|34.51|2
+United Kingdom|54.40|-2.12|2
+United States of America|39.54|-97.48|2
+Vietnam|21.72|105.39|2
+Afghanistan|34.16|66.50|3
+Algeria|27.40|2.81|3
+Angola|-12.18|17.98|3
+Bangladesh|24.21|89.68|3
+Bolivia|-16.67|-64.59|3
+Burkina Faso|12.67|-1.36|3
+Cambodia|12.65|104.50|3
+Cameroon|4.59|12.47|3
+Chad|15.14|18.65|3
+Cuba|21.33|-77.98|3
+Côte d'Ivoire|7.49|-5.57|3
+Ecuador|-1.26|-78.19|3
+Finland|63.25|27.28|3
+Ghana|7.72|-1.04|3
+Greece|39.49|21.73|3
+Greenland|74.32|-39.34|3
+Guatemala|14.98|-90.50|3
+Guinea|10.62|-10.02|3
+Iceland|64.78|-18.67|3
+Iraq|33.09|43.26|3
+Ireland|53.08|-7.80|3
+Kazakhstan|49.05|68.69|3
+Libya|26.64|18.01|3
+Madagascar|-18.63|46.70|3
+Malaysia|2.53|113.84|3
+Mali|18.69|-2.04|3
+Mauritania|19.59|-9.74|3
+Mongolia|46.00|104.15|3
+Morocco|31.65|-7.19|3
+Mozambique|-13.94|37.84|3
+Myanmar|21.57|95.80|3
+Namibia|-20.58|17.11|3
+Nepal|28.30|83.64|3
+New Caledonia|-21.06|165.08|3
+Niger|17.45|9.50|3
+North Korea|39.89|126.44|3
+Norway|61.36|9.68|3
+Poland|51.99|19.49|3
+Romania|45.73|24.97|3
+Rwanda|-1.90|30.10|3
+S. Sudan|7.23|30.39|3
+Senegal|15.14|-14.78|3
+Solomon Is.|-8.03|159.17|3
+Sri Lanka|7.58|80.70|3
+Sudan|16.33|29.26|3
+Sweden|65.86|19.02|3
+Syria|35.01|38.28|3
+Taiwan|23.65|120.87|3
+Tanzania|-6.05|34.96|3
+Thailand|15.46|101.07|3
+Tunisia|33.69|9.01|3
+Uganda|1.97|32.95|3
+Ukraine|49.72|32.14|3
+Uzbekistan|41.69|64.01|3
+Venezuela|7.18|-64.60|3
+Yemen|15.33|45.87|3
+Zambia|-14.66|26.40|3
+Zimbabwe|-18.91|29.93|3
+Antarctica|-79.84|35.89|4
+Austria|47.52|14.13|4
+Bahamas|26.40|-77.15|4
+Belarus|53.82|28.42|4
+Botswana|-22.10|24.18|4
+Bulgaria|42.51|25.16|4
+Central African Rep.|6.99|20.91|4
+Congo|0.14|15.90|4
+Denmark|55.97|9.02|4
+Eq. Guinea|2.33|8.99|4
+Eritrea|15.79|38.29|4
+Gabon|-0.44|11.84|4
+Guyana|5.12|-58.94|4
+Israel|30.91|34.85|4
+Jamaica|18.14|-77.32|4
+Jordan|30.81|36.38|4
+Kyrgyzstan|41.67|74.53|4
+Laos|19.43|102.53|4
+Liberia|6.45|-9.46|4
+Oman|22.12|57.34|4
+Panama|8.72|-80.35|4
+Paraguay|-21.67|-60.15|4
+Sierra Leone|8.62|-11.76|4
+Suriname|4.14|-55.91|4
+Switzerland|46.72|7.46|4
+Tajikistan|38.20|72.59|4
+Turkmenistan|39.86|58.68|4
+United Arab Emirates|23.47|54.55|4
+Uruguay|-32.96|-55.97|4
+Vanuatu|-15.37|166.91|4
+eSwatini|-26.53|31.47|4
+Azerbaijan|40.40|47.21|5
+Benin|10.32|2.35|5
+Bhutan|27.54|90.04|5
+Bosnia and Herz.|44.09|18.07|5
+Costa Rica|10.07|-84.08|5
+Cyprus|34.91|33.08|5
+Czechia|49.88|15.38|5
+Djibouti|11.98|42.50|5
+Dominican Rep.|19.10|-70.65|5
+Falkland Is.|-51.61|-58.74|5
+Georgia|41.87|43.74|5
+Haiti|19.26|-72.22|5
+Honduras|14.79|-86.89|5
+Hungary|47.09|19.45|5
+Latvia|57.07|25.46|5
+Lebanon|34.13|35.99|5
+Lithuania|55.10|24.09|5
+Netherlands|52.42|5.61|5
+Nicaragua|12.67|-85.07|5
+Palestine|32.05|35.29|5
+Puerto Rico|18.23|-66.48|5
+Qatar|25.24|51.14|5
+Serbia|44.19|20.79|5
+Somaliland|9.44|46.73|5
+Timor-Leste|-8.80|125.85|5
+Trinidad and Tobago|11.00|-60.92|5
+Albania|40.65|20.11|6
+Armenia|40.46|44.80|6
+Belize|17.20|-88.71|6
+Brunei|4.45|114.55|6
+Burundi|-3.33|29.92|6
+Croatia|45.81|16.37|6
+El Salvador|13.69|-88.89|6
+Estonia|58.72|25.87|6
+Fiji|-17.83|177.98|6
+Fr. S. Antarctic Lands|-49.30|69.12|6
+Gambia|13.64|-15.00|6
+Guinea-Bissau|12.16|-14.52|6
+Kosovo|42.59|20.86|6
+Kuwait|29.41|47.31|6
+Lesotho|-29.48|28.25|6
+Luxembourg|49.73|6.08|6
+Malawi|-13.39|33.61|6
+Moldova|47.43|28.49|6
+Montenegro|42.80|19.14|6
+N. Cyprus|35.22|33.69|6
+North Macedonia|41.56|21.56|6
+Slovakia|48.73|19.05|6
+Slovenia|46.06|14.92|6
+Somalia|3.57|45.19|6
+Togo|8.81|1.06|6
+W. Sahara|23.97|-12.63|7

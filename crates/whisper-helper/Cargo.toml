@@ -1,0 +1,14 @@
+[package]
+name = "whisper-helper"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+description = "Runs Whisper (whisper.cpp) in its own program, so it never links into the same binary as llama.cpp."
+publish = false
+
+[[bin]]
+name = "globe-whisper"
+path = "src/main.rs"
+
+[dependencies]
+whisper-rs = "=0.14.2"

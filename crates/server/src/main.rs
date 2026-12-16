@@ -1,0 +1,726 @@
+//! Globe dashboard server: fetches free public feeds on a timer and serves the
+//! globe page on this computer. One program with the page built in: run it and
+//! it opens your browser. Run with `--demo` to see sample data only.
+
+#[cfg(feature = "ask")]
+mod ask;
+mod build;
+mod cache;
+mod config;
+mod dossier;
+mod embed;
+mod gibs;
+mod history;
+mod http;
+#[cfg(feature = "kokoro")]
+mod kokoro;
+mod mcp;
+mod models;
+mod registry;
+mod sample;
+mod sources;
+mod state;
+mod tiles;
+mod util;
+#[cfg(feature = "voice")]
+mod voice;
+
+use axum::body::Body;
+use axum::extract::{Path, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use config::Config;
+use http::Fetcher;
+use sources::{Ctx, ALL};
+use state::Store;
+use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
+
+struct App {
+    cfg: Config,
+    store: Arc<Store>,
+    wake: Arc<Notify>,
+    started: f64,
+    history: Mutex<history::History>,
+    tiles: Arc<tiles::Tiles>,
+    baselines: Mutex<globe_core::baseline::Baselines>,
+}
+
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
+connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+
+const COOKIE: &str = "gd_token";
+
+#[tokio::main]
+async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cfg = Config::load(&args);
+    if let Err(why) = check_host(&cfg) {
+        eprintln!("{why}");
+        std::process::exit(1);
+    }
+    let store = Arc::new(Store::default());
+    let wake = Arc::new(Notify::new());
+    let hist_path = cfg.data_dir.join("history.json");
+    let hist = if cfg.demo { history::History::default() } else { history::load(&hist_path) };
+    let fx = Fetcher::new(&cfg.contact);
+    let tiles = Arc::new(tiles::Tiles::new(&cfg, fx.clone()));
+    let app = Arc::new(App {
+        cfg: cfg.clone(),
+        store: store.clone(),
+        wake: wake.clone(),
+        started: util::now_ms(),
+        history: Mutex::new(hist),
+        tiles: tiles.clone(),
+        baselines: Mutex::new(if cfg.demo { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
+    });
+
+    if !cfg.demo {
+        let cx = Ctx { fx: fx.clone(), cfg: cfg.clone(), store: store.clone() };
+        for id in ALL {
+            if id.enabled(&cfg) {
+                tokio::spawn(registry::run(*id, cx.clone(), wake.clone()));
+            } else {
+                let why = if id.info().optin { "Off by default (opt-in): turn it on in .env" } else { "Turned off in .env" };
+                store.set_off(*id, why);
+            }
+        }
+        let (c2, f2) = (cfg.clone(), fx.clone());
+        tokio::spawn(async move { gibs::ensure(&c2, &f2).await });
+        tokio::spawn(gibs::clouds_loop(cfg.clone(), fx.clone()));
+        tokio::spawn(history_loop(app.clone(), hist_path));
+        tokio::spawn(tiles::prune_loop(tiles.clone()));
+        let (t2, home) = (tiles.clone(), cfg.home.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+            t2.keep_home(home.lat, home.lon).await;
+        });
+    } else {
+        // Demo: a made-up "while you were away" built from the sample items.
+        let d = sample::build(&cfg.home, util::now_ms(), vec![]);
+        if let Ok(mut h) = app.history.lock() {
+            h.record(&d, util::now_ms() - 2.0 * 3_600_000.0);
+        }
+    }
+
+    let router = Router::new()
+        .route("/api/globe", get(globe))
+        .route("/api/health", get(health))
+        .route("/api/raw/{id}", get(raw))
+        .route("/api/refresh", post(refresh))
+        .route("/api/history", get(history_since))
+        .route("/api/export", get(export))
+        .route("/tex/{name}", get(texture))
+        .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
+        .route("/api/voice/status", get(voice_status))
+        .route("/api/voice/download", post(voice_download))
+        .route("/api/voice/delete", post(voice_delete))
+        .route("/api/voice/use", post(voice_use))
+        .route("/api/voice/stt", post(voice_stt))
+        .route("/api/ask/status", get(ask_status))
+        .route("/api/ask/download", post(ask_download))
+        .route("/api/ask/delete", post(ask_delete))
+        .route("/api/ask", post(ask_post))
+        .route("/api/speak/status", get(speak_status))
+        .route("/api/speak/download", post(speak_download))
+        .route("/api/speak/delete", post(speak_delete))
+        .route("/api/speak", post(speak_post))
+        .route("/mcp", post(mcp::handle))
+        .fallback(page)
+        .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .layer(middleware::from_fn(security_headers))
+        .with_state(app.clone());
+
+    let addr = format!("{}:{}", cfg.host, cfg.port);
+    let listener = match tokio::net::TcpListener::bind(&addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Couldn't open {addr}: {e}. Is the dashboard already running? Try --port 8790.");
+            std::process::exit(1);
+        }
+    };
+    let shown = if cfg.host == "0.0.0.0" { "127.0.0.1" } else { cfg.host.as_str() };
+    let url = format!("http://{shown}:{}/", cfg.port);
+    println!("Globe dashboard is running at {url}{}", if cfg.demo { "  (demo: sample data only)" } else { "" });
+    if !cfg.token.is_empty() {
+        println!("Access token is on. Open {url}?token=<your DASH_TOKEN> once in each browser.");
+    }
+    println!("Press Ctrl+C to stop.");
+    if cfg.open_browser {
+        open_browser(&url);
+    }
+    let _ = axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            println!("Stopping.");
+        })
+        .await;
+}
+
+/// Anything other than this computer must have a long token.
+fn check_host(cfg: &Config) -> Result<(), String> {
+    if cfg.is_local() {
+        if !cfg.token.is_empty() && cfg.token.len() < config::MIN_TOKEN {
+            return Err(format!("DASH_TOKEN is too short. Use at least {} characters.", config::MIN_TOKEN));
+        }
+        return Ok(());
+    }
+    if cfg.token.is_empty() {
+        return Err(format!(
+            "HOST is {}, which other computers can reach. Set DASH_TOKEN in .env first (at least {} random characters), or use HOST=127.0.0.1.",
+            cfg.host,
+            config::MIN_TOKEN
+        ));
+    }
+    if cfg.token.len() < config::MIN_TOKEN {
+        return Err(format!("DASH_TOKEN is too short for HOST={}. Use at least {} random characters.", cfg.host, config::MIN_TOKEN));
+    }
+    Ok(())
+}
+
+fn no_store(mut res: Response) -> Response {
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
+}
+
+fn globe_data(app: &App) -> globe_core::model::GlobeData {
+    let now = util::now_ms();
+    let tex = gibs::ready(&app.cfg);
+    let mut data = if app.cfg.demo {
+        sample::build(&app.cfg.home, now, tex)
+    } else {
+        let live = build::build(&app.store, &app.cfg.home, now, tex.clone());
+        let all_failed = live.sources.values().filter(|s| s.status != "off").all(|s| s.status == "error");
+        if all_failed {
+            // Nothing reachable: show the sample, clearly marked, with the real source status.
+            let mut d = sample::build(&app.cfg.home, now, tex);
+            d.sources.extend(live.sources);
+            d
+        } else {
+            live
+        }
+    };
+    if !app.cfg.demo {
+        data.sources.insert("imagery".into(), gibs::status(&app.cfg));
+        data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
+        data.clouds = gibs::cloud_ready(&app.cfg);
+    }
+    data.city3d = app.tiles.on;
+    if !data.demo && app.tiles.on {
+        data.sources.insert("city3d".into(), app.tiles.status());
+    }
+    if !data.demo {
+        let now = util::now_ms();
+        if let Ok(b) = app.baselines.lock() {
+            data.side.extend(b.unusual().iter().map(|u| u.to_side(now, false)));
+        }
+    }
+    data
+}
+
+async fn globe(State(app): State<Arc<App>>) -> Response {
+    util::seen_viewer();
+    no_store(Json(globe_data(&app)).into_response())
+}
+
+/// Notes new items and a few counts every 5 minutes, and saves them for a week.
+async fn history_loop(app: Arc<App>, path: std::path::PathBuf) {
+    // Let the feeds load first.
+    tokio::time::sleep(std::time::Duration::from_secs(90)).await;
+    loop {
+        let d = globe_data(&app);
+        if !d.demo {
+            let copy = app.history.lock().ok().map(|mut h| {
+                h.record(&d, util::now_ms());
+                h.clone()
+            });
+            if let Some(h) = copy {
+                history::save(&path, &h).await;
+            }
+            let base = app.baselines.lock().ok().map(|mut b| {
+                b.add(&d.events, util::now_ms());
+                b.clone()
+            });
+            if let Some(b) = base {
+                history::save(&path.with_file_name("baselines.json"), &b).await;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(history::EVERY_MS)).await;
+    }
+}
+
+fn query_num(uri: &Uri, key: &str) -> Option<f64> {
+    uri.query()?.split('&').find_map(|kv| kv.strip_prefix(&format!("{key}="))?.parse().ok())
+}
+
+/// What showed up since a time (ms): new items and the counts over time.
+async fn history_since(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    let since = query_num(&uri, "since").unwrap_or(0.0);
+    let h = app.history.lock().map(|h| h.since(since)).unwrap_or_default();
+    no_store(Json(h).into_response())
+}
+
+/// One .globe file with the current data and the last week, for offline replay.
+async fn export(State(app): State<Arc<App>>) -> Response {
+    let now = util::now_ms();
+    let f = history::GlobeFile {
+        format: history::FORMAT.into(),
+        version: 1,
+        exported_at: now,
+        data: globe_data(&app),
+        history: app.history.lock().map(|h| h.clone()).unwrap_or_default(),
+    };
+    let Ok(body) = serde_json::to_vec(&f) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    let name = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now as i64)
+        .map(|d| d.format("globe-%Y%m%d-%H%M.globe").to_string())
+        .unwrap_or_else(|| "globe.globe".into());
+    let mut res = Response::new(Body::from(body));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, v);
+    }
+    no_store(res)
+}
+
+/// Every feed's health: status, age, latency, address in use, license, breaker.
+async fn health(State(app): State<Arc<App>>) -> Response {
+    let d = globe_data(&app);
+    let now = util::now_ms();
+    let feeds: Vec<serde_json::Value> = d
+        .sources
+        .iter()
+        .map(|(k, s)| {
+            serde_json::json!({
+                "id": k, "label": s.label, "group": s.group, "status": s.status, "note": s.note,
+                "age_s": if s.updated_at > 0.0 { ((now - s.updated_at) / 1000.0).round() } else { -1.0 },
+                "latency_ms": s.latency_ms, "url": s.url, "backup": s.backup, "license": s.license, "license_url": s.license_url,
+                "fails": s.fails, "breaker": s.breaker, "next_in_s": if s.next_at > 0.0 { ((s.next_at - now) / 1000.0).max(0.0).round() } else { -1.0 },
+                "ttl_s": s.ttl_s, "from_disk": s.cached, "opt_in": s.optin,
+            })
+        })
+        .collect();
+    let ok = d.sources.values().filter(|s| s.status == "ok").count();
+    let body = serde_json::json!({
+        "ok": true,
+        "version": env!("CARGO_PKG_VERSION"),
+        "demo": app.cfg.demo,
+        "page_built_in": embed::has_page() && app.cfg.web_dir.is_none(),
+        "uptime_s": ((now - app.started) / 1000.0).round(),
+        "feeds_ok": ok,
+        "feeds": feeds,
+    });
+    no_store(Json(body).into_response())
+}
+
+/// The item as its source sent it, as plain text.
+async fn raw(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let id: String = id.chars().take(120).collect();
+    let text = if app.cfg.demo || id.starts_with("sample-") {
+        let d = sample::build(&app.cfg.home, util::now_ms(), vec![]);
+        let item = d
+            .events
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| serde_json::to_string_pretty(e).unwrap_or_default())
+            .or_else(|| d.planes.iter().find(|p| p.id == id).map(|p| serde_json::to_string_pretty(p).unwrap_or_default()));
+        item.map(|j| format!("Source: Sample data (made up, not real)\n\n{j}"))
+    } else {
+        app.store.raw(&id).map(|(src, r)| {
+            let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);
+            let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(when as i64)
+                .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
+                .unwrap_or_default();
+            format!("Source: {}\nFetched: {at}\n\n{r}", src.label())
+        })
+    };
+    match text {
+        Some(t) => {
+            let mut res = Response::new(Body::from(t));
+            res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+            no_store(res)
+        }
+        None => (StatusCode::NOT_FOUND, "No raw copy for that item (it may have been replaced by a newer fetch).").into_response(),
+    }
+}
+
+/// Fetches feeds again now. KEV, EPSS, NVD and satellites never refetch this way.
+async fn refresh(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if headers.get("x-requested-with").map(|v| v.as_bytes()) != Some(b"globe") {
+        return (StatusCode::FORBIDDEN, "missing header").into_response();
+    }
+    app.wake.notify_waiters();
+    no_store(Json(serde_json::json!({"ok": true})).into_response())
+}
+
+fn from_page(headers: &HeaderMap) -> bool {
+    headers.get("x-requested-with").map(|v| v.as_bytes()) == Some(b"globe")
+}
+
+fn query_str(uri: &Uri, key: &str) -> String {
+    uri.query()
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(&format!("{key}=")))
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.' || *c == '_')
+        .take(40)
+        .collect()
+}
+
+/// Memory in GB, for suggesting a model that fits. 0 when unknown.
+fn ram_gb() -> f64 {
+    #[cfg(any(feature = "voice", feature = "ask"))]
+    {
+        let mut s = sysinfo::System::new();
+        s.refresh_memory();
+        s.total_memory() as f64 / 1_073_741_824.0
+    }
+    #[cfg(not(any(feature = "voice", feature = "ask")))]
+    {
+        0.0
+    }
+}
+
+const VOICE_BUILT: bool = cfg!(feature = "voice");
+const ASK_BUILT: bool = cfg!(feature = "ask");
+const SPEAK_BUILT: bool = cfg!(feature = "kokoro");
+
+async fn voice_status(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    let lang = query_str(&uri, "lang");
+    no_store(Json(models::status_json(&app.cfg.data_dir, models::Kind::Speech, VOICE_BUILT, ram_gb(), &lang)).into_response())
+}
+
+async fn ask_status(State(app): State<Arc<App>>) -> Response {
+    no_store(Json(models::status_json(&app.cfg.data_dir, models::Kind::Ask, ASK_BUILT, ram_gb(), "")).into_response())
+}
+
+fn model_for(uri: &Uri, kind: models::Kind) -> Option<&'static models::Model> {
+    match kind {
+        models::Kind::Speech => models::find(&query_str(uri, "id")).filter(|m| m.kind == kind),
+        models::Kind::Ask | models::Kind::ReadAloud => models::CATALOG.iter().find(|m| m.kind == kind),
+    }
+}
+
+fn fail(code: StatusCode, msg: &str) -> Response {
+    let mut r = (code, msg.to_string()).into_response();
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    r
+}
+
+async fn model_download(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::Kind, built: bool) -> Response {
+    if !from_page(headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    if !built {
+        return fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without that feature.");
+    }
+    let Some(m) = model_for(uri, kind) else { return fail(StatusCode::NOT_FOUND, "unknown model") };
+    match models::start_download(app.cfg.data_dir.clone(), m) {
+        Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
+        Err(e) => fail(StatusCode::CONFLICT, &e),
+    }
+}
+
+async fn model_delete(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::Kind) -> Response {
+    if !from_page(headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let Some(m) = model_for(uri, kind) else { return fail(StatusCode::NOT_FOUND, "unknown model") };
+    #[cfg(feature = "voice")]
+    voice::unload();
+    #[cfg(feature = "ask")]
+    ask::unload();
+    #[cfg(feature = "kokoro")]
+    kokoro::unload();
+    match models::delete(&app.cfg.data_dir, m) {
+        Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
+        Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+async fn voice_download(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_download(&app, &headers, &uri, models::Kind::Speech, VOICE_BUILT).await
+}
+
+async fn voice_delete(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_delete(&app, &headers, &uri, models::Kind::Speech).await
+}
+
+async fn ask_download(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_download(&app, &headers, &uri, models::Kind::Ask, ASK_BUILT).await
+}
+
+async fn ask_delete(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_delete(&app, &headers, &uri, models::Kind::Ask).await
+}
+
+async fn voice_use(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    match models::set_active(&app.cfg.data_dir, &query_str(&uri, "id")) {
+        Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
+        Err(e) => fail(StatusCode::BAD_REQUEST, &e),
+    }
+}
+
+/// 16 kHz mono f32 (little-endian) in, text out. At most 30 seconds.
+async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, body: axum::body::Bytes) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    if body.len() % 4 != 0 || body.len() > 30 * 16_000 * 4 {
+        return fail(StatusCode::BAD_REQUEST, "audio must be up to 30 seconds of 16 kHz samples");
+    }
+    #[cfg(feature = "voice")]
+    {
+        let samples: Vec<f32> = body
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 })
+            .collect();
+        let lang = query_str(&uri, "lang");
+        let data = app.cfg.data_dir.clone();
+        match tokio::task::spawn_blocking(move || voice::transcribe(&data, &samples, &lang)).await {
+            Ok(Ok(text)) => no_store(Json(serde_json::json!({"text": text})).into_response()),
+            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the speech model stopped"),
+        }
+    }
+    #[cfg(not(feature = "voice"))]
+    {
+        let _ = (app, uri);
+        fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without local voice.")
+    }
+}
+
+async fn speak_status(State(app): State<Arc<App>>) -> Response {
+    no_store(Json(models::status_json(&app.cfg.data_dir, models::Kind::ReadAloud, SPEAK_BUILT, ram_gb(), "")).into_response())
+}
+
+async fn speak_download(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_download(&app, &headers, &uri, models::Kind::ReadAloud, SPEAK_BUILT).await
+}
+
+async fn speak_delete(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    model_delete(&app, &headers, &uri, models::Kind::ReadAloud).await
+}
+
+/// Kokoro reads a short text aloud: plain text in, a WAV file out (24 kHz mono).
+async fn speak_post(State(app): State<Arc<App>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let text = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| v.get("text").and_then(|q| q.as_str()).map(String::from))
+        .unwrap_or_default();
+    if text.trim().is_empty() || text.len() > 1500 {
+        return fail(StatusCode::BAD_REQUEST, "text must be 1 to 1500 characters");
+    }
+    #[cfg(feature = "kokoro")]
+    {
+        let data = app.cfg.data_dir.clone();
+        match tokio::task::spawn_blocking(move || kokoro::speak(&data, &text)).await {
+            Ok(Ok(wav)) => {
+                let mut res = Response::new(Body::from(wav));
+                res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+                no_store(res)
+            }
+            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the voice model stopped"),
+        }
+    }
+    #[cfg(not(feature = "kokoro"))]
+    {
+        let _ = (app, text);
+        fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without the Kokoro voice.")
+    }
+}
+
+/// The Ask box's local model. Plain text out; the page adds "may be wrong".
+async fn ask_post(State(app): State<Arc<App>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let q = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| v.get("q").and_then(|q| q.as_str()).map(String::from))
+        .unwrap_or_default();
+    if q.trim().is_empty() || q.len() > 2000 {
+        return fail(StatusCode::BAD_REQUEST, "empty question");
+    }
+    #[cfg(feature = "ask")]
+    {
+        let data = app.cfg.data_dir.clone();
+        match tokio::task::spawn_blocking(move || ask::answer(&data, &q)).await {
+            Ok(Ok(text)) => {
+                no_store(Json(serde_json::json!({"text": text, "source": "Qwen3 1.7B, running on this computer"})).into_response())
+            }
+            Ok(Err(e)) => fail(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "the model stopped"),
+        }
+    }
+    #[cfg(not(feature = "ask"))]
+    {
+        let _ = (app, q);
+        fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without the Ask model.")
+    }
+}
+
+async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
+    let name = name.trim_end_matches(".jpg").trim_end_matches(".png");
+    let (p, kind) = if name.starts_with("clouds-") {
+        (gibs::cloud_by_name(&app.cfg, name), "image/png")
+    } else {
+        (gibs::path(&app.cfg, name), "image/jpeg")
+    };
+    let Some(p) = p else { return StatusCode::NOT_FOUND.into_response() };
+    match tokio::fs::read(&p).await {
+        Ok(b) => {
+            let mut res = Response::new(Body::from(b));
+            let h = res.headers_mut();
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+            res
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// One map tile for the close-up 3D view.
+async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, String, String, String)>) -> Response {
+    let Some(k) = tiles::Kind::parse(&kind) else { return StatusCode::NOT_FOUND.into_response() };
+    let Some((z, x, y)) = tiles::parse_zxy(k, &z, &x, &y) else { return StatusCode::NOT_FOUND.into_response() };
+    match app.tiles.get(k, z, x, y).await {
+        Ok(b) => {
+            let mut res = Response::new(Body::from(b));
+            let h = res.headers_mut();
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static(k.mime()));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800"));
+            res
+        }
+        Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
+    }
+}
+
+async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response {
+    if method != Method::GET && method != Method::HEAD {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    embed::serve(uri.path(), app.cfg.web_dir.as_deref()).await
+}
+
+fn cookie_token(headers: &HeaderMap) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    raw.split(';').map(str::trim).find_map(|kv| kv.strip_prefix(&format!("{COOKIE}="))).map(String::from)
+}
+
+fn query_token(uri: &Uri) -> Option<String> {
+    uri.query()?.split('&').find_map(|kv| kv.strip_prefix("token=")).map(String::from)
+}
+
+/// With DASH_TOKEN set, every request needs it: the page, its files, the Earth
+/// pictures and the API. Open the page once with ?token=… and the browser
+/// keeps it in a cookie that scripts can't read.
+async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    let want = app.cfg.token.as_bytes();
+    if want.is_empty() {
+        return next.run(req).await;
+    }
+    let h = req.headers();
+    let header_ok = h.get("x-dash-token").is_some_and(|v| same(v.as_bytes(), want));
+    let cookie_ok = cookie_token(h).is_some_and(|c| same(c.as_bytes(), want));
+    if header_ok || cookie_ok {
+        return next.run(req).await;
+    }
+    if let Some(q) = query_token(req.uri()) {
+        if same(q.as_bytes(), want) && req.method() == Method::GET {
+            // Swap the token in the address for a cookie, and drop it from the address.
+            let mut res = Response::new(Body::empty());
+            *res.status_mut() = StatusCode::SEE_OTHER;
+            let path = req.uri().path().to_string();
+            if let Ok(v) = HeaderValue::from_str(&path) {
+                res.headers_mut().insert(header::LOCATION, v);
+            }
+            let c = format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000", app.cfg.token);
+            if let Ok(v) = HeaderValue::from_str(&c) {
+                res.headers_mut().insert(header::SET_COOKIE, v);
+            }
+            return no_store(res);
+        }
+    }
+    let mut res = (
+        StatusCode::UNAUTHORIZED,
+        "This dashboard needs its access token. Open the address once with ?token=YOUR_TOKEN at the end (DASH_TOKEN in .env).",
+    )
+        .into_response();
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    no_store(res)
+}
+
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert("content-security-policy", HeaderValue::from_static(CSP));
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    h.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    h.insert("permissions-policy", HeaderValue::from_static("camera=(), geolocation=(), microphone=(self)"));
+    res
+}
+
+fn open_browser(url: &str) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_compare() {
+        assert!(same(b"abc", b"abc"));
+        assert!(!same(b"abd", b"abc"));
+        assert!(!same(b"ab", b"abc"));
+    }
+
+    #[test]
+    fn reads_token_from_cookie_and_query() {
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, HeaderValue::from_static("a=1; gd_token=secret-secret-123; b=2"));
+        assert_eq!(cookie_token(&h).as_deref(), Some("secret-secret-123"));
+        let u: Uri = "/?x=1&token=abc".parse().unwrap();
+        assert_eq!(query_token(&u).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn host_rules() {
+        let mut c = Config::load(&[]);
+        c.host = "0.0.0.0".into();
+        c.token = String::new();
+        assert!(check_host(&c).is_err());
+        c.token = "short".into();
+        assert!(check_host(&c).is_err());
+        c.token = "a-long-enough-token-1234".into();
+        assert!(check_host(&c).is_ok());
+        c.host = "127.0.0.1".into();
+        c.token = String::new();
+        assert!(check_host(&c).is_ok());
+    }
+}

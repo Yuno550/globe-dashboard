@@ -1,0 +1,455 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A push and its pull request share one run; a newer push stops the older run.
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: 0.2.100
+
+jobs:
+  linux:
+    name: Build and test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      # The Whisper helper is built and tested in the full builds, which install its C++ tools.
+      - name: Tests
+        run: cargo test --workspace --exclude whisper-helper
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --exclude whisper-helper
+      - name: Check the shaders
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
+          SHADER_OUT=$PWD/target/shaders cargo test -p globe write_shaders_for_ci
+          glslangValidator target/shaders/earth.vert
+          glslangValidator target/shaders/earth.frag
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build the page (WebAssembly)
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          ls -la web/pkg
+      - name: Build the one-file program (page built in)
+        run: |
+          cargo build --release -p globe-server
+          ls -la target/release/globe-dashboard
+      - name: Smoke test (sample data, built-in page)
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          B=./target/release/globe-dashboard
+          # Move the program away from the web folder, to prove the page is inside it.
+          mkdir -p /tmp/solo && cp $B /tmp/solo/ && cd /tmp/solo
+          ./globe-dashboard --demo --no-browser --port 8790 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health > health.json && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/ | grep -q boot.js
+          curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
+          curl -sfI http://127.0.0.1:8790/pkg/globe_bg.wasm | grep -i "application/wasm"
+          curl -sf http://127.0.0.1:8790/data/countries.txt | head -3
+          curl -sf http://127.0.0.1:8790/api/globe > demo.json
+          curl -sfD raw.h http://127.0.0.1:8790/api/raw/sample-q1 > raw.txt
+          grep -i "text/plain" raw.h
+          head -5 raw.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8790/api/refresh)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' http://127.0.0.1:8790/api/refresh)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/../../etc/passwd)" = 404
+          python3 - <<'PY'
+          import json
+          d = json.load(open("demo.json"))
+          assert d["demo"] is True, "demo flag"
+          assert d["events"], "no events"
+          assert all(e["sample"] and e["source"] for e in d["events"]), "every sample pin is marked"
+          assert all("raw" not in e for e in d["events"]), "raw payload never goes out with the globe data"
+          h = json.load(open("health.json"))
+          assert h["page_built_in"] is True, "page is built into the program"
+          print("events:", len(d["events"]), "alerts:", d["alerts"], "version:", h["version"])
+          PY
+          curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
+          # Voice and Ask are off in this build; the status says so instead of failing.
+          curl -sf http://127.0.0.1:8790/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False and len(d["models"])==3, d; print("voice:", d["recommended"])'
+          curl -sf http://127.0.0.1:8790/api/ask/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is False, d; print("ask:", d["name"])'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' 'http://127.0.0.1:8790/api/voice/download?id=parakeet')" = 501
+          # Local MCP endpoint: read-only tools, and other sites are refused.
+          curl -sf -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' http://127.0.0.1:8790/mcp | grep -q globe-dashboard
+          curl -sf -X POST -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' http://127.0.0.1:8790/mcp | grep -q count_near
+          curl -sf -X POST -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"count_near","arguments":{"lat":40.7,"lon":-74,"km":300,"what":"planes"}}}' http://127.0.0.1:8790/mcp | tee mcp.json
+          grep -q '\\"count\\"' mcp.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: https://evil.example' -d '{}' http://127.0.0.1:8790/mcp)" = 403
+          kill %1
+      - name: Token lock test
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          B=$PWD/target/release/globe-dashboard
+          cd /tmp/solo
+          # Off this computer with no token: refuses to start.
+          if HOST=0.0.0.0 DASH_TOKEN= $B --demo --no-browser --port 8793; then echo "started without a token"; exit 1; fi
+          if HOST=0.0.0.0 DASH_TOKEN=short $B --demo --no-browser --port 8793; then echo "started with a short token"; exit 1; fi
+          HOST=0.0.0.0 DASH_TOKEN=ci-token-0123456789abcdef $B --demo --no-browser --port 8793 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8793/ && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/api/globe)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/pkg/globe.js)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-dash-token: ci-token-0123456789abcdef' http://127.0.0.1:8793/api/globe)" = 200
+          curl -s -D h.txt -o /dev/null "http://127.0.0.1:8793/?token=ci-token-0123456789abcdef"
+          grep -i "^location: /" h.txt
+          grep -i "set-cookie: gd_token=.*HttpOnly; SameSite=Strict" h.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b 'gd_token=ci-token-0123456789abcdef' http://127.0.0.1:8793/api/globe)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b 'gd_token=wrong-token-0123456789' http://127.0.0.1:8793/api/globe)" = 401
+          kill %1
+          echo "token lock works"
+      - name: Screenshots of the page (sample data)
+        run: |
+          ./target/release/globe-dashboard --demo --no-browser --port 8792 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health && break; sleep 1; done
+          mkdir -p shots
+          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4" \
+            "#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:sample-a2&inspect=plane:sample-a2" \
+            "#v=40.700,-74.000,5.00,4&near=250"; do
+            n=$((n+1))
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
+              --screenshot=shots/shot$n.png "http://127.0.0.1:8792/$v" 2>/dev/null || true
+          done
+          # The mixed look: a phone-size picture, and a check that it switched on.
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=390,844 --virtual-time-budget=15000 \
+            --screenshot=shots/phone.png "http://127.0.0.1:8792/" 2>/dev/null || true
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8792/" > shots/dom.html 2>/dev/null || true
+          grep -q 'class="hud-root calm mix' shots/dom.html
+          for part in mixhead mixtabs mixhero mixdock mixmore mixfeeds mixkeys; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
+          echo "mixed look is on"
+          ls -la shots
+          kill %1 || true
+      - name: Feature test (sample data)
+        timeout-minutes: 8
+        run: |
+          ./target/release/globe-dashboard --demo --no-browser --port 8794 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8794/api/health > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/feature_test.mjs http://127.0.0.1:8794
+          kill %1 || true
+      - name: Live feeds check
+        timeout-minutes: 14
+        env:
+          OPEN_BROWSER: "false"
+          # Opt-in feeds are switched on here only to check that their addresses work.
+          NYC_SUBWAY: "true"
+          BOSTON_BUSES: "true"
+          RADIO: "true"
+        run: |
+          ./target/release/globe-dashboard --no-browser --port 8791 &
+          # Ships, lightning, transit and clouds load only while someone is looking.
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/globe > /dev/null && break; sleep 1; done
+          sleep 30
+          curl -sf http://127.0.0.1:8791/api/globe > /dev/null
+          sleep 60
+          curl -sf http://127.0.0.1:8791/api/health > health.json
+          curl -sf http://127.0.0.1:8791/api/globe > live.json
+          echo "--- Earth pictures in use"
+          for f in target/release/data/tex/*.txt; do echo "$f: $(cat "$f")"; done || true
+          python3 - <<'PY'
+          import json
+          h = json.load(open("health.json"))
+          d = json.load(open("live.json"))
+          print(f'{"feed":10} {"status":7} {"ms":>6} {"breaker":9} url')
+          for f in h["feeds"]:
+              print(f'{f["id"]:10} {f["status"]:7} {f["latency_ms"]:6.0f} {f["breaker"]:9} {f["url"]}  {f["note"][:90]}')
+          print("events:", len(d["events"]), "sats:", len(d["sats"]), "planes:", len(d["planes"]), "planes from:", d.get("planes_source"), "textures:", d["textures"])
+          print("side:", [(s["kind"], s["title"][:50], s.get("sub","")[:60]) for s in d["side"][:10]])
+          print("ships:", len(d["ships"]), "strikes:", len(d["strikes"]), "vehicles:", len(d["vehicles"]), "pois:", len(d["pois"]),
+                "radios:", len(d["radios"]), "cones:", len(d["cones"]), "wind:", bool(d.get("wind")), "passes:", len(d["passes"]),
+                "dossiers:", len(d["dossiers"]), "clouds:", len(d["clouds"]))
+          print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
+          for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
+          for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
+          for v in d["vehicles"][:3]: print("vehicle:", v)
+          ok = [f["id"] for f in h["feeds"] if f["status"] == "ok"]
+          print("ok feeds:", ok)
+          assert not d["demo"], "live mode"
+          assert len(ok) >= 5, "at least five live feeds loaded"
+          PY
+          first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events'] if not e['id'].startswith('sample')),''))")
+          if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
+          curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
+          echo "--- close-up 3D tiles through the app (New York)"
+          for t in vt/14/4824/6160 terrain/12/1206/1540 ground/8/75/96; do
+            echo "tile $t -> $(curl -s -o tile.bin -w '%{http_code} %{content_type}' -m 60 "http://127.0.0.1:8791/tiles/$t") $(stat -c %s tile.bin) bytes"
+          done
+          python3 -c "import json;d=json.load(open('live.json'));f=[e for e in d['events'] if e['kind']=='flood'];print('floods:', len(f), [x['title'][:50] for x in f[:3]], 'city3d:', d.get('city3d'))"
+          for u in https://www.receiverbook.de/map https://rx-tx.info/map-sdr-points; do echo "receiver link $u -> $(curl -s -o /dev/null -w '%{http_code}' -m 20 -L "$u")"; done
+          curl -sfD exp.h http://127.0.0.1:8791/api/export -o export.globe && grep -i content-disposition exp.h && python3 -c "import json;f=json.load(open('export.globe'));print('export', f['format'], len(f['data']['events']))"
+          if python3 -c "import json,sys;sys.exit(0 if json.load(open('live.json'))['clouds'] else 1)"; then
+            CT=$(curl -s http://127.0.0.1:8791/api/globe | jq -r '.clouds[-1] | floor'); curl -sfI http://127.0.0.1:8791/tex/clouds-$CT | grep -i "image/png"
+          fi
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
+            --screenshot=shots/live.png "http://127.0.0.1:8791/" 2>/dev/null || true
+          # Tilted whole globe (atmosphere, city lights), then a real plane near home tracked with Nearby open.
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
+            --screenshot=shots/live-tilt.png "http://127.0.0.1:8791/#v=25.000,-40.000,1.60,0,20.0,25.0" 2>/dev/null || true
+          # Close-up 3D views, waiting for the map tiles to arrive.
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.706,-74.011,8000.00,0,30.0,70.0" shots/live-3d.png || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.748,-73.985,30000.00,0,200.0,62.0" shots/live-3d-midtown.png || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.740,-73.990,300.00,0,0.0,45.0" shots/live-3d-high.png 40 || true
+          hash=$(python3 - <<'PY'
+          import json, math
+          d = json.load(open("live.json"))
+          h = d["home"]
+          def km(p):
+              a = math.radians(p["lat"] - h["lat"]); b = math.radians(p["lon"] - h["lon"])
+              return math.hypot(a, b * math.cos(math.radians(h["lat"]))) * 6371
+          ps = sorted([p for p in d["planes"] if p.get("speed_ms", 0) > 50], key=km)
+          if ps:
+              p = ps[0]
+              print(f'#v={p["lat"]:.3f},{p["lon"]:.3f},7.00,0,0.0,45.0&track=plane:{p["id"]}&inspect=plane:{p["id"]}&near=250')
+          PY
+          )
+          echo "tracking link: $hash"
+          if [ -n "$hash" ]; then
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
+              --screenshot=shots/live-track.png "http://127.0.0.1:8791/$hash" 2>/dev/null || true
+          fi
+          kill %1 || true
+          # Print the pictures into the log, for reviewers who can't download artifacts.
+          for f in shots/*.png; do
+            echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
+
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p globe-server
+      - name: Run it on Windows (sample data)
+        shell: bash
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/winsolo && cp target/release/globe-dashboard.exe /tmp/winsolo/ && cd /tmp/winsolo
+          ./globe-dashboard.exe --demo --no-browser --port 8790 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/ | grep -q boot.js
+          curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
+          kill %1 || true
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/globe-dashboard
+          cp target/release/globe-dashboard.exe dist/globe-dashboard/
+          cp .env.example README.md CREDITS.md dist/globe-dashboard/
+          ls -la dist/globe-dashboard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: globe-dashboard-windows
+          path: dist/globe-dashboard
+          retention-days: 14
+
+  # A static, clickable preview: the real page with sample data (marked SAMPLE),
+  # the Earth pictures and New York's 3D tiles. Printed into the log as one block.
+  preview:
+    name: Preview bundle (sample data)
+    runs-on: ubuntu-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p globe-server
+      - name: Bundle
+        run: tools/ci/preview.sh
+
+  # The full program: local voice (Parakeet, Moonshine) and the Ask model.
+  # Checks that a spoken sentence comes back as text and that the Ask model answers.
+  full-linux:
+    name: Full build (voice + ask, Linux)
+    runs-on: ubuntu-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: full
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq cmake clang libclang-dev espeak-ng sox
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo test --release -p globe-server --features full
+          cargo build --release -p globe-server --features full
+          # The runner ships a newer libclang (22) without its built-in headers, and
+          # bindgen picks the newest one it finds, so whisper.cpp's structs come out
+          # opaque and the size checks fail. Use the libclang that matches the clang we
+          # just installed, plus its header folder. (The crate's bundled bindings are
+          # older than whisper-rs 0.14.2, so they are not an option.)
+          RES="$(clang -print-resource-dir)"
+          export LIBCLANG_PATH="$(dirname "$(dirname "$RES")")"
+          export BINDGEN_EXTRA_CLANG_ARGS="-I$RES/include"
+          echo "clang resource dir: $RES, LIBCLANG_PATH: $LIBCLANG_PATH"; ls "$LIBCLANG_PATH" | grep -i libclang || true
+          cargo test --release -p whisper-helper
+          cargo build --release -p whisper-helper
+          ls -la target/release/globe-dashboard target/release/globe-whisper
+      - name: Speech and Ask, end to end
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/full && cp target/release/globe-dashboard target/release/globe-whisper /tmp/full/ && cd /tmp/full
+          ./globe-dashboard --demo --no-browser --port 8791 > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health > /dev/null && break; sleep 1; done
+          H='x-requested-with: globe'
+          U=http://127.0.0.1:8791
+          curl -sf $U/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d; print(d["hardware"], "recommended:", d["recommended"])'
+          # A test sentence, spoken by espeak-ng (a CI tool only, not shipped), as 16 kHz float samples.
+          espeak-ng -v en-us -s 120 -w say.wav "Fly to Tokyo."
+          sox say.wav -r 16000 -c 1 -e floating-point -b 32 -t raw say.f32
+          wait_model () {
+            for i in $(seq 1 240); do
+              s=$(curl -sf "$U/api/$1/status")
+              echo "$s" | python3 -c "import json,sys; d=json.load(sys.stdin); p=d.get('downloading'); print(p['pct'] if p else '-', end=' ')"
+              if echo "$s" | python3 -c "import json,sys; d=json.load(sys.stdin); m=[x for x in d.get('models',[d]) if x['id']=='$2']; sys.exit(0 if m and m[0]['installed'] else 1)"; then echo; return 0; fi
+              sleep 5
+            done
+            echo; tail -20 server.log; return 1
+          }
+          echo "== read aloud (Kokoro)"
+          curl -sf $U/api/speak/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d'
+          curl -sf -X POST -H "$H" $U/api/speak/download
+          wait_model speak kokoro
+          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"text":"Fly to Tokyo."}' -o said.wav $U/api/speak
+          python3 -c 'import wave; w=wave.open("said.wav"); n=w.getnframes(); r=w.getframerate(); print("kokoro:", n/r, "seconds at", r); assert r==24000 and n > r//2'
+          # The app's own Kokoro voice is a second, more natural test clip.
+          sox said.wav -r 16000 -c 1 -e floating-point -b 32 -t raw kokoro.f32
+          for id in moonshine parakeet whisper; do
+            echo "== $id"
+            curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
+            wait_model voice $id
+            curl -sf -X POST -H "$H" "$U/api/voice/use?id=$id"
+            for clip in say kokoro; do
+              curl -sf -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @$clip.f32 "$U/api/voice/stt?lang=en" | tee heard.json; echo
+              # espeak's robot voice is hard to hear, so for that clip the check is that the
+              # model gave words back. Kokoro's voice is clear, so there it has to catch "Tokyo".
+              CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); assert t.strip(), "no words"; assert ok or c=="say", "missed Tokyo in a clear clip"' || { tail -20 server.log; exit 1; }
+            done
+            curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"
+          done
+          echo "== ask"
+          curl -sf -X POST -H "$H" $U/api/ask/download
+          wait_model ask qwen3-1.7b
+          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
+          grep -qi paris answer.json
+          kill %1
+
+  full-windows:
+    name: Full build (voice + ask, Windows)
+    runs-on: windows-latest
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: full
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          # ort-sys copies DirectML.dll to its guess at the target folder, which is one
+          # level off with Cargo's newer build-folder layout; make the folders it expects.
+          mkdir -p target/release/build/examples target/release/build/deps
+          cargo build --release -p globe-server --features full
+          cargo build --release -p whisper-helper
+          find target/release -maxdepth 2 -name "*.dll" | head
+      - name: Run it on Windows (sample data)
+        shell: bash
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe target/release/globe-whisper.exe /tmp/winfull/
+          cp target/release/*.dll target/release/build/*.dll /tmp/winfull/ 2>/dev/null || true
+          cd /tmp/winfull
+          ./globe-dashboard.exe --demo --no-browser --port 8791 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8791/api/voice/status | grep -q '"built":true'
+          curl -sf http://127.0.0.1:8791/api/ask/status | grep -q '"built":true'
+          curl -sf http://127.0.0.1:8791/api/speak/status | grep -q '"built":true'
+          kill %1 || true
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/globe-dashboard-full
+          cp target/release/globe-dashboard.exe target/release/globe-whisper.exe dist/globe-dashboard-full/
+          # Any runtime libraries the speech engine needs sit next to the program.
+          cp target/release/*.dll target/release/build/*.dll dist/globe-dashboard-full/ 2>/dev/null || true
+          cp .env.example README.md CREDITS.md dist/globe-dashboard-full/
+          ls -la dist/globe-dashboard-full
+      - uses: actions/upload-artifact@v4
+        with:
+          name: globe-dashboard-windows-full
+          path: dist/globe-dashboard-full
+          retention-days: 14

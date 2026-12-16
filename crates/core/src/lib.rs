@@ -1,0 +1,25 @@
+//! Shared pieces of the globe dashboard.
+//!
+//! `geo` is the map math, `model` is the JSON the server sends to the globe,
+//! and `alerts` decides which pins are allowed to pop up as a notification.
+//! The `feeds` feature adds the headline readers the server uses.
+
+pub mod alerts;
+pub mod baseline;
+pub mod breaker;
+pub mod command;
+pub mod facts;
+pub mod geo;
+pub mod model;
+pub mod replay;
+
+#[cfg(feature = "feeds")]
+pub mod countries;
+#[cfg(feature = "feeds")]
+pub mod mood;
+#[cfg(feature = "feeds")]
+pub mod places;
+#[cfg(feature = "feeds")]
+pub mod rss;
+#[cfg(feature = "feeds")]
+pub mod text;

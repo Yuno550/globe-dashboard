@@ -1,0 +1,224 @@
+//! Settings from the environment, with an optional `.env` file next to the app.
+//! Nothing secret lives in the repo: see `.env.example`.
+
+use globe_core::model::Home;
+use std::path::{Path, PathBuf};
+
+pub const DEFAULT_NEWS_FEEDS: &[&str] = &[
+    "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "https://www.theguardian.com/world/rss",
+    "https://www.aljazeera.com/xml/rss/all.xml",
+    "https://feeds.npr.org/1004/rss.xml",
+];
+pub const DEFAULT_GOOD_FEEDS: &[&str] = &["https://www.positive.news/feed/", "https://www.goodnewsnetwork.org/feed/"];
+
+/// NASA Visible Earth pictures (public domain): the backup when NASA GIBS doesn't answer.
+pub const DEFAULT_DAY_TEXTURE: &str =
+    "https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73909/world.topo.bathy.200412.3x5400x2700.jpg";
+pub const DEFAULT_NIGHT_TEXTURE: &str = "https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg";
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub host: String,
+    pub port: u16,
+    pub token: String,
+    pub demo: bool,
+    pub home: Home,
+    pub contact: String,
+    pub celsius: bool,
+    pub quake_min: f64,
+    pub news_feeds: Vec<String>,
+    pub good_feeds: Vec<String>,
+    pub day_texture: String,
+    pub night_texture: String,
+    pub tex_width: u32,
+    /// adsb.lol planes (open data, on by default).
+    pub planes: bool,
+    pub adsb_radius_nm: u32,
+    /// Extra circles for adsb.lol besides home.
+    pub adsb_points: Vec<(String, f64, f64)>,
+    /// OpenSky worldwide planes: non-commercial terms, so off unless turned on.
+    pub opensky: bool,
+    pub sats: bool,
+    /// The Cyber panel feeds (KEV, EPSS, NVD, HIBP, security news).
+    pub cyber: bool,
+    pub ships: bool,
+    pub lightning: bool,
+    pub wind: bool,
+    pub clouds: bool,
+    pub osm: bool,
+    /// Agency feeds with their own terms: off unless turned on.
+    pub subway: bool,
+    pub buses: bool,
+    pub radio: bool,
+    pub floods: bool,
+    /// Close-up 3D view tiles (terrain, streets, buildings).
+    pub city3d: bool,
+    /// Optional NVD key from nvd.nist.gov; raises its rate limit.
+    pub nvd_key: String,
+    pub open_browser: bool,
+    /// Serve page files from this folder instead of the copies inside the
+    /// program (for working on the page). Empty means the built-in copies.
+    pub web_dir: Option<PathBuf>,
+    pub data_dir: PathBuf,
+}
+
+/// The shortest DASH_TOKEN accepted.
+pub const MIN_TOKEN: usize = 16;
+
+/// "Name:lat:lon; Name:lat:lon", or "none".
+pub fn parse_points(t: &str) -> Option<Vec<(String, f64, f64)>> {
+    let t = t.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if t.eq_ignore_ascii_case("none") {
+        return Some(vec![]);
+    }
+    Some(
+        t.split(';')
+            .filter_map(|p| {
+                let mut it = p.split(':').map(str::trim);
+                let name = it.next()?.to_string();
+                let lat: f64 = it.next()?.parse().ok()?;
+                let lon: f64 = it.next()?.parse().ok()?;
+                ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) && !name.is_empty()).then_some((name, lat, lon))
+            })
+            .take(12)
+            .collect(),
+    )
+}
+
+/// Reads KEY=VALUE lines. Values may be quoted. Real environment variables win.
+pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| {
+            let l = l.strip_prefix("export ").unwrap_or(l);
+            let (k, v) = l.split_once('=')?;
+            let v = v.trim();
+            let v = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(v);
+            let v = v.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')).unwrap_or(v);
+            Some((k.trim().to_string(), v.to_string()))
+        })
+        .collect()
+}
+
+fn app_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
+}
+
+impl Config {
+    pub fn load(args: &[String]) -> Self {
+        let mut file_vars = Vec::new();
+        for dir in [app_dir(), PathBuf::from(".")] {
+            if let Ok(text) = std::fs::read_to_string(dir.join(".env")) {
+                file_vars = parse_env_file(&text);
+                break;
+            }
+        }
+        let get = |k: &str, d: &str| -> String {
+            std::env::var(k)
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| file_vars.iter().find(|(fk, _)| fk == k).map(|(_, v)| v.clone()))
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| d.to_string())
+        };
+        let num = |k: &str, d: f64| get(k, "").parse::<f64>().ok().filter(|n| n.is_finite()).unwrap_or(d);
+        let list = |k: &str, d: &[&str]| {
+            let v: Vec<String> = get(k, "").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            if v.is_empty() {
+                d.iter().map(|s| s.to_string()).collect()
+            } else {
+                v
+            }
+        };
+        let flag = |k: &str, d: bool| match get(k, "").to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            _ => d,
+        };
+        let mut port = num("PORT", 8788.0) as u16;
+        let mut demo = flag("DEMO", false);
+        let mut no_browser = false;
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--demo" => demo = true,
+                "--no-browser" => no_browser = true,
+                "--port" => {
+                    if let Some(p) = it.next().and_then(|p| p.parse().ok()) {
+                        port = p;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Config {
+            host: get("HOST", "127.0.0.1"),
+            port,
+            token: get("DASH_TOKEN", ""),
+            demo,
+            home: Home {
+                name: get("HOME_NAME", "New York, NY"),
+                lat: num("HOME_LAT", 40.7128),
+                lon: num("HOME_LON", -74.0060),
+                miles: get("UNITS", "fahrenheit") != "celsius",
+            },
+            contact: get("CONTACT", ""),
+            celsius: get("UNITS", "fahrenheit") == "celsius",
+            quake_min: num("QUAKE_MIN_MAG", 4.5),
+            news_feeds: list("NEWS_FEEDS", DEFAULT_NEWS_FEEDS),
+            good_feeds: list("GOOD_FEEDS", DEFAULT_GOOD_FEEDS),
+            day_texture: get("DAY_TEXTURE_URL", DEFAULT_DAY_TEXTURE),
+            night_texture: get("NIGHT_TEXTURE_URL", DEFAULT_NIGHT_TEXTURE),
+            tex_width: (num("TEXTURE_WIDTH", 4096.0) as u32).clamp(1024, 8192),
+            planes: flag("PLANES", true),
+            adsb_radius_nm: (num("ADSB_RADIUS_NM", 250.0) as u32).clamp(10, 250),
+            adsb_points: parse_points(&get("ADSB_POINTS", ""))
+                .unwrap_or_else(|| crate::sources::adsb::HUBS.iter().map(|(n, a, b)| (n.to_string(), *a, *b)).collect()),
+            opensky: flag("OPENSKY", false),
+            sats: flag("SATELLITES", true),
+            cyber: flag("CYBER", true),
+            nvd_key: get("NVD_API_KEY", ""),
+            ships: flag("SHIPS", true),
+            lightning: flag("LIGHTNING", true),
+            wind: flag("WIND", true),
+            clouds: flag("CLOUDS", true),
+            floods: flag("FLOODS", true),
+            city3d: flag("CITY_3D", true),
+            osm: flag("OSM_PLACES", true),
+            subway: flag("NYC_SUBWAY", false),
+            buses: flag("BOSTON_BUSES", false),
+            radio: flag("RADIO", false),
+            open_browser: flag("OPEN_BROWSER", true) && !no_browser,
+            web_dir: Some(get("WEB_DIR", "")).filter(|d| !d.is_empty()).map(PathBuf::from),
+            data_dir: app_dir().join("data"),
+        }
+    }
+
+    pub fn is_local(&self) -> bool {
+        matches!(self.host.as_str(), "127.0.0.1" | "localhost" | "::1")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_file() {
+        let v = parse_env_file("# c\nPORT=9000\nexport HOME_NAME=\"Queens, NY\"\n\nBAD LINE\nUNITS='celsius'\n");
+        assert_eq!(v, vec![("PORT".into(), "9000".into()), ("HOME_NAME".into(), "Queens, NY".into()), ("UNITS".into(), "celsius".into())]);
+    }
+
+    #[test]
+    fn points() {
+        assert_eq!(parse_points(""), None);
+        assert_eq!(parse_points("none"), Some(vec![]));
+        assert_eq!(parse_points("Lima:-12.0:-77.1; bad; Far:95:0"), Some(vec![("Lima".into(), -12.0, -77.1)]));
+    }
+}

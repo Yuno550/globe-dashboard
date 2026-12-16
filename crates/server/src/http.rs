@@ -1,0 +1,159 @@
+//! One shared web client with a timeout, a size cap and an honest User-Agent.
+//! Every answer is checked before it's used: an HTML error page or broken JSON
+//! counts as a failure, so the feed tries its backup or keeps its last good data.
+
+use std::time::Duration;
+
+const MAX_BYTES: usize = 24 * 1024 * 1024;
+
+#[derive(Clone)]
+pub struct Fetcher {
+    client: reqwest::Client,
+}
+
+/// True when a body is a web page (an error or login page) and not data.
+pub fn looks_like_html(body: &[u8]) -> bool {
+    let start: String =
+        String::from_utf8_lossy(&body[..body.len().min(512)]).trim_start_matches('\u{feff}').trim_start().to_ascii_lowercase();
+    start.starts_with("<!doctype html") || start.starts_with("<html") || start.starts_with("<head") || start.starts_with("<body")
+}
+
+/// Parses JSON, refusing web pages and empty bodies with a plain reason.
+pub fn parse_json(body: &[u8], from: &str) -> Result<serde_json::Value, String> {
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return Err(format!("{from} sent an empty answer"));
+    }
+    if looks_like_html(body) {
+        return Err(format!("{from} sent a web page instead of data"));
+    }
+    serde_json::from_slice(body).map_err(|_| format!("{from} sent something that isn't JSON"))
+}
+
+impl Fetcher {
+    pub fn new(contact: &str) -> Self {
+        let ua = if contact.is_empty() {
+            "globe-dashboard/0.3 (personal dashboard)".to_string()
+        } else {
+            format!("globe-dashboard/0.3 (personal dashboard; {contact})")
+        };
+        let client = reqwest::Client::builder()
+            .user_agent(ua)
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(10))
+            .https_only(true)
+            .build()
+            .expect("web client");
+        Self { client }
+    }
+
+    pub async fn bytes(&self, url: &str, accept: &str, max: usize) -> Result<Vec<u8>, String> {
+        self.bytes_with(url, accept, max, None).await
+    }
+
+    async fn bytes_with(&self, url: &str, accept: &str, max: usize, extra: Option<(&str, &str)>) -> Result<Vec<u8>, String> {
+        if !url.starts_with("https://") {
+            return Err(format!("{} isn't an https link", host(url)));
+        }
+        let mut req = self.client.get(url).header("Accept", accept);
+        if let Some((k, v)) = extra {
+            req = req.header(k, v);
+        }
+        let res = req.send().await.map_err(|e| format!("couldn't reach {}: {}", host(url), short(&e.to_string())))?;
+        let status = res.status();
+        if !status.is_success() {
+            return Err(format!("{} answered {}", host(url), status.as_u16()));
+        }
+        if res.content_length().is_some_and(|n| n as usize > max) {
+            return Err(format!("{} sent too much data", host(url)));
+        }
+        let body = res.bytes().await.map_err(|e| format!("{} broke off: {}", host(url), short(&e.to_string())))?;
+        if body.len() > max {
+            return Err(format!("{} sent too much data", host(url)));
+        }
+        Ok(body.to_vec())
+    }
+
+    pub async fn text(&self, url: &str, accept: &str) -> Result<String, String> {
+        let b = self.bytes(url, accept, MAX_BYTES).await?;
+        Ok(String::from_utf8_lossy(&b).into_owned())
+    }
+
+    /// RSS or Atom text. Web pages are refused.
+    pub async fn feed_text(&self, url: &str) -> Result<String, String> {
+        let b = self.bytes(url, "application/rss+xml, application/atom+xml, application/xml, text/xml", MAX_BYTES).await?;
+        if looks_like_html(&b) {
+            return Err(format!("{} sent a web page instead of a feed", host(url)));
+        }
+        Ok(String::from_utf8_lossy(&b).into_owned())
+    }
+
+    pub async fn json(&self, url: &str) -> Result<serde_json::Value, String> {
+        let b = self.bytes(url, "application/json, application/geo+json", MAX_BYTES).await?;
+        parse_json(&b, &host(url))
+    }
+
+    /// JSON with one extra request header, such as an API key from .env.
+    pub async fn json_with_header(&self, url: &str, name: &str, value: &str) -> Result<serde_json::Value, String> {
+        let b = self.bytes_with(url, "application/json", MAX_BYTES, Some((name, value))).await?;
+        parse_json(&b, &host(url))
+    }
+
+    /// Tries each address in turn (main, then backup) and returns the first
+    /// answer that passes `check`, with the address it came from.
+    pub async fn json_from<F>(&self, urls: &[&str], check: F) -> Result<(serde_json::Value, String), String>
+    where
+        F: Fn(&serde_json::Value) -> Result<(), String>,
+    {
+        let mut errs = Vec::new();
+        for u in urls.iter().filter(|u| !u.is_empty()) {
+            match self.json(u).await.and_then(|v| check(&v).map(|_| v)) {
+                Ok(v) => return Ok((v, u.to_string())),
+                Err(e) => errs.push(e),
+            }
+        }
+        Err(if errs.is_empty() { "no address to fetch".into() } else { errs.join("; then ") })
+    }
+}
+
+/// Schema check: the answer must have `key` holding a list.
+pub fn has_list(key: &'static str) -> impl Fn(&serde_json::Value) -> Result<(), String> {
+    move |v| {
+        if v.get(key).is_some_and(serde_json::Value::is_array) {
+            Ok(())
+        } else {
+            Err(format!("the answer had no \"{key}\" list"))
+        }
+    }
+}
+
+pub fn host(url: &str) -> String {
+    let h = globe_core::text::host_name(url);
+    if h.is_empty() {
+        "a source".into()
+    } else {
+        h
+    }
+}
+
+fn short(s: &str) -> String {
+    s.chars().take(120).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_web_pages_and_bad_json() {
+        assert!(looks_like_html(b"  <!DOCTYPE html><html>"));
+        assert!(looks_like_html(b"\xef\xbb\xbf<HTML>"));
+        assert!(!looks_like_html(b"<?xml version=\"1.0\"?><rss>"));
+        assert!(parse_json(b"<html>502</html>", "x").unwrap_err().contains("web page"));
+        assert!(parse_json(b"{oops", "x").unwrap_err().contains("isn't JSON"));
+        assert!(parse_json(b"  ", "x").unwrap_err().contains("empty"));
+        assert_eq!(parse_json(b"{\"a\":[1]}", "x").unwrap()["a"][0], 1);
+        let check = has_list("features");
+        assert!(check(&serde_json::json!({"features": []})).is_ok());
+        assert!(check(&serde_json::json!({"features": {}})).is_err());
+    }
+}

@@ -1,0 +1,104 @@
+//! Keyless search: coordinates, geo: links, and the bundled place names.
+
+use crate::data::Place;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub name: String,
+    pub sub: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub zoom: f64,
+}
+
+fn coord(tok: &str) -> Option<f64> {
+    let t = tok.trim().trim_end_matches('°');
+    let (body, sign) = match t.chars().last()?.to_ascii_uppercase() {
+        'N' | 'E' => (&t[..t.len() - 1], 1.0),
+        'S' | 'W' => (&t[..t.len() - 1], -1.0),
+        _ => (t, 1.0),
+    };
+    body.trim().trim_end_matches('°').parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| x * sign)
+}
+
+/// "40.7, -73.9", "40.7N 73.9W", "geo:40.7,-73.9?z=10".
+pub fn parse_coords(q: &str) -> Option<(f64, f64)> {
+    let q = q.trim();
+    let q = q.strip_prefix("geo:").unwrap_or(q);
+    let q = q.split(['?', ';']).next().unwrap_or(q);
+    let parts: Vec<&str> = if q.contains(',') { q.split(',').collect() } else { q.split_whitespace().collect() };
+    if parts.len() != 2 {
+        return None;
+    }
+    let (lat, lon) = (coord(parts[0])?, coord(parts[1])?);
+    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
+}
+
+fn norm(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+
+/// Up to `max` matches, best first.
+pub fn find(q: &str, countries: &[Place], admin1: &[Place], cities: &[Place], max: usize) -> Vec<Hit> {
+    if let Some((lat, lon)) = parse_coords(q) {
+        return vec![Hit { name: globe_core::geo::format_lat_lon(lat, lon), sub: "Coordinates".into(), lat, lon, zoom: 8.0 }];
+    }
+    let q = norm(q);
+    if q.len() < 2 {
+        return vec![];
+    }
+    let mut scored: Vec<(u32, f64, Hit)> = Vec::new();
+    let mut push = |p: &Place, kind_bonus: u32, zoom: f64, sub: String, tiebreak: f64| {
+        let n = norm(&p.name);
+        let score = if n == q {
+            300
+        } else if n.starts_with(&q) {
+            200
+        } else if n.contains(&q) {
+            100
+        } else {
+            return;
+        };
+        scored.push((score + kind_bonus, tiebreak, Hit { name: p.name.clone(), sub, lat: p.lat, lon: p.lon, zoom }));
+    };
+    for c in countries {
+        push(c, 30, 2.2, "Country".into(), -c.rank);
+    }
+    for a in admin1 {
+        push(a, 10, 4.5, format!("State or province, {}", a.country), -a.rank);
+    }
+    for c in cities {
+        let sub = if c.admin1.is_empty() { c.country.clone() } else { format!("{}, {}", c.admin1, c.country) };
+        push(c, 20, 9.0, sub, c.rank.log10());
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)));
+    scored.into_iter().take(max).map(|s| s.2).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data;
+
+    #[test]
+    fn coordinates() {
+        assert_eq!(parse_coords("40.7, -73.9"), Some((40.7, -73.9)));
+        assert_eq!(parse_coords("40.7N 73.9W"), Some((40.7, -73.9)));
+        assert_eq!(parse_coords("geo:-33.9,151.2?z=10"), Some((-33.9, 151.2)));
+        assert_eq!(parse_coords("95, 10"), None);
+        assert_eq!(parse_coords("Paris"), None);
+    }
+
+    #[test]
+    fn names_rank_exact_and_big_first() {
+        let co = data::countries("Georgia|42.0|43.5|5\n");
+        let ad = data::admin1("Georgia|United States of America|32.6|-83.4|2\n");
+        let ci = data::cities("Paris|France|Ile-de-France|48.86|2.35|11000000\nParis|United States of America|Texas|33.66|-95.55|25000\n");
+        let h = find("paris", &co, &ad, &ci, 5);
+        assert_eq!(h[0].sub, "Ile-de-France, France");
+        let g = find("georgia", &co, &ad, &ci, 5);
+        assert_eq!(g[0].sub, "Country");
+        assert_eq!(g.len(), 2);
+        assert!(find("x", &co, &ad, &ci, 5).is_empty());
+    }
+}

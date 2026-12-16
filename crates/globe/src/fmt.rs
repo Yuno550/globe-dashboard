@@ -1,0 +1,136 @@
+//! Words and numbers for the HUD.
+
+/// "now", "4m ago", "3h ago", "2d ago".
+pub fn ago(now: f64, t: f64) -> String {
+    if t.is_nan() || t <= 0.0 {
+        return "not yet".into();
+    }
+    let s = ((now - t) / 1000.0).max(0.0);
+    if s < 45.0 {
+        "now".into()
+    } else if s < 3600.0 {
+        format!("{}m ago", (s / 60.0).round().max(1.0))
+    } else if s < 86_400.0 {
+        format!("{}h ago", (s / 3600.0).floor())
+    } else {
+        format!("{}d ago", (s / 86_400.0).floor())
+    }
+}
+
+/// "18:42:07" in UTC from milliseconds.
+pub fn utc_clock(ms: f64) -> String {
+    let secs = (ms / 1000.0).floor() as i64;
+    let d = secs.rem_euclid(86_400);
+    format!("{:02}:{:02}:{:02}", d / 3600, (d % 3600) / 60, d % 60)
+}
+
+/// "SOURCE · fetched 4m ago", plus the sample note when it applies.
+pub fn provenance(source: &str, fetched_at: f64, sample: bool, now: f64) -> String {
+    let src = if source.is_empty() { "Unknown source" } else { source };
+    let mut s = format!("{} · fetched {}", src, ago(now, fetched_at));
+    if sample {
+        s.push_str(" · SAMPLE, not live");
+    }
+    s
+}
+
+pub fn level_word(level: u8) -> &'static str {
+    match level {
+        0 => "QUIET",
+        1 => "WATCH",
+        2 => "HEADS-UP",
+        _ => "MAJOR",
+    }
+}
+
+/// Pin colours: red bad, green good, cyan neutral, amber weather.
+pub fn mood_color(mood: &str) -> &'static str {
+    match mood {
+        "bad" => "#ff4d5e",
+        "good" => "#3ee6a0",
+        "weather" => "#ffb547",
+        _ => "#36dcff",
+    }
+}
+
+/// A length of time in seconds as "45s", "12m", "3h" or "2d".
+pub fn span(secs: f64) -> String {
+    let s = secs.max(0.0);
+    if s < 60.0 {
+        format!("{:.0}s", s)
+    } else if s < 3600.0 {
+        format!("{:.0}m", (s / 60.0).round())
+    } else if s < 86_400.0 {
+        format!("{:.0}h", (s / 3600.0).round())
+    } else {
+        format!("{:.0}d", (s / 86_400.0).round())
+    }
+}
+
+/// How long until `t`, as `span` words.
+pub fn until(now: f64, t: f64) -> String {
+    span((t - now) / 1000.0)
+}
+
+pub fn km(n: f64) -> String {
+    if n >= 10_000.0 {
+        format!("{:.0}K KM", n / 1000.0)
+    } else {
+        format!("{:.0} KM", n)
+    }
+}
+
+/// A distance in miles or kilometres: "250 KM", "155 MI", "12.5 MI".
+pub fn dist(km: f64, miles: bool) -> String {
+    let (n, u) = if miles { (km * 0.621_371, "MI") } else { (km, "KM") };
+    if n < 10.0 {
+        format!("{n:.1} {u}")
+    } else {
+        format!("{n:.0} {u}")
+    }
+}
+
+/// Height in feet (miles mode) or metres.
+pub fn height(m: f64, miles: bool) -> String {
+    if miles {
+        format!("{:.0} FT", m * 3.280_84)
+    } else {
+        format!("{m:.0} M")
+    }
+}
+
+/// Speed in knots, the unit planes report in.
+pub fn knots(ms: f64) -> String {
+    format!("{:.0} KT", ms * 1.943_844)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distances_and_heights() {
+        assert_eq!(dist(250.0, false), "250 KM");
+        assert_eq!(dist(250.0, true), "155 MI");
+        assert_eq!(dist(5.0, false), "5.0 KM");
+        assert_eq!(height(10_000.0, true), "32808 FT");
+        assert_eq!(knots(250.0), "486 KT");
+    }
+
+    #[test]
+    fn words() {
+        let now = 1_797_328_800_000.0;
+        assert_eq!(ago(now, now - 10_000.0), "now");
+        assert_eq!(ago(now, now - 240_000.0), "4m ago");
+        assert_eq!(ago(now, now - 3.5 * 3_600_000.0), "3h ago");
+        assert_eq!(ago(now, 0.0), "not yet");
+        assert_eq!(utc_clock(now), "10:00:00");
+        assert_eq!(provenance("USGS", now - 240_000.0, false, now), "USGS · fetched 4m ago");
+        assert!(provenance("", now, true, now).ends_with("SAMPLE, not live"));
+        assert_eq!(km(14_000.0), "14K KM");
+        assert_eq!(span(30.0), "30s");
+        assert_eq!(span(1800.0), "30m");
+        assert_eq!(span(86_400.0), "1d");
+        assert_eq!(until(now, now + 120_000.0), "2m");
+    }
+}

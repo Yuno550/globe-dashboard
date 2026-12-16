@@ -1,0 +1,139 @@
+# Credits and licenses
+
+## Inspiration
+
+The look and feature ideas are inspired by **God's Eye View** by Bilawal Sidhu
+(https://github.com/bilawalsidhu/gods-eye-view), released under the MIT License:
+
+> MIT License
+>
+> Copyright (c) 2026 Bilawal Sidhu
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+This project is its own Rust code with its own name. "God's Eye View" is the
+original author's name for their project; this project is not affiliated with it.
+No images from the original project or its posts are included. Its 3D fleet models
+are included (see below), under the same MIT License.
+
+## Data and assets
+
+Each copy of the app fetches data straight from these sources for the person
+running it. Nothing is resold or passed on. Each license below was checked on
+the linked official page.
+
+| What | Source | License or terms | On by default |
+|---|---|---|---|
+| Earth day and night pictures | [NASA GIBS](https://www.earthdata.nasa.gov/gibs) (Blue Marble, Black Marble); backup NASA Visible Earth | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy): no restrictions. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). | Yes |
+| Borders, states, cities, land | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) | Public domain | Yes (bundled) |
+| Earthquakes | [USGS](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) | US public domain | Yes |
+| Fires, storms, volcanoes | [NASA EONET](https://eonet.gsfc.nasa.gov/) | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy) | Yes |
+| Hurricanes | [NOAA NHC](https://www.nhc.noaa.gov/) | [US public domain](https://www.weather.gov/disclaimer) | Yes |
+| Home weather alerts | [NOAA NWS](https://www.weather.gov/documentation/services-web-api) | [US public domain](https://www.weather.gov/disclaimer) | Yes |
+| World weather | [Open-Meteo](https://open-meteo.com/en/license) | CC BY 4.0 data; the free API is for non-commercial use. Labeled in the app. | Yes |
+| Satellites | [CelesTrak](https://celestrak.org/usage-policy.php) | No license stated; the app follows its usage policy (one download per 2-hour update, stops on errors) | Yes |
+| Planes | [adsb.lol](https://www.adsb.lol/) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | Yes |
+| Planes, wider | [OpenSky Network](https://opensky-network.org/about/terms-of-use) | Non-commercial use only | No, opt-in (`OPENSKY=true`) |
+| Exploited bugs | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog); backup [cisagov/kev-data](https://github.com/cisagov/kev-data) | US public domain; the GitHub mirror is CC0 | Yes |
+| Attack chance | [EPSS by FIRST](https://www.first.org/epss/) | Free to use; FIRST asks for credit. FIRST's own terms, not one of the standard licenses above. | Yes |
+| Bug scores | [NVD](https://nvd.nist.gov/developers/terms-of-use) | This product uses the NVD API but is not endorsed or certified by the NVD. | Yes |
+| Latest breach | [Have I Been Pwned](https://haveibeenpwned.com/) | [CC BY 4.0](https://haveibeenpwned.com/API/v3), with a visible link in the Cyber panel | Yes |
+| Clouds over time | GOES-East, GOES-West and Himawari infrared (Band 13) through [NASA GIBS](https://www.earthdata.nasa.gov/gibs) | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy); NOAA and JMA imagery served by GIBS with no restrictions on use | Yes |
+| Ships (Baltic) | [Fintraffic Digitraffic](https://www.digitraffic.fi/en/terms-of-service/) marine AIS | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY" | Yes |
+| Lightning | [NOAA GOES-19 and GOES-18 GLM](https://registry.opendata.aws/noaa-goes/) on the NOAA Open Data Dissemination program | US public domain; NOAA open data | Yes |
+| Wind | [Open-Meteo](https://open-meteo.com/en/license) | CC BY 4.0 data; the free API is for non-commercial use. Labeled in the app. | Yes |
+| Hurricane forecast cones | [NOAA NHC](https://www.nhc.noaa.gov/gis/) | [US public domain](https://www.weather.gov/disclaimer) | Yes |
+| Airports, power plants, hospitals near home | [OpenStreetMap](https://www.openstreetmap.org/copyright) through the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Asked once a week, cached. | Yes |
+| NYC subway trains | [MTA GTFS-realtime](https://www.mta.info/developers/terms-and-conditions); stations from [data.ny.gov](https://data.ny.gov/) | MTA's own developer terms, not a standard license | No, opt-in (`NYC_SUBWAY=true`) |
+| Boston buses | [MBTA V3 API](https://www.mbta.com/developers/v3-api) | MassDOT Developers License Agreement, not a standard license | No, opt-in (`BOSTON_BUSES=true`) |
+| World radio stations | [Radio Browser](https://www.radio-browser.info/) | No data license stated | No, opt-in (`RADIO=true`) |
+| Shortwave receiver links on radio cards | [ReceiverBook](https://www.receiverbook.de/map) (OpenWebRX) and the [rx-tx.info receiver map](https://rx-tx.info/map-sdr-points) (KiwiSDR, WebSDR, OpenWebRX; kiwisdr.com itself only serves plain http) | Links only; the app loads nothing from them | No, with radio |
+| Security news | BleepingComputer, Krebs on Security, The Hacker News RSS | Each publisher's terms; items link back | Yes |
+| Headlines | Each publisher's RSS feed | Publisher's terms; items link back | Yes |
+| Close-up 3D streets, land, water and buildings | [OpenFreeMap](https://openfreemap.org/) vector tiles, [OpenMapTiles](https://openmaptiles.org/) schema, [OpenStreetMap](https://www.openstreetmap.org/copyright) data | OSM data © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Credit shown on screen: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". No official backup address was found, so none is used. | Yes (`CITY_3D=true`) |
+| Close-up 3D ground height | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen / Tilezen Joerd), EU mirror as backup | Mixed open sources, see the terrain list below and [Tilezen's attribution page](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | Yes (`CITY_3D=true`) |
+| Close-up 3D ground colour | [NASA GIBS](https://www.earthdata.nasa.gov/gibs) Blue Marble Next Generation (Web Mercator, up to level 8) | [NASA data use policy](https://www.earthdata.nasa.gov/learn/use-data/data-use-policy): no restrictions | Yes (`CITY_3D=true`) |
+| 3D planes, ships, trains and buses in the close-up view | The fleet models from [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) (commit 8b12d48), unpacked into plain `.gmesh` files in `web/models` by `tools/convert_models.mjs` | [MIT](https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE), Copyright (c) 2026 Bilawal Sidhu; a copy is in `web/models/LICENSE-GEV.txt`. The ISS and Tiangong models from the same fleet are drawn at their live positions (worked out from CelesTrak orbit data) in the station view. | Yes |
+| Flood maps | [Copernicus Emergency Management Service, Rapid Mapping](https://rapidmapping.emergency.copernicus.eu/) | [Copernicus EMS terms](https://mapping.emergency.copernicus.eu/terms-and-conditions/): free reuse with the source named. Its own terms, not one of the standard licenses above. | Yes (`FLOODS=true`) |
+
+### Terrain sources (from Tilezen's attribution list)
+
+Ground height in the close-up 3D view comes from these, as listed by Tilezen:
+
+- Mapzen (hosted terrain tiles)
+- SRTM, GMTED2010 and 3DEP data courtesy of the U.S. Geological Survey (public domain)
+- Global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration (public domain in the US)
+- EU-DEM: produced using Copernicus data and information funded by the European Union
+- © Commonwealth of Australia (Geoscience Australia) 2017, CC BY 4.0
+- © offene Daten Österreichs, Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT
+- Contains information licensed under the Open Government Licence, Canada
+- Source: INEGI, Continental relief, 2016 (INEGI free use license)
+- Crown copyright (c) Land Information New Zealand and the New Zealand Government, CC BY 3.0 NZ
+- © Kartverket, CC BY 4.0
+- © Environment Agency copyright and/or database right 2015, Open Government Licence v3
+- ArcticDEM: DEMs created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691 and 1542736
+
+## Voice and the Ask box (Phase 5, in the full download only)
+
+None of these come with the program. Each one downloads only when you press
+DOWNLOAD in the Voice and Ask panel, from the exact file version listed, and
+is checked against its SHA-256 fingerprint before use. DELETE removes it.
+
+| What | Source | License | On by default |
+|---|---|---|---|
+| Speech to text (default) | [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), ONNX int8 copy by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Download on request |
+| Speech to text, English on low memory | [Moonshine base](https://huggingface.co/moonshine-ai/moonshine) by Moonshine AI (formerly Useful Sensors) | [MIT](https://huggingface.co/moonshine-ai/moonshine) | Download on request |
+| Browser speech fallback | Your browser's own speech service | Your browser's terms. Chrome sends audio to Google and Safari to Apple; the app asks before using it. | Only after you agree |
+| Speech to text, about 100 languages | [Whisper base](https://github.com/openai/whisper) by OpenAI, ggml copy from [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) by Georgi Gerganov, run by the separate `globe-whisper` helper program (whisper-rs + whisper.cpp) | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | Download on request |
+| Read-aloud voice (offline) | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, ONNX copy by [onnx-community](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), voice af_heart | [Apache-2.0](https://huggingface.co/hexgrad/Kokoro-82M) | Download on request |
+| **GPL-3.0 part:** words into sounds for Kokoro | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) rules and English data, through the Rust [espeak-ng crate](https://crates.io/crates/espeak-ng) | [GPL-3.0-or-later](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING) | Built into the full download |
+| Read-aloud answers (fallback) | Your browser's own voices (speechSynthesis) | Built into the browser | Yes, when Kokoro isn't downloaded |
+| Ask box model | [Qwen3 1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) by the Qwen team, Alibaba Cloud | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) | No. Ask box is off until you turn it on, and the model downloads only on request |
+| Country facts for the Ask box | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) admin-0 countries (population, GDP estimate, capital, continent, with the year the figure is from) | Public domain | Yes (bundled) |
+| Unusual activity flags | Counted on your computer from the feeds above (30-day baselines) | Nothing new | Yes |
+
+**License note for the full download.** The Kokoro voice turns words into sounds with
+eSpeak NG, which is GPL-3.0. Because it is built into the program, any build made with the
+`kokoro` feature (the full download) is GPL-3.0 as a whole. The light download (no voice
+features) doesn't include eSpeak NG and keeps the MIT/Apache-2.0 terms of the rest of the
+code. See [Debian's copyright record](https://metadata.ftp-master.debian.org/changelogs/main/e/espeak-ng/stable_copyright)
+and the [Kokoro author's note](https://huggingface.co/hexgrad/Kokoro-82M/discussions/50).
+
+**Whisper runs in its own program.** whisper.cpp and llama.cpp (used by the Ask model)
+each carry their own copy of the ggml library and can't be linked into one program, so
+the full download ships a second small program, `globe-whisper`, that the main program
+starts only when Whisper is the chosen speech model.
+
+## Rust libraries
+
+The program is built from open-source crates under MIT or Apache-2.0, including
+axum, tokio, reqwest (rustls), serde, serde_json, chrono, sgp4, rust-embed (MIT),
+zip, netcdf-reader (MIT or Apache-2.0), sha2,
+wasm-bindgen, js-sys and web-sys. The full download adds
+[transcribe-rs](https://crates.io/crates/transcribe-rs) (MIT), which runs the
+speech models through ONNX Runtime (MIT),
+[llama-cpp-2](https://crates.io/crates/llama-cpp-2) (MIT or Apache-2.0) around
+llama.cpp (MIT), and sysinfo (MIT) for the memory check.
+
+## Planned for later phases
+
+| What | Source | License or terms | On by default |
+|---|---|---|---|
+| Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin (not built yet) |
+| Sharper imagery | Esri, Google, Cesium | Their own terms | No, opt-in plugin |
