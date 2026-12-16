@@ -134,6 +134,12 @@ pub fn bearing_deg(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     (y.atan2(x) / RAD).rem_euclid(360.0)
 }
 
+/// The eight compass points spelled out, so they still read right in lower case.
+pub fn compass_word(deg: f64) -> &'static str {
+    const W: [&str; 8] = ["NORTH", "NORTHEAST", "EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST"];
+    W[((deg.rem_euclid(360.0) + 22.5) / 45.0) as usize % 8]
+}
+
 /// N, NE, E and so on for a bearing.
 pub fn compass(deg: f64) -> &'static str {
     const W: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -155,7 +161,7 @@ pub fn commas(n: f64) -> String {
 }
 
 /// What the measuring tool says about two places, e.g.
-/// "5,570 KM (3,461 MI) · HEADING 51° NE".
+/// "5,570 KM (3,461 MI) · HEADING 51° NORTHEAST".
 pub fn measure_text(a: (f64, f64), b: (f64, f64)) -> String {
     let km = distance_km(a.0, a.1, b.0, b.1);
     let deg = bearing_deg(a.0, a.1, b.0, b.1);
@@ -164,7 +170,7 @@ pub fn measure_text(a: (f64, f64), b: (f64, f64)) -> String {
     } else {
         format!("{} KM ({} MI)", commas(km), commas(km * 0.621_371))
     };
-    format!("{d} · HEADING {}° {}", deg.round() as i64 % 360, compass(deg))
+    format!("{d} · HEADING {}° {}", deg.round() as i64 % 360, compass_word(deg))
 }
 
 #[cfg(test)]
@@ -183,10 +189,11 @@ mod tests {
         assert_eq!(compass(51.0), "NE");
         assert_eq!(compass(359.0), "N");
         assert_eq!(compass(-90.0), "W");
+        assert_eq!(compass_word(94.0), "EAST");
         assert_eq!(commas(1234567.4), "1,234,567");
         assert_eq!(commas(999.0), "999");
         let t = measure_text(ny, ldn);
-        assert!(t.starts_with("5,5") && t.contains(" KM (3,4") && t.ends_with("° NE"), "{t}");
+        assert!(t.starts_with("5,5") && t.contains(" KM (3,4") && t.ends_with("° NORTHEAST"), "{t}");
         assert!(measure_text((0.0, 0.0), (0.0, 0.05)).contains("5.6 KM"));
     }
 

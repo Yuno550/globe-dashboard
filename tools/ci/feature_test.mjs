@@ -336,7 +336,7 @@ await check('Measure distance (X and two clicks)', async () => {
   await page.mouse.click(cx - 160, cy + 40);
   await sleep(300);
   await page.mouse.click(cx + 160, cy - 40);
-  const t = await noteSays(/KM \(.*MI\) · HEADING \d+° [NESW]+/, 'the distance note');
+  const t = await noteSays(/KM \(.*MI\) · HEADING \d+° [A-Z]+/, 'the distance note');
   await sleep(300);
   await shot('measure');
   await key('x');

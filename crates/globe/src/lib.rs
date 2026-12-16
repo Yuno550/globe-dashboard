@@ -661,8 +661,10 @@ impl App {
             fields.push(("REGISTERED".to_string(), pl.country.to_uppercase()));
         }
         if !pl.sqk.is_empty() {
-            let why = globe_core::model::squawk_meaning(&pl.sqk).map(|m| format!(" · {}", m.to_uppercase())).unwrap_or_default();
-            fields.push(("SQUAWK".to_string(), format!("{}{why}", pl.sqk)));
+            fields.push(("SQUAWK".to_string(), pl.sqk.clone()));
+            if let Some(m) = globe_core::model::squawk_meaning(&pl.sqk) {
+                fields.push(("ALERT".to_string(), m.to_uppercase()));
+            }
         }
         if pl.mil {
             fields.push(("FLAGGED".to_string(), "MILITARY".to_string()));

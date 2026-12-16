@@ -116,10 +116,13 @@ Globe Dashboard.
   City 3D, Replay, an Inspect card from a link, export, the Classic switch and back, phone
   width, and no script errors.
 - Windows: builds and starts with sample data.
-- Full build on Linux: plays a robot voice (espeak) saying "Fly to Tokyo" into each
-  speech model. Parakeet heard "Fly to Tokyo". Moonshine heard "Fly tatoo kino", so it
-  works but is weaker on a robot voice; a real voice should do better. Then the Ask
-  model answered "The capital of France is Paris."
+- Full build on Linux: says "Fly to Tokyo" into each speech model twice, once with a
+  robot voice (espeak) and once with the app's own Kokoro voice. Parakeet and Whisper
+  heard "Fly to Tokyo" both times. Moonshine heard the Kokoro clip right ("Fly to
+  Tokyo") but still mishears the robot voice ("Fly Toto Kino"), so it is fine on a
+  natural voice and Parakeet stays the default. The Kokoro clip must contain "Tokyo"
+  for every model or the build fails. Then the Ask model answered "The capital of
+  France is Paris."
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
 
 ## Not tested yet
