@@ -227,7 +227,18 @@ pub fn feed_of(cam_id: &str) -> Option<&'static Feed> {
 
 /// True when `url` is https on one of the feed's own image hosts.
 pub fn allowed(feed: &Feed, url: &str) -> bool {
-    url.starts_with("https://") && !url.contains('@') && feed.hosts.iter().any(|h| host(url).eq_ignore_ascii_case(h))
+    let h = exact_host(url);
+    url.starts_with("https://")
+        && !url.contains('@')
+        && feed.hosts.iter().any(|x| h.eq_ignore_ascii_case(x))
+        // TfL's pictures sit in a shared Amazon address: only TfL's own folder there.
+        && (feed.id != Id::CamTfl || url[8 + h.len()..].starts_with("/jamcams.tfl.gov.uk/"))
+}
+
+/// The host exactly as written (the shared helper drops "www.", which these lists keep).
+fn exact_host(url: &str) -> &str {
+    let rest = url.strip_prefix("https://").unwrap_or("");
+    rest.split(['/', '?', '#']).next().unwrap_or("")
 }
 
 fn cam(feed: &Feed, id: &str, name: &str, lat: f64, lon: f64, img: String) -> Option<Camera> {
@@ -618,6 +629,10 @@ mod tests {
         assert!(!allowed(tfl, "http://s3-eu-west-1.amazonaws.com/x.jpg"), "https only");
         assert!(!allowed(tfl, "https://evil.example/x.jpg"));
         assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com@evil.example/x.jpg"));
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/someone-else/x.jpg"), "only TfL's folder");
+        let bc = feed(Id::CamDriveBc).unwrap();
+        assert!(allowed(bc, "https://www.drivebc.ca/images/160.jpg"), "www. is part of the host here");
+        assert!(!allowed(bc, "https://drivebc.ca.evil.example/images/160.jpg"));
         assert_eq!(feed_of("cam-tfl-00001.02151").map(|f| f.key), Some("cam-tfl"));
         assert_eq!(feed_of("cam-nyc-abc").map(|f| f.key), Some("cam-nyc"));
         assert!(feed_of("cam-tflx").is_none());
