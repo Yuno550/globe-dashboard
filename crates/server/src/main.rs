@@ -6,6 +6,7 @@
 mod ask;
 mod build;
 mod cache;
+mod citymodels;
 mod config;
 mod dossier;
 mod embed;
@@ -46,6 +47,7 @@ struct App {
     started: f64,
     history: Mutex<history::History>,
     tiles: Arc<tiles::Tiles>,
+    city: citymodels::CityModels,
     baselines: Mutex<globe_core::baseline::Baselines>,
     fx: Fetcher,
     /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
@@ -78,6 +80,7 @@ async fn main() {
         started: util::now_ms(),
         history: Mutex::new(hist),
         tiles: tiles.clone(),
+        city: citymodels::CityModels::new(&cfg.data_dir, cfg.city3d && cfg.city_models),
         baselines: Mutex::new(if cfg.demo { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
@@ -123,6 +126,7 @@ async fn main() {
         .route("/cam/{id}", get(camera_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
+        .route("/city/{code}", get(city_model))
         .route("/api/voice/status", get(voice_status))
         .route("/api/voice/download", post(voice_download))
         .route("/api/voice/delete", post(voice_delete))
@@ -219,6 +223,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data.city3d = app.tiles.on;
     if !data.demo && app.tiles.on {
         data.sources.insert("city3d".into(), app.tiles.status());
+        data.sources.insert("citymodels".into(), app.city.status());
     }
     if !data.demo {
         let now = util::now_ms();
@@ -617,6 +622,30 @@ async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, 
             let h = res.headers_mut();
             h.insert(header::CONTENT_TYPE, HeaderValue::from_static(k.mime()));
             h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800"));
+            res
+        }
+        Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
+    }
+}
+
+/// Real building shapes for one 1 km grid square (JIS third mesh code), from an
+/// open city model; 204 when no open model covers it.
+async fn city_model(State(app): State<Arc<App>>, Path(code): Path<String>) -> Response {
+    let code = code.trim_end_matches(".gcm").to_string();
+    if citymodels::mesh_box(&code).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match app.city.get(&code).await {
+        Ok(Some(b)) => {
+            let mut res = Response::new(Body::from(b));
+            let h = res.headers_mut();
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800"));
+            res
+        }
+        Ok(None) => {
+            let mut res = StatusCode::NO_CONTENT.into_response();
+            res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
             res
         }
         Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),

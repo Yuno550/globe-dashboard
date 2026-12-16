@@ -39,6 +39,12 @@ for name, (lat, lon) in cities.items():
         for dx in range(-r, r + 1):
             for dy in range(-r, r + 1):
                 print(f"{kind}/{z}/{cx + dx}/{cy + dy}")
+    if name == "Tokyo":
+        # Ground height under the real 3D buildings saved below.
+        cx, cy = tile(lat, lon, 14)
+        for dx in range(-1, 2):
+            for dy in range(-1, 2):
+                print(f"terrain/14/{cx + dx}/{cy + dy}")
     for z in range(5, 9):
         cx, cy = tile(lat, lon, z)
         print(f"ground/{z}/{cx}/{cy}")
@@ -49,6 +55,13 @@ while read t; do
   if [ "$code" = 200 ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "city tile $t -> $code"; fi
 done < /tmp/citytiles.txt
 echo "city tiles saved: $ok, missing: $bad"
+# Real 3D buildings (PLATEAU, PDL1.0) for the four 1 km squares around Tokyo Station.
+mkdir -p $OUT/tiles/city
+for c in 53394610 53394611 53394620 53394621; do
+  code=$(curl -s -o /tmp/square.bin -w '%{http_code}' -m 300 "http://127.0.0.1:8795/city/$c")
+  echo "city square $c -> $code $(stat -c %s /tmp/square.bin) bytes"
+  [ "$code" = 200 ] && cp /tmp/square.bin $OUT/tiles/city/$c
+done
 sleep 30   # the home tiles are kept by a background job that starts after 20 s
 kill $LIVE || true
 cp -r data/tex/*.jpg $OUT/tex/ 2>/dev/null || true

@@ -4,7 +4,7 @@
 //! and parks), then buildings raised to their mapped heights.
 
 use crate::cam3::{m4_mul, tiles_for, to_f32, Cam3, Frame, M4};
-use crate::{mesh, mvt, net};
+use crate::{city, mesh, mvt, net};
 use globe_core::geo::Vec3;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -271,8 +271,24 @@ struct Tile {
     ground: Mesh,
     tex: WebGlTexture,
     bld: Option<Mesh>,
+    /// Map buildings kept on the CPU where an open city model may replace some
+    /// (around Japan only), with where each one is.
+    bld_cpu: Vec<f32>,
+    spans: Vec<mesh::Span>,
     used: u64,
 }
+
+/// One 1 km square of real building shapes from an open city model.
+struct Square {
+    frame: Frame,
+    mesh: Option<Mesh>,
+    /// Coverage and credit (the shapes themselves are on the GPU).
+    info: city::Square,
+    used: u64,
+}
+
+/// A square made ready off the drawing path: None when no open model covers it.
+type SquareLoaded = (String, Option<(city::Square, Vec<f32>)>);
 
 /// A tile made ready off the drawing path, waiting to go to the GPU.
 pub struct Loaded {
@@ -282,6 +298,7 @@ pub struct Loaded {
     gi: Vec<u32>,
     picture: HtmlCanvasElement,
     bld: Vec<f32>,
+    spans: Vec<mesh::Span>,
 }
 
 pub struct Ground {
@@ -300,6 +317,11 @@ pub struct Ground {
     inbox: Rc<RefCell<Vec<Loaded>>>,
     loading: Rc<RefCell<HashSet<Key>>>,
     failed: Rc<RefCell<HashSet<Key>>>,
+    squares: HashMap<String, Square>,
+    sq_inbox: Rc<RefCell<Vec<SquareLoaded>>>,
+    sq_loading: Rc<RefCell<HashSet<String>>>,
+    /// Squares with no model, or that failed: when to ask again (ms).
+    sq_skip: Rc<RefCell<HashMap<String, f64>>>,
     tick: u64,
     last_log: f64,
     /// Tiles drawn and tiles wanted in the last frame (shown in the HUD).
@@ -309,6 +331,9 @@ pub struct Ground {
 const COMMON: &[&str] = &["u_mode", "u_time"];
 const MAX_LOADING: usize = 8;
 const KEEP_TILES: usize = 160;
+const KEEP_SQUARES: usize = 12;
+/// Ground height (metres) the camera must be under before real building shapes load.
+const SQUARES_BELOW: f64 = 2600.0;
 
 fn names(extra: &[&'static str]) -> Vec<&'static str> {
     let mut v = COMMON.to_vec();
@@ -357,6 +382,10 @@ impl Ground {
             inbox: Rc::new(RefCell::new(Vec::new())),
             loading: Rc::new(RefCell::new(HashSet::new())),
             failed: Rc::new(RefCell::new(HashSet::new())),
+            squares: HashMap::new(),
+            sq_inbox: Rc::new(RefCell::new(Vec::new())),
+            sq_loading: Rc::new(RefCell::new(HashSet::new())),
+            sq_skip: Rc::new(RefCell::new(HashMap::new())),
             tick: 0,
             last_log: 0.0,
             shown: (0, 0),
@@ -438,11 +467,97 @@ impl Ground {
             gl.delete_texture(Some(&tex));
             return;
         };
-        let bld = if l.bld.is_empty() { None } else { self.mesh(&l.bld, None, &[(0, 3), (1, 3), (2, 2)], mesh::BUILDING_STRIDE) };
+        // Map buildings that a loaded city model already replaces never go up.
+        let (bv, spans) = if self.squares.is_empty() {
+            (l.bld, l.spans)
+        } else {
+            let sq = &self.squares;
+            mesh::without(&l.bld, &l.spans, |s| sq.values().any(|q| q.info.covers(s.lat, s.lon)))
+        };
+        let bld = if bv.is_empty() { None } else { self.mesh(&bv, None, &[(0, 3), (1, 3), (2, 2)], mesh::BUILDING_STRIDE) };
+        // Only where open city models exist is a CPU copy worth keeping.
+        let japan = spans.first().is_some_and(|s| city::mesh_code(s.lat, s.lon).is_some());
+        let (bld_cpu, spans) = if japan { (bv, spans) } else { (Vec::new(), Vec::new()) };
         if let Some(old) = self.tiles.remove(&l.key) {
             self.free(old);
         }
-        self.tiles.insert(l.key, Tile { frame: l.frame, ground, tex, bld, used: self.tick });
+        self.tiles.insert(l.key, Tile { frame: l.frame, ground, tex, bld, bld_cpu, spans, used: self.tick });
+    }
+
+    /// A city model square arrived: put it on the GPU and take out the map
+    /// buildings it replaces.
+    fn upload_square(&mut self, code: String, sq: city::Square, v: Vec<f32>) {
+        let mesh = if v.is_empty() { None } else { self.mesh(&v, None, &[(0, 3), (1, 3), (2, 2)], mesh::BUILDING_STRIDE) };
+        let frame = sq.frame();
+        if let Some(old) = self.squares.insert(code, Square { frame, mesh, info: sq, used: self.tick }) {
+            if let Some(m) = &old.mesh {
+                self.drop_mesh(m);
+            }
+        }
+        let keys: Vec<Key> = self.tiles.iter().filter(|(_, t)| !t.spans.is_empty()).map(|(k, _)| *k).collect();
+        for k in keys {
+            let Some(t) = self.tiles.get(&k) else { continue };
+            let sq = &self.squares;
+            let (v, spans) = mesh::without(&t.bld_cpu, &t.spans, |s| sq.values().any(|q| q.info.covers(s.lat, s.lon)));
+            if spans.len() == t.spans.len() {
+                continue;
+            }
+            let m = if v.is_empty() { None } else { self.mesh(&v, None, &[(0, 3), (1, 3), (2, 2)], mesh::BUILDING_STRIDE) };
+            let old = self.tiles.get_mut(&k).and_then(|t| {
+                t.bld_cpu = v;
+                t.spans = spans;
+                std::mem::replace(&mut t.bld, m)
+            });
+            if let Some(o) = old {
+                self.drop_mesh(&o);
+            }
+        }
+    }
+
+    /// The credit line for the city models on screen, if any are.
+    pub fn city_credit(&self) -> Option<String> {
+        let shown = self.squares.values().any(|q| q.mesh.is_some() && q.used + 2 >= self.tick);
+        // Latin first: the Japanese credit only draws where a Japanese font is installed.
+        shown.then(|| "3D BUILDINGS: PLATEAU, MLIT JAPAN (出典 国土交通省), CONVERTED BY THIS APP".to_string())
+    }
+
+    /// Starts loading the real building squares around the target, when low enough.
+    fn want_squares(&mut self, cam: &Cam3) {
+        let h = (cam.eye[2] - cam.alt.min(cam.eye[2])).max(cam.dist * 0.3);
+        if h > SQUARES_BELOW || city::mesh_code(cam.lat, cam.lon).is_none() {
+            return;
+        }
+        let now = js_sys::Date::now();
+        let radius = (h * 1.2).clamp(700.0, 1600.0);
+        for code in city::squares_near(cam.lat, cam.lon, radius) {
+            if self.sq_loading.borrow().len() >= 2 {
+                break;
+            }
+            if let Some(q) = self.squares.get_mut(&code) {
+                q.used = self.tick;
+                continue;
+            }
+            if self.sq_loading.borrow().contains(&code) || self.sq_skip.borrow().get(&code).is_some_and(|&t| t > now) {
+                continue;
+            }
+            self.sq_loading.borrow_mut().insert(code.clone());
+            let (inbox, loading, skip) = (self.sq_inbox.clone(), self.sq_loading.clone(), self.sq_skip.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                match load_square(&code).await {
+                    Ok(Some(done)) => inbox.borrow_mut().push((code, Some(done))),
+                    Ok(None) => {
+                        // No open model here; ask again tomorrow.
+                        skip.borrow_mut().insert(code.clone(), js_sys::Date::now() + 86_400_000.0);
+                        loading.borrow_mut().remove(&code);
+                    }
+                    Err(e) => {
+                        web_sys::console::warn_1(&format!("3D city model {code}: {e}").into());
+                        skip.borrow_mut().insert(code.clone(), js_sys::Date::now() + 120_000.0);
+                        loading.borrow_mut().remove(&code);
+                    }
+                }
+            });
+        }
     }
 
     /// Vehicles as 3D models, life size but never smaller than a few pixels,
@@ -554,6 +669,14 @@ impl Ground {
             self.loading.borrow_mut().remove(&l.key);
             self.upload(l);
         }
+        let arrived: Vec<SquareLoaded> = self.sq_inbox.borrow_mut().drain(..).collect();
+        for (code, got) in arrived {
+            self.sq_loading.borrow_mut().remove(&code);
+            if let Some((sq, v)) = got {
+                self.upload_square(code, sq, v);
+            }
+        }
+        self.want_squares(cam);
         let wanted = tiles_for(cam);
         for k in &wanted {
             if !self.tiles.contains_key(k)
@@ -676,6 +799,34 @@ impl Ground {
                 }
             }
         }
+        // Real building shapes, over the finest ground (its depth is still in the buffer).
+        if !self.squares.is_empty() && cam.eye_height() < 12_000.0 {
+            let p = &self.bld;
+            gl.use_program(Some(&p.p));
+            gl.uniform3f(p.at("u_sunl"), sunl[0], sunl[1], sunl[2]);
+            gl.uniform1f(p.at("u_day"), dayk);
+            gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
+            gl.uniform1f(p.at("u_fogd"), fogd);
+            gl.uniform1i(p.at("u_mode"), mode);
+            gl.uniform1f(p.at("u_time"), time_s as f32);
+            let target = cam.frame.o;
+            for q in self.squares.values_mut() {
+                let Some(m) = &q.mesh else { continue };
+                let d = crate::cam3::sub(q.frame.o, target);
+                if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() > 6_000.0 {
+                    continue;
+                }
+                q.used = self.tick;
+                let model: M4 = q.frame.to(&cam.frame);
+                let mv = m4_mul(&cam.view, &model);
+                let mvp = m4_mul(&cam.proj, &mv);
+                gl.uniform_matrix4fv_with_f32_array(p.at("u_mvp"), false, &to_f32(&mvp));
+                gl.uniform_matrix4fv_with_f32_array(p.at("u_mv"), false, &to_f32(&mv));
+                gl.uniform_matrix4fv_with_f32_array(p.at("u_model"), false, &to_f32(&model));
+                gl.bind_vertex_array(Some(&m.vao));
+                gl.draw_arrays(GL::TRIANGLES, 0, m.count);
+            }
+        }
         self.draw_models(cam, objs, sunl, dayk, fog, fogd, mode, time_s);
         let gl = &self.gl;
         gl.disable(GL::DEPTH_TEST);
@@ -705,6 +856,18 @@ impl Ground {
             for (_, k) in old.into_iter().take(extra) {
                 if let Some(t) = self.tiles.remove(&k) {
                     self.free(t);
+                }
+            }
+        }
+        if self.squares.len() > KEEP_SQUARES {
+            let mut old: Vec<(u64, String)> = self.squares.iter().map(|(k, q)| (q.used, k.clone())).collect();
+            old.sort_unstable();
+            let extra = self.squares.len() - KEEP_SQUARES;
+            for (_, k) in old.into_iter().take(extra) {
+                if let Some(q) = self.squares.remove(&k) {
+                    if let Some(m) = &q.mesh {
+                        self.drop_mesh(m);
+                    }
                 }
             }
         }
@@ -911,6 +1074,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
         }
     }
     let mut bld = Vec::new();
+    let mut spans = Vec::new();
     let frame = mesh::tile_frame(z, x, y);
     let mut have_map = false;
     if let Some(go) = vt_go {
@@ -923,7 +1087,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
                 paint(&ctx, &layers, z);
                 have_map = true;
                 if z >= 13 {
-                    bld = mesh::buildings(&layers, z, x, y, &frame, terrain.as_deref());
+                    (bld, spans) = mesh::buildings_with_spans(&layers, z, x, y, &frame, terrain.as_deref());
                 }
             }
         }
@@ -932,7 +1096,46 @@ async fn load(key: Key) -> Result<Loaded, String> {
         return Err("no picture or map for this tile".into());
     }
     let (_, gv, gi) = mesh::ground(z, x, y, terrain.as_deref());
-    Ok(Loaded { key, frame, gv, gi, picture: pic, bld })
+    Ok(Loaded { key, frame, gv, gi, picture: pic, bld, spans })
+}
+
+/// One square of real building shapes from our server, standing on the same
+/// ground heights as the map tiles. None when no open model covers it.
+async fn load_square(code: &str) -> Result<Option<(city::Square, Vec<f32>)>, String> {
+    let (status, b) = net::get_bytes_status(&format!("/city/{code}")).await?;
+    if status == 204 || status == 404 {
+        return Ok(None);
+    }
+    if status != 200 {
+        return Err(format!("the server answered {status}"));
+    }
+    let mut sq = city::decode(&b).ok_or("the building file was broken")?;
+    // Ground heights from the same terrain tiles as the map (zoom 14).
+    let mut need: Vec<(u32, u32)> = Vec::new();
+    for bl in &sq.blds {
+        let (lat, lon) = sq.lat_lon(bl.centre[0] as f64, bl.centre[1] as f64);
+        let t = crate::cam3::tile_of(lat, lon, 14);
+        if !need.contains(&t) {
+            need.push(t);
+        }
+    }
+    let mut hs: HashMap<(u32, u32), Vec<f32>> = HashMap::new();
+    for (x, y) in need.into_iter().take(9) {
+        if let Ok(img) = net::load_image(&format!("/tiles/terrain/14/{x}/{y}.png")).await {
+            if let Some(h) = heights_of(&img) {
+                hs.insert((x, y), h);
+            }
+        }
+    }
+    let v = sq.vertices(|lat, lon, base| {
+        let (fx, fy) = city::tile_frac(lat, lon, 14);
+        let (x, y) = (fx.floor(), fy.floor());
+        let here = hs.get(&(x as u32, y as u32)).map(|h| mesh::height_at(h, fx - x, fy - y));
+        // With no terrain tile, the model's own ground height (metres above sea level) stands in.
+        here.unwrap_or(base.max(0.0) as f64)
+    });
+    sq.blds = Vec::new();
+    Ok(Some((sq, v)))
 }
 
 #[cfg(test)]

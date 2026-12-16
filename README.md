@@ -118,5 +118,6 @@ circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
+- `/city/{mesh code}`: real 3D buildings for one 1 km square in Japan, converted from PLATEAU's open city models (PDL1.0) and saved on disk; 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.

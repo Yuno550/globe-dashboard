@@ -52,7 +52,7 @@
     if (url.origin !== location.origin) return null;
     const p = url.pathname + url.search;
     if (root.pathname !== "/" && url.pathname.startsWith(root.pathname)) return null;
-    return /^\/(api|tiles|models|data|tex|mcp)(\/|$)/.test(p) ? p : null;
+    return /^\/(api|tiles|city|models|data|tex|mcp)(\/|$)/.test(p) ? p : null;
   }
 
   // One note, once, when a close-up has no saved streets and buildings here.
@@ -106,6 +106,11 @@
       const b = await tile(key).catch(() => null);
       return b ? new Response(b, { headers: { "content-type": types[key.split(".").pop()] || "application/octet-stream" } })
                : text("Not saved in this preview.", 404);
+    }
+    if (path.startsWith("/city/")) {
+      // Real 3D buildings: only the squares saved here; any other square has none in this preview.
+      const b = await tile("city/" + path.slice(6)).catch(() => null);
+      return b ? new Response(b, { headers: { "content-type": "application/octet-stream" } }) : text("", 404);
     }
     if (path.startsWith("/data/")) return fetchReal(new URL("." + path, base));
     return text("Not in this preview.", 404);

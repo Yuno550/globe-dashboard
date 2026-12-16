@@ -1,6 +1,7 @@
 //! The globe page, all in Rust. `boot.js` only loads this module and calls `start`.
 
 mod cam3;
+mod city;
 mod data;
 mod fmt;
 mod gl;
@@ -159,6 +160,8 @@ struct App {
     /// "Loading 3D map" line while close-up tiles arrive.
     load3d: HtmlElement,
     load3d_text: String,
+    /// The city model credit now added to the 3D map credit line.
+    attrib_extra: String,
     tex_started: HashSet<String>,
     gl_canvas: HtmlCanvasElement,
     canvas: HtmlCanvasElement,
@@ -1750,6 +1753,13 @@ impl App {
                 clock / 1000.0,
             );
         }
+        // Open city model credit, shown while their buildings are on screen.
+        let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.city_credit()).unwrap_or_default();
+        if extra != self.attrib_extra {
+            let text = if extra.is_empty() { ATTRIB.to_string() } else { format!("{ATTRIB} · {extra}") };
+            self.attrib.set_text_content(Some(&text));
+            self.attrib_extra = extra;
+        }
         // The loading line for the close-up; set only when it changes.
         let line = match self.ground.as_ref().filter(|_| three_d).map(|g| g.progress()) {
             Some(p) => load3d_line(p),
@@ -2854,11 +2864,7 @@ pub fn start() -> Result<(), JsValue> {
     let root = ui::el("div", "hud-root", "");
     body.append_child(&root)?;
     let ui = Ui::build(&root);
-    let attrib = ui::el(
-        "div",
-        "attrib hidden",
-        "3D MAP © OPENSTREETMAP CONTRIBUTORS · OPENFREEMAP · OPENMAPTILES · TERRAIN: MAPZEN · USGS · NOAA · COPERNICUS AND OTHERS (SEE CREDITS) · IMAGERY: NASA GIBS",
-    );
+    let attrib = ui::el("div", "attrib hidden", ATTRIB);
     root.append_child(&attrib)?;
     let load3d = ui::el("div", "load3d hidden", "");
     load3d.set_attribute("role", "status").ok();
@@ -2931,6 +2937,7 @@ pub fn start() -> Result<(), JsValue> {
         attrib,
         load3d,
         load3d_text: String::new(),
+        attrib_extra: String::new(),
         tex_started: HashSet::new(),
         gl_canvas,
         canvas: overlay,
@@ -3018,6 +3025,9 @@ pub fn start() -> Result<(), JsValue> {
 }
 
 /// The line under a close-up while its map pieces arrive: empty once most are in.
+const ATTRIB: &str =
+    "3D MAP © OPENSTREETMAP CONTRIBUTORS · OPENFREEMAP · OPENMAPTILES · TERRAIN: MAPZEN · USGS · NOAA · COPERNICUS AND OTHERS (SEE CREDITS) · IMAGERY: NASA GIBS";
+
 fn load3d_line((drawn, wanted, loading, failed): (usize, usize, usize, usize)) -> String {
     if wanted == 0 || drawn * 10 >= wanted * 9 {
         return String::new();

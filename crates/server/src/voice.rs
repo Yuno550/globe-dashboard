@@ -111,8 +111,12 @@ fn whisper(data: &Path, samples: &[f32], lang: &str) -> Result<String, String> {
     }
     let out = child.wait_with_output().map_err(|e| format!("Whisper helper error: {e}"))?;
     if !out.status.success() {
+        // whisper.cpp logs its loading steps first, so the reason is at the end.
         let msg = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("Whisper helper error: {}", msg.trim().chars().take(200).collect::<String>()));
+        let last: Vec<&str> = msg.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let tail = last[last.len().saturating_sub(2)..].join(" / ");
+        let tail: String = tail.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect();
+        return Err(format!("Whisper helper error ({}): {tail}", out.status));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }

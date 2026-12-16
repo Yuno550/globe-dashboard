@@ -1,0 +1,310 @@
+//! Real building shapes from open city models (Japan's PLATEAU), served by our
+//! own server one 1 km grid square at a time as "GCM1" meshes. Plain maths, so
+//! it is tested without a browser.
+
+use crate::cam3::Frame;
+use crate::mesh::BUILDING_STRIDE;
+
+/// The south-west corner and size, in degrees, of a JIS third mesh (8 digits).
+pub fn mesh_box(code: &str) -> Option<(f64, f64, f64, f64)> {
+    if code.len() != 8 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let d = |i: usize| (code.as_bytes()[i] - b'0') as f64;
+    let (p, u) = (d(0) * 10.0 + d(1), d(2) * 10.0 + d(3));
+    let (q, v, r, w) = (d(4), d(5), d(6), d(7));
+    if q > 7.0 || v > 7.0 {
+        return None;
+    }
+    Some((p / 1.5 + q * 5.0 / 60.0 + r * 0.5 / 60.0, 100.0 + u + v * 7.5 / 60.0 + w * 0.75 / 60.0, 0.5 / 60.0, 0.75 / 60.0))
+}
+
+/// The grid square holding a spot; only around Japan, where these squares are used.
+pub fn mesh_code(lat: f64, lon: f64) -> Option<String> {
+    if !(20.0..=46.0).contains(&lat) || !(122.0..=154.0).contains(&lon) {
+        return None;
+    }
+    let a = lat * 1.5;
+    let p = a.floor();
+    let q = ((a - p) * 8.0).floor();
+    let r = (((a - p) * 8.0 - q) * 10.0).floor();
+    let b = lon - 100.0;
+    let u = b.floor();
+    let v = ((b - u) * 8.0).floor();
+    let w = (((b - u) * 8.0 - v) * 10.0).floor();
+    Some(format!("{:02}{:02}{}{}{}{}", p as u32, u as u32, q as u32, v as u32, r as u32, w as u32))
+}
+
+/// A spot as fractional Web Mercator tile numbers at zoom z.
+pub fn tile_frac(lat: f64, lon: f64, z: u32) -> (f64, f64) {
+    let n = (1u64 << z) as f64;
+    let la = lat.clamp(-85.05, 85.05).to_radians();
+    ((lon + 180.0) / 360.0 * n, (1.0 - (la.tan() + 1.0 / la.cos()).ln() / std::f64::consts::PI) / 2.0 * n)
+}
+
+/// The grid squares within `radius` metres of a spot, nearest first.
+pub fn squares_near(lat: f64, lon: f64, radius: f64) -> Vec<String> {
+    let dlat = radius / 111_195.0;
+    let dlon = radius / (111_195.0 * (lat.to_radians().cos()).max(0.2));
+    let mut out: Vec<(f64, String)> = Vec::new();
+    let steps = 6;
+    for j in -steps..=steps {
+        for i in -steps..=steps {
+            let (la, lo) = (lat + dlat * j as f64 / steps as f64, lon + dlon * i as f64 / steps as f64);
+            let Some(c) = mesh_code(la, lo) else { continue };
+            if out.iter().any(|(_, o)| *o == c) {
+                continue;
+            }
+            let Some((s, w, dh, dw)) = mesh_box(&c) else { continue };
+            // Distance from the spot to the square's nearest edge.
+            let (cy, cx) = (lat.clamp(s, s + dh), lon.clamp(w, w + dw));
+            let d = (((cy - lat) * 111_195.0).powi(2) + ((cx - lon) * 111_195.0 * lat.to_radians().cos()).powi(2)).sqrt();
+            if d <= radius {
+                out.push((d, c));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    out.into_iter().map(|(_, c)| c).collect()
+}
+
+pub struct Bld {
+    pub centre: [f32; 2],
+    pub base: f32,
+    pub pts: Vec<[f32; 3]>,
+    pub tris: Vec<[u32; 3]>,
+}
+
+/// One decoded square.
+pub struct Square {
+    pub south: f64,
+    pub west: f64,
+    pub dlat: f64,
+    pub dlon: f64,
+    pub lat0: f64,
+    pub lon0: f64,
+    /// Which cities the models came from ("渋谷区 2025"); the full credit is in Credits.
+    #[allow(dead_code)]
+    pub cities: Vec<String>,
+    grid: usize,
+    bits: Vec<u8>,
+    pub blds: Vec<Bld>,
+}
+
+struct Rd<'a> {
+    b: &'a [u8],
+    at: usize,
+}
+
+impl Rd<'_> {
+    fn take(&mut self, n: usize) -> Option<&[u8]> {
+        let s = self.b.get(self.at..self.at.checked_add(n)?)?;
+        self.at += n;
+        Some(s)
+    }
+    fn f64(&mut self) -> Option<f64> {
+        Some(f64::from_le_bytes(self.take(8)?.try_into().ok()?))
+    }
+    fn f32(&mut self) -> Option<f32> {
+        Some(f32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take(2)?.try_into().ok()?))
+    }
+}
+
+/// Reads a "GCM1" square. Anything malformed gives None.
+pub fn decode(b: &[u8]) -> Option<Square> {
+    let mut r = Rd { b, at: 0 };
+    if r.take(4)? != b"GCM1" {
+        return None;
+    }
+    let (south, west, dlat, dlon, lat0, lon0) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+    let jl = r.u32()? as usize;
+    let json: serde_json::Value = serde_json::from_slice(r.take(jl)?).ok()?;
+    let cities = json
+        .get("cities")
+        .and_then(|c| c.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|c| {
+                    let name: String = c.get("name").and_then(|n| n.as_str()).unwrap_or("").chars().take(40).collect();
+                    let year = c.get("year").and_then(|y| y.as_i64()).unwrap_or(0);
+                    if year > 0 {
+                        format!("{name} {year}")
+                    } else {
+                        name
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let grid = r.u16()? as usize;
+    let bits = r.take((grid * grid).div_ceil(8))?.to_vec();
+    let n = r.u32()? as usize;
+    let mut blds = Vec::with_capacity(n.min(100_000));
+    for _ in 0..n {
+        let (cx, cy, base) = (r.f32()?, r.f32()?, r.f32()?);
+        let (np, nt) = (r.u32()? as usize, r.u32()? as usize);
+        if np > 1_000_000 || nt > 2_000_000 {
+            return None;
+        }
+        let mut pts = Vec::with_capacity(np);
+        for _ in 0..np {
+            pts.push([r.f32()?, r.f32()?, r.f32()?]);
+        }
+        let mut tris = Vec::with_capacity(nt);
+        for _ in 0..nt {
+            let t = [r.u32()?, r.u32()?, r.u32()?];
+            if t.iter().any(|&i| i as usize >= np) {
+                return None;
+            }
+            tris.push(t);
+        }
+        blds.push(Bld { centre: [cx, cy], base, pts, tris });
+    }
+    Some(Square { south, west, dlat, dlon, lat0, lon0, cities, grid, bits, blds })
+}
+
+impl Square {
+    pub fn frame(&self) -> Frame {
+        Frame::at(self.lat0, self.lon0)
+    }
+
+    /// True when a model building covers this spot (so the map's own building there goes).
+    pub fn covers(&self, lat: f64, lon: f64) -> bool {
+        if self.grid == 0 {
+            return false;
+        }
+        let fy = (lat - self.south) / self.dlat;
+        let fx = (lon - self.west) / self.dlon;
+        if !(0.0..1.0).contains(&fx) || !(0.0..1.0).contains(&fy) {
+            return false;
+        }
+        let (gx, gy) = ((fx * self.grid as f64) as usize, (fy * self.grid as f64) as usize);
+        let k = gy * self.grid + gx;
+        self.bits.get(k / 8).is_some_and(|b| b & (1 << (k % 8)) != 0)
+    }
+
+    /// Spot of a frame point (metres east and north of the square's middle).
+    pub fn lat_lon(&self, east: f64, north: f64) -> (f64, f64) {
+        let lat = self.lat0 + north / 111_195.0;
+        let lon = self.lon0 + east / (111_195.0 * self.lat0.to_radians().cos());
+        (lat, lon)
+    }
+
+    /// Vertices in the building format (flat shaded): each building stands on
+    /// the ground height that `ground(lat, lon, its own base height)` gives at its middle.
+    pub fn vertices(&self, mut ground: impl FnMut(f64, f64, f32) -> f64) -> Vec<f32> {
+        let tri_count: usize = self.blds.iter().map(|b| b.tris.len()).sum();
+        let mut out = Vec::with_capacity(tri_count * 3 * BUILDING_STRIDE);
+        for b in &self.blds {
+            let (lat, lon) = self.lat_lon(b.centre[0] as f64, b.centre[1] as f64);
+            let g = ground(lat, lon, b.base) as f32;
+            for t in &b.tris {
+                let p = t.map(|i| b.pts[i as usize]);
+                let u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
+                let v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+                let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                if len < 1e-6 {
+                    continue;
+                }
+                let n = [n[0] / len, n[1] / len, n[2] / len];
+                // Walls carry metres along and up, for the window pattern; roofs carry -1.
+                let wall = n[2].abs() < 0.6;
+                let along = [-n[1], n[0]];
+                let hl = (along[0] * along[0] + along[1] * along[1]).sqrt().max(1e-6);
+                for q in p {
+                    let (a, h) = if wall { ((q[0] * along[0] + q[1] * along[1]) / hl, q[2]) } else { (0.0, -1.0) };
+                    out.extend_from_slice(&[q[0], q[1], q[2] + g, n[0], n[1], n[2], a, h]);
+                }
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tile_fractions_match_the_tile_maths() {
+        let (fx, fy) = tile_frac(35.6580, 139.7016, 14);
+        assert_eq!(crate::cam3::tile_of(35.6580, 139.7016, 14), (fx.floor() as u32, fy.floor() as u32));
+    }
+
+    #[test]
+    fn mesh_codes_match_the_catalog() {
+        assert_eq!(mesh_code(35.6580, 139.7016).as_deref(), Some("53393586"));
+        assert_eq!(mesh_code(34.7025, 135.4959).as_deref(), Some("52350349"));
+        assert!(mesh_code(51.5, -0.12).is_none());
+        let near = squares_near(35.6580, 139.7016, 600.0);
+        assert_eq!(near[0], "53393586", "the square under the spot comes first");
+        assert!(near.len() >= 2 && near.len() <= 9, "{near:?}");
+        assert!(near.contains(&"53393596".to_string()), "the square to the north is within 600 m: {near:?}");
+    }
+
+    fn sample() -> Vec<u8> {
+        let (s, w, dh, dw) = mesh_box("53393586").unwrap();
+        let mut b = Vec::new();
+        b.extend_from_slice(b"GCM1");
+        for f in [s, w, dh, dw, s + dh / 2.0, w + dw / 2.0] {
+            b.extend_from_slice(&f.to_le_bytes());
+        }
+        let json = r#"{"cities":[{"code":"13113","name":"渋谷区","year":2025}]}"#;
+        b.extend_from_slice(&(json.len() as u32).to_le_bytes());
+        b.extend_from_slice(json.as_bytes());
+        let g = 4u16;
+        b.extend_from_slice(&g.to_le_bytes());
+        // Only the south-west cell is covered.
+        b.extend_from_slice(&[1, 0]);
+        b.extend_from_slice(&1u32.to_le_bytes());
+        for f in [0f32, 0.0, 20.0] {
+            b.extend_from_slice(&f.to_le_bytes());
+        }
+        b.extend_from_slice(&4u32.to_le_bytes());
+        b.extend_from_slice(&2u32.to_le_bytes());
+        // A 10 m wall facing south, from 0 to 30 m up.
+        for p in [[0f32, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 0.0, 30.0], [0.0, 0.0, 30.0]] {
+            for f in p {
+                b.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        for t in [[0u32, 1, 2], [0, 2, 3]] {
+            for i in t {
+                b.extend_from_slice(&i.to_le_bytes());
+            }
+        }
+        b
+    }
+
+    #[test]
+    fn squares_decode_cover_and_stand_on_the_ground() {
+        let b = sample();
+        let sq = decode(&b).unwrap();
+        assert_eq!(sq.cities, vec!["渋谷区 2025".to_string()]);
+        assert!(sq.covers(sq.south + 0.0001, sq.west + 0.0001));
+        assert!(!sq.covers(sq.south + sq.dlat * 0.9, sq.west + sq.dlon * 0.9));
+        assert!(!sq.covers(sq.south - 0.001, sq.west));
+        let v = sq.vertices(|_, _, _| 12.0);
+        assert_eq!(v.len(), 2 * 3 * BUILDING_STRIDE);
+        // Standing on 12 m of ground; the wall faces south and counts metres up.
+        assert_eq!(v[2], 12.0);
+        assert!(v[4] < -0.99, "{:?}", &v[..8]);
+        assert_eq!(v[7], 0.0);
+        assert_eq!(v[2 * BUILDING_STRIDE + 7], 30.0);
+        assert!(v.iter().all(|f| f.is_finite()));
+        // Cut short or broken files give nothing.
+        assert!(decode(&b[..b.len() - 3]).is_none());
+        let mut bad = b.clone();
+        let n = bad.len();
+        bad[n - 4] = 9;
+        assert!(decode(&bad).is_none(), "a triangle pointing past the points is refused");
+        assert!(decode(b"GCM0").is_none());
+    }
+}

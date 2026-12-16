@@ -113,9 +113,26 @@ pub fn ground(z: u32, x: u32, y: u32, heights: Option<&[f32]>) -> (Frame, Vec<f3
 
 /// Wall and roof triangles for the buildings in a tile's "building" layer.
 /// Heights come from OpenMapTiles' render_height and render_min_height.
+#[cfg(test)]
 pub fn buildings(layers: &[Layer], z: u32, x: u32, y: u32, f: &Frame, heights: Option<&[f32]>) -> Vec<f32> {
+    buildings_with_spans(layers, z, x, y, f, heights).0
+}
+
+/// Where one map building sits (its middle) and which floats of the vertex list are its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    pub lat: f64,
+    pub lon: f64,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// The building vertices and, for each building, its place in them, so buildings
+/// that an open city model replaces can be taken out later.
+pub fn buildings_with_spans(layers: &[Layer], z: u32, x: u32, y: u32, f: &Frame, heights: Option<&[f32]>) -> (Vec<f32>, Vec<Span>) {
     let mut out = Vec::new();
-    let Some(layer) = layers.iter().find(|l| l.name == "building") else { return out };
+    let mut spans = Vec::new();
+    let Some(layer) = layers.iter().find(|l| l.name == "building") else { return (out, spans) };
     let ext = layer.extent.max(1.0);
     for ft in &layer.features {
         if ft.kind != 3 || ft.props.get("hide_3d") == Some(&mvt::Val::B(true)) {
@@ -125,13 +142,20 @@ pub fn buildings(layers: &[Layer], z: u32, x: u32, y: u32, f: &Frame, heights: O
         let min_h = ft.get_num("render_min_height").unwrap_or(0.0).clamp(0.0, top_h - 1.0);
         for poly in mvt::polygons(&ft.parts) {
             let outer = &poly[0];
+            // The middle of the corners, not counting a closing corner that repeats the first.
+            let ring = match (outer.first(), outer.last()) {
+                (Some(a), Some(b)) if outer.len() > 1 && a == b => &outer[..outer.len() - 1],
+                _ => &outer[..],
+            };
             let (mut cx, mut cy) = (0.0, 0.0);
-            for p in outer {
+            for p in ring {
                 cx += p.0;
                 cy += p.1;
             }
-            let k = outer.len().max(1) as f64;
+            let k = ring.len().max(1) as f64;
             let ground = heights.map(|h| height_at(h, cx / k / ext, cy / k / ext)).unwrap_or(0.0);
+            let start = out.len();
+            let (mlat, mlon) = tile_point(z, x, y, cx / k / ext, cy / k / ext);
             let (b, t) = (ground + min_h, ground + top_h);
             let to = |p: &(f64, f64), h: f64| local(f, z, x, y, p.0 / ext, p.1 / ext, h);
             for (ri, ring) in poly.iter().enumerate() {
@@ -174,9 +198,27 @@ pub fn buildings(layers: &[Layer], z: u32, x: u32, y: u32, f: &Frame, heights: O
                     out.extend_from_slice(&[p[0] as f32, p[1] as f32, p[2] as f32, 0.0, 0.0, 1.0, 0.0, -1.0]);
                 }
             }
+            if out.len() > start {
+                spans.push(Span { lat: mlat, lon: mlon, start, end: out.len() });
+            }
         }
     }
-    out
+    (out, spans)
+}
+
+/// The vertex list without the buildings that `gone` picks.
+pub fn without(v: &[f32], spans: &[Span], gone: impl Fn(&Span) -> bool) -> (Vec<f32>, Vec<Span>) {
+    let mut out = Vec::with_capacity(v.len());
+    let mut kept = Vec::new();
+    for s in spans {
+        if gone(s) || s.end > v.len() {
+            continue;
+        }
+        let start = out.len();
+        out.extend_from_slice(&v[s.start..s.end]);
+        kept.push(Span { start, end: out.len(), ..*s });
+    }
+    (out, kept)
 }
 
 #[cfg(test)]
@@ -245,5 +287,30 @@ mod tests {
         hid.props.insert("hide_3d".into(), Val::B(true));
         hid.parts = vec![vec![(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 0.0)]];
         assert!(buildings(&[Layer { name: "building".into(), extent: 4096.0, features: vec![hid] }], z, x, y, &f, None).is_empty());
+    }
+
+    #[test]
+    fn each_building_knows_its_place_and_can_be_taken_out() {
+        let square = |x0: f64| {
+            let mut ft = Feature { kind: 3, ..Default::default() };
+            ft.props.insert("render_height".into(), Val::N(12.0));
+            ft.parts = vec![vec![(x0, 1000.0), (x0 + 100.0, 1000.0), (x0 + 100.0, 1100.0), (x0, 1100.0), (x0, 1000.0)]];
+            ft
+        };
+        let layer = Layer { name: "building".into(), extent: 4096.0, features: vec![square(1000.0), square(3000.0)] };
+        let (z, x, y) = (14, 4823, 6160);
+        let f = tile_frame(z, x, y);
+        let (v, spans) = buildings_with_spans(&[layer], z, x, y, &f, None);
+        assert_eq!(spans.len(), 2);
+        assert_eq!(spans[0].start, 0);
+        assert_eq!(spans[1].end, v.len());
+        assert!(spans[1].lon > spans[0].lon, "the second building is further east");
+        let (lat, lon) = tile_point(z, x, y, 1050.0 / 4096.0, 1050.0 / 4096.0);
+        assert!((spans[0].lat - lat).abs() < 1e-9 && (spans[0].lon - lon).abs() < 1e-9);
+        let east = spans[1].lon;
+        let (left, kept) = without(&v, &spans, |s| s.lon >= east);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(left.len(), spans[0].end);
+        assert_eq!(&left[..], &v[..spans[0].end]);
     }
 }
