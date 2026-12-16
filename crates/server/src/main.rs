@@ -607,6 +607,9 @@ async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Respo
 async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, String, String, String)>) -> Response {
     let Some(k) = tiles::Kind::parse(&kind) else { return StatusCode::NOT_FOUND.into_response() };
     let Some((z, x, y)) = tiles::parse_zxy(k, &z, &x, &y) else { return StatusCode::NOT_FOUND.into_response() };
+    if !app.tiles.has(k, z, x, y) {
+        app.tiles.warm(k, z, x, y);
+    }
     match app.tiles.get(k, z, x, y).await {
         Ok(b) => {
             let mut res = Response::new(Body::from(b));
