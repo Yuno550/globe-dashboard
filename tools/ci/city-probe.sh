@@ -11,7 +11,8 @@ for pt in "139.7016,35.6580" "135.4959,34.7025" "139.6380,35.4437"; do
   python3 - <<'PY'
 import json
 d = json.load(open('/tmp/city/cat.json'))
-items = d if isinstance(d, list) else [d]
+print(json.dumps(d, ensure_ascii=False)[:600])
+items = d.get('cities', []) if isinstance(d, dict) else d
 for c in items[:3]:
     print({k: c.get(k) for k in ('cityCode', 'cityName', 'year', 'spec')})
     for f in (c.get('files') or {}).get('bldg', [])[:4]:
@@ -19,8 +20,10 @@ for c in items[:3]:
 PY
 done
 echo "=====MESH QUERY"
-curl -sS -m 60 -A "$UA" "$API/m:53393586?types=bldg" | head -c 1500; echo
-URL=$(python3 -c "import json;d=json.load(open('/tmp/city/cat.json'));d=d if isinstance(d,list) else [d];print(d[0]['files']['bldg'][0]['url'])")
+curl -sS -m 60 -A "$UA" -o /tmp/city/cat.json "$API/m:53393586?types=bldg"; head -c 1500 /tmp/city/cat.json; echo
+echo "=====RECT QUERY"
+curl -sS -m 60 -A "$UA" "$API/r:139.69,35.65,139.71,35.67?types=bldg" | python3 -c "import json,sys;d=json.load(sys.stdin);print([(c['cityCode'],c['year'],[f['code'] for f in c.get('files',{}).get('bldg',[])]) for c in d.get('cities',[])])"
+URL=$(python3 -c "import json;d=json.load(open('/tmp/city/cat.json'));print(d['cities'][0]['files']['bldg'][0]['url'])")
 echo "=====FILE $URL"
 start=$(date +%s)
 curl -sS -m 300 -A "$UA" -H 'Accept-Encoding: gzip' -D /tmp/city/h.txt -o /tmp/city/b.gml --compressed "$URL" -w 'status %{http_code} bytes %{size_download} type %{content_type}\n'
