@@ -331,7 +331,7 @@ pub struct Ground {
 const COMMON: &[&str] = &["u_mode", "u_time"];
 const MAX_LOADING: usize = 8;
 const KEEP_TILES: usize = 160;
-const KEEP_SQUARES: usize = 16;
+const KEEP_SQUARES: usize = 12;
 /// Ground height (metres) the camera must be under before real building shapes load.
 const SQUARES_BELOW: f64 = 2600.0;
 
@@ -528,7 +528,7 @@ impl Ground {
             return;
         }
         let now = js_sys::Date::now();
-        let radius = (h * 1.2).clamp(700.0, 2200.0);
+        let radius = (h * 1.2).clamp(700.0, 1600.0);
         for code in city::squares_near(cam.lat, cam.lon, radius) {
             if self.sq_loading.borrow().len() >= 2 {
                 break;

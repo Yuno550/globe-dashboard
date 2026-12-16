@@ -11,7 +11,7 @@
 //! The page asks /city/<mesh code>; the answer is a "GCM1" mesh or 204 when no
 //! open model covers that square.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -596,7 +596,8 @@ pub fn shape(b: &Building, lat0: f64, lon0: f64) -> Option<Shape> {
             .collect();
         let n = newell(&rings[0]);
         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-        if len < 1e-6 {
+        // Newell's vector is twice the face's area: slivers under 0.05 m² aren't worth drawing.
+        if len < 0.1 {
             continue;
         }
         let n = [n[0] / len, n[1] / len, n[2] / len];
@@ -673,7 +674,34 @@ pub fn shape(b: &Building, lat0: f64, lon0: f64) -> Option<Shape> {
             }
         }
     }
+    let (pts, tris) = weld(&pts, &tris);
+    if tris.is_empty() {
+        return None;
+    }
     Some(Shape { base, centre: c, pts, tris })
+}
+
+/// One copy of each corner (to the millimetre), shared by every face that uses it,
+/// and no triangles left with two corners in the same place.
+fn weld(pts: &[[f32; 3]], tris: &[[u32; 3]]) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    let mut seen: HashMap<[i32; 3], u32> = HashMap::new();
+    let mut out: Vec<[f32; 3]> = Vec::new();
+    let map: Vec<u32> = pts
+        .iter()
+        .map(|p| {
+            let key = [(p[0] * 1000.0).round() as i32, (p[1] * 1000.0).round() as i32, (p[2] * 1000.0).round() as i32];
+            *seen.entry(key).or_insert_with(|| {
+                out.push(*p);
+                out.len() as u32 - 1
+            })
+        })
+        .collect();
+    let tris = tris
+        .iter()
+        .map(|t| [map[t[0] as usize], map[t[1] as usize], map[t[2] as usize]])
+        .filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
+        .collect();
+    (out, tris)
 }
 
 /// The square as a "GCM1" mesh, little-endian:
@@ -685,7 +713,15 @@ pub fn shape(b: &Building, lat0: f64, lon0: f64) -> Option<Shape> {
 pub fn encode(code: &str, buildings: &[Building], cities: &[CityInfo]) -> Option<Vec<u8>> {
     let (s, w, dh, dw) = mesh_box(code)?;
     let (lat0, lon0) = (s + dh / 2.0, w + dw / 2.0);
-    let shapes: Vec<Shape> = buildings.iter().filter_map(|b| shape(b, lat0, lon0)).collect();
+    // Next to a city line both cities' files can carry the same building: keep it once.
+    let mut placed: HashSet<[i64; 3]> = HashSet::new();
+    let shapes: Vec<Shape> = buildings
+        .iter()
+        .filter_map(|b| shape(b, lat0, lon0))
+        .filter(|sh| {
+            placed.insert([(sh.centre[0] * 2.0).round() as i64, (sh.centre[1] * 2.0).round() as i64, (sh.base * 2.0).round() as i64])
+        })
+        .collect();
     if shapes.is_empty() {
         return None;
     }
@@ -881,5 +917,20 @@ mod tests {
         let k = (g / 2) * g + g / 2 + 2;
         assert!(bits[k / 8] & (1 << (k % 8)) != 0, "the cell just north-east of the middle is covered");
         assert!(encode("53393586", &[], &[]).is_none());
+        // The same building in two cities' files is kept once.
+        let twice = parse(&format!("{big}{big}"));
+        assert_eq!(twice.len(), 2);
+        let out2 = encode("53393586", &twice, &[]).unwrap();
+        let jl2 = u32::from_le_bytes(out2[52..56].try_into().unwrap()) as usize;
+        let at = 58 + jl2 + (g * g).div_ceil(8);
+        assert_eq!(u32::from_le_bytes(out2[at..at + 4].try_into().unwrap()), 1);
+    }
+
+    #[test]
+    fn corners_are_shared_and_flat_triangles_go() {
+        let pts = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0004], [1.0, 0.0, 0.0]];
+        let (p, t) = weld(&pts, &[[0, 1, 2], [3, 4, 5], [0, 1, 4]]);
+        assert_eq!(p.len(), 3);
+        assert_eq!(t, vec![[0, 1, 2], [2, 0, 1]]);
     }
 }
