@@ -850,7 +850,7 @@ mod tests {
 
     #[test]
     fn resamples_48k_to_16k() {
-        let x: Vec<f32> = (0..48_000).map(|i| (i as f32 / 48_000.0)).collect();
+        let x: Vec<f32> = (0..48_000).map(|i| i as f32 / 48_000.0).collect();
         let y = to_16k(&x, 48_000.0);
         assert_eq!(y.len(), 16_000);
         assert!((y[8000] - 0.5).abs() < 0.001);

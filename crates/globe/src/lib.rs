@@ -714,6 +714,7 @@ impl App {
             lat,
             lon,
             links: vec![],
+            image: String::new(),
             cams: self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d),
             station: false,
         }
@@ -766,6 +767,7 @@ impl App {
             lat,
             lon,
             links: vec![],
+            image: String::new(),
             cams: false,
             station: false,
         }
@@ -950,6 +952,7 @@ impl App {
             lat,
             lon,
             links: vec![],
+            image: String::new(),
             cams: false,
             station: models::for_station(&s.name).is_some() && self.ground.is_some(),
         };
