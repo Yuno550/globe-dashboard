@@ -284,6 +284,17 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   `globe-dashboard-windows-full-installer`. The smoke test checks the update routes
   (off while playing a recording, nothing installs without the page asking).
 
+- Performance (round 3, `tools/perf/`): jobs `perf-linux` and `perf-windows` run the
+  server live with the default feeds and with every opt-in feed, then play a recording
+  back, sampling RAM (working set / RSS, peak, private), CPU, threads, handles and the
+  disk cache; then headless Chrome measures the page at the start view, over busy Europe
+  and in the 3D close-up of New York (JS heap, wasm memory, an estimate of WebGL
+  texture and buffer memory, frame time, process memory). The full-build jobs add the
+  speech, read-aloud and Ask models: RAM with each loaded and after they are let go.
+  Each job prints a table, warns (never fails) on large numbers and uploads perf.json.
+  Run by hand: `python3 tools/perf/server_perf.py --exe <program> --name x --out perf-out`,
+  `node tools/perf/page_perf.mjs <url> perf-out`, `python3 tools/perf/report.py perf-out`.
+
 ## Installer, updates and releases (round 2)
 
 - Installer: `tools/release/` (Inno Setup, per user, no admin; Start menu, icon,

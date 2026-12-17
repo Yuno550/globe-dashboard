@@ -109,6 +109,8 @@ pub struct Config {
     /// program (for working on the page). Empty means the built-in copies.
     pub web_dir: Option<PathBuf>,
     pub data_dir: PathBuf,
+    /// Seconds a local model (voice, read aloud, Ask) may sit unused before it is let go (MODEL_IDLE_S; 0 = keep).
+    pub model_idle_s: u64,
 }
 
 /// The shortest DASH_TOKEN accepted.
@@ -320,6 +322,7 @@ impl Config {
             auto_update: flag("AUTO_UPDATE", true),
             web_dir: Some(get("WEB_DIR", "")).filter(|d| !d.is_empty()).map(PathBuf::from),
             data_dir: app_dir().join("data"),
+            model_idle_s: num("MODEL_IDLE_S", 600.0).max(0.0) as u64,
         }
     }
 

@@ -44,6 +44,7 @@ pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, St
         });
     }
     let mut slot = crate::util::lock_fresh(&LOADED);
+    crate::idle::used(crate::idle::Model::Voice);
     if slot.as_ref().map(|(i, _)| i != &id).unwrap_or(true) {
         *slot = None;
         *slot = Some((id.clone(), load(data, &id)?));

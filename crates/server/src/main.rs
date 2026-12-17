@@ -15,6 +15,7 @@ mod embed;
 mod gibs;
 mod history;
 mod http;
+mod idle;
 #[cfg(feature = "kokoro")]
 mod kokoro;
 mod local;
@@ -155,6 +156,8 @@ async fn main() {
     // Once-a-day update check against GitHub Releases (update.rs); off with AUTO_UPDATE=false.
     let updater = update::Updater::new(&cfg.data_dir, cfg.auto_update, app.play.is_some(), cfg.is_local());
     tokio::spawn(update::run(updater.clone()));
+    // Local models (voice, read aloud, Ask) are let go after a while unused (idle.rs).
+    tokio::spawn(idle::run(cfg.model_idle_s));
 
     let router = Router::new()
         .route("/api/globe", get(globe))
@@ -285,6 +288,32 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data
 }
 
+/// Every feed's status row, as in the globe data, without building the rest of
+/// it (pins, planes, satellite tracks, dossiers): Feed Health and the start-up
+/// check ask for this, and the whole build costs far more than they need.
+fn feed_statuses(app: &App) -> (std::collections::BTreeMap<String, globe_core::model::SourceStatus>, f64) {
+    if let Some(r) = &app.play {
+        return (r.data.sources.clone(), r.recorded_at);
+    }
+    let mut out: std::collections::BTreeMap<String, globe_core::model::SourceStatus> = app
+        .store
+        .read(|slots| {
+            let empty = state::Slot::default();
+            ALL.iter().map(|id| (id.key().to_string(), build::status(*id, slots.get(id).unwrap_or(&empty)))).collect()
+        })
+        .unwrap_or_default();
+    out.insert("imagery".into(), gibs::status(&app.cfg));
+    out.insert("clouds".into(), gibs::cloud_status(&app.cfg));
+    if app.tiles.on {
+        out.insert("city3d".into(), app.tiles.status());
+        out.insert("citymodels".into(), app.city.status());
+        for (k, st) in app.city.open_statuses() {
+            out.insert(k.into(), st);
+        }
+    }
+    (out, 0.0)
+}
+
 /// RECORD_TO: saves the live data once the feeds have loaded, then every 10 minutes.
 async fn record_loop(app: Arc<App>, path: std::path::PathBuf) {
     // Feeds that load only while someone is looking (ships, lightning) load for a recording too.
@@ -293,7 +322,7 @@ async fn record_loop(app: Arc<App>, path: std::path::PathBuf) {
     // Feeds still loading get up to five more minutes.
     for _ in 0..60 {
         util::seen_viewer();
-        if !globe_data(&app).sources.values().any(|s| s.status == "loading") {
+        if !feed_statuses(&app).0.values().any(|s| s.status == "loading") {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
@@ -357,6 +386,10 @@ async fn history_loop(app: Arc<App>, path: std::path::PathBuf) {
         if let Some(b) = base {
             history::save(&path.with_file_name("baselines.json"), &b).await;
         }
+        // Not held through the wait; and the freed pages of this pass and the
+        // feeds' last fetches go back to the system (util::trim_memory).
+        drop(d);
+        util::trim_memory();
         tokio::time::sleep(std::time::Duration::from_millis(history::EVERY_MS)).await;
     }
 }
@@ -397,10 +430,9 @@ async fn export(State(app): State<Arc<App>>) -> Response {
 
 /// Every feed's health: status, age, latency, address in use, license, breaker.
 async fn health(State(app): State<Arc<App>>) -> Response {
-    let d = globe_data(&app);
+    let (sources, recorded_at) = feed_statuses(&app);
     let now = util::now_ms();
-    let feeds: Vec<serde_json::Value> = d
-        .sources
+    let feeds: Vec<serde_json::Value> = sources
         .iter()
         .map(|(k, s)| {
             serde_json::json!({
@@ -412,12 +444,12 @@ async fn health(State(app): State<Arc<App>>) -> Response {
             })
         })
         .collect();
-    let ok = d.sources.values().filter(|s| s.status == "ok").count();
+    let ok = sources.values().filter(|s| s.status == "ok").count();
     let body = serde_json::json!({
         "ok": true,
         "version": env!("CARGO_PKG_VERSION"),
         // When the data being played back was recorded; 0 when it is live.
-        "recorded_at": d.recorded_at,
+        "recorded_at": recorded_at,
         "page_built_in": embed::has_page() && app.cfg.web_dir.is_none(),
         "uptime_s": ((now - app.started) / 1000.0).round(),
         "feeds_ok": ok,
@@ -544,6 +576,7 @@ async fn model_delete(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::K
     ask::unload();
     #[cfg(feature = "kokoro")]
     kokoro::unload();
+    util::trim_memory();
     match models::delete(&app.cfg.data_dir, m) {
         Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
         Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),

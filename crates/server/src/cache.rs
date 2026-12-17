@@ -15,10 +15,23 @@ pub fn load(dir: &Path, id: Id) -> Option<Slot> {
     (slot.updated_at > 0.0).then_some(slot)
 }
 
-/// Writes to a temporary file first, so a crash never leaves half a file.
+/// Saves one slot (the tests' way in; the program uses `bytes` and `save_bytes`).
+#[cfg(test)]
 pub async fn save(dir: &Path, id: Id, slot: &Slot) {
-    let path = file(dir, id);
     let Ok(text) = serde_json::to_vec(slot) else { return };
+    save_bytes(dir, id, text).await;
+}
+
+/// The slot as it goes to disk: made under the store's read lock, so the
+/// feed's data (thousands of cameras, planes or buses) isn't copied first.
+pub fn bytes(slot: &Slot) -> Option<Vec<u8>> {
+    serde_json::to_vec(slot).ok()
+}
+
+/// Writes one feed's saved slot (from `bytes`). Writes to a temporary file
+/// first, so a crash never leaves half a file.
+pub async fn save_bytes(dir: &Path, id: Id, text: Vec<u8>) {
+    let path = file(dir, id);
     if let Some(d) = path.parent() {
         let _ = tokio::fs::create_dir_all(d).await;
     }

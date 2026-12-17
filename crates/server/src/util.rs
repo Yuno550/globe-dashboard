@@ -102,6 +102,25 @@ pub fn https_only(url: &str) -> String {
     }
 }
 
+/// Hands freed memory back to the system. The C library on Linux (glibc) keeps
+/// freed heap pages for reuse, so after a large one-off (a local model, a big
+/// city tile, a feed with thousands of items) the program would stay that size;
+/// this gives the free pages back. On Windows and macOS the system heap returns
+/// large blocks by itself, so there it does nothing.
+pub fn trim_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: malloc_trim only releases memory the allocator already holds as free;
+        // glibc allows it at any time, from any thread.
+        unsafe {
+            malloc_trim(0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

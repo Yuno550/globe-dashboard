@@ -267,6 +267,7 @@ fn run(l: &mut Loaded, ids: &[i64]) -> Result<Vec<f32>, String> {
 pub fn speak(data: &Path, text: &str) -> Result<Vec<u8>, String> {
     espeak_ready(data)?;
     let mut slot = crate::util::lock_fresh(&LOADED);
+    crate::idle::used(crate::idle::Model::Speak);
     if slot.is_none() {
         *slot = Some(load(data)?);
     }
