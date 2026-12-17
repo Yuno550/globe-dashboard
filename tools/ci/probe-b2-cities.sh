@@ -66,6 +66,21 @@ SF='https://data.sf.gov/resource/ynuv-fyni.geojson?$select=shape,sf16_bldgid,gnd
 socrata "San Francisco (Financial District square)" "$SF" hgt_median_m gnd_min_m
 meta "SF" "https://data.sf.gov/api/views/ynuv-fyni.json"
 
+# Candidate, not in the app yet (its API answer couldn't be read from the builder's sandbox):
+# City of Melbourne "2023 Building Footprints" (CC BY 4.0), Opendatasoft Explore API, one CBD box.
+# Informational only: never fails the probe.
+MEL='https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints/exports/geojson?where=in_bbox(geo_shape,-37.8200,144.9550,-37.8100,144.9700)&select=structure_id,footprint_type,footprint_min_elevation,footprint_max_elevation,geo_shape'
+curl -sS -m 120 -A "$UA" -o "$D/mel.json" -w "Melbourne candidate: status %{http_code} bytes %{size_download} type %{content_type}\n" "$MEL" || true
+python3 - "$D/mel.json" <<'PY' || true
+import json, sys
+try:
+    v = json.load(open(sys.argv[1]))
+except Exception as e:
+    print('  not JSON:', e); sys.exit(0)
+f = v.get('features') or []
+print(f'  {len(f)} features; first properties:', json.dumps((f[0].get('properties') if f else v))[:300])
+PY
+
 rm -rf "$D"
 if [ "$fail" -ne 0 ]; then
   echo "probe-b2-cities: FAILED"
