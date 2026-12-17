@@ -196,11 +196,14 @@ uniform mat4 u_mv;
 uniform mat4 u_model;
 out vec3 v_n;
 out vec3 v_c;
+out vec3 v_vp;
 out float v_dist;
 void main() {
-  v_n = mat3(u_model) * a_n;
+  // Normals and position in eye space, for shine and the rim light.
+  v_n = mat3(u_mv) * a_n;
   v_c = a_c;
-  v_dist = length((u_mv * vec4(a_pos, 1.0)).xyz);
+  v_vp = (u_mv * vec4(a_pos, 1.0)).xyz;
+  v_dist = length(v_vp);
   gl_Position = u_mvp * vec4(a_pos, 1.0);
 }
 "#;
@@ -208,19 +211,62 @@ void main() {
 const MDL_FRAG: &str = r#"
 in vec3 v_n;
 in vec3 v_c;
+in vec3 v_vp;
 in float v_dist;
-uniform vec3 u_sunl;
+uniform vec3 u_sunv;
+uniform vec3 u_upv;
 uniform float u_day;
 uniform vec3 u_fog;
 uniform float u_fogd;
 uniform vec3 u_glow;
+uniform float u_fx;
 out vec4 o;
 void main() {
   vec3 n = normalize(v_n);
-  float lit = 0.4 + 0.65 * abs(dot(n, u_sunl));
-  vec3 col = v_c * mix(0.22, lit, u_day) + u_glow * (1.0 - u_day) * 0.35;
+  vec3 vd = normalize(-v_vp);
+  // The models are two-sided: light the face that looks at us.
+  if (dot(n, vd) < 0.0) n = -n;
+  float ndl = max(dot(n, u_sunv), 0.0);
+  // Sky light from above, a little bounce from the ground below.
+  float hemi = 0.5 + 0.5 * dot(n, u_upv);
+  vec3 amb = mix(vec3(0.17, 0.16, 0.15), vec3(0.42, 0.5, 0.62), hemi);
+  vec3 dayc = v_c * (amb * 0.8 + vec3(1.0, 0.96, 0.88) * ndl * 0.9);
+  vec3 hv = normalize(u_sunv + vd);
+  dayc += vec3(1.0, 0.96, 0.9) * pow(max(dot(n, hv), 0.0), 40.0) * 0.35 * u_fx * step(0.001, ndl);
+  vec3 nightc = v_c * mix(0.05, 0.15, hemi);
+  vec3 col = mix(nightc, dayc, u_day);
+  float rim = pow(1.0 - max(dot(n, vd), 0.0), 3.0);
+  // The picked vehicle glows at its edges; others get a faint sky rim.
+  col += u_glow * (0.22 + rim * 1.4);
+  col += vec3(0.35, 0.5, 0.7) * rim * 0.1 * u_fx * u_day;
   col = mix(col, u_fog, 1.0 - exp(-v_dist / u_fogd));
   o = vec4(grade(col, gl_FragCoord.xy), 1.0);
+}
+"#;
+
+/// Navigation lights on aircraft: points in eye space with a colour and a size.
+const LIGHT_VERT: &str = r#"#version 300 es
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec4 a_col;
+uniform mat4 u_proj;
+out vec3 v_col;
+void main() {
+  v_col = a_col.rgb;
+  gl_Position = u_proj * vec4(a_pos, 1.0);
+  gl_PointSize = a_col.a;
+}
+"#;
+
+const LIGHT_FRAG: &str = r#"
+in vec3 v_col;
+out vec4 o;
+void main() {
+  vec2 d = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(d, d);
+  if (r2 > 1.0) discard;
+  // A hot core and a soft glow around it.
+  float k = exp(-r2 * 16.0) + exp(-r2 * 3.0) * 0.3;
+  o = vec4(grade(v_col * k, gl_FragCoord.xy), 1.0);
 }
 "#;
 
@@ -275,6 +321,10 @@ struct Tile {
     /// (in Japan, North Rhine-Westphalia and the Netherlands), with where each one is.
     bld_cpu: Vec<f32>,
     spans: Vec<mesh::Span>,
+    /// Ground heights on a GRID x GRID net (north row first), for setting vehicles on the ground.
+    hs: Vec<f32>,
+    /// Painted over a USGS aerial photo (credited on screen while drawn).
+    aerial: bool,
     used: u64,
 }
 
@@ -299,6 +349,8 @@ pub struct Loaded {
     picture: HtmlCanvasElement,
     bld: Vec<f32>,
     spans: Vec<mesh::Span>,
+    hs: Vec<f32>,
+    aerial: bool,
 }
 
 pub struct Ground {
@@ -307,7 +359,13 @@ pub struct Ground {
     tile: Prog,
     bld: Prog,
     mdl: Prog,
-    models: HashMap<&'static str, (Mesh, f32, f32)>,
+    light: Prog,
+    light_vao: WebGlVertexArrayObject,
+    light_buf: WebGlBuffer,
+    /// Largest anisotropic filtering the GPU offers (1 when it has none).
+    aniso: f32,
+    /// Model name, mesh, built length, clearance below the origin, and its bounds.
+    models: HashMap<&'static str, (Mesh, f32, f32, [f32; 3], [f32; 3])>,
     model_inbox: Rc<RefCell<Vec<(&'static str, crate::models::Model)>>>,
     /// Models asked for: when they may be asked for again (never, once on the way).
     model_wanted: HashMap<&'static str, f64>,
@@ -329,6 +387,9 @@ pub struct Ground {
 }
 
 const COMMON: &[&str] = &["u_mode", "u_time"];
+/// EXT_texture_filter_anisotropic's two names.
+const MAX_ANISOTROPY: u32 = 0x84FF;
+const TEXTURE_MAX_ANISOTROPY: u32 = 0x84FE;
 const MAX_LOADING: usize = 8;
 const KEEP_TILES: usize = 160;
 const KEEP_SQUARES: usize = 12;
@@ -364,15 +425,38 @@ impl Ground {
             &gl,
             MDL_VERT,
             &frag(MDL_FRAG),
-            &names(&["u_mvp", "u_mv", "u_model", "u_sunl", "u_day", "u_fog", "u_fogd", "u_glow"]),
+            &names(&["u_mvp", "u_mv", "u_model", "u_sunv", "u_upv", "u_day", "u_fog", "u_fogd", "u_glow", "u_fx"]),
         )?;
+        let light = Prog::new(&gl, LIGHT_VERT, &frag(LIGHT_FRAG), &names(&["u_proj"]))?;
+        let light_vao = gl.create_vertex_array().ok_or("no vertex array")?;
+        let light_buf = gl.create_buffer().ok_or("no buffer")?;
+        gl.bind_vertex_array(Some(&light_vao));
+        gl.bind_buffer(GL::ARRAY_BUFFER, Some(&light_buf));
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_with_i32(0, 3, GL::FLOAT, false, 28, 0);
+        gl.enable_vertex_attrib_array(1);
+        gl.vertex_attrib_pointer_with_i32(1, 4, GL::FLOAT, false, 28, 12);
         let empty = gl.create_vertex_array().ok_or("no vertex array")?;
+        gl.bind_vertex_array(Some(&empty));
+        // Sharper ground when the camera leans over, where the GPU offers it.
+        let aniso = gl
+            .get_extension("EXT_texture_filter_anisotropic")
+            .ok()
+            .flatten()
+            .and_then(|_| gl.get_parameter(MAX_ANISOTROPY).ok())
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0)
+            .max(1.0) as f32;
         Ok(Ground {
             gl,
             sky,
             tile,
             bld,
             mdl,
+            light,
+            light_vao,
+            light_buf,
+            aniso,
             models: HashMap::new(),
             model_inbox: Rc::new(RefCell::new(Vec::new())),
             model_wanted: HashMap::new(),
@@ -463,6 +547,10 @@ impl Ground {
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        if self.aniso > 1.0 {
+            let a = if crate::gl::fx_low() { 2.0 } else { 8.0 };
+            gl.tex_parameterf(GL::TEXTURE_2D, TEXTURE_MAX_ANISOTROPY, self.aniso.min(a));
+        }
         let Some(ground) = self.mesh(&l.gv, Some(&l.gi), &[(0, 3), (1, 2), (2, 3)], mesh::GROUND_STRIDE) else {
             gl.delete_texture(Some(&tex));
             return;
@@ -481,7 +569,7 @@ impl Ground {
         if let Some(old) = self.tiles.remove(&l.key) {
             self.free(old);
         }
-        self.tiles.insert(l.key, Tile { frame: l.frame, ground, tex, bld, bld_cpu, spans, used: self.tick });
+        self.tiles.insert(l.key, Tile { frame: l.frame, ground, tex, bld, bld_cpu, spans, hs: l.hs, aerial: l.aerial, used: self.tick });
     }
 
     /// A city model square arrived: put it on the GPU and take out the map
@@ -515,6 +603,17 @@ impl Ground {
     }
 
     /// The credit line for the city models on screen, if any are.
+    /// Every on-screen credit for the close-up beyond the fixed line: USGS
+    /// aerial photos while any are drawn, then the open city models.
+    pub fn map_credit(&self) -> Option<String> {
+        let aerial = self.tiles.values().any(|t| t.aerial && t.used + 2 >= self.tick);
+        let photo = aerial.then(|| "AERIAL PHOTOS: USDA, USGS THE NATIONAL MAP".to_string());
+        match (photo, self.city_credit()) {
+            (Some(a), Some(b)) => Some(format!("{a} · {b}")),
+            (a, b) => a.or(b),
+        }
+    }
+
     pub fn city_credit(&self) -> Option<String> {
         let mut srcs: Vec<&str> = Vec::new();
         for q in self.squares.values().filter(|q| q.mesh.is_some() && q.used + 2 >= self.tick) {
@@ -581,14 +680,30 @@ impl Ground {
         }
     }
 
+    /// Ground height (metres) at a spot from the finest loaded tile there, if any.
+    pub fn ground_height(&self, lat: f64, lon: f64) -> Option<f64> {
+        for z in (1..=14u32).rev() {
+            let (fx, fy) = city::tile_frac(lat, lon, z);
+            let n = 1u64 << z;
+            let (x, y) = (fx.floor().clamp(0.0, (n - 1) as f64), fy.floor().clamp(0.0, (n - 1) as f64));
+            if let Some(t) = self.tiles.get(&(z, x as u32, y as u32)) {
+                if t.hs.len() == mesh::GRID * mesh::GRID {
+                    return Some(grid_height(&t.hs, fx - x, fy - y));
+                }
+            }
+        }
+        None
+    }
+
     /// Vehicles as 3D models, life size but never smaller than a few pixels,
-    /// so a plane far below still reads as a plane.
+    /// so a plane far below still reads as a plane. Buses, trains and ships
+    /// sit on the ground (or the sea) under them; planes carry navigation lights.
     #[allow(clippy::too_many_arguments)]
     fn draw_models(&mut self, cam: &Cam3, objs: &[Obj], sunl: [f32; 3], dayk: f32, fog: [f32; 3], fogd: f32, mode: i32, time_s: f64) {
         let arrived: Vec<(&'static str, crate::models::Model)> = self.model_inbox.borrow_mut().drain(..).collect();
         for (name, m) in arrived {
             if let Some(mesh) = self.mesh(&m.data, Some(&m.idx), &[(0, 3), (1, 3), (2, 3)], crate::models::STRIDE) {
-                self.models.insert(name, (mesh, m.length(), -m.lo[1]));
+                self.models.insert(name, (mesh, m.length(), -m.lo[1], m.lo, m.hi));
             }
         }
         // A model that failed to load is asked for again after a while.
@@ -599,20 +714,41 @@ impl Ground {
         if objs.is_empty() {
             return;
         }
+        let low = crate::gl::fx_low();
+        let calm = crate::gl::calm_motion();
+        // Sun and up in eye space (the view's rows are the camera's axes).
+        let v = &cam.view;
+        let eye_dir = |d: [f64; 3]| -> [f32; 3] {
+            let r = |i: usize| (v[i] * d[0] + v[4 + i] * d[1] + v[8 + i] * d[2]) as f32;
+            [r(0), r(1), r(2)]
+        };
+        let sunv = eye_dir([sunl[0] as f64, sunl[1] as f64, sunl[2] as f64]);
+        let upv = eye_dir([0.0, 0.0, 1.0]);
         let gl = &self.gl;
         gl.clear(GL::DEPTH_BUFFER_BIT);
         let p = &self.mdl;
         gl.use_program(Some(&p.p));
-        gl.uniform3f(p.at("u_sunl"), sunl[0], sunl[1], sunl[2]);
+        gl.uniform3f(p.at("u_sunv"), sunv[0], sunv[1], sunv[2]);
+        gl.uniform3f(p.at("u_upv"), upv[0], upv[1], upv[2]);
         gl.uniform1f(p.at("u_day"), dayk);
         gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
         gl.uniform1f(p.at("u_fogd"), fogd);
+        gl.uniform1f(p.at("u_fx"), if low { 0.0 } else { 1.0 });
         gl.uniform1i(p.at("u_mode"), mode);
         gl.uniform1f(p.at("u_time"), time_s as f32);
         let eye = cam.eye_world();
         let px = cam.m_per_px().max(0.01);
+        // Navigation lights to draw after the models: eye-space x, y, z, then r, g, b, size.
+        let mut lights: Vec<f32> = Vec::new();
         for o in objs {
-            let Some((mesh, built, _)) = self.models.get(o.model) else {
+            if !self.models.contains_key(o.model) && !self.model_wanted.contains_key(o.model) {
+                if let Some(m) = crate::models::builtin(o.model) {
+                    self.model_wanted.insert(o.model, f64::INFINITY);
+                    self.model_inbox.borrow_mut().push((o.model, m));
+                    continue;
+                }
+            }
+            let Some((mesh, built, clear, lo, hi)) = self.models.get(o.model) else {
                 if now_ms >= self.model_wanted.get(o.model).copied().unwrap_or(0.0) {
                     self.model_wanted.insert(o.model, f64::INFINITY);
                     let (inbox, failed, name) = (self.model_inbox.clone(), self.model_failed.clone(), o.model);
@@ -635,13 +771,28 @@ impl Ground {
             let built = (*built as f64).max(0.1);
             let want = if o.len > 0.0 { o.len } else { built };
             // Pixels per metre where the vehicle is, roughly: m_per_px grows with distance.
-            let pos = crate::cam3::ecef(o.lat, o.lon, o.alt);
-            let d = crate::cam3::sub(pos, eye);
-            let dist = globe_core::geo::dot(d, d).sqrt();
             let near = cam.eye_height().max(50.0);
-            let m_px = px * (dist / near).max(1.0);
-            let min_px = if o.selected { 46.0 } else { 26.0 };
-            let s = want.max(m_px * min_px) / built;
+            let scale_at = |alt: f64| {
+                let pos = crate::cam3::ecef(o.lat, o.lon, alt);
+                let d = crate::cam3::sub(pos, eye);
+                let m_px = px * (globe_core::geo::dot(d, d).sqrt() / near).max(1.0);
+                let min_px = if o.selected { 46.0 } else { 26.0 };
+                (want.max(m_px * min_px) / built, m_px)
+            };
+            let (mut s, mut m_px) = scale_at(o.alt);
+            // Ships float at sea level (or on the river or lake under them); trains and
+            // buses stand on the ground, wheels down. Planes keep their reported altitude.
+            let alt = if o.alt < 0.5 {
+                self.ground_height(o.lat, o.lon).map_or(o.alt, |g| if g > 2.0 { g } else { 0.0 })
+            } else if o.alt < 5.0 {
+                self.ground_height(o.lat, o.lon).map_or(o.alt, |g| g + *clear as f64 * s)
+            } else {
+                o.alt
+            };
+            if (alt - o.alt).abs() > 1.0 {
+                (s, m_px) = scale_at(alt);
+            }
+            let pos = crate::cam3::ecef(o.lat, o.lon, alt);
             let (e, n, u) = crate::cam3::basis(o.lat, o.lon);
             let frame = Frame { o: pos, e, n, u };
             // Model axes (glTF: y up, nose toward -x) into east-north-up.
@@ -659,6 +810,41 @@ impl Ground {
             gl.uniform3f(p.at("u_glow"), g[0], g[1], g[2]);
             gl.bind_vertex_array(Some(&mesh.vao));
             gl.draw_elements_with_i32(GL::TRIANGLES, mesh.count, GL::UNSIGNED_INT, 0);
+            // Aircraft in the air (not satellites far above) carry lights.
+            if !low && o.alt > 30.0 && o.alt < 25_000.0 {
+                let len_px = built * s / m_px.max(1e-6);
+                let size = (len_px * 0.1).clamp(4.0, 12.0) as f32;
+                let phase = (o.lat * 91.7 + o.lon * 37.3).fract().abs() as f32;
+                let night = 1.0 - dayk * 0.7;
+                let t = time_s as f32;
+                for (p_m, col, sz) in nav_lights(*lo, *hi, t + phase * 3.0, calm) {
+                    let q = crate::cam3::m4_apply(&mv, [p_m[0] as f64, p_m[1] as f64, p_m[2] as f64]);
+                    let k = night * col[3];
+                    lights.extend_from_slice(&[q[0] as f32, q[1] as f32, q[2] as f32, col[0] * k, col[1] * k, col[2] * k, size * sz]);
+                }
+            }
+        }
+        if !lights.is_empty() {
+            let gl = &self.gl;
+            let lp = &self.light;
+            gl.use_program(Some(&lp.p));
+            gl.uniform_matrix4fv_with_f32_array(lp.at("u_proj"), false, &to_f32(&cam.proj));
+            gl.uniform1i(lp.at("u_mode"), mode);
+            gl.uniform1f(lp.at("u_time"), time_s as f32);
+            gl.bind_vertex_array(Some(&self.light_vao));
+            gl.bind_buffer(GL::ARRAY_BUFFER, Some(&self.light_buf));
+            // SAFETY: the view is used at once, before anything can grow wasm memory.
+            unsafe {
+                let arr = js_sys::Float32Array::view(&lights);
+                gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &arr, GL::DYNAMIC_DRAW);
+            }
+            gl.disable(GL::DEPTH_TEST);
+            gl.enable(GL::BLEND);
+            gl.blend_func(GL::ONE, GL::ONE);
+            gl.draw_arrays(GL::POINTS, 0, (lights.len() / 7) as i32);
+            gl.disable(GL::BLEND);
+            gl.enable(GL::DEPTH_TEST);
+            gl.bind_vertex_array(Some(&self.empty));
         }
     }
 
@@ -899,6 +1085,48 @@ impl Ground {
     }
 }
 
+/// Bilinear height from a GRID x GRID net, (fx, fy) from 0 to 1 (y down).
+fn grid_height(hs: &[f32], fx: f64, fy: f64) -> f64 {
+    let n = mesh::GRID;
+    let (gx, gy) = (fx.clamp(0.0, 1.0) * (n - 1) as f64, fy.clamp(0.0, 1.0) * (n - 1) as f64);
+    let (x0, y0) = ((gx.floor() as usize).min(n - 2), (gy.floor() as usize).min(n - 2));
+    let (tx, ty) = (gx - x0 as f64, gy - y0 as f64);
+    let at = |x: usize, y: usize| hs[y * n + x] as f64;
+    let top = at(x0, y0) * (1.0 - tx) + at(x0 + 1, y0) * tx;
+    let bot = at(x0, y0 + 1) * (1.0 - tx) + at(x0 + 1, y0 + 1) * tx;
+    top * (1.0 - ty) + bot * ty
+}
+
+/// The heights the ground mesh is built from, on its GRID x GRID net.
+fn grid_of(terrain: &[f32]) -> Vec<f32> {
+    let n = mesh::GRID;
+    let mut out = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for i in 0..n {
+            out.push(mesh::height_at(terrain, i as f64 / (n - 1) as f64, j as f64 / (n - 1) as f64) as f32);
+        }
+    }
+    out
+}
+
+/// An aircraft's lights in model units (glTF axes: nose toward -x, y up, left
+/// wing toward +z): red on the left wingtip, green on the right, a white tail
+/// strobe and a red beacon on top that flash, steady when motion is calmed.
+/// Each with its colour and strength, and its size relative to the others.
+pub fn nav_lights(lo: [f32; 3], hi: [f32; 3], t: f32, calm: bool) -> Vec<([f32; 3], [f32; 4], f32)> {
+    let mid_x = (lo[0] + hi[0]) * 0.5 + (hi[0] - lo[0]) * 0.06;
+    let top = hi[1] * 0.3;
+    let flash = |rate: f32, width: f32, off: f32| if (t * rate + off).fract() < width { 1.0 } else { 0.0 };
+    let strobe = if calm { 0.0 } else { flash(0.9, 0.06, 0.0) };
+    let beacon = if calm { 0.6 } else { flash(1.1, 0.14, 0.5) };
+    vec![
+        ([mid_x, 0.0, hi[2] * 0.98], [1.0, 0.12, 0.1, 1.0], 1.0),
+        ([mid_x, 0.0, lo[2] * 0.98], [0.15, 1.0, 0.35, 1.0], 1.0),
+        ([hi[0] * 0.98, hi[1] * 0.55, 0.0], [1.0, 1.0, 1.0, 0.25 + 1.5 * strobe], 1.0 + strobe * 0.6),
+        ([mid_x, top, 0.0], [1.0, 0.2, 0.15, beacon], 0.9),
+    ]
+}
+
 fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -917,7 +1145,7 @@ fn canvas(size: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), St
 }
 
 /// Ground heights from a Terrarium picture.
-fn heights_of(img: &HtmlImageElement) -> Option<Vec<f32>> {
+pub(crate) fn heights_of(img: &HtmlImageElement) -> Option<Vec<f32>> {
     let (c, ctx) = canvas(256).ok()?;
     ctx.draw_image_with_html_image_element_and_dw_and_dh(img, 0.0, 0.0, 256.0, 256.0).ok()?;
     let data = ctx.get_image_data(0.0, 0.0, 256.0, 256.0).ok()?.data();
@@ -1044,6 +1272,42 @@ pub fn paint(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
     }
 }
 
+/// Where USGS The National Map's aerial photos (NAIP, 1 m or finer) cover:
+/// the 50 states, Puerto Rico and the US Virgin Islands. Boxes are rough on
+/// purpose (a little sea or border land is fine: the service has imagery there
+/// at these zooms too). Only from zoom 11, where they beat NASA's picture.
+pub fn aerial_covers(z: u32, lat: f64, lon: f64) -> bool {
+    const BOXES: &[(f64, f64, f64, f64)] = &[
+        (24.4, 49.4, -125.0, -66.9),  // lower 48
+        (51.2, 71.5, -170.0, -129.9), // Alaska
+        (18.8, 22.3, -160.3, -154.7), // Hawaii
+        (17.6, 18.6, -67.3, -64.5),   // Puerto Rico and the Virgin Islands
+    ];
+    (11..=16).contains(&(z + 1)) && BOXES.iter().any(|&(s, n, w, e)| lat >= s && lat <= n && lon >= w && lon <= e)
+}
+
+/// Only the main streets, thin and see-through, over a real aerial photo.
+pub fn paint_over_photo(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
+    let s = 2f64.powi(z as i32 - 14);
+    let Some(l) = layers.iter().find(|l| l.name == "transportation") else { return };
+    let k = PIC / l.extent.max(1.0);
+    ctx.set_line_cap("round");
+    ctx.set_line_join("round");
+    for (class, colour, wdt) in [
+        ("secondary", "rgba(216,220,210,0.28)", 1.6),
+        ("primary", "rgba(235,216,162,0.34)", 2.0),
+        ("trunk", "rgba(242,191,106,0.38)", 2.4),
+        ("motorway", "rgba(246,169,74,0.42)", 2.8),
+    ] {
+        ctx.set_stroke_style_str(colour);
+        ctx.set_line_width((wdt * s).max(0.5));
+        for f in l.features.iter().filter(|f| f.kind == 2 && f.get_str("class") == class) {
+            path(ctx, &f.parts, k);
+            ctx.stroke();
+        }
+    }
+}
+
 async fn load(key: Key) -> Result<Loaded, String> {
     let (z, x, y) = key;
     // All three requests start at once; waiting on them one after another was
@@ -1055,6 +1319,20 @@ async fn load(key: Key) -> Result<Loaded, String> {
     let vt_url = format!("/tiles/vt/{z}/{x}/{y}.pbf");
     let terrain_go = net::start_image(&terrain_url);
     let photo_go = net::start_image(&photo_url);
+    // Sharp aerial photos where the US government publishes them (USGS The
+    // National Map), four tiles one level finer filling this tile's picture.
+    let (mlat, mlon) = crate::cam3::tile_point(z, x, y, 0.5, 0.5);
+    let aerial_go: Vec<_> = if crate::gl::fx_low() || !aerial_covers(z, mlat, mlon) {
+        Vec::new()
+    } else {
+        (0..4u32)
+            .map(|k| {
+                let (sx, sy) = (2 * x + (k & 1), 2 * y + (k >> 1));
+                let url = format!("/tiles/aerial/{}/{sx}/{sy}.jpg", z + 1);
+                (k, url.clone(), net::start_image(&url))
+            })
+            .collect()
+    };
     let vt_go = if z >= 6 { net::start_get(&vt_url).ok() } else { None };
 
     let terrain = match terrain_go {
@@ -1094,6 +1372,19 @@ async fn load(key: Key) -> Result<Loaded, String> {
                 .is_ok();
         }
     }
+    let mut aerial = 0;
+    for (k, url, go) in aerial_go {
+        let Ok(go) = go else { continue };
+        if let Ok(img) = net::image_of(go, &url).await {
+            let half = PIC / 2.0;
+            let (dx, dy) = ((k & 1) as f64 * half, (k >> 1) as f64 * half);
+            if ctx.draw_image_with_html_image_element_and_dw_and_dh(&img, dx, dy, half, half).is_ok() {
+                aerial += 1;
+            }
+        }
+    }
+    // With the real photo under it, the map draws only a light street overlay.
+    let photo_only = aerial == 4;
     let mut bld = Vec::new();
     let mut spans = Vec::new();
     let frame = mesh::tile_frame(z, x, y);
@@ -1103,9 +1394,20 @@ async fn load(key: Key) -> Result<Loaded, String> {
             let layers = mvt::decode(&b);
             if !layers.is_empty() {
                 // Calm the photo a little so the map reads on top of it.
-                ctx.set_fill_style_str(if z >= 12 { "rgba(10,20,28,0.42)" } else { "rgba(10,20,28,0.18)" });
+                let calm = if photo_only {
+                    "rgba(10,20,28,0.12)"
+                } else if z >= 12 {
+                    "rgba(10,20,28,0.42)"
+                } else {
+                    "rgba(10,20,28,0.18)"
+                };
+                ctx.set_fill_style_str(calm);
                 ctx.fill_rect(0.0, 0.0, PIC, PIC);
-                paint(&ctx, &layers, z);
+                if photo_only {
+                    paint_over_photo(&ctx, &layers, z);
+                } else {
+                    paint(&ctx, &layers, z);
+                }
                 have_map = true;
                 if z >= 13 {
                     (bld, spans) = mesh::buildings_with_spans(&layers, z, x, y, &frame, terrain.as_deref());
@@ -1113,11 +1415,12 @@ async fn load(key: Key) -> Result<Loaded, String> {
             }
         }
     }
-    if !have_photo && !have_map {
+    if !have_photo && !have_map && aerial == 0 {
         return Err("no picture or map for this tile".into());
     }
     let (_, gv, gi) = mesh::ground(z, x, y, terrain.as_deref());
-    Ok(Loaded { key, frame, gv, gi, picture: pic, bld, spans })
+    let hs = terrain.as_deref().map(grid_of).unwrap_or_default();
+    Ok(Loaded { key, frame, gv, gi, picture: pic, bld, spans, hs, aerial: aerial > 0 })
 }
 
 /// One square of real building shapes from our server, standing on the same
@@ -1162,6 +1465,44 @@ async fn load_square(code: &str) -> Result<Option<(city::Square, Vec<f32>)>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heights_on_the_grid_and_between() {
+        let n = mesh::GRID;
+        // A slope rising 10 m per grid step eastward.
+        let hs: Vec<f32> = (0..n * n).map(|k| ((k % n) * 10) as f32).collect();
+        assert!((grid_height(&hs, 0.0, 0.3) - 0.0).abs() < 1e-6);
+        assert!((grid_height(&hs, 1.0, 0.9) - ((n - 1) * 10) as f64).abs() < 1e-6);
+        let half = grid_height(&hs, 0.5 / (n - 1) as f64, 0.5);
+        assert!((half - 5.0).abs() < 1e-6, "{half}");
+        // The net from a 256 x 256 terrain picture matches the mesh's own heights.
+        let t: Vec<f32> = (0..256 * 256).map(|k| (k / 256) as f32).collect();
+        let g = grid_of(&t);
+        assert_eq!(g.len(), n * n);
+        assert_eq!(g[n * (n - 1)], 255.0);
+    }
+
+    #[test]
+    fn aerial_photos_only_where_published() {
+        assert!(aerial_covers(14, 40.71, -74.0), "New York");
+        assert!(aerial_covers(13, 61.2, -149.9), "Anchorage");
+        assert!(!aerial_covers(14, 51.5, -0.12), "London");
+        assert!(!aerial_covers(8, 40.71, -74.0), "too coarse to beat NASA's picture");
+        assert!(!aerial_covers(16, 40.71, -74.0), "past the finest tiles we ask for");
+    }
+
+    #[test]
+    fn aircraft_lights_sit_on_the_wingtips() {
+        let l = nav_lights([-18.0, -3.0, -17.0], [18.0, 7.0, 17.0], 0.3, true);
+        assert_eq!(l.len(), 4);
+        assert!(l[0].0[2] > 16.0 && l[0].1[0] > 0.9, "red on the left (+z)");
+        assert!(l[1].0[2] < -16.0 && l[1].1[1] > 0.9, "green on the right (-z)");
+        assert!(l[2].0[0] > 17.0, "strobe at the tail (+x)");
+        // Calm motion: nothing flashes.
+        let a = nav_lights([-1.0; 3], [1.0; 3], 0.01, true);
+        let b = nav_lights([-1.0; 3], [1.0; 3], 0.5, true);
+        assert_eq!(a[2].1[3], b[2].1[3]);
+    }
 
     #[test]
     fn world_part_finds_the_tile_on_the_earth_picture() {

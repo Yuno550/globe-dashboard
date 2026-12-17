@@ -80,6 +80,8 @@ pub struct Config {
     pub city_models: bool,
     /// A first close-up of a new spot also fetches the tiles around it (FETCH_AHEAD).
     pub fetch_ahead: bool,
+    /// USGS aerial photos under the close-up view inside the US (US_IMAGERY).
+    pub us_imagery: bool,
     /// Optional NVD key from nvd.nist.gov; raises its rate limit.
     pub nvd_key: String,
     pub open_browser: bool,
@@ -228,6 +230,7 @@ impl Config {
             city3d: flag("CITY_3D", true),
             city_models: flag("CITY_MODELS", true),
             fetch_ahead: flag("FETCH_AHEAD", true),
+            us_imagery: flag("US_IMAGERY", true),
             osm: flag("OSM_PLACES", true),
             subway: flag("NYC_SUBWAY", false),
             buses: flag("BOSTON_BUSES", false),

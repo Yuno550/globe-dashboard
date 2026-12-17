@@ -5,6 +5,9 @@
 //! - Ground heights: AWS Terrain Tiles (Terrarium PNG), US bucket with the EU copy as backup.
 //! - Streets, water, parks and buildings: OpenFreeMap vector tiles (OpenMapTiles layers).
 //! - Colour underneath: NASA GIBS Blue Marble (Web Mercator, up to zoom 8).
+//! - Aerial photos in the US (zoom 11 to 16): USGS The National Map "USGS
+//!   Imagery Only" (NAIP orthoimagery; access and use constraints: none).
+//!   The page asks for these only inside US boxes; `US_IMAGERY=false` turns them off.
 //!
 //! OpenFreeMap has no official backup address, so the backup is this disk
 //! cache: every tile that ever loaded is kept (up to a limit, oldest first)
@@ -30,6 +33,11 @@ pub const VT_MAX_Z: u32 = 14;
 pub const GROUND_URL: &str =
     "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg";
 pub const GROUND_MAX_Z: u32 = 8;
+/// USGS The National Map orthoimagery, an ArcGIS tile cache: tile/{level}/{row}/{column}.
+pub const AERIAL_URL: &str = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
+pub const AERIAL_MAX_Z: u32 = 16;
+/// The credit USGS asks for, from the service's own copyright text.
+pub const AERIAL_CREDIT: &str = "USDA, USGS The National Map: Orthoimagery";
 /// Most tiles kept on disk for each kind; the oldest go first.
 const KEEP: usize = 6000;
 
@@ -52,7 +60,11 @@ pub enum Kind {
     Terrain,
     Vector,
     Ground,
+    Aerial,
 }
+
+/// Every kind, in the order of the per-kind gates.
+pub const KINDS: [Kind; 4] = [Kind::Terrain, Kind::Vector, Kind::Ground, Kind::Aerial];
 
 impl Kind {
     pub fn parse(s: &str) -> Option<Kind> {
@@ -60,6 +72,7 @@ impl Kind {
             "terrain" => Some(Kind::Terrain),
             "vt" => Some(Kind::Vector),
             "ground" => Some(Kind::Ground),
+            "aerial" => Some(Kind::Aerial),
             _ => None,
         }
     }
@@ -68,6 +81,7 @@ impl Kind {
             Kind::Terrain => "terrain",
             Kind::Vector => "vt",
             Kind::Ground => "ground",
+            Kind::Aerial => "aerial",
         }
     }
     pub fn max_z(self) -> u32 {
@@ -75,20 +89,21 @@ impl Kind {
             Kind::Terrain => TERRAIN_MAX_Z,
             Kind::Vector => VT_MAX_Z,
             Kind::Ground => GROUND_MAX_Z,
+            Kind::Aerial => AERIAL_MAX_Z,
         }
     }
     pub fn mime(self) -> &'static str {
         match self {
             Kind::Terrain => "image/png",
             Kind::Vector => "application/x-protobuf",
-            Kind::Ground => "image/jpeg",
+            Kind::Ground | Kind::Aerial => "image/jpeg",
         }
     }
     fn ext(self) -> &'static str {
         match self {
             Kind::Terrain => "png",
             Kind::Vector => "pbf",
-            Kind::Ground => "jpg",
+            Kind::Ground | Kind::Aerial => "jpg",
         }
     }
 }
@@ -113,16 +128,18 @@ pub struct Tiles {
     fx: Fetcher,
     dir: PathBuf,
     /// One gate per kind, so slow terrain never holds up the street map.
-    gates: [Semaphore; 3],
+    gates: [Semaphore; 4],
     /// Tiles being fetched right now, so two asks for one tile fetch it once.
     busy: Mutex<HashSet<(u8, u32, u32, u32)>>,
     /// Middles of areas already fetched ahead, newest last.
     warmed: Mutex<Vec<(u8, u32, u32, u32)>>,
     vt_template: Mutex<Option<String>>,
     pub on: bool,
+    /// USGS aerial photos in the US (US_IMAGERY, on by default).
+    pub aerial: bool,
     ahead: bool,
     /// Per kind: when the source was last set to rest, why, and failures in a row since.
-    down: Mutex<[(f64, String, u32); 3]>,
+    down: Mutex<[(f64, String, u32); 4]>,
 }
 
 const RESTING_MS: f64 = 60_000.0;
@@ -208,12 +225,13 @@ impl Tiles {
         Tiles {
             fx,
             dir: cfg.data_dir.join("tiles"),
-            gates: [Semaphore::new(GATE), Semaphore::new(GATE), Semaphore::new(GATE)],
+            gates: [Semaphore::new(GATE), Semaphore::new(GATE), Semaphore::new(GATE), Semaphore::new(GATE / 2)],
             busy: Mutex::new(HashSet::new()),
             warmed: Mutex::new(Vec::new()),
             vt_template: Mutex::new(None),
             // A recording played back (PLAY_FROM) still gets the real map under it.
             on: cfg.city3d,
+            aerial: cfg.us_imagery,
             ahead: cfg.fetch_ahead,
             down: Mutex::new(Default::default()),
         }
@@ -243,6 +261,9 @@ impl Tiles {
         }
         if !self.on {
             return Err("3D city tiles are off".into());
+        }
+        if kind == Kind::Aerial && !self.aerial {
+            return Err("US aerial photos are off (US_IMAGERY=false)".into());
         }
         let i = kind as usize;
         if let Some(why) = self.down.lock().ok().and_then(|d| (crate::util::now_ms() - d[i].0 < RESTING_MS).then(|| d[i].1.clone())) {
@@ -293,7 +314,7 @@ impl Tiles {
     /// the server, instead of waiting for the page to ask for each tile in turn
     /// (a browser asks this program for only a few tiles at a time).
     pub fn warm(self: &Arc<Self>, kind: Kind, z: u32, x: u32, y: u32) {
-        if !self.on || !self.ahead || kind == Kind::Ground || z < WARM_FROM_Z {
+        if !self.on || !self.ahead || kind == Kind::Ground || kind == Kind::Aerial || z < WARM_FROM_Z {
             return;
         }
         let k = kind as u8;
@@ -349,11 +370,7 @@ impl Tiles {
     pub fn status(&self) -> globe_core::model::SourceStatus {
         let now = crate::util::now_ms();
         let down = self.down.lock().map(|d| d.clone()).unwrap_or_default();
-        let resting: Vec<String> = [Kind::Terrain, Kind::Vector, Kind::Ground]
-            .iter()
-            .filter(|k| now - down[**k as usize].0 < RESTING_MS)
-            .map(|k| k.dir().to_string())
-            .collect();
+        let resting: Vec<String> = KINDS.iter().filter(|k| now - down[**k as usize].0 < RESTING_MS).map(|k| k.dir().to_string()).collect();
         let mut saved = Vec::new();
         collect(&self.dir, &mut saved, 0);
         let (status, note) = if !self.on {
@@ -364,7 +381,7 @@ impl Tiles {
             ("stale".into(), format!("Down right now: {}. Showing the {} tiles saved on this computer.", resting.join(", "), saved.len()))
         };
         globe_core::model::SourceStatus {
-            label: "3D city tiles (OpenFreeMap, AWS terrain, NASA)".into(),
+            label: "3D city tiles (OpenFreeMap, AWS terrain, NASA, USGS aerial photos)".into(),
             status,
             updated_at: now,
             note,
@@ -416,12 +433,20 @@ impl Tiles {
                 }
                 b
             }
+            Kind::Aerial => {
+                // The cache is "mixed": JPEG inside, PNG at the edges of the imagery.
+                let b = self.fx.bytes(&fill(AERIAL_URL, z, x, y), "image/jpeg,image/png", 2 << 20).await?;
+                if !is_jpeg(&b) && !is_png(&b) {
+                    return Err("USGS sent something that isn't a picture".into());
+                }
+                b
+            }
         })
     }
 
     /// Keeps the disk cache from growing without end.
     pub fn prune(&self) {
-        for kind in [Kind::Terrain, Kind::Vector, Kind::Ground] {
+        for kind in KINDS {
             let mut files = Vec::new();
             collect(&self.dir.join(kind.dir()), &mut files, 0);
             if files.len() <= KEEP {
@@ -485,6 +510,15 @@ mod tests {
         assert_eq!(parse_zxy(Kind::Vector, "x", "0", "0"), None);
         assert_eq!(parse_zxy(Kind::Vector, "2", "..", "0"), None);
         assert_eq!(fill(TERRAIN_URLS[0], 1, 2, 3), "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/1/2/3.png");
+        // ArcGIS caches put the row (y) before the column (x).
+        assert_eq!(
+            fill(AERIAL_URL, 15, 9649, 12321),
+            "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/15/12321/9649"
+        );
+        assert_eq!(parse_zxy(Kind::Aerial, "16", "1", "2.jpg"), Some((16, 1, 2)));
+        assert_eq!(parse_zxy(Kind::Aerial, "17", "1", "2"), None);
+        assert_eq!(Kind::parse("aerial"), Some(Kind::Aerial));
+        assert!(KINDS.iter().enumerate().all(|(i, k)| *k as usize == i));
         assert!(fill(GROUND_URL, 4, 5, 6).ends_with("/4/6/5.jpeg"));
     }
 

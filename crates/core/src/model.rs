@@ -75,6 +75,10 @@ pub struct Plane {
     pub sqk: String,
     /// Flagged as military in the open aircraft database.
     pub mil: bool,
+    /// Aircraft type code as the feed sends it (ICAO designator, "B738"); picks the 3D model.
+    pub typ: String,
+    /// ADS-B emitter category as the feed sends it ("A3"); the model when the type is unknown.
+    pub cat: String,
 }
 
 /// What an emergency squawk code means, for the three codes that have one.
