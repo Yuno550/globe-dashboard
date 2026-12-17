@@ -287,7 +287,14 @@ impl Painter<'_> {
             }
             let marked = mark == Some(v.id.as_str());
             let big = near && (marked || room_for(&mut taken, x, y, VEHICLE_CELL));
-            let s = if big { 6.0 } else { 2.2 };
+            // Unlettered ones stay small dots, so thousands of them read as a scatter, not a slab.
+            let s = if big {
+                6.0
+            } else if list.len() > 1500 {
+                1.4
+            } else {
+                2.2
+            };
             let col = if v.system.to_lowercase().contains("subway") { "#ffd36b" } else { "#7dffb0" };
             c.set_fill_style_str(if marked { "#ffffff" } else { col });
             c.fill_rect(x - s, y - s, s * 2.0, s * 2.0);
