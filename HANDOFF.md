@@ -96,6 +96,24 @@ models download inside the app only when you press their button.
   the City of Surrey (Open Government Licence – Surrey) and Newfoundland and Labrador (Open
   Government Licence – Newfoundland and Labrador), all on. Ships off Norway (Kystverket)
   and Dutch transit (OVapi) are opt-in; see below.
+- Round 1 cameras (Dec 17). Added, on: Luxembourg's CITA motorway cameras (CC0 1.0, about
+  90), the Canton of Geneva (opendata.swiss open use with source, 18) and the Métropole de
+  Lyon's Criter web cameras (Licence Ouverte 2.0, 15). Opt-in (`CAMERAS_EXTRA`): Nebraska DOT
+  (about 590 in service; public, no license stated). `tools/ci/probe-cams2.sh` checks them live.
+  Left out:
+  - Málaga: CC BY-SA 4.0 list, but its picture host did not resolve from outside.
+  - Utah UDOT's open CCTV layer: last updated 2020 and marked informational only; UDOT's
+    current list needs a developer key.
+  - Missouri MoDOT and Maryland CHART: video streams only, no still pictures.
+  - Ontario MTO: OGL-Ontario list, but its server did not answer from outside.
+  - Ontario 511, Alberta 511, New Brunswick 511, Yukon 511, Wisconsin 511, Ottawa, NCDOT,
+    Queensland and Sweden (Trafikverket): a developer key or registration (and for
+    Trafikverket a POST API), so not fetched.
+  - Kentucky, Idaho, Oregon (through a third party), Dublin/Fingal, Bellevue (written
+    permission for commercial use), Taiwan county CCTV (streams): no open license confirmed,
+    or no https still pictures.
+  - Sioux Falls, Seattle, DC DDOT, Sheffield, Leeds, Durham: open camera lists without
+    picture addresses.
 - Real buildings for Berlin and Bavaria (Dec 17). Berlin: Geoportal Berlin LoD2, 1 km zipped
   CityGML tiles in UTM 33 (dl-de/zero-2-0). Bavaria: Bayerische Vermessungsverwaltung LoD2,
   2 km CityGML tiles in UTM 32 (CC BY 4.0, per the portal's own product list), fetched in pieces

@@ -1129,6 +1129,7 @@ impl Ui {
             ("Ships off Norway (opt-in, off)", "Norwegian Coastal Administration (Kystverket) open AIS, NLOD 2.0", "https://data.norge.no/nlod/en/2.0"),
             ("Trains in Finland", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/terms-of-service/"),
             ("Dutch buses and trains (opt-in, off)", "OVapi GTFS-realtime by Stichting OpenGeo (\"free to use\", best effort)", "https://gtfs.ovapi.nl/README"),
+            ("Road cameras, Luxembourg, Geneva, Lyon", "CITA Luxembourg (CC0 1.0); Source: Office cantonal des transports, République et canton de Genève (opendata.swiss, open use with source); Métropole de Lyon (Licence Ouverte 2.0). Other agencies' credits are on each camera card and in Feed Health", "https://www.data.gouv.fr/fr/datasets/cameras-web-criter-de-la-metropole-de-lyon/"),
             ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),

@@ -129,6 +129,10 @@ pub enum Id {
     CamYork,
     CamSurrey,
     CamNewfoundland,
+    CamLuxembourg,
+    CamGeneva,
+    CamLyon,
+    CamNebraska,
 }
 
 pub const ALL: &[Id] = &[
@@ -182,6 +186,10 @@ pub const ALL: &[Id] = &[
     Id::CamYork,
     Id::CamSurrey,
     Id::CamNewfoundland,
+    Id::CamLuxembourg,
+    Id::CamGeneva,
+    Id::CamLyon,
+    Id::CamNebraska,
 ];
 
 /// The registry row for one feed.
