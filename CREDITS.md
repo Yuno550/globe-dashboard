@@ -192,6 +192,12 @@ own code. The app icon is drawn in code by `tools/release/make_icon.py` (no outs
 artwork). The update check reads this repo's public releases through the GitHub REST
 API (https://docs.github.com/en/rest/releases/releases).
 
+The assistant adds [keyring](https://crates.io/crates/keyring) (MIT or Apache-2.0),
+which keeps API keys in the computer's own credential store, and uses
+[ring](https://crates.io/crates/ring) (Apache-2.0 style ISC/OpenSSL terms, already in the
+build through rustls) for the ChatGPT sign-in's signature check. Cloud models are the
+user's own accounts with Anthropic, OpenAI or Google, under those providers' terms.
+
 ## Planned for later phases
 
 | What | Source | License or terms | On by default |

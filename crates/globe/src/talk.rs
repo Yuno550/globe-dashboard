@@ -126,7 +126,7 @@ const NICKNAMES: &[(&str, &str)] = &[
 
 impl App {
     /// A place by name or "lat, lon": where it is, a good zoom, and its name.
-    fn find_place(&self, q: &str) -> Option<(f64, f64, f64, String)> {
+    pub(crate) fn find_place(&self, q: &str) -> Option<(f64, f64, f64, String)> {
         let q = q.trim().trim_end_matches(['?', '.', '!']).trim();
         let q = NICKNAMES.iter().find(|(k, _)| *k == q.to_lowercase()).map(|(_, v)| *v).unwrap_or(q);
         let hit = search::find(q, &self.countries, &self.states, &self.cities, 1).into_iter().next()?;
