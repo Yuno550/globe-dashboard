@@ -22,6 +22,7 @@ mod local;
 mod mcp;
 mod models;
 mod opencity;
+mod opencity_hk;
 mod opentiles;
 mod recording;
 mod registry;

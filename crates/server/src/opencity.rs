@@ -13,6 +13,9 @@
 //!   dl-de/by-2-0) and Mecklenburg-Vorpommern (Rostock, Schwerin, Stralsund,
 //!   Greifswald; GeoBasis-DE/M-V, CC BY 4.0): LoD2 CityGML tiles in UTM 33, also
 //!   in opentiles.rs.
+//! - Hong Kong: the Lands Department's building footprints with base and top
+//!   heights, from the CSDI Portal's WFS (free reuse with credit under the
+//!   portal's terms), raised into blocks; see opencity_hk.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -29,6 +32,7 @@ pub enum Provider {
     Bavaria,
     Brandenburg,
     Mv,
+    Hk,
 }
 
 pub struct ProviderInfo {
@@ -115,6 +119,18 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://www.geodaten-mv.de/dienste/gebaeude_atom",
         // Mecklenburg-Vorpommern in two boxes, so Lübeck (west of 11° E, north of 53.8° N) stays out.
         area: &[[53.1, 10.58, 53.8, 11.0], [53.1, 11.0, 54.7, 14.43]],
+    },
+    ProviderInfo {
+        provider: Provider::Hk,
+        key: "citymodels-hk",
+        label: "3D buildings (Lands Department, Hong Kong)",
+        source: "HK",
+        credit: "Buildings: Lands Department, The Government of the Hong Kong SAR, from the CSDI Portal (portal.csdi.gov.hk); the Government and the relevant organisations own the intellectual property rights. Footprints raised to their recorded top heights by this app (data changed).",
+        license: "CSDI Portal terms of use: free for commercial and non-commercial use, with the Government and the CSDI Portal named as the source",
+        license_url: "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC",
+        url: "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-landsd-building",
+        // Hong Kong; squares north of the border (Shenzhen) find no buildings and are not asked again for two weeks.
+        area: &[[22.13, 113.82, 22.57, 114.45]],
     },
 ];
 

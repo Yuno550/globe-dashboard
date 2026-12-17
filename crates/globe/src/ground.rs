@@ -664,6 +664,7 @@ impl Ground {
                     "BERLIN" => "GEOPORTAL BERLIN (DL-DE/ZERO-2-0)",
                     "BAYERN" => "BAYERISCHE VERMESSUNGSVERWALTUNG, WWW.GEODATEN.BAYERN.DE (CC BY 4.0)",
                     "BRANDENBURG" => "© GEOBASIS-DE/LGB, DL-DE/BY-2-0 (DATEN GEÄNDERT)",
+                    "HK" => "LANDS DEPARTMENT, HKSAR GOVERNMENT, CSDI PORTAL (HEIGHTS RAISED AS BLOCKS)",
                     // M-V's credit carries the year of its data ("MV2025").
                     m if m.starts_with("MV") => return format!("© GEOBASIS-DE/M-V {} (CC BY 4.0)", &m[2..]).replace("  ", " "),
                     _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
