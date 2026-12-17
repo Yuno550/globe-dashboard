@@ -156,11 +156,12 @@ fn first_upper(t: &str) -> String {
 
 /// The value of the CAP `<parameter>` named `name` (case ignored).
 fn parameter(info: &str, name: &str) -> String {
-    blocks(info, "parameter")
-        .into_iter()
-        .find(|p| first(p, "valueName").eq_ignore_ascii_case(name))
-        .map(|p| first(p, "value"))
-        .unwrap_or_default()
+    named(info, "parameter", name)
+}
+
+/// The value of the first `<elem>` (parameter, eventCode) whose valueName is `name`.
+fn named(info: &str, elem: &str, name: &str) -> String {
+    blocks(info, elem).into_iter().find(|p| first(p, "valueName").eq_ignore_ascii_case(name)).map(|p| first(p, "value")).unwrap_or_default()
 }
 
 /// Pins from one CAP `<alert>`. Test, exercise and cancel messages, warnings
@@ -215,8 +216,12 @@ pub fn pins(alert: &str, who: &Sender, now: f64) -> Vec<Event> {
     let desc = first(info, "description");
     let instr = first(info, "instruction");
     let impacts = parameter(info, "typicalImpacts");
+    // DWD names the license of its area shapes in each warning (GeoNutzV asks
+    // for every source note to stay visible), e.g. "© GeoBasis-DE / BKG 2021 (Daten modifiziert)".
+    let shapes = named(info, "eventCode", "LICENSE");
+    let shapes = if shapes.is_empty() { shapes } else { format!("Area shapes: {shapes}.") };
     let detail = clip(
-        &[desc.as_str(), impacts.as_str(), instr.as_str(), when.as_str(), who.credit]
+        &[desc.as_str(), impacts.as_str(), instr.as_str(), when.as_str(), who.credit, shapes.as_str()]
             .iter()
             .filter(|x| !x.is_empty())
             .cloned()
@@ -357,6 +362,73 @@ mod tests {
         // A prefixed copy reads the same.
         let prefixed = a.replace("<", "<cap:").replace("<cap:/", "</cap:");
         assert_eq!(pins(&prefixed, &FMI, now).len(), 1);
+    }
+
+    #[test]
+    fn reads_dwd_and_aemet() {
+        // DWD's status zip (DISTRICT_DWD_STAT, English, 17 Dec 2026): one warning,
+        // cut down, first four points of its polygon, closed.
+        let dwd = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>2.49.0.0.276.0.DWD.PVW.1797507420000.df4824fe-b5e5-4d07-be0d-ecfdeee18900.ENG</identifier>
+  <sender>opendata@dwd.de</sender><sent>2026-12-17T12:37:00+01:00</sent><status>Actual</status><msgType>Alert</msgType>
+  <info><language>en</language><category>Met</category><event>frost</event><severity>Minor</severity>
+    <eventCode><valueName>LICENSE</valueName><value>© GeoBasis-DE / BKG 2021 (Daten modifiziert)</value></eventCode>
+    <eventCode><valueName>GROUP</valueName><value>FROST</value></eventCode>
+    <onset>2026-12-17T20:00:00+01:00</onset><expires>2026-12-18T08:00:00+01:00</expires>
+    <headline>Official WARNING of FROST</headline>
+    <description>There is a risk of frost (level 1 of 2).
+Minimum temperature: -1 - -3 °C</description>
+    <instruction>Hazard(s) to expect: possible frost damage.</instruction>
+    <web>https://dwd.de/warnungen</web>
+    <area><areaDesc>Kreis Freyung-Grafenau</areaDesc>
+      <polygon>48.980707,13.366041 48.978338,13.389173 48.980009,13.417334 48.971826,13.433129 48.980707,13.366041</polygon></area>
+  </info></alert>"#;
+        let de = Sender {
+            source: "Deutscher Wetterdienst",
+            credit: "Source: Deutscher Wetterdienst (GeoNutzV).",
+            page: "https://www.dwd.de/warnungen",
+            country: "Germany",
+            prefix: "de-wx",
+            scale: Scale::Dwd,
+            langs: &["en-GB", "en"],
+        };
+        let ev = pins(dwd, &de, parse_time("2026-12-17T21:00:00Z").unwrap());
+        assert_eq!(ev.len(), 1);
+        let e = &ev[0];
+        assert_eq!((e.title.as_str(), e.place.as_str(), e.level), ("Official WARNING of FROST", "Kreis Freyung-Grafenau, Germany", 1));
+        assert_eq!(e.why, "Frost, yellow level");
+        assert!(e.detail.contains("level 1 of 2") && e.detail.contains("Area shapes: © GeoBasis-DE / BKG 2021 (Daten modifiziert)."));
+        assert_eq!(e.link, "https://dwd.de/warnungen");
+        assert!((e.lat - 48.976266).abs() < 1e-5 && (e.lon - 13.399585).abs() < 1e-5);
+        // AEMET's archive (17 Dec 2026): Spanish block only here, so it is used.
+        let es = r#"<alert xmlns = "urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>2.49.0.0.724.0.ES.20261217105001.733004COCO18191797504601</identifier>
+  <sent>2026-12-17T10:50:01-00:00</sent><status>Actual</status><msgType>Update</msgType>
+  <info><language>es-ES</language><event>Aviso de costeros de nivel amarillo</event><severity>Moderate</severity>
+    <onset>2026-12-18T10:00:00+01:00</onset><expires>2026-12-18T19:59:59+01:00</expires>
+    <headline>Aviso de costeros de nivel amarillo. Costa - Valle del Guadalentín, Lorca y Águilas</headline>
+    <description>Viento del suroeste de 50 a 60 km(h (fuerza 7) y olas de 2 a 3 m.</description>
+    <web>https://www.aemet.es/es/eltiempo/prediccion/avisos</web>
+    <parameter><valueName>AEMET-Meteoalerta nivel</valueName><value>amarillo</value></parameter>
+    <area><areaDesc>Costa - Valle del Guadalentín, Lorca y Águilas</areaDesc>
+      <polygon>37.2,-1.14 37.2,-1.17 37.15,-1.24 37.11,-1.35 37.37,-1.63 37.4,-1.59 37.41,-1.55 37.43,-1.52 37.44,-1.48 37.48,-1.46 37.52,-1.4 37.2,-1.14</polygon></area>
+  </info></alert>"#;
+        let aemet = Sender {
+            source: "AEMET",
+            credit: "Fuente: AEMET.",
+            page: "https://www.aemet.es/",
+            country: "Spain",
+            prefix: "es-wx",
+            scale: Scale::MeteoAlarm,
+            langs: &["en-GB"],
+        };
+        let ev = pins(es, &aemet, parse_time("2026-12-18T12:00:00Z").unwrap());
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].level, 1);
+        assert_eq!(ev[0].place, "Costa - Valle del Guadalentín, Lorca y Águilas, Spain");
+        assert!(ev[0].detail.contains("fuerza 7") && ev[0].detail.ends_with("Fuente: AEMET."));
+        assert!((ev[0].lat - 37.315).abs() < 1e-9 && (ev[0].lon - (-1.385)).abs() < 1e-9);
     }
 
     #[test]

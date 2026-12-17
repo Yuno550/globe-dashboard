@@ -141,8 +141,6 @@ pub fn parse_norway(raw: &Value, now: f64) -> Vec<Event> {
 pub async fn fetch_norway(fx: &Fetcher) -> Result<Out, String> {
     let (raw, _) = fx.json_from(&[NO_URL], crate::http::has_list("features")).await?;
     let events = parse_norway(&raw, now_ms());
-    // TEMP round-5 check; removed before hand-off.
-    eprintln!("B1DEBUG norway features={} pins={}", crate::util::arr(&raw, "features").len(), events.len());
     Ok(Out { note: note(events.len(), "Norway", NO_CREDIT), events, ..Default::default() })
 }
 
@@ -243,8 +241,6 @@ pub async fn fetch_sweden(fx: &Fetcher) -> Result<Out, String> {
         return Err("SMHI's answer was not a list of warnings".into());
     }
     let events = parse_sweden(&raw, now_ms());
-    // TEMP round-5 check; removed before hand-off.
-    eprintln!("B1DEBUG sweden warnings={} pins={}", raw.as_array().map(Vec::len).unwrap_or(0), events.len());
     Ok(Out { note: note(events.len(), "Sweden", SE_CREDIT), events, ..Default::default() })
 }
 
@@ -278,13 +274,6 @@ pub async fn fetch_finland(fx: &Fetcher) -> Result<Out, String> {
         return Err("FMI's answer was not an Atom feed".into());
     }
     let events = parse_finland(&feed, now_ms());
-    // TEMP round-5 check; removed before hand-off.
-    eprintln!(
-        "B1DEBUG fmi alerts={} pins={} start={:?}",
-        cap::blocks(&feed, "alert").len(),
-        events.len(),
-        feed.chars().take(1500).collect::<String>()
-    );
     Ok(Out { note: note(events.len(), "Finland", FI.credit), events, ..Default::default() })
 }
 
@@ -354,13 +343,6 @@ pub async fn fetch_germany(fx: &Fetcher) -> Result<Out, String> {
     };
     let files = unzip_xml(&bytes)?;
     let events = parse_germany(&files, now_ms());
-    // TEMP round-5 check of DWD's live shape; removed before hand-off.
-    eprintln!(
-        "B1DEBUG dwd {url} files={} pins={} first={:?}",
-        files.len(),
-        events.len(),
-        files.first().map(|x| x.chars().take(2500).collect::<String>())
-    );
     let note = format!("{} files read. {}", files.len(), note(events.len(), "Germany", DE.credit));
     Ok(Out { note, url, events, ..Default::default() })
 }
@@ -494,8 +476,6 @@ pub fn parse_austria(raw: &Value, now: f64) -> Vec<Event> {
 pub async fn fetch_austria(fx: &Fetcher) -> Result<Out, String> {
     let (raw, _) = fx.json_from(&[AT_URL], crate::http::has_list("features")).await?;
     let events = parse_austria(&raw, now_ms());
-    // TEMP round-5 check; removed before hand-off.
-    eprintln!("B1DEBUG austria features={} pins={}", crate::util::arr(&raw, "features").len(), events.len());
     Ok(Out { note: note(events.len(), "Austria", AT_CREDIT), events, ..Default::default() })
 }
 
@@ -554,14 +534,6 @@ pub async fn fetch_spain(fx: &Fetcher) -> Result<Out, String> {
     let bytes = fx.bytes(&url, "application/gzip, application/x-gzip, application/x-tar, */*", MAX_BYTES).await?;
     let files = es_files(&bytes)?;
     let events = parse_spain(&files, now_ms());
-    // TEMP round-5 check of AEMET's live shape; removed before hand-off.
-    eprintln!(
-        "B1DEBUG aemet {url} bytes={} files={} pins={} first={:?}",
-        bytes.len(),
-        files.len(),
-        events.len(),
-        files.first().map(|x| x.chars().take(2500).collect::<String>())
-    );
     let note = format!("{} files read. {}", files.len(), note(events.len(), "Spain", ES.credit));
     Ok(Out { note, url, events, ..Default::default() })
 }
