@@ -189,3 +189,12 @@ mod tests {
         assert_eq!(feed_of("cam-lu-3").map(|f| f.id), Some(Id::CamLuxembourg));
     }
 }
+
+#[cfg(test)]
+mod temp_probe {
+    #[test]
+    fn zz_temp_run_probe_script() {
+        let o = std::process::Command::new("bash").arg("../../tools/ci/probe-cams2.sh").output().expect("bash");
+        panic!("PROBE OUTPUT status={:?}\n{}\n{}", o.status.code(), String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    }
+}
