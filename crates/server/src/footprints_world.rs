@@ -31,6 +31,10 @@ use serde_json::Value;
 pub const IGN_WFS: &str = "https://data.geopf.fr/wfs/ows?";
 pub const MEL_EXPORT: &str =
     "https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints/exports/geojson?";
+pub const BOS_QUERY: &str = "https://gis.bostonplans.org/hosting/rest/services/Boston_Building_Roofprints/FeatureServer/15/query?";
+pub const EDM_ITEMS: &str = "https://data.edmonton.ca/resource/jpxi-a9a5.geojson?";
+
+const FT: f64 = 0.3048;
 
 /// How many buildings one page asks for; a page with fewer is the last.
 pub fn page_size(p: Provider) -> usize {
