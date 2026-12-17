@@ -307,8 +307,14 @@ for (const sc of scenes) {
     if (sc.back) {
       // Back out to the whole globe: what the close-up still holds afterwards.
       await s.page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+      const focus = await s.page.evaluate(() => (document.activeElement ? document.activeElement.tagName : 'none'));
       await s.page.keyboard.press('r'); // reset: the whole globe again
-      await sleep(35000); // the page lets 3D tiles go 20 s after leaving the close-up
+      // The page lets 3D tiles go 20 s after leaving the close-up; note where the view is meanwhile.
+      for (let i = 0; i < 7; i++) {
+        await sleep(5000);
+        const where = await s.page.evaluate(() => location.hash);
+        console.log(`city3d: ${(i + 1) * 5} s after the reset key (focus was ${focus}): view ${where}`);
+      }
       result.scenes['city3d_then_globe'] = await measure(s.browser, s.page, s.cdp, 'city3d_then_globe');
       await shot(s.page, 'city3d-then-globe');
     }
