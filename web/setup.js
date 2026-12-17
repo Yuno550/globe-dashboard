@@ -118,7 +118,10 @@ export async function setup() {
     });
     const credit = menu.querySelector(".inspired");
     menu.insertBefore(mk("div", "ptitle", "SETUP"), credit || null);
-    menu.insertBefore(b, credit || null);
+    // In a grid row like the menu's other buttons, so it has the same size.
+    const row = mk("div", "mixpanels setuprow");
+    row.append(b);
+    menu.insertBefore(row, credit || null);
   }
   if (!wantsAutoOpen()) return;
   const m = await server();

@@ -416,8 +416,22 @@ pub fn sky_ring(p: &Painter, clock: f64) {
             c.set_line_width(1.2);
             c.stroke();
         }
-        c.set_text_align(if ux >= 0.0 { "left" } else { "right" });
-        c.fill_text(&label, x + ux * 10.0, y + uy * 10.0 + 3.0).ok();
+        // The name stays off the panels and bars (the dock, the time bar), like other names.
+        // On a narrow screen the ring runs off the side: the name then sits on the inner side of the dot.
+        let (mut lx, ly) = (x + ux * 10.0, y + uy * 10.0 + 3.0);
+        let w = label.len() as f64 * 6.5;
+        let mut right = ux >= 0.0;
+        if right && lx + w > v.w - 4.0 {
+            (right, lx) = (false, x - 10.0);
+        } else if !right && lx - w < 4.0 {
+            (right, lx) = (true, x + 10.0);
+        }
+        let rect = [if right { lx } else { lx - w }, ly - 10.0, w, 12.0];
+        if p.tags.borrow().iter().any(|&t| crate::render::overlaps(t, rect)) {
+            continue;
+        }
+        c.set_text_align(if right { "left" } else { "right" });
+        c.fill_text(&label, lx, ly).ok();
     }
     c.set_text_align("left");
 }

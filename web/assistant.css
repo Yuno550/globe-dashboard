@@ -65,3 +65,15 @@
   .al.in, .al.work::after { animation: none; }
 }
 body.fxlow .asst { backdrop-filter: none; background: rgba(5, 8, 11, 0.96); }
+
+/* The glass look: the console takes the same rounded glass panel as the rest. */
+body.mixed:not(.ops) .asst {
+  border-radius: 16px; padding: 12px 14px; background: rgba(14, 16, 22, 0.9); border-color: var(--g-line);
+  box-shadow: var(--g-hi), var(--g-drop);
+}
+body.mixed:not(.ops) .asst::before, body.mixed:not(.ops) .asst::after { content: none; }
+body.mixed:not(.ops) .asstlaunch { border-radius: 999px; background: var(--g-bg); border-color: var(--g-line); box-shadow: var(--g-drop); }
+body.mixed:not(.ops) :is(.astbtn, .astin, .astsel) { border-radius: 8px; }
+/* The command look: square, hairline, dark, like the other panels. */
+body.ops .asst { background: rgba(5, 8, 11, 0.92); border-color: var(--ops-line-2); box-shadow: var(--g-drop); border-radius: 2px; }
+body.ops .asstlaunch { background: rgba(5, 8, 11, 0.86); border-color: var(--ops-line-2); box-shadow: none; border-radius: 2px; }

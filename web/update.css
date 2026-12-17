@@ -21,3 +21,10 @@
 .updrow { display: flex; gap: 6px; flex-wrap: wrap; }
 .updrow .btn:disabled { opacity: 0.55; cursor: default; }
 @media (max-width: 520px) { .updnote { right: 8px; left: 8px; width: auto; bottom: 64px; } }
+/* The update note in the glass and command looks, like their other panels. */
+body.mixed:not(.ops) .updnote { border-radius: 16px; background: rgba(14, 16, 22, 0.94); border-color: var(--g-line); box-shadow: var(--g-hi), var(--g-drop); font: 13px/1.5 var(--sans); }
+body.mixed:not(.ops) .updnote::before { content: none; }
+body.mixed:not(.ops) .updnotes { border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+body.ops .updnote { border-radius: 2px; background: rgba(5, 8, 11, 0.94); border-color: var(--ops-line-2); box-shadow: var(--g-drop); }
+body.ops .updnote::before { border-color: var(--ops-amber); border-width: 1px 0 0 1px; }
+body.ops .updtag { color: var(--ops-green); }

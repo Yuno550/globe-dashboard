@@ -42,7 +42,7 @@ const REFRESH_MS: i32 = 60_000;
 /// How long the view stays out of the 3D close-up before its tiles are let go.
 const RELEASE_3D_MS: f64 = 20_000.0;
 const TOAST_MS: f64 = 12_000.0;
-const CAPTION: &str = "GLOBE//DASH · LIVE WORLD WATCH · PUBLIC FEEDS ONLY · ";
+const CAPTION: &str = "NORTHERN LIGHTS · LIVE WORLD WATCH · PUBLIC FEEDS ONLY · ";
 
 /// A camera move: lat, lon, zoom, heading, tilt.
 struct Fly {

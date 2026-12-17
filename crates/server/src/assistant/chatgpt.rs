@@ -304,7 +304,9 @@ mod tests {
         assert!(host.starts_with("urn:uuid:") && host.len() == 45, "{host}");
         let l = start(8788, &host, None, 1000.0).unwrap();
         assert!(l.url.starts_with("https://auth.openai.com/api/accounts/authorize?"));
-        for part in ["client_id=dynamic_agent_client", "code_challenge_method=S256", "agent_name_hint=Globe", "response_type=code"] {
+        for part in
+            ["client_id=dynamic_agent_client", "code_challenge_method=S256", "agent_name_hint=Northern+Lights", "response_type=code"]
+        {
             assert!(l.url.contains(part), "{part} in {}", l.url);
         }
         assert!(l.url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8788%2Fauth%2Fcallback"), "{}", l.url);
