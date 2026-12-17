@@ -75,3 +75,5 @@ try:
 except Exception as e: print('  $enc $off BROKEN', len(b), repr(b[-80:]), e)"
   done
 done
+echo "=====NRW asked past its last building"
+curl -sS -m 60 -A "$UA" -o /tmp/city/past.json -w 'status %{http_code} bytes %{size_download}\n' "$B&offset=500000"; head -c 300 /tmp/city/past.json; echo

@@ -401,6 +401,8 @@ impl CityModels {
                         tops += 1;
                     }
                 }
+                // Asking past the last building is refused with 400: nothing there.
+                Err(e) if e.ends_with("answered 400") => {}
                 Err(e) => return Err(e),
             }
         }
