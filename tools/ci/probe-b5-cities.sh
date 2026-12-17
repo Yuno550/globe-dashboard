@@ -22,7 +22,7 @@ fail=0
 get() {
   # $1 label, $2 url -> $D/a, prints status; returns 1 when the outside site didn't answer properly
   rm -f "$D/a"
-  info=$(curl -sS -m 120 -A "$UA" -o "$D/a" -w "%{http_code} bytes %{size_download} type %{content_type} time %{time_total}s" "$2" 2>"$D/err")
+  info=$(curl -sSL -m 120 -A "$UA" -o "$D/a" -w "%{http_code} bytes %{size_download} type %{content_type} time %{time_total}s" "$2" 2>"$D/err")
   echo "$1: status $info $(head -c 200 "$D/err")"
   code=${info%% *}
   case "$code" in
