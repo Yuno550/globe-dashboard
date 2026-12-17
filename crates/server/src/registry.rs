@@ -17,9 +17,9 @@ const MIN_GAP_MS: f64 = 30_000.0;
 /// and writing thousands of items each minute cost CPU and disk for nothing.
 const DISK_EVERY_MS: f64 = 300_000.0;
 
-/// Whether this good fetch should also go to disk.
+/// Whether this good fetch should also go to disk (the first one always does).
 pub fn save_now(ttl_ms: f64, now: f64, saved_at: f64) -> bool {
-    ttl_ms >= DISK_EVERY_MS || now - saved_at >= DISK_EVERY_MS
+    saved_at <= 0.0 || ttl_ms >= DISK_EVERY_MS || now - saved_at >= DISK_EVERY_MS
 }
 
 /// The longest one fetch may take, all its requests together. Each request
