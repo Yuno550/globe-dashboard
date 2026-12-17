@@ -1,5 +1,8 @@
 # Credits and licenses
 
+Northern Lights' own code is under the MIT License in `LICENSE`. Everything below
+keeps its own license.
+
 ## Inspiration
 
 The look and feature ideas are inspired by **God's Eye View** by Bilawal Sidhu

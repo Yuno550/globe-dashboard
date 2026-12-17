@@ -3,6 +3,7 @@ name = "globe_core"
 description = "Shared pieces of Northern Lights: map math, the event model, and the rules for which alerts pop."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 
 [features]
