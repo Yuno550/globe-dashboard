@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Live check for round 6's transit vehicles: GTFS-realtime vehicle positions from
-# Helsinki (HSL), Adelaide Metro, Calgary Transit, Grand River Transit (Waterloo
-# Region) and Halifax Transit, and the Dutch NDOV best-effort KV6 stream (CC0,
+# Helsinki (HSL), Adelaide Metro, Calgary Transit and Halifax Transit, and the Dutch NDOV best-effort KV6 stream (CC0,
 # ZeroMQ over TCP). Prints what each official address sends now, with a vehicle
 # count and one sample. Exits non-zero only when a feed the app turns on by default
 # answers 200 with something that is not a vehicle feed; time-outs, 429 and 5xx
@@ -33,6 +32,7 @@ def fields(b):
         else: raise ValueError("wire type %d" % w)
         yield f, v
 head = raw[:200].decode("utf-8", "replace").lstrip().lower()
+print("first bytes:", raw[:48].hex(), repr(raw[:80]))
 if head.startswith("{"):
     print("JSON answer:", raw[:700].decode("utf-8", "replace"))
 assert not head.startswith("<") and not head.startswith("{"), "a web page or JSON, not protobuf: " + head[:120]
@@ -85,12 +85,12 @@ echo "##### GTFS-realtime vehicle positions (default on)"
 probe hsl Europe/Helsinki "https://realtime.hsl.fi/realtime/vehicle-positions/v2/hsl" || fail=1
 probe adelaide Australia/Adelaide "https://gtfs.adelaidemetro.com.au/v1/realtime/vehicle_positions" || fail=1
 probe calgary America/Edmonton "https://data.calgary.ca/download/am7c-qe3u/application%2Foctet-stream" || fail=1
-probe waterloo America/Toronto "https://webapps.regionofwaterloo.ca/api/grt-routes/api/vehiclepositions" || fail=1
 probe halifax America/Halifax "https://gtfs.halifax.ca/realtime/Vehicle/VehiclePositions.pb" || fail=1
 
 echo "##### For the record only (not used by the app)"
 probe adelaide-v2 Australia/Adelaide "https://gtfs.adelaidemetro.com.au/v2/realtime/vehicle_positions" || true
 probe adelaide-pb Australia/Adelaide "https://gtfs.adelaidemetro.com.au/v1/realtime/vehicle_positions?format=protobuf" || true
+probe waterloo America/Toronto "https://webapps.regionofwaterloo.ca/api/grt-routes/api/vehiclepositions" || true
 probe edmonton America/Edmonton "https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePositions.pb" || true
 
 echo "##### NDOV best-effort KV6 stream (CC0, ZeroMQ over TCP), 25 s"

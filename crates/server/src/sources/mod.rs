@@ -20,6 +20,7 @@ pub mod jtwc;
 pub mod kev;
 pub mod lightning;
 pub mod lightning_eu;
+pub mod ndov;
 pub mod news;
 pub mod nvd;
 pub mod nws;
@@ -36,6 +37,7 @@ pub mod storms;
 pub mod trains;
 pub mod transit;
 pub mod transit_open;
+pub mod transit_world;
 pub mod tsunami;
 pub mod volcanoes;
 pub mod weather;
@@ -147,6 +149,11 @@ pub enum Id {
     FloodsUk,
     TransitSeq,
     TransitNorway,
+    TransitHelsinki,
+    TransitAdelaide,
+    TransitCalgary,
+    TransitHalifax,
+    TransitNdov,
     CamLuxembourg,
     CamGeneva,
     CamLyon,
@@ -221,6 +228,11 @@ pub const ALL: &[Id] = &[
     Id::FloodsUk,
     Id::TransitSeq,
     Id::TransitNorway,
+    Id::TransitHelsinki,
+    Id::TransitAdelaide,
+    Id::TransitCalgary,
+    Id::TransitHalifax,
+    Id::TransitNdov,
     Id::CamLuxembourg,
     Id::CamGeneva,
     Id::CamLyon,
@@ -267,6 +279,9 @@ const NWS_TERMS: &str = "https://www.weather.gov/disclaimer";
 const PUBLISHER: &str = "Publisher's own terms; headline and link only";
 /// Kystverket's open AIS stream did not answer from CI, so it waits for SHIPS_NORWAY=true.
 const SHIPS_NORWAY_OPTIN: bool = true;
+/// The NDOV KV6 stream answers from outside the Netherlands and GOVI names CC0 for it,
+/// so it is on; set this to true to make it wait for TRANSIT_NDOV=true instead.
+const NDOV_OPTIN: bool = false;
 
 impl Id {
     pub fn info(self) -> Info {
@@ -299,6 +314,20 @@ impl Id {
                 main: c.list,
                 optin: c.gate != cameras::Gate::Open,
                 refreshable: false,
+                ..base
+            };
+        }
+        if let Some(t) = transit_world::feed(self) {
+            return Info {
+                key: t.key,
+                label: t.label,
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: t.license,
+                license_url: t.terms,
+                main: t.url,
+                watched_only: true,
                 ..base
             };
         }
@@ -757,6 +786,19 @@ impl Id {
                 watched_only: true,
                 ..base
             },
+            Id::TransitNdov => Info {
+                key: "transit-nl-ndov",
+                label: "Buses, trams and metros, Netherlands (NDOV KV6, CC0)",
+                group: "home",
+                ttl_s: 90,
+                retry_s: 300,
+                license: "CC0, ND-OV open data (NDOV loket, best effort)",
+                license_url: ndov::LICENSE_URL,
+                main: ndov::PAGE,
+                optin: NDOV_OPTIN,
+                watched_only: true,
+                ..base
+            },
             Id::AlertsNorway => Info {
                 key: "alerts_no",
                 label: "Weather warnings, Norway (MET Norway)",
@@ -862,6 +904,8 @@ impl Id {
             Id::RiversUs | Id::FloodsUk => c.rivers,
             Id::TransitSeq => c.transit_qld,
             Id::TransitNorway => c.transit_norway,
+            Id::TransitHelsinki | Id::TransitAdelaide | Id::TransitCalgary | Id::TransitHalifax => c.transit_world,
+            Id::TransitNdov => c.transit_ndov,
             Id::AlertsNorway | Id::AlertsSweden | Id::AlertsFinland | Id::AlertsGermany | Id::AlertsAustria | Id::AlertsSpain => {
                 c.europe_alerts
             }
@@ -918,6 +962,8 @@ impl Id {
             Id::FloodsUk => rivers::fetch_uk(f).await,
             Id::TransitSeq => transit_open::fetch_seq(f).await,
             Id::TransitNorway => transit_open::fetch_norway(f).await,
+            Id::TransitNdov => ndov::fetch().await,
+            id if transit_world::feed(id).is_some() => transit_world::fetch(id, f).await,
             Id::AlertsNorway => wxwarn::fetch_norway(f).await,
             Id::AlertsSweden => wxwarn::fetch_sweden(f).await,
             Id::AlertsFinland => wxwarn::fetch_finland(f).await,
@@ -986,8 +1032,13 @@ mod tests {
             Id::FloodsUk,
             Id::TransitSeq,
             Id::TransitNorway,
+            Id::TransitNdov,
         ] {
             assert!(ALL.contains(&id) && !id.info().optin, "{} is open data, listed and on by default", id.key());
+        }
+        for t in transit_world::FEEDS {
+            assert!(ALL.contains(&t.id) && !t.id.info().optin, "{} is open data, listed and on by default", t.key);
+            assert_eq!(t.id.key(), t.key);
         }
     }
 }

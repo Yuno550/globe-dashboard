@@ -3723,12 +3723,22 @@ fn vehicle_source(system: &str) -> (&'static str, &'static str) {
         ("NYC SUBWAY · MTA", "MTA")
     } else if s.contains("finland") {
         ("FINLAND TRAIN · FINTRAFFIC", "Fintraffic / digitraffic.fi, CC BY 4.0")
+    } else if s.contains("ndov") {
+        ("NETHERLANDS TRANSIT · NDOV", "ND-OV open data (CC0), NDOV loket best-effort KV6")
     } else if s.contains("netherlands") {
         ("NETHERLANDS TRANSIT · OVAPI", "OVapi (Stichting OpenGeo)")
     } else if s.contains("queensland") {
         ("QUEENSLAND TRANSIT · TRANSLINK", "Translink (Queensland Government), CC BY 4.0")
     } else if s.contains("norway") {
         ("NORWAY TRANSIT · ENTUR", "Data made available by Entur, NLOD")
+    } else if s.contains("helsinki") {
+        ("HELSINKI TRANSIT · HSL", "© HSL, CC BY 4.0 (live data)")
+    } else if s.contains("adelaide") {
+        ("ADELAIDE TRANSIT · ADELAIDE METRO", "Adelaide Metro – Department for Infrastructure and Transport, South Australia, CC BY 4.0")
+    } else if s.contains("calgary") {
+        ("CALGARY TRANSIT", "City of Calgary, Open Government Licence – City of Calgary")
+    } else if s.contains("halifax") {
+        ("HALIFAX TRANSIT", "Halifax Regional Municipality, Open Government Licence – Halifax")
     } else {
         ("BOSTON BUS · MBTA", "MBTA")
     }

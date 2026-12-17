@@ -1188,6 +1188,11 @@ impl Ui {
             ("Flood warnings, England", "This uses Environment Agency flood and river level data from the real-time data API (Beta). Open Government Licence v3.0", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"),
             ("Buses, trains and ferries, South East Queensland", "Translink, Queensland Government GTFS-realtime (CC BY 4.0)", "https://translink.com.au/about-translink/open-data/gtfs-rt"),
             ("Buses, trains and boats, Norway", "Data made available by Entur (NLOD)", "https://developer.entur.org/pages-intro-setup-and-access"),
+            ("Buses, trams, metro, trains and ferries, Helsinki region", "© HSL, live GTFS-realtime (CC BY 4.0)", "https://www.hsl.fi/en/opendata"),
+            ("Buses, trains and trams, Adelaide", "Adelaide Metro – Department for Infrastructure and Transport, South Australia (CC BY 4.0)", "https://data.sa.gov.au/data/dataset/adelaide-metro-real-time-passenger-information"),
+            ("Buses and CTrains, Calgary", "Calgary Transit, City of Calgary (Open Government Licence – City of Calgary)", "https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa"),
+            ("Buses and ferries, Halifax", "Halifax Transit, Halifax Regional Municipality (Open Government Licence – Halifax)", "https://data-hrm.hub.arcgis.com/pages/open-data-licence"),
+            ("Buses, trams and metros, Netherlands", "ND-OV open data (CC0) from the NDOV loket best-effort KV6 stream, as listed by GOVI", "https://govi.nu/realtime.html"),
             ("Fonts", "Your system's monospace font", ""),
         ];
         let t = el("div", "ctable", "");
