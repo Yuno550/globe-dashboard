@@ -37,35 +37,26 @@ print('  rows updated:', v.get('rowsUpdatedAt'), '| description:', (v.get('descr
 for c in v.get('columns',[]): print('   col', c.get('fieldName'), c.get('dataTypeName'), (c.get('description') or '')[:160])
 "
 }
-socmeta data.calgary.ca cchr-krqg
-show "Calgary 3D buildings sample (downtown, within_box on the geometry column)" "https://data.calgary.ca/resource/cchr-krqg.geojson?\$limit=2" 0; props
-socmeta data.cambridgema.gov 5zhg-nwb3
-show "Cambridge buildings sample" "https://data.cambridgema.gov/resource/5zhg-nwb3.geojson?\$limit=2" 0; props
-show "Boston roofprints FeatureServer" "https://gis.bostonplans.org/hosting/rest/services/Boston_Building_Roofprints/FeatureServer?f=json" 2500; echo
-show "Boston roofprints layer 0" "https://gis.bostonplans.org/hosting/rest/services/Boston_Building_Roofprints/FeatureServer/0?f=json" 0
+socmeta data.edmonton.ca jpxi-a9a5
+show "Edmonton rooflines sample" "https://data.edmonton.ca/resource/jpxi-a9a5.geojson?\$limit=2" 0; props
+socmeta data.brla.gov w2dv-n5tp
+show "Baton Rouge footprints sample" "https://data.brla.gov/resource/w2dv-n5tp.geojson?\$limit=2" 0; props
+socmeta data.colorado.gov emiz-7jkv
+show "Boulder County footprints sample" "https://data.colorado.gov/resource/emiz-7jkv.geojson?\$limit=2" 0; props
+socmeta datahub.austintexas.gov 3qcc-8uhz
+show "Austin 2013 footprints sample" "https://datahub.austintexas.gov/resource/3qcc-8uhz.geojson?\$limit=2" 0; props
+show "Boston roofprints layers" "https://gis.bostonplans.org/hosting/rest/services/Boston_Building_Roofprints/FeatureServer/layers?f=json" 0
 python3 -c "
 import json
 v=json.load(open('$D/a'))
-print('  name', v.get('name'), '| type', v.get('geometryType'), '| maxRecordCount', v.get('maxRecordCount'), '| formats', v.get('supportedQueryFormats'), '| pagination', (v.get('advancedQueryCapabilities') or {}).get('supportsPagination'))
-print('  copyright', v.get('copyrightText'))
-print('  description', (v.get('description') or '')[:1200])
-for f in v.get('fields',[]): print('   field', f['name'], f['type'], f.get('alias'))
+for L in v.get('layers',[]):
+  print('  layer', L.get('id'), L.get('name'), L.get('geometryType'), 'max', L.get('maxRecordCount'), 'formats', L.get('supportedQueryFormats'), 'hasZ', L.get('hasZ'))
+  print('  copyright', L.get('copyrightText'), '| desc', (L.get('description') or '')[:600])
+  for f in L.get('fields',[]): print('   field', f['name'], f['type'], f.get('alias'))
+print('  raw', json.dumps(v)[:400] if not v.get('layers') else '')
 "
-show "Boston roofprints query in a box" "https://gis.bostonplans.org/hosting/rest/services/Boston_Building_Roofprints/FeatureServer/0/query?where=1%3D1&geometry=-71.060,42.355,-71.056,42.358&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&outSR=4326&f=geojson&resultRecordCount=2" 0; props
-show "Melbourne export, chosen fields" "https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints/exports/geojson?select=objectid,structure_id,footprint_type,footprint_max_elevation,structure_min_elevation,footprint_min_elevation,geo_shape&where=in_bbox(geo_point_2d,-37.818,144.962,-37.814,144.968)" 0; props
-show "Melbourne licence meta" "https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints?select=metas" 0
+show "Melbourne dataset metas" "https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints" 0
 python3 -c "
 import json; v=json.load(open('$D/a')); m=v.get('metas',{}).get('default',{})
-print('  ', {k:m.get(k) for k in ('title','license','license_url','publisher','attributions','modified','records_count')})"
-for q in "building%20height" "building%20footprints" "3d%20buildings" "roofprints"; do
-show "Socrata catalog everywhere: $q" "https://api.us.socrata.com/api/catalog/v1?q=$q&only=datasets&limit=100" 0
-python3 -c "
-import json
-try:
-  v=json.load(open('$D/a'))
-  for r in v.get('results',[]):
-    res=r['resource']; cols=[c for c in res.get('columns_field_name',[]) if any(k in c.lower() for k in ('heig','hgt','elev','roof_','top_'))]
-    if cols and 'permit' not in res['name'].lower(): print(' ', r['metadata']['domain'], res['id'], '|', res['name'][:60], '|', cols[:6], '|', r['metadata'].get('license'))
-except Exception as e: print('  not json', e)"
-done
+print('  ', {k:m.get(k) for k in ('title','license','license_url','publisher','attributions','modified','records_count','data_processed')})"
 exit 0
