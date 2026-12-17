@@ -57,7 +57,15 @@ assert not text.lstrip().lower().startswith("<"), "a web page, not protobuf"
 ents = [v for f, v in fields(raw) if f == 2]
 veh = sum(1 for e in ents for f, v in fields(e) if f == 4)
 print("entities:", len(ents), "vehicles:", veh, "bytes:", len(raw))
-assert veh > 0, "no vehicles"
+# A city whose services stop overnight sends a valid but empty feed then (NIGHT_TZ names its zone).
+import os, datetime, zoneinfo
+tz = os.environ.get("NIGHT_TZ")
+hour = datetime.datetime.now(zoneinfo.ZoneInfo(tz)).hour if tz else 12
+has_header = any(f == 1 for f, v in fields(raw))
+if veh == 0 and has_header and (hour < 5 or hour == 23):
+    print("no vehicles at %02d h local time (%s): the services are stopped for the night" % (hour, tz))
+else:
+    assert veh > 0, "no vehicles"
 '
 
 f=$(get aurora "https://services.swpc.noaa.gov/json/ovation_aurora_latest.json")
@@ -148,7 +156,7 @@ assert "lat" in v and "long" in v
 fi
 
 f=$(get transit-seq "https://gtfsrt.api.translink.com.au/api/realtime/SEQ/VehiclePositions" -H "Accept: application/x-protobuf")
-check transit-seq "$f" "$GTFS"
+NIGHT_TZ=Australia/Brisbane check transit-seq "$f" "$GTFS"
 
 f=$(get transit-no "https://api.entur.io/realtime/v1/gtfs-rt/vehicle-positions" -H "Accept: application/x-protobuf" -H "ET-Client-Name: personal-globedashboard")
 check transit-no "$f" "$GTFS"
