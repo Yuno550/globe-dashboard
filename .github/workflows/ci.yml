@@ -232,7 +232,7 @@ jobs:
           node tools/ci/feature_test.mjs http://127.0.0.1:8794
           kill %1 || true
       - name: Live feeds check
-        timeout-minutes: 20
+        timeout-minutes: 25
         env:
           OPEN_BROWSER: "false"
           # Opt-in feeds are switched on here only to check that their addresses work.
@@ -335,8 +335,8 @@ jobs:
           cmp city.bin city2.bin && echo "same bytes"
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
-          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Paris (none)"
-          for c in E1691214956 E1708414791; do
+          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Paris (none)"
+          for c in E1691214956 E1708414791 E1710115470 E1657615326; do
             r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
             python3 tools/ci/city_summary.py sq.bin
           done
@@ -391,6 +391,12 @@ jobs:
         run: bash tools/ci/cams-probe.sh
       - name: What the open city model catalog sends now
         run: bash tools/ci/city-probe.sh
+      - name: What the Berlin and Bavarian 3D tiles send now
+        run: bash tools/ci/probe-build3d.sh
+      - name: What the alert and air feeds send now
+        run: bash tools/ci/probe-alerts.sh
+      - name: What the train, ship and new camera feeds send now
+        run: bash tools/ci/probe-move.sh
 
   windows:
     name: Windows build
@@ -486,11 +492,15 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          key: full
+          key: full-portable
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
       - name: Build
+        env:
+          # Build whisper.cpp for any x86-64 CPU, not just this runner's, so a cached
+          # helper never stops with an illegal-instruction error on another runner.
+          GGML_NATIVE: "OFF"
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq cmake clang libclang-dev espeak-ng sox
           cargo build --release -p globe --target wasm32-unknown-unknown
