@@ -748,6 +748,8 @@ const topClash = () => page.evaluate(() => {
     }
   }
   for (const [sel, e] of parts) {
+    // A row that scrolls sideways (the status chips on a phone) may hold more than shows.
+    if (e.parentElement && /auto|scroll/.test(getComputedStyle(e.parentElement).overflowX)) continue;
     const r = e.getBoundingClientRect();
     if (r.width > 0 && (r.left < -1 || r.right > innerWidth + 1)) out.push(`${sel} runs off the screen (${Math.round(r.left)} to ${Math.round(r.right)} px)`);
   }
