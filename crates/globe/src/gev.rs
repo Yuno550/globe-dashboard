@@ -29,6 +29,7 @@ use web_sys::{CanvasRenderingContext2d as Ctx, HtmlCanvasElement, HtmlImageEleme
 const CELL: f64 = 64.0;
 
 /// The plane sprite strip, left to right (God's Eye View's aircraft view classes).
+#[cfg_attr(not(test), allow(dead_code))]
 pub const PLANE_CLASSES: [&str; 10] =
     ["airliner", "widebody", "quadjet", "turboprop", "light", "glider", "fastjet", "bizjet", "uav", "helicopter"];
 /// The ship sprite strip, left to right (its vessel kinds).
@@ -245,7 +246,12 @@ pub fn footprint_km(alt_km: f64, elev_deg: f64) -> f64 {
     let e = elev_deg * RAD;
     // Earth central angle from the sub-point to where the satellite stands elev_deg high.
     let lam = (r / (r + alt_km.max(0.0)) * e.cos()).acos() - e;
-    lam.max(0.0) * r
+    // At zero height the sum is zero bar rounding.
+    if lam > 1e-9 {
+        lam * r
+    } else {
+        0.0
+    }
 }
 
 /// The picked satellite's footprint on the ground and the cone from the satellite down to it.
@@ -742,7 +748,8 @@ mod tests {
         // Heading east: a contact to the east is straight ahead (up), one to the north is to the left.
         let own = (40.0, -74.0, 90.0);
         let (x, y) = scope_xy(own, (40.0, -73.7), 40.0).unwrap();
-        assert!(x.abs() < 0.02 && y < -0.5, "{x} {y}");
+        // 0.3° of longitude at 40° N is about 13.8 nm: 0.345 of the 40 nm scope.
+        assert!(x.abs() < 0.02 && (-0.36..-0.33).contains(&y), "{x} {y}");
         let (x, y) = scope_xy(own, (40.3, -74.0), 40.0).unwrap();
         assert!(x < -0.4 && y.abs() < 0.05, "{x} {y}");
         assert_eq!(scope_xy(own, (45.0, -74.0), 40.0), None);
