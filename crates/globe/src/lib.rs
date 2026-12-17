@@ -833,7 +833,7 @@ impl App {
                 ..Default::default()
             }),
             "vehicle" => d.vehicles.iter().find(|v| v.id == id).map(|v| ui::Inspect {
-                kind: if v.system.to_lowercase().contains("subway") { "NYC SUBWAY · MTA".into() } else { "BOSTON BUS · MBTA".into() },
+                kind: vehicle_source(&v.system).0.into(),
                 mood: "plane".into(),
                 title: if v.label.is_empty() { format!("Route {}", v.route) } else { v.label.clone() },
                 sub: v.status.clone(),
@@ -841,12 +841,7 @@ impl App {
                     ("ROUTE".to_string(), v.route.to_uppercase()),
                     ("POSITION".to_string(), globe_core::geo::format_lat_lon(v.lat, v.lon)),
                 ],
-                prov: fmt::provenance(
-                    if v.system.to_lowercase().contains("subway") { "MTA" } else { "MBTA" },
-                    v.t,
-                    v.id.starts_with("sample-"),
-                    t,
-                ),
+                prov: fmt::provenance(vehicle_source(&v.system).1, v.t, v.id.starts_with("sample-"), t),
                 sample: v.id.starts_with("sample-"),
                 lat: v.lat,
                 lon: v.lon,
@@ -3101,5 +3096,19 @@ fn sat_heading(s: &globe_core::model::Sat, t: f64) -> f64 {
             y.atan2(x).to_degrees().rem_euclid(360.0)
         }
         _ => 0.0,
+    }
+}
+
+/// The card heading and credit for a train or bus, by the system that sent it.
+fn vehicle_source(system: &str) -> (&'static str, &'static str) {
+    let s = system.to_lowercase();
+    if s.contains("subway") {
+        ("NYC SUBWAY · MTA", "MTA")
+    } else if s.contains("finland") {
+        ("FINLAND TRAIN · FINTRAFFIC", "Fintraffic / digitraffic.fi, CC BY 4.0")
+    } else if s.contains("netherlands") {
+        ("NETHERLANDS TRANSIT · OVAPI", "OVapi (Stichting OpenGeo)")
+    } else {
+        ("BOSTON BUS · MBTA", "MBTA")
     }
 }

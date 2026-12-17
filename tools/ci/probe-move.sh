@@ -40,31 +40,47 @@ get() { # name url [extra curl args...]
   return 0
 }
 
-echo "##### Camera catalogs"
-get iowa "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&outFields=*&f=geojson&resultRecordCount=3" && show_json /tmp/move/iowa
-get iowa-n "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json" && cat /tmp/move/iowa-n; echo
-get on-kml "https://www.mto.gov.on.ca/kml/trafficcameras.kml" --tlsv1.2 && head -c 2500 /tmp/move/on-kml; echo
-# Camera layers on ArcGIS Online published by transport agencies, with the license each states.
-for item in a78afaaf3a5e41f89b47088e0ec968a2 450df5bed93c4558a7264b7ef64187e6; do
-  get "item-$item" "https://www.arcgis.com/sharing/rest/content/items/$item?f=json" && python3 - "/tmp/move/item-$item" <<'PY'
-import json, sys, re
-v = json.load(open(sys.argv[1]))
-print('ITEM', v.get('id'), v.get('owner'), '|', v.get('title'), '|', v.get('accessInformation'), '|', v.get('url'))
-print('   license:', ' '.join(re.sub('<[^>]+>', ' ', v.get('licenseInfo') or '').split())[:2500])
-PY
+echo "##### Trains in Finland (default on)"
+if get fi "https://rata.digitraffic.fi/api/v1/train-locations/latest/" -H "$DT"; then
+  python3 -c "import json;v=json.load(open('/tmp/move/fi'));print(len(v),'trains');print(json.dumps(v[:1]))" || fail=1
+else
+  fail=1
+fi
+get fi-meta "https://rata.digitraffic.fi/api/v1/live-trains?version=0" -H "$DT" \
+  && python3 -c "import json;v=json.load(open('/tmp/move/fi-meta'));print(len(v),'timetabled trains')"
+
+echo "##### Dutch buses and trains, OVapi (opt-in)"
+get nl "https://gtfs.ovapi.nl/nl/vehiclePositions.pb" -H "Accept-Encoding: gzip"
+
+echo "##### Ships off Norway, Kystverket open AIS (opt-in, raw TCP)"
+if timeout 20 bash -c 'exec 3<>/dev/tcp/153.44.253.27/5631 && head -c 600 <&3' 2>&1 | head -5; then :; else
+  echo "no answer from 153.44.253.27:5631 in 20 s"
+fi
+
+echo "##### Road cameras (default on): list, then one picture"
+cam() { # name list-url python-expression-giving-first-picture-url
+  local name=$1 url=$2 expr=$3
+  if ! get "cam-$name" "$url"; then fail=1; return; fi
+  local pic
+  pic=$(python3 -c "import json;v=json.load(open('/tmp/move/cam-$name'));f=[x['attributes'] for x in v.get('features',[])];print(len(f),'cameras',file=__import__('sys').stderr);print(next((p for p in ($expr for a in f) if p and p.startswith('https://')),''))")
+  [ -n "$pic" ] || { echo "no https picture"; fail=1; return; }
+  echo "picture: $pic"
+  get "pic-$name" "$pic" || fail=1
+}
+cam iowa "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&outFields=COMMON_ID,Desc_,ImageURL&outSR=4326&f=json" "a.get('ImageURL')"
+cam illinois "https://services2.arcgis.com/aIrBD8yn1TDTEXoz/arcgis/rest/services/TrafficCamerasTM_Public/FeatureServer/0/query?where=1%3D1&outFields=CameraLocation,CameraDirection,SnapShot,TooOld&outSR=4326&f=json" "(None if a.get('TooOld') in (True,'true') else a.get('SnapShot'))"
+cam york "https://ww8.yorkmaps.ca/arcgis/rest/services/OpenData/Traffic/MapServer/0/query?where=1%3D1&outFields=FACILITYID,photo,cameralocation&outSR=4326&f=json" "a.get('photo')"
+cam surrey "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Traffic%20Cameras/FeatureServer/0/query?where=1%3D1&outFields=CAMERAID,LOCATION,IMAGE&outSR=4326&f=json" "a.get('IMAGE')"
+
+echo "##### Candidate: Newfoundland and Labrador highway cameras (not added yet)"
+get nl-item "https://www.arcgis.com/sharing/rest/content/items/c193f3caf9cb4275b140f2094d66943d?f=json" && show_json /tmp/move/nl-item
+get nl-layer "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer?f=json" && show_json /tmp/move/nl-layer
+get nl-cams "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&resultRecordCount=3" && show_json /tmp/move/nl-cams
+get nl-n "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json" && cat /tmp/move/nl-n; echo
+
+echo "##### Candidate pages (status only)"
+for u in https://www.york.ca/opendata https://www.york.ca/newsroom/traffic-cameras https://www.surrey.ca/services-payments/online-services/open-data https://www.surrey.ca/services-payments/parking-streets-transportation/traffic-management-centre https://511ia.org/ https://www.travelmidwest.com/ "https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5" https://www.gov.nl.ca/opendata/licence/ https://opendata.gov.nl.ca/ https://www.roads.gov.nl.ca/cameras/; do
+  curl -sS -L -m 30 -A "$UA" -o /tmp/move/page -w "PAGE %{http_code} %{url_effective} " "$u"; grep -o '<title>[^<]*' /tmp/move/page | head -1; echo
 done
-for q in 'cameras DOT' 'CCTV DOT' 'traffic cameras department of transportation' '511 cameras' 'traffic cameras state' 'road weather cameras' 'traffic cameras highway' 'traffic camera images' 'webcams highway' 'NYSDOT cameras' 'cameras turnpike'; do
-  enc=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]+' AND (type:\"Feature Service\" OR type:\"Map Service\")'))" "$q")
-  get agol-s "https://www.arcgis.com/sharing/rest/search?q=$enc&num=100&f=json" || continue
-  python3 - <<'PY'
-import json, re
-for r in json.load(open('/tmp/move/agol-s')).get('results', []):
-    who = ' '.join(str(r.get(k) or '') for k in ('owner', 'accessInformation', 'title'))
-    if not re.search(r'dot|transport|highway|511|turnpike|thruway|road', who, re.I):
-        continue
-    lic = ' '.join(re.sub('<[^>]+>', ' ', r.get('licenseInfo') or '').split())[:220]
-    print('S|%s|%s|%s|%s|%s|%s' % (r.get('id'), r.get('owner'), (r.get('title') or '')[:50], (r.get('accessInformation') or '')[:50], r.get('url'), lic))
-PY
-done | sort -u -t'|' -k2,2
 echo "##### done (fail=$fail)"
 exit $fail

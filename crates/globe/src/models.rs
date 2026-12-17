@@ -103,7 +103,7 @@ pub fn for_ship(kind: &str, name: &str) -> &'static str {
 
 pub fn for_vehicle(system: &str) -> &'static str {
     let s = system.to_lowercase();
-    if s.contains("subway") || s.contains("metro") || s.contains("mta") {
+    if s.contains("subway") || s.contains("metro") || s.contains("mta") || s.contains("train") {
         "metro"
     } else {
         "city_bus"

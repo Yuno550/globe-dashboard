@@ -206,7 +206,8 @@ mod tests {
     #[test]
     fn static_report_in_two_parts_with_tag_block() {
         let mut a = Assembler::default();
-        let (m, _) = a.line("\\s:2573345,c:1766000000*0B\\!AIVDM,2,1,1,A,55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp8,0*1C");
+        let (m, _) =
+            a.line("\\s:2573345,c:1766000000*0B\\!AIVDM,2,1,1,A,55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp8,0*1C");
         assert!(m.is_empty());
         let (m, t) = a.line("\\s:2573345,c:1766000000*0B\\!AIVDM,2,2,1,A,88888888880,2*25");
         assert_eq!(t, Some(1_766_000_000_000.0));
