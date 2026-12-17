@@ -400,7 +400,7 @@ async fn health(State(app): State<Arc<App>>) -> Response {
 /// One item as its source sent it, with who sent it and when, from the live feeds.
 fn raw_text(app: &App, id: &str) -> Option<String> {
     app.store.raw(id).map(|(src, r)| {
-        let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);
+        let when = app.store.with(src, |s| s.updated_at).unwrap_or(0.0);
         let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(when as i64)
             .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
             .unwrap_or_default();
@@ -730,11 +730,11 @@ async fn cameras_list(State(app): State<Arc<App>>) -> Response {
 
 fn cameras_json(app: &App) -> serde_json::Value {
     use sources::cameras;
-    let mut cams: Vec<cameras::Camera> = Vec::new();
+    // Read in place: copying each camera feed's whole slot (with every raw
+    // payload) for each request was the slow part of this answer.
+    let mut list: Vec<serde_json::Value> = Vec::new();
     for f in cameras::FEEDS {
-        if let Some(slot) = app.store.get(f.id) {
-            cams.extend(slot.out.cameras);
-        }
+        app.store.with(f.id, |slot| list.extend(slot.out.cameras.iter().map(|c| serde_json::json!([c.id, c.name, c.lat, c.lon]))));
     }
     let feeds: serde_json::Map<String, serde_json::Value> = cameras::FEEDS
         .iter()
@@ -745,7 +745,6 @@ fn cameras_json(app: &App) -> serde_json::Value {
             )
         })
         .collect();
-    let list: Vec<serde_json::Value> = cams.iter().map(|c| serde_json::json!([c.id, c.name, c.lat, c.lon])).collect();
     serde_json::json!({"feeds": feeds, "cams": list})
 }
 
@@ -769,7 +768,7 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         return send(kind, b);
     }
     let Some(feed) = cameras::feed_of(&id) else { return StatusCode::NOT_FOUND.into_response() };
-    let stored = app.store.get(feed.id).and_then(|slot| slot.out.cameras.into_iter().find(|c| c.id == id)).map(|c| c.img);
+    let stored = app.store.with(feed.id, |slot| slot.out.cameras.iter().find(|c| c.id == id).map(|c| c.img.clone())).flatten();
     // Lists whose picture address changes every minute are read again here.
     let img = match stored {
         Some(old) => Some(cameras::fresh_img(feed, &id, &app.fx).await.unwrap_or(old)),
@@ -807,12 +806,74 @@ async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response
 }
 
 fn cookie_token(headers: &HeaderMap) -> Option<String> {
-    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
-    raw.split(';').map(str::trim).find_map(|kv| kv.strip_prefix(&format!("{COOKIE}="))).map(String::from)
+    // A browser may send several Cookie headers; any of them can hold ours.
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|raw| raw.split(';'))
+        .map(str::trim)
+        .find_map(|kv| kv.strip_prefix(&format!("{COOKIE}=")))
+        .map(String::from)
 }
 
 fn query_token(uri: &Uri) -> Option<String> {
     uri.query()?.split('&').find_map(|kv| kv.strip_prefix("token=")).map(String::from)
+}
+
+/// A token from an address or a cookie matches as written or with its %XX
+/// escapes read: a browser sends a token with symbols ("/", "=", ";") escaped.
+fn token_matches(got: &str, want: &[u8]) -> bool {
+    same(got.as_bytes(), want) || (got.contains('%') && same(pct_decode(got).as_bytes(), want))
+}
+
+/// %XX back to text. A plus stays a plus: people type tokens into the
+/// address bar, where "+" is just "+".
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => match (hex_digit(b[i + 1]), hex_digit(b[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push(h * 16 + l);
+                    i += 3;
+                    continue;
+                }
+                _ => out.push(b'%'),
+            },
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_digit(c: u8) -> Option<u8> {
+    (c as char).to_digit(16).map(|d| d as u8)
+}
+
+/// A token as a cookie value: letters, digits and - . _ ~ as they are, the
+/// rest as %XX, so a token with ";" or spaces can't break the cookie.
+fn cookie_value(t: &str) -> String {
+    t.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+/// Where to send the browser once the token is in a cookie: the same page,
+/// with the rest of its address but not the token. Never "//host", which a
+/// browser reads as another site.
+fn after_token(uri: &Uri) -> String {
+    let path = uri.path();
+    let path = if path.starts_with("//") || !path.starts_with('/') { "/" } else { path };
+    let rest: Vec<&str> = uri.query().unwrap_or("").split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
+    if rest.is_empty() {
+        path.to_string()
+    } else {
+        format!("{path}?{}", rest.join("&"))
+    }
 }
 
 /// With DASH_TOKEN set, every request needs it: the page, its files, the Earth
@@ -825,20 +886,20 @@ async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Respons
     }
     let h = req.headers();
     let header_ok = h.get("x-dash-token").is_some_and(|v| same(v.as_bytes(), want));
-    let cookie_ok = cookie_token(h).is_some_and(|c| same(c.as_bytes(), want));
+    let cookie_ok = cookie_token(h).is_some_and(|c| token_matches(&c, want));
     if header_ok || cookie_ok {
         return next.run(req).await;
     }
     if let Some(q) = query_token(req.uri()) {
-        if same(q.as_bytes(), want) && req.method() == Method::GET {
+        if token_matches(&q, want) && req.method() == Method::GET {
             // Swap the token in the address for a cookie, and drop it from the address.
             let mut res = Response::new(Body::empty());
             *res.status_mut() = StatusCode::SEE_OTHER;
-            let path = req.uri().path().to_string();
-            if let Ok(v) = HeaderValue::from_str(&path) {
+            let to = after_token(req.uri());
+            if let Ok(v) = HeaderValue::from_str(&to) {
                 res.headers_mut().insert(header::LOCATION, v);
             }
-            let c = format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000", app.cfg.token);
+            let c = format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000", cookie_value(&app.cfg.token));
             if let Ok(v) = HeaderValue::from_str(&c) {
                 res.headers_mut().insert(header::SET_COOKIE, v);
             }
@@ -897,6 +958,42 @@ mod tests {
         assert_eq!(cookie_token(&h).as_deref(), Some("secret-secret-123"));
         let u: Uri = "/?x=1&token=abc".parse().unwrap();
         assert_eq!(query_token(&u).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn tokens_with_symbols_survive_the_address_and_the_cookie() {
+        let token = "a+b/c=d;e f%-0123456789";
+        let want = token.as_bytes();
+        let u: Uri = "/?token=a%2Bb%2Fc%3Dd%3Be%20f%25-0123456789".parse().unwrap();
+        assert!(token_matches(&query_token(&u).unwrap(), want));
+        let typed: Uri = "/?token=a+b-0123456789".parse().unwrap();
+        assert!(token_matches(&query_token(&typed).unwrap(), b"a+b-0123456789"), "a typed plus stays a plus");
+        assert!(token_matches("ab%41", b"ab%41"), "a token that itself holds % still matches as written");
+        assert!(!token_matches("wrong", want));
+        let c = cookie_value(token);
+        assert!(!c.contains(';') && !c.contains(' '), "{c}");
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, HeaderValue::from_str(&format!("gd_token={c}")).unwrap());
+        assert!(token_matches(&cookie_token(&h).unwrap(), want));
+        // A plain token reads the same as before, so cookies already set keep working.
+        assert_eq!(cookie_value("ci-token-0123456789abcdef"), "ci-token-0123456789abcdef");
+        assert_eq!(pct_decode("100%"), "100%");
+        assert_eq!(pct_decode("%zz"), "%zz");
+        assert_eq!(pct_decode("%a€x"), "%a€x", "no panic on a broken escape before a wide letter");
+        let mut two = HeaderMap::new();
+        two.append(header::COOKIE, HeaderValue::from_static("a=1"));
+        two.append(header::COOKIE, HeaderValue::from_static("gd_token=x-y"));
+        assert_eq!(cookie_token(&two).as_deref(), Some("x-y"));
+    }
+
+    #[test]
+    fn token_redirect_keeps_the_page_and_stays_here() {
+        let u: Uri = "/?token=abc".parse().unwrap();
+        assert_eq!(after_token(&u), "/");
+        let u: Uri = "/?near=250&token=abc&v=1".parse().unwrap();
+        assert_eq!(after_token(&u), "/?near=250&v=1");
+        let u = Uri::builder().path_and_query("//evil.example/?token=abc").build().unwrap();
+        assert_eq!(after_token(&u), "/", "never a link to another site");
     }
 
     #[test]

@@ -12,6 +12,31 @@ use tokio::sync::Notify;
 /// A manual refresh is ignored if the feed fetched this recently.
 const MIN_GAP_MS: f64 = 30_000.0;
 
+/// The longest one fetch may take, all its requests together. Each request
+/// already stops after 30 seconds (Overpass: 2 minutes), but a feed that makes
+/// several, or reads a stream, could otherwise hold its slot for good.
+pub const FETCH_LIMIT: Duration = Duration::from_secs(240);
+
+/// Runs one fetch on its own task, with a time limit. A panic on odd data or
+/// a fetch that never ends becomes an ordinary error, so the feed keeps its
+/// last good copy and tries again later instead of stopping for good.
+pub async fn guarded<F, T>(limit: Duration, fut: F) -> Result<T, String>
+where
+    F: std::future::Future<Output = Result<T, String>> + Send + 'static,
+    T: Send + 'static,
+{
+    let mut task = tokio::spawn(fut);
+    match tokio::time::timeout(limit, &mut task).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) if e.is_panic() => Err("the app couldn't read this answer (a bug); it will try again later".into()),
+        Ok(Err(_)) => Err("the fetch was stopped".into()),
+        Err(_) => {
+            task.abort();
+            Err(format!("took longer than {} seconds, so it was stopped", limit.as_secs()))
+        }
+    }
+}
+
 fn jitter() -> f64 {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
     jitter_from(nanos)
@@ -39,7 +64,7 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
     // EPSS and NVD score the KEV bugs, so they wait for the KEV list (up to 3 minutes).
     if matches!(id, Id::Epss | Id::Nvd) && due <= now {
         for _ in 0..90 {
-            if cx.store.get(Id::Kev).is_some_and(|s| !s.out.side.is_empty()) {
+            if cx.store.with(Id::Kev, |s| !s.out.side.is_empty()).unwrap_or(false) {
                 break;
             }
             tokio::time::sleep(Duration::from_secs(2)).await;
@@ -74,7 +99,8 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
         }
         last_try = now;
         let t0 = Instant::now();
-        let result = id.fetch(&cx).await;
+        let cx2 = cx.clone();
+        let result = guarded(FETCH_LIMIT, async move { id.fetch(&cx2).await }).await;
         let latency = t0.elapsed().as_secs_f64() * 1000.0;
         let done = now_ms();
         match result {
@@ -105,5 +131,25 @@ mod tests {
         assert_eq!(first_due(1000.0, None, 500.0), 1000.0);
         assert_eq!(first_due(1000.0, Some(800.0), 500.0), 1300.0);
         assert_eq!(first_due(1000.0, Some(100.0), 500.0), 1000.0);
+    }
+
+    #[tokio::test]
+    async fn a_panic_or_a_hang_is_an_error_not_the_end_of_the_feed() {
+        let ok = guarded(Duration::from_secs(5), async { Ok::<u8, String>(7) }).await;
+        assert_eq!(ok, Ok(7));
+        let bad = guarded(Duration::from_secs(5), async {
+            let v: Vec<u8> = std::hint::black_box(Vec::new());
+            let x = v[3];
+            Ok::<u8, String>(x)
+        })
+        .await;
+        assert!(bad.unwrap_err().contains("couldn't read"));
+        let slow = guarded(Duration::from_millis(50), async {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            Ok::<u8, String>(1)
+        })
+        .await;
+        assert!(slow.unwrap_err().contains("took longer"));
+        assert!(FETCH_LIMIT > crate::sources::osm::WAIT, "Overpass gets its full wait");
     }
 }

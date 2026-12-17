@@ -116,19 +116,51 @@ pub fn parse_points(t: &str) -> Option<Vec<(String, f64, f64)>> {
 }
 
 /// Reads KEY=VALUE lines. Values may be quoted. Real environment variables win.
+/// Notepad on Windows may start the file with a byte-order mark, and people
+/// write notes after a value ("PORT=9000  # my port"); both are handled.
 pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
-    text.lines()
+    text.trim_start_matches('\u{feff}')
+        .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .filter_map(|l| {
             let l = l.strip_prefix("export ").unwrap_or(l);
             let (k, v) = l.split_once('=')?;
             let v = v.trim();
-            let v = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(v);
-            let v = v.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')).unwrap_or(v);
+            let v = match unquote(v, '"').or_else(|| unquote(v, '\'')) {
+                Some(inner) => inner,
+                // An unquoted value ends where " #" starts a note.
+                None => v.split(" #").next().unwrap_or(v).split("\t#").next().unwrap_or(v).trim(),
+            };
             Some((k.trim().to_string(), v.to_string()))
         })
         .collect()
+}
+
+/// The text between a leading quote and its partner, if the value is quoted.
+fn unquote(v: &str, q: char) -> Option<&str> {
+    let x = v.strip_prefix(q)?;
+    x.find(q).map(|end| &x[..end])
+}
+
+/// A home position from .env, or the default when it is missing or off the map.
+pub fn home_pos(lat: f64, lon: f64) -> (f64, f64) {
+    if crate::util::valid_lat_lon(lat, lon) {
+        (lat, lon)
+    } else {
+        eprintln!("HOME_LAT and HOME_LON must be a real place (latitude -90 to 90, longitude -180 to 180); using New York.");
+        (40.7128, -74.0060)
+    }
+}
+
+/// A port from .env or --port: 1 to 65535, else the default.
+pub fn port_or_default(p: f64) -> u16 {
+    if p.fract() == 0.0 && (1.0..=65535.0).contains(&p) {
+        p as u16
+    } else {
+        eprintln!("PORT must be a whole number from 1 to 65535; using 8788.");
+        8788
+    }
 }
 
 fn app_dir() -> PathBuf {
@@ -167,7 +199,7 @@ impl Config {
             "0" | "false" | "no" | "off" => false,
             _ => d,
         };
-        let mut port = num("PORT", 8788.0) as u16;
+        let mut port = port_or_default(num("PORT", 8788.0));
         let mut no_browser = false;
         let mut it = args.iter();
         while let Some(a) = it.next() {
@@ -176,14 +208,15 @@ impl Config {
                     "--demo was removed: the dashboard only shows real data. See PLAY_FROM in .env.example to replay a recording."
                 ),
                 "--no-browser" => no_browser = true,
-                "--port" => {
-                    if let Some(p) = it.next().and_then(|p| p.parse().ok()) {
-                        port = p;
-                    }
-                }
+                "--port" => match it.next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p > 0) {
+                    Some(p) => port = p,
+                    None => eprintln!("--port needs a number from 1 to 65535; using {port}."),
+                },
                 _ => {}
             }
         }
+        let (home_lat, home_lon) = home_pos(num("HOME_LAT", 40.7128), num("HOME_LON", -74.0060));
+        let celsius = get("UNITS", "fahrenheit").eq_ignore_ascii_case("celsius");
         Config {
             host: get("HOST", "127.0.0.1"),
             port,
@@ -191,14 +224,9 @@ impl Config {
             record_to: Some(get("RECORD_TO", "")).filter(|f| !f.is_empty()).map(PathBuf::from),
             record_after_s: (num("RECORD_AFTER", 120.0) as u64).clamp(5, 3600),
             play_from: Some(get("PLAY_FROM", "")).filter(|f| !f.is_empty()).map(PathBuf::from),
-            home: Home {
-                name: get("HOME_NAME", "New York, NY"),
-                lat: num("HOME_LAT", 40.7128),
-                lon: num("HOME_LON", -74.0060),
-                miles: get("UNITS", "fahrenheit") != "celsius",
-            },
+            home: Home { name: get("HOME_NAME", "New York, NY"), lat: home_lat, lon: home_lon, miles: !celsius },
             contact: get("CONTACT", ""),
-            celsius: get("UNITS", "fahrenheit") == "celsius",
+            celsius,
             quake_min: num("QUAKE_MIN_MAG", 4.5),
             news_feeds: list("NEWS_FEEDS", DEFAULT_NEWS_FEEDS),
             good_feeds: list("GOOD_FEEDS", DEFAULT_GOOD_FEEDS),
@@ -254,6 +282,29 @@ mod tests {
     fn env_file() {
         let v = parse_env_file("# c\nPORT=9000\nexport HOME_NAME=\"Queens, NY\"\n\nBAD LINE\nUNITS='celsius'\n");
         assert_eq!(v, vec![("PORT".into(), "9000".into()), ("HOME_NAME".into(), "Queens, NY".into()), ("UNITS".into(), "celsius".into())]);
+    }
+
+    #[test]
+    fn env_file_from_notepad_with_notes() {
+        let v = parse_env_file(
+            "\u{feff}HOST=127.0.0.1\r\nPORT=9000   # my port\r\nHOME_NAME=\"Room #4\"  # quoted keeps its #\r\nCONTACT=me@x.org\r\n",
+        );
+        assert_eq!(v[0], ("HOST".into(), "127.0.0.1".into()), "the byte-order mark is not part of the first name");
+        assert_eq!(v[1], ("PORT".into(), "9000".into()));
+        assert_eq!(v[2], ("HOME_NAME".into(), "Room #4".into()));
+        assert_eq!(v[3], ("CONTACT".into(), "me@x.org".into()));
+        assert_eq!(parse_env_file("NEWS_FEEDS=https://a.org/feed#x")[0].1, "https://a.org/feed#x", "a # inside a value stays");
+    }
+
+    #[test]
+    fn bad_home_and_port_fall_back() {
+        assert_eq!(home_pos(51.5, -0.12), (51.5, -0.12));
+        assert_eq!(home_pos(400.0, 10.0), (40.7128, -74.0060));
+        assert_eq!(home_pos(40.0, -200.0), (40.7128, -74.0060));
+        assert_eq!(port_or_default(9000.0), 9000);
+        assert_eq!(port_or_default(0.0), 8788);
+        assert_eq!(port_or_default(99_999.0), 8788);
+        assert_eq!(port_or_default(-5.0), 8788);
     }
 
     #[test]

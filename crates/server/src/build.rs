@@ -36,59 +36,64 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
     let mut data = GlobeData { generated_at: now, home: home.clone(), textures, ..Default::default() };
     let mut tags: BTreeMap<Id, BTreeMap<String, String>> = BTreeMap::new();
     let mut plane_ids = HashSet::new();
-    for id in ALL {
-        let slot = store.get(*id).unwrap_or_default();
-        data.sources.insert(id.key().to_string(), status(*id, &slot));
-        let stale = slot.status == "stale";
-        for mut e in slot.out.events.iter().cloned() {
-            if !(e.lat.is_finite() && e.lon.is_finite()) || !ids.insert(e.id.clone()) {
-                continue;
-            }
-            e.fetched_at = slot.updated_at;
-            e.stale = stale;
-            events.push(e);
-        }
-        for mut s in slot.out.side.iter().cloned() {
-            s.fetched_at = slot.updated_at;
-            s.stale = stale;
-            data.side.push(s);
-        }
-        if matches!(id, Id::Planes | Id::OpenSky) && !slot.out.planes.is_empty() {
-            for p in slot.out.planes.iter().cloned() {
-                if p.id.is_empty() || plane_ids.insert(p.id.clone()) {
-                    data.planes.push(p);
+    let empty = Slot::default();
+    // One read lock for the whole pass, and no copy of any feed's full slot:
+    // camera feeds alone hold about 20,000 cameras that the globe JSON never carries.
+    store.read(|slots| {
+        for id in ALL {
+            let slot = slots.get(id).unwrap_or(&empty);
+            data.sources.insert(id.key().to_string(), status(*id, slot));
+            let stale = slot.status == "stale";
+            for mut e in slot.out.events.iter().cloned() {
+                if !(e.lat.is_finite() && e.lon.is_finite()) || !ids.insert(e.id.clone()) {
+                    continue;
                 }
+                e.fetched_at = slot.updated_at;
+                e.stale = stale;
+                events.push(e);
             }
-            data.planes_at = data.planes_at.max(slot.updated_at);
-            let name = if *id == Id::Planes { "adsb.lol" } else { "OpenSky" };
-            data.planes_source = if data.planes_source.is_empty() { name.into() } else { format!("{} + {name}", data.planes_source) };
+            for mut s in slot.out.side.iter().cloned() {
+                s.fetched_at = slot.updated_at;
+                s.stale = stale;
+                data.side.push(s);
+            }
+            if matches!(id, Id::Planes | Id::OpenSky) && !slot.out.planes.is_empty() {
+                for p in slot.out.planes.iter().cloned() {
+                    if p.id.is_empty() || plane_ids.insert(p.id.clone()) {
+                        data.planes.push(p);
+                    }
+                }
+                data.planes_at = data.planes_at.max(slot.updated_at);
+                let name = if *id == Id::Planes { "adsb.lol" } else { "OpenSky" };
+                data.planes_source = if data.planes_source.is_empty() { name.into() } else { format!("{} + {name}", data.planes_source) };
+            }
+            if *id == Id::Sats && !slot.out.sat_json.is_empty() {
+                data.sats = sats::tracks(&slot.out.sat_json, now, slot.updated_at);
+                data.passes = passes_cached(&slot.out.sat_json, home, now, slot.updated_at);
+            }
+            let o = &slot.out;
+            if !o.ships.is_empty() {
+                data.ships.extend(o.ships.iter().cloned());
+                data.ships_at = data.ships_at.max(slot.updated_at);
+                let name = if *id == Id::ShipsNorway { "Kystverket" } else { "Fintraffic Digitraffic" };
+                data.ships_source = if data.ships_source.is_empty() { name.into() } else { format!("{} + {name}", data.ships_source) };
+            }
+            if !o.strikes.is_empty() {
+                data.strikes.extend(o.strikes.iter().copied());
+                data.strikes_at = data.strikes_at.max(slot.updated_at);
+            }
+            data.vehicles.extend(o.vehicles.iter().cloned());
+            data.pois.extend(o.pois.iter().cloned());
+            data.radios.extend(o.radios.iter().cloned());
+            data.cones.extend(o.cones.iter().cloned());
+            if o.wind.is_some() {
+                data.wind = o.wind.clone();
+            }
+            if !slot.out.tags.is_empty() {
+                tags.insert(*id, slot.out.tags.clone());
+            }
         }
-        if *id == Id::Sats && !slot.out.sat_json.is_empty() {
-            data.sats = sats::tracks(&slot.out.sat_json, now, slot.updated_at);
-            data.passes = passes_cached(&slot.out.sat_json, home, now, slot.updated_at);
-        }
-        let o = &slot.out;
-        if !o.ships.is_empty() {
-            data.ships.extend(o.ships.iter().cloned());
-            data.ships_at = data.ships_at.max(slot.updated_at);
-            let name = if *id == Id::ShipsNorway { "Kystverket" } else { "Fintraffic Digitraffic" };
-            data.ships_source = if data.ships_source.is_empty() { name.into() } else { format!("{} + {name}", data.ships_source) };
-        }
-        if !o.strikes.is_empty() {
-            data.strikes.extend(o.strikes.iter().copied());
-            data.strikes_at = data.strikes_at.max(slot.updated_at);
-        }
-        data.vehicles.extend(o.vehicles.iter().cloned());
-        data.pois.extend(o.pois.iter().cloned());
-        data.radios.extend(o.radios.iter().cloned());
-        data.cones.extend(o.cones.iter().cloned());
-        if o.wind.is_some() {
-            data.wind = o.wind.clone();
-        }
-        if !slot.out.tags.is_empty() {
-            tags.insert(*id, slot.out.tags);
-        }
-    }
+    });
     // A ship heard by both Finland and Norway shows once, at its newest place.
     if data.ships_source.contains(" + ") {
         let mut seen = HashSet::new();
@@ -123,7 +128,7 @@ fn enrich_kev(data: &mut GlobeData, tags: &BTreeMap<Id, BTreeMap<String, String>
     for s in data.side.iter_mut().filter(|s| s.kind == "cyber") {
         let Some(cve) = s.id.strip_prefix("kev-") else { continue };
         let mut extra = Vec::new();
-        if let Some(sev) = tags.get(&Id::Nvd).and_then(|t| t.get(cve)) {
+        if let Some(sev) = tags.get(&Id::Nvd).and_then(|t| t.get(cve)).filter(|t| t.as_str() != crate::sources::nvd::NO_SCORE) {
             extra.push(format!("CVSS {sev} (NVD)"));
             if sev.contains("CRITICAL") {
                 s.level = s.level.max(2);

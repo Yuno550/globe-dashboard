@@ -66,8 +66,25 @@ pub fn parse(v: &Value) -> Vec<Poi> {
         .collect()
 }
 
+/// Overpass answers 200 even when the query ran out of time on its side, with
+/// a "remark" and no elements. That counts as a failure, so the last good copy stays.
+pub fn check(v: &Value) -> Result<(), String> {
+    crate::http::has_list("elements")(v)?;
+    let remark = crate::util::s(v, "remark");
+    let empty = crate::util::arr(v, "elements").is_empty();
+    if empty && (remark.contains("error") || remark.contains("timed out")) {
+        return Err(format!("Overpass couldn't finish the query: {}", globe_core::text::clip(&remark, 140)));
+    }
+    Ok(())
+}
+
+/// How long to wait for Overpass. It runs the query (and may queue it first)
+/// before it sends a byte, so the usual 30-second limit cut it off.
+pub const WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
-    let (v, _) = fx.json_from(&[&url(URL, c.home.lat, c.home.lon)], crate::http::has_list("elements")).await?;
+    let v = fx.json_slow(&url(URL, c.home.lat, c.home.lon), WAIT).await?;
+    check(&v)?;
     let pois = parse(&v);
     Ok(Out { note: format!("{} places near home", pois.len()), pois, ..Default::default() })
 }
@@ -88,5 +105,15 @@ mod tests {
         assert_eq!(p.len(), 2, "a hospital with no name is left out");
         assert_eq!(p[0].name, "John F. Kennedy International Airport (JFK)");
         assert_eq!(p[1].name, "Power plant (gas)");
+    }
+
+    #[test]
+    fn a_query_that_ran_out_of_time_is_a_failure() {
+        let v = serde_json::json!({"version": 0.6, "elements": [],
+            "remark": "runtime error: Query timed out in \"query\" at line 1 after 26 seconds."});
+        assert!(check(&v).unwrap_err().contains("timed out"));
+        assert!(check(&serde_json::json!({"elements": []})).is_ok(), "nothing near home is fine");
+        assert!(check(&serde_json::json!({"remark": "x"})).is_err());
+        assert!(WAIT.as_secs() > 30);
     }
 }
