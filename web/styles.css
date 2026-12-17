@@ -925,3 +925,5 @@ body.fxlow .ccvignette { display: none; }
 @media (min-width: 901px) {
   .hud-root.calm.mix .card { max-height: calc(100vh - 330px); }
 }
+/* Classic look: alert toasts stand clear of the zoom rail on the right edge. */
+.hud-root.calm:not(.mix) .panel.right.shut ~ .toasts { right: 82px; }

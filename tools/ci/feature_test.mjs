@@ -463,6 +463,15 @@ await check('Classic look switch and back', async () => {
   await until(() => document.querySelector('.hud-root.calm') && !document.querySelector('.hud-root.mix'), null, 20000, 'the classic look');
   await sleep(600);
   await shot('classic');
+  const onRail = await page.evaluate(() => {
+    const r = document.querySelector('.rail')?.getBoundingClientRect();
+    if (!r) return '';
+    return [...document.querySelectorAll('.toasts > *')].filter((e) => {
+      const b = e.getBoundingClientRect();
+      return e.getClientRects().length && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+    }).length;
+  });
+  if (onRail) throw new Error(`${onRail} alert(s) under the zoom rail in the classic look`);
   await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /new look/i.test(b.textContent))?.click());
   await until(() => document.querySelector('.hud-root.mix'), null, 20000, 'the new look again');
 });

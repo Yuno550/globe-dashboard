@@ -154,6 +154,23 @@ impl WindField {
     }
 }
 
+/// Room, in pixels, that one lettered vehicle square needs (it is 12 px wide).
+const VEHICLE_CELL: f64 = 14.0;
+
+/// True (and the spot is kept) when nothing kept so far sits within `cell` pixels of (x, y).
+fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, cell: f64) -> bool {
+    let (cx, cy) = ((x / cell).floor() as i64, (y / cell).floor() as i64);
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            if taken.contains(&(cx + dx, cy + dy)) {
+                return false;
+            }
+        }
+    }
+    taken.insert((cx, cy));
+    true
+}
+
 fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
     z > 0.05 && x > -20.0 && y > -20.0 && x < p.view.w + 20.0 && y < p.view.h + 20.0
 }
@@ -260,16 +277,21 @@ impl Painter<'_> {
         c.set_font(&format!("700 8px {MONO}"));
         c.set_text_align("center");
         c.set_text_baseline("middle");
+        // Whole-country feeds (Norway, Queensland) send thousands: a lettered square only where
+        // there's room for one, small dots for the rest, so a region doesn't turn into one block.
+        let mut taken = std::collections::HashSet::new();
         for v in list {
             let (x, y, z) = self.view.project(to_vec(v.lat, v.lon));
             if !on_screen(self, x, y, z) {
                 continue;
             }
-            let s = if near { 6.0 } else { 2.2 };
+            let marked = mark == Some(v.id.as_str());
+            let big = near && (marked || room_for(&mut taken, x, y, VEHICLE_CELL));
+            let s = if big { 6.0 } else { 2.2 };
             let col = if v.system.to_lowercase().contains("subway") { "#ffd36b" } else { "#7dffb0" };
-            c.set_fill_style_str(if mark == Some(v.id.as_str()) { "#ffffff" } else { col });
+            c.set_fill_style_str(if marked { "#ffffff" } else { col });
             c.fill_rect(x - s, y - s, s * 2.0, s * 2.0);
-            if near {
+            if big {
                 c.set_fill_style_str("#041016");
                 c.fill_text(&v.route.chars().take(2).collect::<String>(), x, y + 0.5).ok();
             }
@@ -461,6 +483,21 @@ impl Painter<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lettered_vehicles_never_overlap() {
+        let mut taken = std::collections::HashSet::new();
+        // A dense country feed: a vehicle every 3 px along a line.
+        let kept: Vec<f64> =
+            (0..200).map(|i| i as f64 * 3.0).filter(|&x| super::room_for(&mut taken, x, 50.0, super::VEHICLE_CELL)).collect();
+        assert!(kept.len() > 5 && kept.len() < 60, "{}", kept.len());
+        for w in kept.windows(2) {
+            assert!(w[1] - w[0] >= 12.0, "squares overlap: {w:?}");
+        }
+        // Spread-out city vehicles all keep their letters.
+        let mut taken = std::collections::HashSet::new();
+        assert!((0..20).all(|i| super::room_for(&mut taken, i as f64 * 40.0, 10.0, super::VEHICLE_CELL)));
+    }
+
     use super::*;
 
     #[test]
