@@ -29,8 +29,9 @@ The look and feature ideas are inspired by **God's Eye View** by Bilawal Sidhu
 
 This project is its own Rust code with its own name. "God's Eye View" is the
 original author's name for their project; this project is not affiliated with it.
-No images from the original project or its posts are included. Its 3D fleet models
-are included (see below), under the same MIT License.
+No pictures from the original project's posts are included. Its 3D fleet models
+and two strips of its plane and ship view sprites (rendered by that project from
+its own fleet models) are included (see below), under the same MIT License.
 
 ## Data and assets
 
@@ -118,6 +119,7 @@ the linked official page.
 | Public road cameras, Nebraska | [Nebraska DOT](https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer) highway camera layer | Public, but no data license stated (NDOT asks to be acknowledged); credited to the Nebraska Department of Transportation. Pictures are fetched by your own server, only from the agency's own image host, and are never stored. | No, opt-in (`CAMERAS_EXTRA=true`) |
 | Public road cameras, New York City | [NYC DOT](https://www.nyc.gov/html/dot/html/about/datafeeds.shtml) traffic cameras | NYC DOT asks for a data-sharing agreement. Pictures are fetched by your own server, only from the agency's own image host, and are never stored. | No, opt-in (`NYC_DOT_CAMERAS=true`, only with an agreement) |
 | 3D planes, ships, trains and buses in the close-up view | The fleet models from [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) (commit 8b12d48), unpacked into plain `.gmesh` files in `web/models` by `tools/convert_models.mjs` | [MIT](https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE), Copyright (c) 2026 Bilawal Sidhu; a copy is in `web/models/LICENSE-GEV.txt`. The ISS and Tiangong models from the same fleet are drawn at their live positions (worked out from CelesTrak orbit data) in the station view. The table that picks a model and its life-size length from a plane's type code (as adsb.lol publishes it) or ADS-B category is copied from the same project's `types.json` (MIT). Other satellites use a small satellite shape built in this app's own code. | Yes |
+| Shaded plane and ship symbols on the globe, and the extra looks, scopes and keys added in round 2 | Plane and ship sprites: the straight-down cells of `public/sprites/aircraft-views.webp` and `vessel-views.webp` from [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) (commit 27a4f9c), cut into `web/models/plane-sprites.png` and `ship-sprites.png` by `tools/gev_sprites.py` (see `web/models/SPRITES.md`). Ported in this app's own Rust and JavaScript from the same project's ideas and code: the Noir and Anime sensor looks (its film-noir and anime styles), the satellite footprint and sensor cone (`satelliteSensorVolume`), the sun and moon ring (`celestialRing`), the heading-up radar scope round a locked plane or ship (`cockpitRadar`), the cursor point and P to copy it (`hudCursor`), north lock (Shift+N), orbit (O), the frame-rate readout (`) and split-flap status text (`splitFlap`) | [MIT](https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE), Copyright (c) 2026 Bilawal Sidhu; the sprites' own README in that repository (`public/sprites/README.md`) says they contain no third-party artwork and fall under the same MIT license. A copy of the license is in `web/models/LICENSE-GEV.txt`. | Yes |
 | Flood maps | [Copernicus Emergency Management Service, Rapid Mapping](https://rapidmapping.emergency.copernicus.eu/) | [Copernicus EMS terms](https://mapping.emergency.copernicus.eu/terms-and-conditions/): free reuse with the source named. Its own terms, not one of the standard licenses above. | Yes (`FLOODS=true`) |
 
 ### Terrain sources (from Tilezen's attribution list)

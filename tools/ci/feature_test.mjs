@@ -280,6 +280,58 @@ await check('Sensor looks (keys 2 and 1)', async () => {
   if (!nvg || !back) throw new Error(`nvg ${nvg}, back ${back}`);
 });
 
+await check('Noir and anime looks (keys 6 and 7)', async () => {
+  await key('6');
+  await sleep(400);
+  const noir = await q('.hud-root.mode-noir');
+  await shot('noir');
+  await key('7');
+  await sleep(400);
+  const anime = await q('.hud-root.mode-anime') && !(await q('.hud-root.mode-noir'));
+  await shot('anime');
+  await key('1');
+  await sleep(400);
+  const back = !(await q('.hud-root.mode-anime'));
+  if (!noir || !anime || !back) throw new Error(`noir ${noir}, anime ${anime}, back ${back}`);
+});
+
+await check('Cursor point, frame rate (`) and copy (P)', async () => {
+  await until(() => document.querySelector('.gevcursor'), null, 8000, 'the cursor cell');
+  await page.mouse.move(Math.round(page.viewport().width / 2), Math.round(page.viewport().height / 2));
+  const pt = await until(() => { const v = document.querySelector('.gevcursor span')?.textContent || ''; return /^-?\d+\.\d{5}, -?\d+\.\d{5}$/.test(v) && v; }, null, 6000, 'a point under the pointer');
+  await key('`');
+  const fps = await until(() => { const e = document.querySelector('.gevfps'); return e && !e.classList.contains('hidden') && /FPS/.test(e.textContent) && e.textContent; }, null, 4000, 'the frame rate');
+  await key('`');
+  if (!(await q('.gevfps.hidden'))) throw new Error('the frame rate did not go away');
+  await key('p');
+  await noteSays(/COPIED|\d+\.\d{5}/, 'the copy note');
+  return `${pt} · ${fps}`;
+});
+
+await check('Orbit (O) and north lock (Shift+N)', async () => {
+  await key('o');
+  await noteSays(/ORBIT ON|ORBIT IS OFF WHILE REDUCE MOTION/, 'the orbit note');
+  const orbit = await shown('.gevchip:not(.hidden)');
+  await key('o');
+  await noteSays(/ORBIT OFF|ORBIT IS OFF WHILE REDUCE MOTION/, 'the orbit-off note');
+  await key('Shift+N');
+  await noteSays(/NORTH LOCK ON/, 'the north lock note');
+  await key('Shift+N');
+  await noteSays(/NORTH LOCK OFF/, 'the north lock off note');
+  if (await shown('.gevchip:not(.hidden)')) throw new Error('a camera chip stayed up');
+  return `orbit chip ${orbit ? 'shown' : 'not shown'}`;
+});
+
+await check('Plane and ship sprites are served', async () => {
+  const r = await page.evaluate(async () => Promise.all(['/models/plane-sprites.png', '/models/ship-sprites.png'].map(async (u) => {
+    const res = await fetch(u);
+    const b = await res.blob();
+    return `${res.status} ${b.type} ${b.size}`;
+  })));
+  if (!r.every((x) => /^200 image\/png \d+/.test(x))) throw new Error(r.join(' | '));
+  return r.join(' · ');
+});
+
 await check('Layers and Info panels', async () => {
   await key('i');
   await sleep(400);
@@ -420,6 +472,18 @@ await check('Follow a random plane (G)', async () => {
   await key('f');
   await noteSays(/LOCKED ON/, 'the lock-on note again');
   await key('Escape');
+});
+
+await check('Radar scope beside a locked plane', async () => {
+  if (!(data.planes || []).length) return 'the recording has no planes to follow';
+  await key('g');
+  await noteSays(/LOCKED ON/, 'the lock-on note');
+  await until(() => { const e = document.querySelector('.gevradar'); return e && !e.classList.contains('hidden') && e.width > 10; }, null, 6000, 'the radar scope');
+  await sleep(800);
+  await shot('radar');
+  await key('f');
+  await noteSays(/LOCK RELEASED/, 'the release note');
+  await until(() => document.querySelector('.gevradar.hidden'), null, 6000, 'the radar to go when the lock ends');
 });
 
 await check('Wall mode (W) and back', async () => {

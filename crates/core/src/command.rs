@@ -28,7 +28,7 @@ pub enum Command {
     },
     /// The newest entry in CISA's Known Exploited Vulnerabilities list.
     LatestKev,
-    /// Sensor look: 0 normal, 1 night vision, 2 thermal, 3 CRT, 4 tactical.
+    /// Sensor look: 0 normal, 1 night vision, 2 thermal, 3 CRT, 4 tactical, 5 noir, 6 anime.
     Mode(u8),
     /// Show or hide a layer by its key in the layer list.
     Layer {
@@ -106,6 +106,12 @@ const MODES: &[(&str, u8)] = &[
     ("retro", 3),
     ("tactical", 4),
     ("black and white", 4),
+    // Two more looks from God's Eye View.
+    ("flir", 2),
+    ("noir", 5),
+    ("film noir", 5),
+    ("anime", 6),
+    ("cartoon", 6),
 ];
 
 /// Spoken layer names to layer keys.
@@ -426,6 +432,9 @@ mod tests {
         assert_eq!(parse("Biggest quake today?"), Command::BiggestQuake { hours: 24.0 });
         assert_eq!(parse("latest CISA KEV"), Command::LatestKev);
         assert_eq!(parse("switch to thermal"), Command::Mode(2));
+        assert_eq!(parse("switch to noir"), Command::Mode(5));
+        assert_eq!(parse("anime mode"), Command::Mode(6));
+        assert_eq!(parse("flir"), Command::Mode(2));
     }
 
     #[test]

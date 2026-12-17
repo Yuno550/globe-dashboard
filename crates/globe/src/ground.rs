@@ -36,6 +36,22 @@ vec3 grade(vec3 c, vec2 f) {
     return vec3(0.25, 0.95, 1.0) * l * 1.35 * scan;
   } else if (u_mode == 4) {
     return vec3(smoothstep(0.04, 0.55, l));
+  } else if (u_mode == 5) {
+    // Noir (after God's Eye View, MIT): panchromatic film, an S-curve, silver tone, grain at 15 Hz.
+    float pan = pow(clamp(dot(c, vec3(0.32, 0.57, 0.11)), 0.0, 1.0), 0.92);
+    float xa = pow(pan, 1.85), ya = pow(1.0 - pan, 1.85);
+    float tone = mix(0.012, 0.975, xa / max(xa + ya, 1e-5));
+    float g = hash(floor(f * 0.87) + floor(u_time * 15.0) * vec2(23.0, 71.0)) - 0.5;
+    tone += g * 0.09 * 4.0 * tone * (1.0 - tone);
+    return clamp(tone * vec3(0.965, 0.995, 1.035), 0.0, 1.0);
+  } else if (u_mode == 6) {
+    // Anime (after God's Eye View, MIT): luminance in four bands, richer colour, soft ink edges.
+    float lb = floor(l * 4.0 + 0.5) / 4.0;
+    vec3 cel = c * (l > 0.001 ? lb / l : 1.0);
+    vec3 grey = vec3(dot(cel, vec3(0.299, 0.587, 0.114)));
+    vec3 sat = clamp(grey + (cel - grey) * 1.6, 0.0, 1.0) * 1.08;
+    float ink = 1.0 - smoothstep(0.06, 0.28, fwidth(l) * 2.0) * 0.55;
+    return clamp(sat * vec3(1.02, 1.0, 0.95) * ink, 0.0, 1.0);
   }
   return c;
 }

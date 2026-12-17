@@ -4,6 +4,7 @@ mod cam3;
 mod city;
 mod data;
 mod fmt;
+mod gev;
 mod gl;
 mod ground;
 mod labels;
@@ -350,7 +351,7 @@ fn parse_hash(h: &str) -> Option<Shared> {
         lat: p[0],
         lon: p[1],
         zoom: p[2],
-        mode: p.get(3).copied().unwrap_or(0.0).clamp(0.0, 4.0) as usize,
+        mode: p.get(3).copied().unwrap_or(0.0).clamp(0.0, (ui::MODES.len() - 1) as f64) as usize,
         hdg: p.get(4).copied().unwrap_or(0.0),
         tilt: p.get(5).copied().unwrap_or(0.0),
         ..Default::default()
@@ -1195,6 +1196,8 @@ impl App {
         ui::set_class(&self.ui.root, "mode-nvg", self.mode == 1);
         ui::set_class(&self.ui.root, "mode-thermal", self.mode == 2);
         ui::set_class(&self.ui.root, "mode-tactical", self.mode == 4);
+        ui::set_class(&self.ui.root, "mode-noir", self.mode == 5);
+        ui::set_class(&self.ui.root, "mode-anime", self.mode == 6);
         self.hash_dirty = true;
     }
 
@@ -1774,6 +1777,8 @@ impl App {
             let (lat, lon, z) = (self.view.lat, self.view.lon + dt / 1000.0 * 1.2, self.view.zoom);
             self.view.set(lat, wrap_lon(lon), z);
         }
+        // North lock and the slow orbit (God's Eye View's Shift+N and O).
+        gev::steer(self, dt);
         if self.hash_dirty && clock - self.last_hash > 600.0 && self.fly.is_none() && self.drag.is_none() {
             self.write_hash();
         }
@@ -1957,7 +1962,10 @@ impl App {
                         (la, lo, sh.cog, sh.kind.as_str(), mark)
                     })
                     .collect();
-                p.ships(&pts);
+                // Shaded hulls up close, simple shapes further out.
+                if !gev::ships(&p, &pts, self.fx_low) {
+                    p.ships(&pts);
+                }
             }
             if let Some((la, lo, km)) = self.dossier_ring {
                 if !self.ui.drawer.class_list().contains("hidden") {
@@ -1995,7 +2003,11 @@ impl App {
                         (la, lo, h, Some(pl.id.as_str()) == tracked_plane || self.sel_plane.as_deref() == Some(pl.id.as_str()), pl.alt_m)
                     })
                     .collect();
-                p.planes(&marks);
+                // Shaded top-down shapes by type up close (God's Eye View's view sheets), arrows further out.
+                let marked = |id: &str| Some(id) == tracked_plane || self.sel_plane.as_deref() == Some(id);
+                if !gev::planes(&p, &plane_pts, &marked, self.fx_low) {
+                    p.planes(&marks);
+                }
             }
             let sat_now: Vec<(u64, String, f64, f64)> = if self.off.contains("sats") {
                 vec![]
@@ -2018,6 +2030,12 @@ impl App {
                 let show = self.sel_sat.or(tracked_sat);
                 let track = show.and_then(|id| d.sats.iter().find(|s| s.id == id)).map(|s| s.track.as_slice());
                 p.sats(&pts, track);
+                // The picked satellite's footprint and sensor cone.
+                if let Some(s) = show.and_then(|id| d.sats.iter().find(|s| s.id == id)) {
+                    if let Some((la, lo)) = motion::along_track(&s.track, clock) {
+                        gev::sat_footprint(&p, la, lo, s.alt_km, self.fx_low || self.calm_motion);
+                    }
+                }
             }
             let evs: Vec<&Event> = self.shown_events(clock);
             p.events(&evs, if boxes { None } else { self.selected.as_deref() });
@@ -2095,7 +2113,13 @@ impl App {
                 }
             }
         }
+        // The radar scope beside a locked plane or ship.
+        gev::radar(self, clock);
         if !three_d {
+            // Where the sun and the moon are, on a ring round the whole Earth.
+            if !self.fx_low {
+                gev::sky_ring(&p, clock);
+            }
             // The glass look has its own title; the turning caption only adds clutter there.
             let mixed = ui::doc().body().is_some_and(|b| b.class_list().contains("mixed"));
             p.reticle(if mixed { "" } else { CAPTION });
@@ -3113,7 +3137,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 let q = !s.quiet;
                 s.set_quiet(q);
             }
-            "1" | "2" | "3" | "4" | "5" => s.set_mode(e.key().parse::<usize>().unwrap_or(1) - 1),
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" => s.set_mode(e.key().parse::<usize>().unwrap_or(1) - 1),
             "ArrowLeft" => nudge(&mut *s, 60.0, 0.0),
             "ArrowRight" => nudge(&mut *s, -60.0, 0.0),
             "ArrowUp" => nudge(&mut *s, 0.0, 60.0),

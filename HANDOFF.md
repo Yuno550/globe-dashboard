@@ -185,6 +185,32 @@ Globe Dashboard.
 - Ways back: the Classic look switch, or open the page with `?look=classic`. If the new
   look ever fails to start, the page reopens once in the classic look by itself.
 
+## God's Eye View extras (added 2026-12-17, round 2)
+
+Ported from God's Eye View (MIT, Copyright (c) 2026 Bilawal Sidhu) into this app's own
+code: `crates/globe/src/gev.rs`, `web/gev.js`, `web/gev.css`, and the Noir and Anime
+grades in the shaders of `gl.rs` and `ground.rs`.
+
+- Sensor looks `6` Noir (black and white, hard contrast, film grain) and `7` Anime
+  (flat colour bands with ink edges). Voice and Ask words: "noir", "film noir",
+  "anime", "cartoon"; "flir" now means Thermal.
+- Planes and ships far away are drawn as small shaded top-down sprites by class
+  (airliner, widebody, helicopter, tanker, sailing boat and so on), cut from God's Eye
+  View's view sheets (`web/models/plane-sprites.png`, `ship-sprites.png`, made by
+  `tools/gev_sprites.py`). Military planes are tinted orange, the locked or picked one
+  is white and larger. Off with Reduce effects (the old symbols come back).
+- A tracked satellite shows its footprint on the ground: the horizon ring, the 10°
+  elevation ring, the sensor cone and the nadir line, with both sizes in km.
+- Zoomed out, a ring round the Earth marks where the Sun and the Moon are overhead,
+  with the Moon's phase (off with Reduce effects).
+- With a plane or ship locked, a heading-up radar scope (40 nm for planes, 12 nm for
+  ships) shows the nearest 60 craft round it.
+- `O` orbits the view slowly (refused under reduce motion), `Shift+N` locks north up,
+  `P` copies the point under the pointer, `` ` `` shows the frame rate, and the bottom bar
+  shows CURSOR with the point under the pointer.
+- Status text (the sensor look, the lock-on line, the newest event) flips in like a
+  split-flap board; off under reduce motion or Reduce effects.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
@@ -192,7 +218,7 @@ Globe Dashboard.
   plays it back (PLAY_FROM), a no-internet test (the globe stays empty and every feed
   shows its error), token lock, MCP origin check, live feeds check,
   headless Chrome screenshots of the globe and the 3D close-up.
-- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 37 features one by
+- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 42 features one by
   one on that recording of real data and fails the build if any miss. Checks that need a
   plane, a pin or an emergency use one from the recording and say so when it has none. It
   covers the "Recorded <time>" chip, the layers list, fly to a

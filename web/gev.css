@@ -1,0 +1,48 @@
+/* Extras after God's Eye View (MIT, Copyright (c) 2026 Bilawal Sidhu), in this
+   app's own look: the radar scope, the frame-rate readout, camera chips, the
+   cursor line, split-flap text and the noir and anime looks' HUD tint. */
+
+/* The radar scope beside a locked plane or ship (drawn by the app, gev.rs). */
+.gevradar {
+  position: absolute; right: 64px; bottom: 120px; width: 176px; height: 176px; z-index: 6; pointer-events: none;
+  border: 1px solid rgba(233, 238, 242, 0.14); background: rgba(3, 5, 8, 0.35);
+}
+.gevradar.hidden { display: none; }
+
+/* Frame rate (` key) and the camera helper chips (O, Shift+N). */
+.gevfps {
+  position: absolute; right: 64px; top: 64px; z-index: 7; padding: 3px 8px; pointer-events: none;
+  font: 600 10px/1.2 var(--mono, monospace); letter-spacing: 0.14em; color: #5be3a1;
+  border: 1px solid rgba(91, 227, 161, 0.4); background: rgba(3, 5, 8, 0.75); font-variant-numeric: tabular-nums;
+}
+.gevfps.hidden, .gevchip.hidden { display: none; }
+.gevchips { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 7; display: flex; gap: 8px; pointer-events: none; }
+.gevchip {
+  padding: 3px 8px; font: 600 10px/1.2 var(--mono, monospace); letter-spacing: 0.2em; color: #ffbf3c;
+  border: 1px solid rgba(255, 191, 60, 0.55); background: rgba(3, 5, 8, 0.75);
+}
+
+/* The point under the pointer, when there is no bottom bar to put it in. */
+.gevcursor.gevalone {
+  position: absolute; left: 14px; bottom: 6px; z-index: 6; pointer-events: none;
+  font: 10px/1 var(--mono, monospace); letter-spacing: 0.12em; color: rgba(233, 238, 242, 0.6);
+}
+.gevcursor b { font-weight: 400; margin-right: 6px; opacity: 0.6; }
+.gevcursor span { font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .gevcursor { display: none; } }
+
+/* Split-flap: the text flips in letter by letter, then the real text shows again. */
+.modechip, .opsttitle { position: relative; }
+.gevflapping { color: transparent !important; }
+.acquire.done.gevflapping::before { color: #ffbf3c; }
+.gevflap { position: absolute; display: flex; white-space: pre; pointer-events: none; perspective: 200px; }
+.gevflap i { position: relative; display: inline-block; font-style: normal; white-space: pre; }
+.gevflap i::after { content: attr(data-n); display: inline-block; animation: gevFlipIn 0.22s var(--d, 0ms) both; transform-origin: 50% 0; }
+.gevflap i::before { content: attr(data-p); position: absolute; left: 0; top: 0; animation: gevFlipOut 0.22s var(--d, 0ms) both; transform-origin: 50% 100%; }
+@keyframes gevFlipIn { 0%, 45% { transform: rotateX(90deg); opacity: 0; } 100% { transform: rotateX(0); opacity: 1; } }
+@keyframes gevFlipOut { 0% { transform: rotateX(0); opacity: 1; } 55%, 100% { transform: rotateX(-90deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gevflap { display: none; } .gevflapping { color: inherit !important; } }
+
+/* The noir and anime looks tint the HUD like the other looks do. */
+.hud-root.mode-noir { --cyan: #dfe7ee; --line: rgba(223, 231, 238, 0.28); --glow: 0 0 10px rgba(223, 231, 238, 0.3); }
+.hud-root.mode-anime { --cyan: #ff8fc8; --line: rgba(255, 143, 200, 0.3); --glow: 0 0 12px rgba(255, 143, 200, 0.4); }

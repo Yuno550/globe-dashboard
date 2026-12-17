@@ -81,7 +81,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("grid", "Lat / lon grid", "neutral"),
 ];
 
-pub const MODES: &[&str] = &["NORMAL", "NVG", "THERMAL", "CRT", "TACTICAL"];
+pub const MODES: &[&str] = &["NORMAL", "NVG", "THERMAL", "CRT", "TACTICAL", "NOIR", "ANIME"];
 
 /// What an Inspect card shows for a plane or satellite. Every value is plain text.
 #[derive(Default)]
@@ -168,7 +168,7 @@ impl Ui {
         add(&brand, &el("span", "name dim", "//DASH"));
         add(&tl, &brand);
         let chips = el("div", "chips", "");
-        let mode_chip = el("span", "chip", "NORMAL");
+        let mode_chip = el("span", "chip modechip", "NORMAL");
         let live_chip = el("span", "chip live", "CONNECTING");
         let since_chip = el("button", "chip since hidden", "");
         let track_chip = el("button", "chip track hidden", "");
@@ -665,7 +665,10 @@ impl Ui {
             add(&top, &el("span", "dist", &format!("{}", i + 1)));
             add(&top, &el("span", "", &s.name));
             add(&r, &top);
-            add(&r, &el("div", "prov", &format!("{} · {}", globe_core::geo::format_lat_lon(s.lat, s.lon), MODES[s.mode.min(4)])));
+            add(
+                &r,
+                &el("div", "prov", &format!("{} · {}", globe_core::geo::format_lat_lon(s.lat, s.lon), MODES[s.mode.min(MODES.len() - 1)])),
+            );
             let row = el("div", "arow", "");
             let b = el("button", "btn small", "GO");
             b.set_attribute("data-talk", "scene-go").ok();
@@ -1156,6 +1159,7 @@ impl Ui {
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
             ("Aerial photos (US), globe relief", "USDA, USGS The National Map: Orthoimagery (no use constraints). Globe relief and sea floor from the same Terrain Tiles on AWS as the close-up ground (ETOPO1 under the sea)", "https://catalog.data.gov/dataset/usgs-imagery-only-base-map-service-from-the-national-map"),
             ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
+            ("Plane and ship symbols, extra looks and scopes", "Sprites cut from God's Eye View's plane and ship view sheets, and the Noir and Anime looks, satellite footprint, sun and moon ring, radar scope, cursor point and split-flap text ported from it (MIT, Copyright (c) 2026 Bilawal Sidhu)", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
             ("Country facts", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
             ("Speech to text (download on request)", "NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0); Moonshine base (MIT)", "https://creativecommons.org/licenses/by/4.0/"),
