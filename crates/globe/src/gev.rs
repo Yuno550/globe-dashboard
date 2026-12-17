@@ -165,18 +165,22 @@ pub fn planes(p: &Painter, pts: &[(f64, f64, f64, &Plane)], marked: &dyn Fn(&str
         let c = p.ctx;
         let base = (p.view.zoom.sqrt() * 2.6).clamp(2.6, 7.0);
         let (w, h) = (p.view.w, p.view.h);
+        // Balloons and airships keep their arrow.
+        let mut rest: Vec<(f64, f64, f64, bool, f64)> = Vec::new();
         for &(lat, lon, hdg, pl) in pts {
             let (x, y, z) = p.view.project(to_vec(lat, lon));
             if z <= 0.05 || x < -40.0 || y < -40.0 || x > w + 40.0 || y > h + 40.0 {
                 continue;
             }
             let (model, len) = models::for_plane(&pl.typ, &pl.cat);
+            let mark = marked(&pl.id);
             let Some(cell) = plane_class(model) else {
+                rest.push((lat, lon, hdg, mark, pl.alt_m));
                 continue;
             };
             let len = if len > 0.0 { len } else { 36.0 };
-            let mark = marked(&pl.id);
-            let mut size = (base * 4.0 * (len / 38.0).sqrt()).clamp(11.0, 40.0);
+            // About the size of the old arrows, a little bigger for big planes.
+            let mut size = (base * 3.0 * (len / 38.0).sqrt()).clamp(9.0, 30.0);
             if mark {
                 size *= 1.5;
                 c.set_shadow_color("rgba(255,200,120,0.9)");
@@ -197,12 +201,6 @@ pub fn planes(p: &Painter, pts: &[(f64, f64, f64, &Plane)], marked: &dyn Fn(&str
             }
         }
         c.set_global_alpha(1.0);
-        // Balloons and airships keep their arrow.
-        let rest: Vec<(f64, f64, f64, bool, f64)> = pts
-            .iter()
-            .filter(|q| plane_class(models::for_plane(&q.3.typ, &q.3.cat).0).is_none())
-            .map(|q| (q.0, q.1, q.2, marked(&q.3.id), q.3.alt_m))
-            .collect();
         if !rest.is_empty() {
             p.planes(&rest);
         }
@@ -230,7 +228,7 @@ pub fn ships(p: &Painter, pts: &[(f64, f64, f64, &str, bool)], low: bool) -> boo
                 continue;
             }
             let a = p.screen_bearing(lat, lon, course).unwrap_or(course * RAD);
-            let size = (base * 5.0).clamp(10.0, 30.0) * if mark { 1.6 } else { 1.0 };
+            let size = (base * 4.0).clamp(9.0, 24.0) * if mark { 1.6 } else { 1.0 };
             c.set_global_alpha(if mark { 1.0 } else { 0.92 });
             sprite(c, &s.ships[usize::from(mark)], ship_class(kind), x, y, a, size);
         }
