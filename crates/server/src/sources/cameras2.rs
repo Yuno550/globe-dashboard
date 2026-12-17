@@ -5,21 +5,16 @@ mod discover {
     #[tokio::test]
     async fn zz_discover_camera_catalogs() {
         let urls = [
-            "https://datosabiertos.malaga.eu/recursos/transporte/trafico/da_camarasTrafico-4326.geojson",
-            "https://app2.ge.ch/tercameras/CAM_1.jpg",
-            "https://dot511.nebraska.gov/images/vid-001080403-00.jpg",
-            "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer/0/query?where=1%3D1&returnCountOnly=true&f=json",
-            "https://services.arcgis.com/pA2nEVnB6tquxgOW/arcgis/rest/services/CCTV/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&resultRecordCount=2",
-            "https://services.arcgis.com/pA2nEVnB6tquxgOW/arcgis/rest/services/CCTV/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json",
-            "https://services1.arcgis.com/CNPdEkvnGl65jCX8/arcgis/rest/services/Webcams/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&resultRecordCount=2",
-            "https://services1.arcgis.com/CNPdEkvnGl65jCX8/arcgis/rest/services/Webcams/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json",
-            "https://eapps.ncdot.gov/services/traffic-prod/v1/cameras",
-            "https://api.qldtraffic.qld.gov.au/v1/webcams",
-            "https://qldtraffic.qld.gov.au/media/more/Developers-and-Data/qldtraffic-website-api-specification-v1-9.pdf",
-            "https://download.data.grandlyon.com/wfs/grandlyon?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=pvo_patrimoine_voirie.pvocameracriter&outputFormat=application/json;%20subtype=geojson&SRSNAME=EPSG:4326&count=3",
-            "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:pvo_patrimoine_voirie.pvocameracriter&outputFormat=application/json&SRSNAME=EPSG:4326&count=3",
-            "https://www.mto.gov.on.ca/kml/trafficcameras.kml",
-            "https://services2.arcgis.com/jWXb6JPWtBjOCalT/arcgis/rest/services/MODOT_Traffic_Cameras/FeatureServer?f=json",
+            "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:pvo_patrimoine_voirie.pvocameracriter&outputFormat=application/json&SRSNAME=EPSG:4326",
+            "https://download.data.grandlyon.com/files/rdata/pvo_patrimoine_voirie.pvocameracriter/CWBR043.JPG",
+            "https://ctraficomovilidad.malaga.eu/recursos/movilidad/camaras_trafico/TV-87.jpg",
+            "https://www.cita.lu/info_trafic/cameras/images/cccam_6006.jpg",
+            "https://udottraffic.utah.gov/1_devices/aux17343.jpeg",
+            "https://mapping.modot.org/arcgis/rest/services/TravelerInformation/NWSDATA/MapServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&resultRecordCount=2",
+            "https://mapping.modot.org/arcgis/rest/services/TravelerInformation/NWSDATA/MapServer/0/query?where=1%3D1&returnCountOnly=true&f=json",
+            "https://mapping.modot.org/arcgis/rest/services/TravelerInformation/NWSDATA/MapServer?f=json",
+            "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer/0/query?where=1%3D1&outFields=IRISID,PhotoURL,Status,location&outSR=4326&f=json",
+            "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer/0?f=json",
         ];
         let c = reqwest::Client::builder()
             .user_agent("globe-dashboard/0.3 (personal dashboard)")
@@ -53,6 +48,17 @@ mod discover {
                     if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
                         if let Some(fs) = v.get("features").and_then(|x| x.as_array()) {
                             out.push_str(&format!("FEATURES {} exceeded={:?}\n", fs.len(), v.get("exceededTransferLimit")));
+                            let mut seen = std::collections::BTreeMap::new();
+                            for f in fs {
+                                let a = f.get("attributes").or(f.get("properties"));
+                                for k in ["Status", "typecamera", "PhotoURL", "url"] {
+                                    if let Some(v) = a.and_then(|a| a.get(k)).and_then(|v| v.as_str()) {
+                                        let v: String = v.chars().take(40).collect();
+                                        *seen.entry(format!("{k}={v}")).or_insert(0) += 1;
+                                    }
+                                }
+                            }
+                            out.push_str(&format!("VALUES {:?}\n", seen.iter().filter(|(_, n)| **n > 1).take(30).collect::<Vec<_>>()));
                             for f in fs.iter().take(2) {
                                 out.push_str(&format!("{}\n", f.to_string().chars().take(1500).collect::<String>()));
                             }
