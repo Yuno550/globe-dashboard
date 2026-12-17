@@ -41,8 +41,11 @@ get() { # name url [extra curl args...]
 }
 
 echo "##### Norway AIS (Kystverket open stream 153.44.253.27:5631), 20 seconds"
-timeout 20 bash -c 'exec 3<>/dev/tcp/153.44.253.27/5631; cat <&3' > /tmp/move/ais.txt 2>/tmp/move/ais.err
-lines=$(wc -l < /tmp/move/ais.txt)
+date -u
+(timeout 45 bash -c 'exec 3<>/dev/tcp/153.44.253.27/5631 && echo connected >&2 && cat <&3') > /tmp/move/ais.txt 2>/tmp/move/ais.err
+echo "exit: $?"; cat /tmp/move/ais.err | head -5
+timeout 15 nc -vz 153.44.253.27 5631 2>&1 | head -3
+lines=$(wc -l < /tmp/move/ais.txt); wc -c /tmp/move/ais.txt
 echo "lines: $lines"; head -25 /tmp/move/ais.txt; cat /tmp/move/ais.err | head -3
 grep -c 'VDM' /tmp/move/ais.txt || { echo "no AIVDM sentences"; fail=1; }
 cut -d, -f1 /tmp/move/ais.txt | sed 's/.*!/!/' | sort | uniq -c | sort -rn | head
@@ -61,42 +64,23 @@ get ovapi-nl "https://gtfs.ovapi.nl/nl/" && sed 's/<[^>]*>/ /g' /tmp/move/ovapi-
 get ovapi-vp "https://gtfs.ovapi.nl/nl/vehiclePositions.pb" && ls -la /tmp/move/ovapi-vp && head -c 300 /tmp/move/ovapi-vp | strings | head
 
 echo "##### Camera catalogs"
-get qc-ckan "https://www.donneesquebec.ca/recherche/api/3/action/package_show?id=camera-de-circulation" && python3 - <<'PY'
-import json
-v = json.load(open('/tmp/move/qc-ckan'))['result']
-print(v.get('license_id'), v.get('license_title'), v.get('organization', {}).get('title'))
-for r in v.get('resources', []):
-    print(r.get('format'), r.get('url'))
+get iowa "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&outFields=*&f=geojson&resultRecordCount=3" && show_json /tmp/move/iowa
+get iowa-n "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json" && cat /tmp/move/iowa-n; echo
+get on-kml "https://www.mto.gov.on.ca/kml/trafficcameras.kml" --tlsv1.2 && head -c 2500 /tmp/move/on-kml; echo
+# Official camera layers on ArcGIS Online, with the license each publisher states.
+for q in 'title:"traffic cameras"' 'title:"traffic camera"' 'title:cctv' 'title:"road cameras"' 'title:webcams' 'title:"camera locations"'; do
+  enc=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]+' AND (type:\"Feature Service\" OR type:\"Map Service\")'))" "$q")
+  for start in 1 101; do
+    get agol-search "https://www.arcgis.com/sharing/rest/search?q=$enc&num=100&start=$start&f=json" || continue
+    python3 - <<'PY'
+import json, re
+v = json.load(open('/tmp/move/agol-search'))
+for r in v.get('results', []):
+    lic = re.sub('<[^>]+>', ' ', r.get('licenseInfo') or '')
+    lic = ' '.join(lic.split())[:160]
+    print('AGOL|%s|%s|%s|%s|%s' % (r.get('id'), r.get('owner'), (r.get('title') or '')[:60], r.get('url'), lic))
 PY
-for u in $(python3 -c "import json;[print(r['url']) for r in json.load(open('/tmp/move/qc-ckan'))['result']['resources'] if r.get('format','').lower() in ('csv','geojson')]" 2>/dev/null); do
-  get qc-res "$u" && head -c 1500 /tmp/move/qc-res; echo
-done
-get on-ckan "https://data.ontario.ca/api/3/action/package_show?id=traffic-cameras" && python3 - <<'PY'
-import json
-v = json.load(open('/tmp/move/on-ckan'))['result']
-print(v.get('license_id'), v.get('license_title'))
-for r in v.get('resources', []):
-    print(r.get('format'), r.get('url'), r.get('last_modified'))
-PY
-for u in $(python3 -c "import json;[print(r['url']) for r in json.load(open('/tmp/move/on-ckan'))['result']['resources']]" 2>/dev/null); do
-  get on-res "$u" && head -c 2500 /tmp/move/on-res; echo
-done
-get mtl-ckan "https://donnees.montreal.ca/api/3/action/package_search?q=cam%C3%A9ra%20circulation&rows=5" && python3 - <<'PY'
-import json
-for p in json.load(open('/tmp/move/mtl-ckan'))['result']['results']:
-    print(p['name'], '|', p.get('license_title'))
-    for r in p.get('resources', []):
-        print('   ', r.get('format'), r.get('url'))
-PY
-for item in c4063f200a7b4da5826e2ac86c677cf5 b90315ad1deb4985aeb3071b8baa06a1; do
-  get "agol-$item" "https://www.arcgis.com/sharing/rest/content/items/$item?f=json" && python3 - "/tmp/move/agol-$item" <<'PY'
-import json, sys
-v = json.load(open(sys.argv[1]))
-for k in ('title', 'owner', 'url', 'licenseInfo', 'accessInformation'):
-    print(k, ':', str(v.get(k))[:600])
-PY
-done
-get seattle "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Traffic_Cameras_CDL/FeatureServer/0/query?where=1%3D1&outFields=*&f=geojson&resultRecordCount=3" && show_json /tmp/move/seattle
-
+  done
+done | sort -u -t'|' -k2,2 | grep -iE 'creative|public domain|cc0|cc by|open (data|government)|licen' | head -150
 echo "##### done (fail=$fail)"
 exit $fail
