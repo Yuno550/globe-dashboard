@@ -39,6 +39,8 @@ except Exception as e:
     print("0 - not-json:%s:%r" % (e.__class__.__name__, raw[:120])); sys.exit(0)
 imgs = []
 if name == 'geonet':
+    print("     top:", type(v).__name__, (sorted(v.keys()) if isinstance(v, dict) else len(v)), file=sys.stderr)
+    print("     raw:", raw[:1800].decode('utf-8', 'replace').replace('\n', ' '), file=sys.stderr)
     feats = v.get('features', []) if isinstance(v, dict) else []
     if feats:
         print("     first record:", json.dumps(feats[0])[:900], file=sys.stderr)
