@@ -21,6 +21,19 @@ your connection", and Feed Health shows each feed's error.
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
 
+**Installer instead of a zip.** The same CI run has `globe-dashboard-windows-installer` and
+`globe-dashboard-windows-full-installer`: a setup program that installs for your Windows
+user only (no administrator rights) into `%LOCALAPPDATA%\Programs`, with a Start-menu
+shortcut and an entry in Settings > Apps to uninstall it. Once a release is published on
+GitHub, its page has the same files plus `SHA256SUMS.txt`.
+
+**Updates.** Once a day the program asks GitHub whether a newer release is out (only
+api.github.com, nothing about you is sent). If one is, a small note shows its release
+notes. Nothing installs by itself: press Download (the file is checked against the
+release's SHA-256 checksums), then Install, which opens the installer. Turn it off with
+"Daily update check" in the menu or `AUTO_UPDATE=false` in `.env`. Making a release and
+signing: [tools/release/README.md](tools/release/README.md), [docs/SIGNING.md](docs/SIGNING.md).
+
 Run `globe-dashboard.exe --no-browser` to start without opening a tab.
 
 ### Record the live feeds and play them back

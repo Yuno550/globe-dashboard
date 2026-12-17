@@ -5,6 +5,7 @@ import init, { start, intro, set_effects } from "./pkg/globe.js";
 import { calm } from "./calm.js";
 import { mix } from "./mix.js";
 import { ops, opsWanted, effectsLow } from "./ops.js";
+import { update } from "./update.js";
 
 const boot = document.getElementById("boot");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -123,6 +124,8 @@ try {
   }
   // The command-center look sits on top of the mixed look.
   try { ops(); } catch (e) { console.warn("command look off:", e); }
+  // The update note and its menu switch (update.js); only adds to the page.
+  try { update(); } catch (e) { console.warn("update note off:", e); }
   if (seq) {
     // The whole start-up stays under three seconds: the list gets about two
     // (a slow computer sees fewer lines), a short hold, then the Earth turns in.

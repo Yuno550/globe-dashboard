@@ -19,6 +19,10 @@ ask = ["dep:llama-cpp-2", "dep:sysinfo"]
 kokoro = ["voice", "dep:espeak-ng"]
 full = ["voice", "ask", "kokoro"]
 
+[build-dependencies]
+# Icon and version details in the Windows program (build.rs); unused on other systems.
+winresource = "0.1"
+
 [dependencies]
 globe_core = { path = "../core", features = ["feeds"] }
 axum = "0.8"

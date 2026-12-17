@@ -1,0 +1,363 @@
+name: Release
+
+# Builds the Windows downloads for a release: both builds (basic, and full with
+# local voice and Ask) as a per-user installer and a portable .zip, with a
+# SHA256SUMS.txt the app checks before it runs an installer.
+#
+# - Run by hand (Actions > Release > Run workflow): builds and tests everything
+#   and keeps the files as a workflow artifact. Nothing is published.
+# - Pushing a version tag (v0.3.0, matching the version in Cargo.toml): the same,
+#   then a DRAFT release with the files. Nobody sees it until the owner opens it
+#   on GitHub and presses "Publish release". The app's update check only sees
+#   published releases.
+#
+# Code signing turns on when the owner sets the repository variable SIGNING to
+# "signpath" or "azure" and adds that service's secrets (docs/SIGNING.md). With
+# SIGNING unset, the signing jobs are skipped and the files are unsigned.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: 0.2.100
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: The version in Cargo.toml (and the tag must match it)
+        run: |
+          ver=$(grep -m1 -E '^version *= *"' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          echo "Cargo.toml: $ver"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$ver" ]; then
+              echo "::error::The tag $GITHUB_REF_NAME doesn't match the version $ver in Cargo.toml. Change [workspace.package] version first, then tag v$ver."
+              exit 1
+            fi
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.flavor }})
+    needs: version
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        flavor: [basic, full]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.flavor }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          if [ "${{ matrix.flavor }}" = full ]; then
+            # See ci.yml: ort-sys copies DirectML.dll one folder off with Cargo's newer layout.
+            mkdir -p target/release/build/examples target/release/build/deps
+            cargo build --release -p globe-server --features full
+            cargo build --release -p whisper-helper
+          else
+            cargo build --release -p globe-server
+          fi
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/app
+          cp target/release/globe-dashboard.exe dist/app/
+          if [ "${{ matrix.flavor }}" = full ]; then
+            cp target/release/globe-whisper.exe dist/app/
+            cp target/release/*.dll target/release/build/*.dll dist/app/ 2>/dev/null || true
+          fi
+          cp .env.example README.md CREDITS.md dist/app/
+          ls -la dist/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program-${{ matrix.flavor }}
+          path: dist/app
+          retention-days: 7
+
+  # ---- Signing the programs (only when the owner turned signing on) ----
+
+  sign-program-signpath:
+    name: Sign the program (SignPath, ${{ matrix.flavor }})
+    needs: build
+    if: vars.SIGNING == 'signpath'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        flavor: [basic, full]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: program-${{ matrix.flavor }}
+          path: unsigned
+      - id: up
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-program-${{ matrix.flavor }}
+          path: unsigned
+          retention-days: 1
+      - uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.up.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Unpack if it came back zipped
+        run: |
+          cd signed
+          for z in *.zip; do [ -e "$z" ] && unzip -o -q "$z" && rm "$z"; done
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-program-${{ matrix.flavor }}
+          path: signed
+          retention-days: 7
+
+  sign-program-azure:
+    name: Sign the program (Azure Artifact Signing, ${{ matrix.flavor }})
+    needs: build
+    if: vars.SIGNING == 'azure'
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        flavor: [basic, full]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: program-${{ matrix.flavor }}
+          path: dist/app
+      - uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist\app
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-program-${{ matrix.flavor }}
+          path: dist/app
+          retention-days: 7
+
+  # ---- Installer and portable zip ----
+
+  installer:
+    name: Installer and zip (${{ matrix.flavor }})
+    needs: [version, build, sign-program-signpath, sign-program-azure]
+    # Runs when the build passed and signing passed or was skipped.
+    if: ${{ !cancelled() && needs.build.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        flavor: [basic, full]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      NAME: ${{ matrix.flavor == 'full' && 'globe-dashboard-full' || 'globe-dashboard' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ vars.SIGNING != '' && 'signed-program-' || 'program-' }}${{ matrix.flavor }}
+          path: dist/${{ env.NAME }}
+      - name: Signed programs check
+        if: vars.SIGNING != ''
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem "dist/$env:NAME/*.exe") {
+            $s = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne "Valid") { throw "$($f.Name) is not signed" }
+          }
+      - name: Installer (per user, Inno Setup)
+        shell: pwsh
+        run: ./tools/release/build-installer.ps1 -Flavor ${{ matrix.flavor }} -Source "dist/$env:NAME" -Out dist/installer -Version $env:VERSION
+      - name: Install, start and uninstall it
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./tools/release/test-installer.ps1 -Installer (Get-ChildItem dist/installer/*-setup.exe | Select-Object -First 1).FullName -Flavor ${{ matrix.flavor }}
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/portable | Out-Null
+          Compress-Archive -Path "dist/$env:NAME" -DestinationPath "dist/portable/$env:NAME-$env:VERSION-windows-x64.zip"
+          Get-ChildItem dist/portable, dist/installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned-${{ matrix.flavor }}
+          path: dist/installer/*-setup.exe
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.flavor }}
+          path: dist/portable/*.zip
+          retention-days: 7
+
+  # ---- Signing the installers (only when signing is on) ----
+
+  sign-installer-signpath:
+    name: Sign the installer (SignPath, ${{ matrix.flavor }})
+    needs: installer
+    if: ${{ !cancelled() && vars.SIGNING == 'signpath' && needs.installer.result == 'success' }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        flavor: [basic, full]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-unsigned-${{ matrix.flavor }}
+          path: unsigned
+      - id: up
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer-${{ matrix.flavor }}
+          path: unsigned
+          retention-days: 1
+      - uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.up.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Unpack if it came back zipped
+        run: |
+          cd signed
+          for z in *.zip; do [ -e "$z" ] && unzip -o -q "$z" && rm "$z"; done
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-signed-${{ matrix.flavor }}
+          path: signed/*-setup.exe
+          retention-days: 7
+
+  sign-installer-azure:
+    name: Sign the installer (Azure Artifact Signing, ${{ matrix.flavor }})
+    needs: installer
+    if: ${{ !cancelled() && vars.SIGNING == 'azure' && needs.installer.result == 'success' }}
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        flavor: [basic, full]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-unsigned-${{ matrix.flavor }}
+          path: dist/installer
+      - uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist\installer
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-signed-${{ matrix.flavor }}
+          path: dist/installer/*-setup.exe
+          retention-days: 7
+
+  # ---- The release files, and a draft release for a tag ----
+
+  publish:
+    name: Release files (draft release for a tag)
+    needs: [version, installer, sign-installer-signpath, sign-installer-azure]
+    if: ${{ !cancelled() && needs.installer.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ vars.SIGNING != '' && 'installer-signed-*' || 'installer-unsigned-*' }}
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portable-*
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd release
+          ls -la
+          for f in "globe-dashboard-$VERSION-windows-x64-setup.exe" "globe-dashboard-full-$VERSION-windows-x64-setup.exe" \
+                   "globe-dashboard-$VERSION-windows-x64.zip" "globe-dashboard-full-$VERSION-windows-x64.zip"; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          sha256sum -- *.exe *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files-${{ env.VERSION }}
+          path: release
+          retention-days: 30
+      - name: Draft release (tag only; the owner publishes it)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          signed="unsigned (Windows SmartScreen may warn: More info, then Run anyway)"
+          if [ -n "${{ vars.SIGNING }}" ]; then signed="code-signed"; fi
+          cat > notes.md <<EOF
+          Windows downloads for version $VERSION ($signed):
+
+          - globe-dashboard-$VERSION-windows-x64-setup.exe: installer (no administrator rights needed)
+          - globe-dashboard-full-$VERSION-windows-x64-setup.exe: installer with local voice and Ask
+          - the .zip files: the same programs, portable (unzip and run)
+          - SHA256SUMS.txt: SHA-256 checksums; the app checks the installer against it before running it
+
+          EOF
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Globe Dashboard $VERSION" --notes-file notes.md
+          echo "Draft release $GITHUB_REF_NAME made. Open Releases on GitHub to read it and press Publish release."

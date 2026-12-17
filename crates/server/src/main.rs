@@ -26,6 +26,7 @@ mod registry;
 mod sources;
 mod state;
 mod tiles;
+mod update;
 mod util;
 #[cfg(feature = "voice")]
 mod voice;
@@ -137,6 +138,10 @@ async fn main() {
         }
     }
 
+    // Once-a-day update check against GitHub Releases (update.rs); off with AUTO_UPDATE=false.
+    let updater = update::Updater::new(&cfg.data_dir, cfg.auto_update, app.play.is_some(), cfg.is_local());
+    tokio::spawn(update::run(updater.clone()));
+
     let router = Router::new()
         .route("/api/globe", get(globe))
         .route("/api/health", get(health))
@@ -163,6 +168,7 @@ async fn main() {
         .route("/api/speak/delete", post(speak_delete))
         .route("/api/speak", post(speak_post))
         .route("/mcp", post(mcp::handle))
+        .merge(update::router(updater))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(middleware::from_fn_with_state(app.clone(), local_only))

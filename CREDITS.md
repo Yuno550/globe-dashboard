@@ -178,6 +178,17 @@ wasm-bindgen, js-sys and web-sys. The full download adds
 speech models through ONNX Runtime (MIT),
 [llama-cpp-2](https://crates.io/crates/llama-cpp-2) (MIT or Apache-2.0) around
 llama.cpp (MIT), and sysinfo (MIT) for the memory check.
+On Windows, [winresource](https://crates.io/crates/winresource) (MIT) puts the icon and
+version details into the programs at build time.
+
+## Installer and updates
+
+The Windows installers are made with [Inno Setup](https://jrsoftware.org/isinfo.php)
+by Jordan Russell and Martijn Laan (Inno Setup License, a permissive license:
+https://jrsoftware.org/files/is/license.txt); the setup program contains Inno Setup's
+own code. The app icon is drawn in code by `tools/release/make_icon.py` (no outside
+artwork). The update check reads this repo's public releases through the GitHub REST
+API (https://docs.github.com/en/rest/releases/releases).
 
 ## Planned for later phases
 
