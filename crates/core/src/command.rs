@@ -121,7 +121,8 @@ const LAYERS: &[(&str, &str)] = &[
     ("earthquakes", "quake"),
     ("quakes", "quake"),
     ("fires", "hazard"),
-    ("volcanoes", "hazard"),
+    ("wildfires", "hazard"),
+    ("fires and volcanoes", "hazard"),
     ("hurricanes", "storm"),
     ("storms", "storm"),
     ("typhoons", "storm"),
@@ -137,8 +138,11 @@ const LAYERS: &[(&str, &str)] = &[
     ("river floods", "river"),
     ("rivers", "river"),
     ("flood warnings", "river"),
+    // "Volcanoes" means the volcano alert layer (USGS, GeoNet); fires are the EONET layer.
+    ("volcanoes", "volcano"),
     ("volcano alerts", "volcano"),
     ("volcanos", "volcano"),
+    ("volcano", "volcano"),
     ("aurora", "aurora"),
     ("northern lights", "aurora"),
     ("southern lights", "aurora"),
@@ -461,6 +465,9 @@ mod tests {
         assert_eq!(parse("hide the clouds"), Command::Layer { key: "clouds", on: false });
         assert_eq!(parse("show lightning"), Command::Layer { key: "lightning", on: true });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
+        // Volcanoes are the volcano alert layer, fires the EONET fires layer.
+        assert_eq!(parse("show volcanoes"), Command::Layer { key: "volcano", on: true });
+        assert_eq!(parse("hide the fires"), Command::Layer { key: "hazard", on: false });
         assert_eq!(parse("strongest earthquake this week"), Command::BiggestQuake { hours: 168.0 });
         assert_eq!(parse("what's the newest exploited bug"), Command::LatestKev);
         assert_eq!(parse("save scene as Harbor"), Command::SaveScene("harbor".into()));

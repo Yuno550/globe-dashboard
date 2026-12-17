@@ -44,3 +44,14 @@ print("pins by kind:", kinds)
 # A recording holds only what the feeds sent: every pin names the source it came from.
 assert all(e.get("source") for e in d["events"]), "a pin without a source"
 assert all("sample" not in e for e in d["events"] + d["side"]), "a made-up item"
+# Vehicles by system, with the most common route id shapes (letters kept, digits as #),
+# so the close-up's model picks can be checked against what each feed really sends.
+import re
+from collections import Counter
+systems = {}
+for v in d.get("vehicles", []):
+    systems.setdefault(v.get("system", "?"), []).append(v)
+for s, vs in sorted(systems.items()):
+    shapes = Counter(re.sub(r"\d+", "#", v.get("route", ""))[:24] for v in vs)
+    labels = Counter(re.sub(r"\d+", "#", v.get("label", ""))[:32] for v in vs)
+    print(f"vehicles {s}: {len(vs)}; routes {shapes.most_common(25)}; labels {labels.most_common(8)}")

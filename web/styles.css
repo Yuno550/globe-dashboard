@@ -216,6 +216,11 @@ pre.raw { margin: 10px 0 0; max-height: 34vh; overflow: auto; white-space: pre-w
 .chip.track { color: #fff; border-color: rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.08); cursor: pointer; animation: lockpulse 1.6s ease-in-out infinite; }
 .chip.track.free { color: var(--amber); border-color: rgba(255, 181, 71, 0.6); animation: none; }
 @keyframes lockpulse { 50% { box-shadow: 0 0 10px rgba(255, 255, 255, 0.45); } }
+/* Reduced motion: the lock chip and the live mic glow steady instead of pulsing. */
+@media (prefers-reduced-motion: reduce) {
+  .chip.track { animation: none; box-shadow: 0 0 6px rgba(255, 255, 255, 0.35); }
+  .mic.on { animation: none; }
+}
 .cdot.plane { background: var(--amber); }
 .crow.plane { border-left-color: var(--amber); }
 .crow.weather { border-left-color: var(--amber); }

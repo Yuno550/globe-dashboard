@@ -420,6 +420,9 @@ jobs:
         run: bash tools/ci/probe-maps.sh
       - name: What the new world feeds send now
         run: bash tools/ci/probe-feeds.sh
+      - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-setup.sh
       - name: What GitHub Releases says now (the app's update check)
         # Runs even when a probe above failed: it checks something else entirely.
         if: ${{ !cancelled() }}

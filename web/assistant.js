@@ -40,7 +40,7 @@ export function assistant() {
   if (document.querySelector(".asst")) return;
   const css = mk("link");
   css.rel = "stylesheet";
-  css.href = "/assistant.css";
+  css.href = new URL("./assistant.css", import.meta.url).href; // also inside the preview's build folder
   document.head.append(css);
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

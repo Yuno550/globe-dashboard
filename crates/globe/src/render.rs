@@ -19,6 +19,10 @@ pub struct Painter<'a> {
     pub t: f64,
     /// Label tags already drawn this frame, so new ones don't land on top.
     pub tags: std::cell::RefCell<Vec<[f64; 4]>>,
+    /// Reduced motion (the OS setting) or Reduce effects: nothing pulses.
+    pub calm: bool,
+    /// Place names drawn this frame (x, y, w, h): detection tags keep off them.
+    pub names: std::cell::RefCell<Vec<[f64; 4]>>,
 }
 
 /// How a reticle holds its item: under the pointer, picked, or locked on
@@ -174,6 +178,19 @@ impl Painter<'_> {
             }
         }
         c.set_global_alpha(1.0);
+        // Remember where each name sits, so detection tags drawn later don't cover it.
+        let mut names = self.names.borrow_mut();
+        for l in labels {
+            let px = font_px(l.kind);
+            let w = crate::labels::text_w(&l.text, l.kind);
+            let x0 = match l.kind {
+                Kind::City => l.x - 3.0,
+                Kind::Country => l.x - l.text.chars().count() as f64 * px * 0.4,
+                Kind::State => l.x - w / 2.0,
+            };
+            let w = if l.kind == Kind::City { w + 10.0 } else { w + 2.0 };
+            names.push([x0, l.y - px * 0.6, w, px * 1.2]);
+        }
     }
 
     /// Which way a compass bearing points on screen, in radians clockwise from screen-up.
@@ -277,7 +294,7 @@ impl Painter<'_> {
     #[allow(clippy::too_many_arguments)]
     pub fn tag_box(&self, x: f64, y: f64, s: f64, col: &str, line1: &str, line2: &str, lock: bool) {
         let c = self.ctx;
-        let s = if lock {
+        let s = if lock && !self.calm {
             let k = ((self.t / 1000.0) * 1.6).sin() * 0.5 + 0.5;
             s + 3.0 * k
         } else {
@@ -317,7 +334,9 @@ impl Painter<'_> {
                 let r = [bx - 2.0, by - 2.0, w + 4.0, h + 4.0];
                 // On screen whole, so a tag near the edge never shows half its words.
                 let fits = bx >= 2.0 && by >= 2.0 && bx + w <= self.view.w - 2.0 && by + h <= self.view.h - 2.0;
-                if fits && !taken.iter().any(|&t| overlaps(t, r)) {
+                // A name on the map wins over an unlocked tag; the locked one always shows.
+                let on_name = !lock && self.names.borrow().iter().any(|&t| overlaps(t, r));
+                if fits && !on_name && !taken.iter().any(|&t| overlaps(t, r)) {
                     spot = Some((bx, by, ax, ay, edge));
                     break;
                 }
@@ -395,7 +414,8 @@ impl Painter<'_> {
     /// News, quakes, storms and weather. Bigger items pulse.
     pub fn events(&self, events: &[&Event], selected: Option<&str>) {
         let c = self.ctx;
-        let pulse = (self.t / 1000.0 * 1.4) % 1.0;
+        // A steady ring instead of a pulse when motion is reduced.
+        let pulse = if self.calm { 0.3 } else { (self.t / 1000.0 * 1.4) % 1.0 };
         for e in events {
             let (x, y, z) = self.view.project(to_vec(e.lat, e.lon));
             if z <= 0.0 {

@@ -157,8 +157,12 @@ void main() {
   // Clouds from the infrared satellite pictures: cold, bright tops show white,
   // lit by the sun on the day side and dim grey at night.
   if (u_has_clouds > 0.5) {
-    vec4 cc = texture(u_clouds, uv);
-    float cl = smoothstep(0.32, 0.82, dot(cc.rgb, vec3(0.333))) * cc.a;
+    vec4 cc = tex4(u_clouds, uv);
+    // Where the satellites' view ends (over the Atlantic and the Indian Ocean) the
+    // picture stops dead; a coarse mip level of its coverage fades the clouds out
+    // over a few degrees instead of a hard edge.
+    float reach = smoothstep(0.45, 0.97, textureLod(u_clouds, uv, 4.0).a);
+    float cl = smoothstep(0.32, 0.82, dot(cc.rgb, vec3(0.333))) * cc.a * reach;
     vec3 cloudc = vec3(0.93, 0.95, 0.97) * (0.05 + 0.95 * smoothstep(-0.12, 0.3, sunD));
     col = mix(col, cloudc, cl * 0.82);
   }
@@ -331,7 +335,9 @@ impl EarthGl {
         gl.bind_texture(GL::TEXTURE_2D, Some(&tex));
         gl.tex_image_2d_with_u32_and_u32_and_html_image_element(GL::TEXTURE_2D, 0, GL::RGBA as i32, GL::RGBA, GL::UNSIGNED_BYTE, img)
             .map_err(|_| "upload")?;
-        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR as i32);
+        // Mip levels: the shader reads a coarse one to soften the edge of the satellites' view.
+        gl.generate_mipmap(GL::TEXTURE_2D);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR_MIPMAP_LINEAR as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::REPEAT as i32);
         gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
@@ -476,6 +482,7 @@ const HEIGHT_SCALE: f64 = 8000.0;
 /// Fetches the terrain tiles of one zoom level through our server and makes
 /// the relief picture from them.
 async fn build_relief(z: u32) -> Result<Vec<u8>, String> {
+    let t0 = js_sys::Date::now();
     let n = 1u32 << z;
     let mut started = Vec::new();
     for y in 0..n {
@@ -498,8 +505,12 @@ async fn build_relief(z: u32) -> Result<Vec<u8>, String> {
     if got * 4 < n * n * 3 {
         return Err(format!("only {got} of {} terrain tiles loaded", n * n));
     }
+    let t1 = js_sys::Date::now();
     let heights = mercator_to_plate(&tiles, n, RELIEF_W as usize, RELIEF_H as usize);
-    Ok(relief_pixels(&heights, RELIEF_W as usize, RELIEF_H as usize))
+    let px = relief_pixels(&heights, RELIEF_W as usize, RELIEF_H as usize);
+    // Timing for the CI feature test (console.debug only).
+    web_sys::console::debug_1(&format!("timing: relief tiles {:.0} ms, picture {:.0} ms", t1 - t0, js_sys::Date::now() - t1).into());
+    Ok(px)
 }
 
 /// Resamples Web Mercator terrain tiles (n x n, 256 pixels each, row by row)

@@ -9,6 +9,9 @@ import { update } from "./update.js";
 import { setup } from "./setup.js";
 
 const boot = document.getElementById("boot");
+// How long each start-up step took (ms from this file's start), for the CI feature test.
+const bootT = (window.__bootT = { t0: performance.now() });
+const mark = (k) => { bootT[k] = Math.round(performance.now() - bootT.t0); };
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let seenBoot = false;
 try { seenBoot = sessionStorage.getItem("globe.booted") === "1"; } catch { /* private mode */ }
@@ -100,15 +103,19 @@ try {
 } catch (e) {
   console.warn("clock check skipped:", e);
 }
+mark("health");
 const listing = playFeeds(feeds);
 try {
   await init();
+  mark("wasm");
   start();
+  mark("start");
   // The canvas reads the body class too, in every look (the classic look has no ops menu).
   if (effectsLow()) document.body.classList.add("fxlow");
   try { set_effects(effectsLow(), reduced); } catch (e) { console.warn("effects switch skipped:", e); }
   // The calm layout is extra: if it fails, the app still runs as built.
   try { calm(); } catch (e) { console.warn("calm layout off:", e); }
+  mark("calm");
   // The mixed glass look sits on top of the calm layout.
   try {
     mix();
@@ -125,6 +132,7 @@ try {
   }
   // The command-center look sits on top of the mixed look.
   try { ops(); } catch (e) { console.warn("command look off:", e); }
+  mark("ops");
   // The update note and its menu switch (update.js); only adds to the page.
   try { update(); } catch (e) { console.warn("update note off:", e); }
   // The talk-to-the-app assistant: its own file, loaded last; if it fails, the rest runs as before.
@@ -146,6 +154,7 @@ try {
     seq.skipped = true;
   }
   boot?.remove();
+  mark("ready");
   // The first-run setup (and its Menu button). If it fails, the app runs as built.
   try { await setup(); } catch (e) { console.warn("setup off:", e); }
 } catch (err) {

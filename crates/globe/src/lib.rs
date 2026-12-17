@@ -1875,8 +1875,14 @@ impl App {
 
         let rets = self.update_reticles(clock);
         // Tag and reticle labels keep off the panels, card, bars and alerts.
-        let p =
-            render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: std::cell::RefCell::new(label_keepout(&self.hud_boxes)) };
+        let p = render::Painter {
+            ctx: &self.ctx,
+            view: &self.view,
+            t: clock,
+            tags: std::cell::RefCell::new(label_keepout(&self.hud_boxes)),
+            calm: self.calm_motion || self.fx_low,
+            names: std::cell::RefCell::new(Vec::new()),
+        };
         p.clear(dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
         if self.earth.is_none() {
@@ -3255,6 +3261,7 @@ pub fn start() -> Result<(), JsValue> {
     load3d.set_attribute("role", "status").ok();
     root.append_child(&load3d)?;
     let ctx: CanvasRenderingContext2d = overlay.get_context("2d")?.ok_or("no 2d")?.dyn_into()?;
+    let t_gl = js_sys::Date::now();
     let earth = match gl::EarthGl::new(&gl_canvas) {
         Ok(g) => Some(g),
         Err(e) => {
@@ -3311,13 +3318,22 @@ pub fn start() -> Result<(), JsValue> {
         quiet,
         hits: vec![],
         ui,
-        ground: earth.as_ref().and_then(|g| match ground::Ground::new(g.context()) {
-            Ok(x) => Some(x),
-            Err(e) => {
-                web_sys::console::warn_1(&format!("3D close-up off: {e}").into());
-                None
-            }
-        }),
+        ground: {
+            let t_ground = js_sys::Date::now();
+            let g = earth.as_ref().and_then(|g| match ground::Ground::new(g.context()) {
+                Ok(x) => Some(x),
+                Err(e) => {
+                    web_sys::console::warn_1(&format!("3D close-up off: {e}").into());
+                    None
+                }
+            });
+            // Start-up timing for the CI feature test (console.debug only).
+            let now = js_sys::Date::now();
+            web_sys::console::debug_1(
+                &format!("timing: globe GPU {:.0} ms, close-up GPU {:.0} ms", t_ground - t_gl, now - t_ground).into(),
+            );
+            g
+        },
         earth,
         attrib,
         load3d,
