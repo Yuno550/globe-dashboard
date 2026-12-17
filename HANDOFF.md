@@ -209,10 +209,32 @@ Globe Dashboard.
   for every model or the build fails. Then the Ask model answered "The capital of
   France is Paris."
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
+- Installers (round 2, release helper): both Windows jobs build a per-user Inno Setup
+  installer, install it quietly, check the program (with its icon and version details),
+  the Start-menu shortcut and the uninstall entry, start the installed program, then
+  uninstall it and check it's gone. Artifacts: `globe-dashboard-windows-installer` and
+  `globe-dashboard-windows-full-installer`. The smoke test checks the update routes
+  (off while playing a recording, nothing installs without the page asking).
+
+## Installer, updates and releases (round 2)
+
+- Installer: `tools/release/` (Inno Setup, per user, no admin; Start menu, icon,
+  uninstall entry). The portable folders stay.
+- Update check: `crates/server/src/update.rs`. At most once a day it reads
+  `releases/latest` of the repo named in `REPO` at the top of that file, shows a note
+  with the release notes as plain text, downloads the installer only on Download,
+  checks it against the release's `SHA256SUMS.txt` (and GitHub's own digest), and opens
+  it only on Install. Off: `AUTO_UPDATE=false` or the menu's "Daily update check".
+- Releases: `.github/workflows/release.yml`, on a `v*` tag or by hand. A tag makes a
+  draft release; the owner publishes it. Steps: tools/release/README.md.
+- Signing: off until the owner sets it up (SignPath Foundation, free, or Azure
+  Artifact Signing, $9.99 a month). What to do: docs/SIGNING.md.
 
 ## Not tested yet
 
 - A real Windows PC: double-click start, the browser opening, SmartScreen warning text.
+- The update note with a real published release (there is none yet), and installing an
+  update over a running copy on a real PC.
 - A real microphone, and speech models on Windows (they run in CI on Linux only).
 - GPU drawing on real graphics cards (CI draws with a software renderer).
 - Phone use over Tailscale.

@@ -59,7 +59,8 @@ AppPublisherURL=https://github.com/{#Repo}
 AppSupportURL=https://github.com/{#Repo}/issues
 AppUpdatesURL=https://github.com/{#Repo}/releases
 VersionInfoVersion={#NumVersion}
-VersionInfoProductName={#AppName}
+; One product name for both builds (signing services check it).
+VersionInfoProductName=Globe Dashboard
 VersionInfoDescription={#AppName} setup
 ; Per user: no administrator rights, and nothing outside this user's folders.
 PrivilegesRequired=lowest
