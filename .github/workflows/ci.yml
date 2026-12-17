@@ -38,7 +38,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --exclude whisper-helper
       - name: Check the shaders
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
+          # A third-party list on the runner (packages.microsoft.com) can refuse the update;
+          # Ubuntu's own lists still refresh, so go on and let the install itself fail if it must.
+          sudo apt-get update -qq || echo "some package lists could not be refreshed"
+          sudo apt-get install -y -qq glslang-tools
           SHADER_OUT=$PWD/target/shaders cargo test -p globe write_shaders_for_ci
           glslangValidator target/shaders/earth.vert
           glslangValidator target/shaders/earth.frag
@@ -502,7 +505,10 @@ jobs:
           # helper never stops with an illegal-instruction error on another runner.
           GGML_NATIVE: "OFF"
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq cmake clang libclang-dev espeak-ng sox
+          # A third-party list on the runner (packages.microsoft.com) can refuse the update;
+          # Ubuntu's own lists still refresh, so go on and let the install itself fail if it must.
+          sudo apt-get update -qq || echo "some package lists could not be refreshed"
+          sudo apt-get install -y -qq cmake clang libclang-dev espeak-ng sox
           cargo build --release -p globe --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           cargo test --release -p globe-server --features full
