@@ -4,14 +4,16 @@
 
 /* The radar scope beside a locked plane or ship (drawn by the app, gev.rs). */
 .gevradar {
-  position: absolute; right: 64px; bottom: 120px; width: 176px; height: 176px; z-index: 6; pointer-events: none;
+  position: absolute; left: 32px; bottom: 120px; width: 176px; height: 176px; z-index: 6; pointer-events: none;
   border: 1px solid rgba(233, 238, 242, 0.14); background: rgba(3, 5, 8, 0.35);
 }
 .gevradar.hidden { display: none; }
+/* On a phone the scope would cover the globe: it stays off there. */
+@media (max-width: 700px) { .gevradar { display: none; } }
 
 /* Frame rate (` key) and the camera helper chips (O, Shift+N). */
 .gevfps {
-  position: absolute; right: 64px; top: 64px; z-index: 7; padding: 3px 8px; pointer-events: none;
+  position: absolute; right: 64px; top: 46px; z-index: 7; padding: 3px 8px; pointer-events: none;
   font: 600 10px/1.2 var(--mono, monospace); letter-spacing: 0.14em; color: #5be3a1;
   border: 1px solid rgba(91, 227, 161, 0.4); background: rgba(3, 5, 8, 0.75); font-variant-numeric: tabular-nums;
 }
