@@ -36,6 +36,7 @@ except Exception as e:
     print(f"0 - could-not-read:{e.__class__.__name__}")
     sys.exit(0)
 imgs = [i for i in imgs if isinstance(i, str) and i.startswith('https://')]
+imgs = list(dict.fromkeys(imgs))  # one per picture, as the app counts them
 print(len(imgs), imgs[0] if imgs else '-')
 PY
 )

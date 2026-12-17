@@ -90,7 +90,8 @@ pub fn parse_lyon(v: &Value) -> Vec<Camera> {
         .collect()
 }
 
-/// NDOT's camera layer: only cameras marked "In Service", one per id.
+/// NDOT's camera layer: only cameras marked "In Service", one per picture.
+/// The picture's own name is the id: one IRIS site can carry several views.
 pub fn parse_nebraska(v: &Value) -> Vec<Camera> {
     let fd = feed_for(Id::CamNebraska);
     let mut seen = HashSet::new();
@@ -98,11 +99,7 @@ pub fn parse_nebraska(v: &Value) -> Vec<Camera> {
         .filter(|(a, _, _)| s(a, "Status").eq_ignore_ascii_case("In Service"))
         .filter_map(|(a, lat, lon)| {
             let img = s(a, "PhotoURL");
-            let mut id = s(a, "IRISID");
-            if id.is_empty() {
-                id = stem(&img);
-            }
-            cam(fd, &id, &s(a, "location"), lat, lon, img)
+            cam(fd, &stem(&img), &s(a, "location"), lat, lon, img)
         })
         .filter(|c| seen.insert(c.id.clone()))
         .collect()
@@ -164,12 +161,15 @@ mod tests {
              "geometry":{"x":-96.68189848016242,"y":40.886978762525395}},
             {"attributes":{"IRISID":"vid-001080403-00","PhotoURL":"https://dot511.nebraska.gov/images/vid-001080403-00.jpg","Status":"In Service","location":"Again"},
              "geometry":{"x":-96.68,"y":40.88}},
+            {"attributes":{"IRISID":"vid-001080405-00","PhotoURL":"https://dot511.nebraska.gov/images/vid-001080406-00.jpg","Status":"In Service","location":"Lincoln - US-77"},
+             "geometry":{"x":-96.6428149052058,"y":40.89684948762896}},
             {"attributes":{"IRISID":"vid-9","PhotoURL":"https://dot511.nebraska.gov/images/vid-9.jpg","Status":"Program","location":"Planned"},
              "geometry":{"x":-96.6,"y":40.8}}
         ]});
         let c = parse_nebraska(&v);
-        assert_eq!(c.len(), 1);
+        assert_eq!(c.len(), 2);
         assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-ne-vid-001080403-00", "Lincoln - N 27th St"));
+        assert_eq!(c[1].id, "cam-ne-vid-001080406-00");
     }
 
     #[test]
