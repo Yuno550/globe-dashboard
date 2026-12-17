@@ -1247,7 +1247,7 @@ impl Ui {
                     bits.push("loaded from disk".into());
                 }
                 if !s.backup.is_empty() {
-                    bits.push(format!("backup {}", host(&s.backup).unwrap_or_default()));
+                    bits.push(backup_words(&s.backup));
                 }
                 add(&facts, &el("span", "", &bits.join(" · ")));
                 if s.license_url.starts_with("https://") {
@@ -1288,6 +1288,16 @@ fn state_word(s: &SourceStatus) -> String {
 }
 
 /// "earthquake.usgs.gov" from a full address.
+/// A feed's backup as Feed Health shows it: the host of a backup address, or
+/// the server's own words when the backup is not an address ("Tiles saved on
+/// this computer").
+pub fn backup_words(backup: &str) -> String {
+    match host(backup) {
+        Some(h) => format!("backup {h}"),
+        None => format!("backup: {}", backup.to_lowercase()),
+    }
+}
+
 pub fn host(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
     let h = rest.split(['/', '?', '#']).next()?;
@@ -1358,6 +1368,8 @@ mod tests {
     fn host_of_url() {
         assert_eq!(super::host("https://earthquake.usgs.gov/a/b?x=1").as_deref(), Some("earthquake.usgs.gov"));
         assert_eq!(super::host("nothing"), None);
+        assert_eq!(super::backup_words("https://kev.example.org/x.json"), "backup kev.example.org");
+        assert_eq!(super::backup_words("Tiles saved on this computer"), "backup: tiles saved on this computer");
         assert_eq!(super::compass(350.0), "N");
         assert_eq!(super::compass(225.0), "SW");
     }

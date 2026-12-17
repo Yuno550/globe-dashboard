@@ -36,8 +36,9 @@ export function effectsLow() {
 
 // Short names for the per-layer counts, in the order they show.
 const SHORT = [
-  ["planes", "AIR"], ["ships", "SEA"], ["sats", "ORBIT"], ["transit", "RAIL"], ["quake", "QUAKE"],
+  ["planes", "AIR"], ["ships", "SEA"], ["sats", "ORBIT"], ["transit", "TRANSIT"], ["quake", "QUAKE"],
   ["storm", "STORM"], ["hazard", "FIRE"], ["squawk", "SQUAWK"], ["tsunami", "TSUNAMI"], ["lightning", "BOLT"],
+  ["volcano", "VOLCANO"], ["river", "RIVER"], ["flood", "FLOOD"], ["aurora", "AURORA"], ["buoy", "BUOY"],
   ["alert", "ALERT"], ["wxalert", "WX ALERT"], ["news", "NEWS"], ["cams", "CAMS"], ["air", "AIR Q"],
 ];
 

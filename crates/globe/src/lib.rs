@@ -509,7 +509,7 @@ impl App {
         let tracking = self.target == Some(Target::Event(e.id.clone()));
         self.ui.show_event(&e, now(), tracking);
         if self.gate.tuning.opened(&e.kind) {
-            self.note(&format!("{} ALERTS ARE BACK TO NORMAL.", e.kind.to_uppercase()));
+            self.note(&format!("{} ALERTS ARE BACK TO NORMAL", alert_word(&e.kind)));
         }
         self.save_tuning();
         if fly {
@@ -1867,7 +1867,9 @@ impl App {
         }
 
         let rets = self.update_reticles(clock);
-        let p = render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: Default::default() };
+        // Tag and reticle labels keep off the panels, card, bars and alerts.
+        let p =
+            render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: std::cell::RefCell::new(label_keepout(&self.hud_boxes)) };
         p.clear(dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
         if self.earth.is_none() {
@@ -2051,19 +2053,26 @@ impl App {
             // Detection boxes: big events, nearby planes up close, the selected item and the lock-on.
             if boxes {
                 let on_screen = |x: f64, y: f64, z: f64| z > 0.0 && x > 0.0 && y > 0.0 && x < self.view.w && y < self.view.h;
-                let mut big: Vec<&&Event> = evs.iter().filter(|e| e.level >= 2 && e.kind != "weather").collect();
+                let mut big: Vec<&&Event> = evs.iter().filter(|e| boxed_kind(&e.kind) && e.level >= 2).collect();
                 big.sort_by_key(|e| std::cmp::Reverse(e.level));
+                let (most, per_kind) = box_budget(self.view.zoom, self.view.w);
                 let mut n = 0;
+                let mut kinds: HashMap<&str, usize> = HashMap::new();
                 for e in big {
                     let (x, y, z) = self.view.project(to_vec(e.lat, e.lon));
                     if !on_screen(x, y, z) || self.selected.as_deref() == Some(e.id.as_str()) {
                         continue;
                     }
+                    let k = kinds.entry(e.kind.as_str()).or_default();
+                    if *k >= per_kind {
+                        continue;
+                    }
+                    *k += 1;
                     let col = fmt::mood_color(&e.mood);
                     let l1 = format!("{} · {}", e.kind.to_uppercase(), fmt::level_word(e.level));
                     p.tag_box(x, y, 9.0 + e.level as f64, col, &l1, &short(&e.title, 26), false);
                     n += 1;
-                    if n >= 8 {
+                    if n >= most {
                         break;
                     }
                 }
@@ -2120,7 +2129,7 @@ impl App {
                 // An alert that went by without a click teaches the tuning.
                 if let (Some(kind), None) = (el.get_attribute("data-kind"), el.get_attribute("data-opened")) {
                     if self.gate.tuning.ignored(&kind) {
-                        self.note(&format!("FEWER {} ALERTS NOW: THE LAST FEW WENT UNOPENED. OPEN ONE TO UNDO.", kind.to_uppercase()));
+                        self.note(&format!("FEWER {} ALERTS NOW, AS THE LAST FEW WENT UNOPENED; OPEN ONE TO UNDO", alert_word(&kind)));
                     }
                     self.save_tuning();
                 }
@@ -2203,6 +2212,7 @@ impl App {
         let key = main.as_ref().map(|m| format!("{}|{}", pick_key(m), locked.is_some())).unwrap_or_default();
         if key != self.snap.0 {
             if !key.is_empty() {
+                self.ensure_audio();
                 if locked.is_some() {
                     self.chirp(&[(988.0, 0.0), (1480.0, 0.07)], 0.05);
                 } else {
@@ -2228,6 +2238,23 @@ impl App {
             out.push((h, render::Hold::Hover, self.hover_snap.1));
         }
         out
+    }
+
+    /// Sound left on from an earlier visit has no audio context yet (browsers
+    /// only allow one after a click), so it is made on the first pick, which
+    /// follows a click or key press.
+    fn ensure_audio(&mut self) {
+        if self.muted || self.audio.is_some() {
+            return;
+        }
+        let active = web_sys::window()
+            .and_then(|w| js_sys::Reflect::get(&w.navigator(), &JsValue::from_str("userActivation")).ok())
+            .and_then(|u| js_sys::Reflect::get(&u, &JsValue::from_str("hasBeenActive")).ok())
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        if active {
+            self.audio = web_sys::AudioContext::new().ok();
+        }
     }
 
     /// A few short soft tones (sound is off until turned on in the menu).
@@ -2452,10 +2479,57 @@ impl App {
     }
 }
 
+/// A kind of pin in words for the alert-tuning notes ("FEWER RIVER FLOOD ALERTS").
+fn alert_word(kind: &str) -> String {
+    match kind {
+        "news" => "HEADLINE".into(),
+        "quake" => "EARTHQUAKE".into(),
+        "hazard" => "FIRE AND VOLCANO".into(),
+        "storm" => "STORM".into(),
+        "river" => "RIVER FLOOD".into(),
+        "flood" => "FLOOD MAP".into(),
+        "alert" => "HOME WEATHER".into(),
+        "wxalert" => "CANADA WEATHER".into(),
+        "air" => "AIR QUALITY".into(),
+        "squawk" => "PLANE EMERGENCY".into(),
+        "buoy" => "OCEAN BUOY".into(),
+        "volcano" => "VOLCANO".into(),
+        "aurora" => "AURORA".into(),
+        "tsunami" => "TSUNAMI".into(),
+        k => k.to_uppercase(),
+    }
+}
+
+/// Detection boxes go round things a sensor or agency placed: not headlines
+/// (pinned to a country, not a spot) and not plain weather.
+fn boxed_kind(kind: &str) -> bool {
+    !matches!(kind, "news" | "weather")
+}
+
+/// How many detection boxes, and how many of one kind, at a zoom and screen
+/// width. The whole globe gets a few so it doesn't crowd, a phone fewer, and
+/// a closer view more.
+fn box_budget(zoom: f64, width: f64) -> (usize, usize) {
+    match (zoom < 2.5, width < 700.0) {
+        (_, true) => (2, 1),
+        (true, false) => (4, 2),
+        (false, false) => (8, 3),
+    }
+}
+
+/// The HUD boxes (left, top, right, bottom) as label keep-out boxes (x, y, w, h).
+fn label_keepout(hud: &[[f64; 4]]) -> Vec<[f64; 4]> {
+    hud.iter().map(|b| [b[0], b[1], b[2] - b[0], b[3] - b[1]]).collect()
+}
+
 /// Where the panels, corners, cards and alerts sit on screen right now.
 fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
-    let Ok(list) = root.query_selector_all(".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar") else { return out };
+    let Ok(list) = root.query_selector_all(
+        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off)",
+    ) else {
+        return out;
+    };
     for i in 0..list.length() {
         if let Some(el) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
             let r = el.get_bounding_client_rect();
@@ -3387,6 +3461,33 @@ fn made_up(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn detection_boxes_stay_few_on_the_whole_globe() {
+        use super::{box_budget, boxed_kind, label_keepout};
+        // Headlines are pinned to a country, not a spot, so they get no box.
+        assert!(!boxed_kind("news") && !boxed_kind("weather"));
+        for k in ["quake", "river", "volcano", "buoy", "aurora", "storm", "tsunami", "squawk"] {
+            assert!(boxed_kind(k), "{k}");
+        }
+        assert_eq!(super::alert_word("wxalert"), "CANADA WEATHER");
+        assert_eq!(super::alert_word("river"), "RIVER FLOOD");
+        assert_eq!(super::alert_word("lightning"), "LIGHTNING");
+        let (whole, per) = box_budget(1.0, 1600.0);
+        let (close, _) = box_budget(8.0, 1600.0);
+        let (phone, _) = box_budget(1.0, 390.0);
+        assert!(whole <= 4 && per <= 2 && close > whole && phone < whole);
+        // Screen boxes (left, top, right, bottom) become (x, y, w, h).
+        assert_eq!(label_keepout(&[[10.0, 20.0, 110.0, 70.0]]), vec![[10.0, 20.0, 100.0, 50.0]]);
+    }
+
+    #[test]
+    fn every_layer_in_the_list_has_a_spoken_name() {
+        let spoken = globe_core::command::layer_keys();
+        for (key, name, _) in crate::ui::LAYERS {
+            assert!(spoken.contains(key), "no spoken name for the {name} layer ({key})");
+        }
+    }
+
     #[test]
     fn old_demo_files_are_spotted() {
         assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"demo":true,"events":[]}}"#));

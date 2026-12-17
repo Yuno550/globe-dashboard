@@ -315,7 +315,9 @@ impl Painter<'_> {
             let taken = self.tags.borrow();
             for &(bx, by, ax, ay, edge) in &tries {
                 let r = [bx - 2.0, by - 2.0, w + 4.0, h + 4.0];
-                if !taken.iter().any(|&t| overlaps(t, r)) {
+                // On screen whole, so a tag near the edge never shows half its words.
+                let fits = bx >= 2.0 && by >= 2.0 && bx + w <= self.view.w - 2.0 && by + h <= self.view.h - 2.0;
+                if fits && !taken.iter().any(|&t| overlaps(t, r)) {
                     spot = Some((bx, by, ax, ay, edge));
                     break;
                 }
@@ -381,7 +383,9 @@ impl Painter<'_> {
             c.arc(x, y, if *station { 3.0 } else { 1.7 }, 0.0, std::f64::consts::TAU).ok();
             c.fill();
             c.set_shadow_blur(0.0);
-            if *station || self.view.zoom > 2.5 {
+            // Names keep off the panels and bars (the painter starts with them taken).
+            let under_hud = || self.tags.borrow().iter().any(|&t| overlaps(t, [x + 5.0, y - 6.0, name.len() as f64 * 6.5, 12.0]));
+            if (*station || self.view.zoom > 2.5) && !under_hud() {
                 c.set_fill_style_str("rgba(180,236,250,0.8)");
                 c.fill_text(&name.to_uppercase(), x + 6.0, y).ok();
             }

@@ -102,6 +102,8 @@ const listing = playFeeds(feeds);
 try {
   await init();
   start();
+  // The canvas reads the body class too, in every look (the classic look has no ops menu).
+  if (effectsLow()) document.body.classList.add("fxlow");
   try { set_effects(effectsLow(), reduced); } catch (e) { console.warn("effects switch skipped:", e); }
   // The calm layout is extra: if it fails, the app still runs as built.
   try { calm(); } catch (e) { console.warn("calm layout off:", e); }

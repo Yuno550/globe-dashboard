@@ -176,6 +176,14 @@ const LAYERS: &[(&str, &str)] = &[
     ("grid", "grid"),
 ];
 
+/// Every layer key that has a spoken name (each layer in the list needs one).
+pub fn layer_keys() -> Vec<&'static str> {
+    let mut v: Vec<&'static str> = LAYERS.iter().map(|(_, k)| *k).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 fn layer_key(s: &str) -> Option<&'static str> {
     let s = s.trim().trim_start_matches("the ").trim_end_matches(" layer").trim();
     LAYERS.iter().find(|(n, _)| *n == s).map(|(_, k)| *k)

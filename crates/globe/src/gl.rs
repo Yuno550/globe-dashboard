@@ -420,6 +420,11 @@ impl EarthGl {
         if low || self.day.is_none() || self.relief.borrow().is_some() || now < self.relief_at.get() {
             return;
         }
+        // Not while the start-up screen is up: decoding 64 tiles and building
+        // the picture would hold up its last steps on a slow computer.
+        if web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.get_element_by_id("boot").is_some()) {
+            return;
+        }
         // A failed build is tried again a few times, a minute apart.
         let tries = self.relief_tries.get();
         if tries >= 3 {

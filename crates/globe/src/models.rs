@@ -600,6 +600,39 @@ mod tests {
     }
 
     #[test]
+    fn every_picked_model_has_a_file() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/models");
+        let has = |m: &str| builtin(m).is_some() || dir.join(format!("{m}.gmesh")).is_file();
+        let mut names: Vec<&str> = AIRCRAFT.iter().map(|r| r.1).chain(CATEGORIES.iter().map(|r| r.1)).collect();
+        names.push(for_plane("", "").0);
+        for kind in ["cargo", "tanker", "passenger", "fishing", "tug", "pleasure", "other"] {
+            for name in ["", "MSC Irina", "Hoegh Target", "Arctic LNG 2", "Celebrity Edge"] {
+                names.push(for_ship(kind, name));
+            }
+        }
+        for (sys, label) in [
+            ("Finland train", "S 45"),
+            ("Finland train", "IC 27"),
+            ("Finland train", "R train (HL 9876)"),
+            ("Finland train", "T 1234"),
+            ("Netherlands transit", "NS line 3500"),
+            ("Netherlands transit", "GVB line 2"),
+            ("NYC subway", "A train"),
+            ("Boston bus", "Route 1"),
+            ("Queensland transit", "Route 66"),
+            ("Norway transit", "Line 2"),
+        ] {
+            names.push(for_vehicle(sys, label));
+        }
+        for sat in ["ISS (ZARYA)", "CSS (TIANHE)", "NOAA 19"] {
+            names.push(for_sat(sat));
+        }
+        for m in names {
+            assert!(has(m), "no model file for {m}");
+        }
+    }
+
+    #[test]
     fn builds_a_satellite() {
         let m = builtin(SATELLITE).unwrap();
         assert_eq!(m.data.len() % STRIDE, 0);

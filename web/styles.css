@@ -896,6 +896,8 @@ body.ops .mixkgrid kbd { border-radius: 2px; }
 @media (max-width: 900px) {
   .opsframe, .opsstats, .opsview { display: none; }
   .hud-root.mix.ops .mixhead { height: auto; padding: 10px 14px 0; }
+  /* Under the tabs, which wrap to their own row on a phone. */
+  .hud-root.mix.ops .mixhero { left: 14px; top: 104px; }
   .hud-root.mix.ops .mixdock { bottom: 32px; }
   .opsbar { padding: 0 14px; justify-content: flex-start; }
   .opsticker { max-width: 100%; }
@@ -906,10 +908,20 @@ body.ops .mixkgrid kbd { border-radius: 2px; }
 }
 
 /* Reduce effects: no blur, no motion. */
-body.fxlow *, body.fxlow *::before, body.fxlow *::after { animation: none !important; transition: none !important; }
+body.fxlow *, body.fxlow *::before, body.fxlow *::after { animation: none !important; transition: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 body.fxlow .hud-root :is(.panel, .card, .menu, .answer, .toast, .results, .mixtabs, .rail, .bar, .mixnote, .mixrecent, .mixmenu),
 body.fxlow .drawer, body.fxlow .mbox, body.fxlow .modal {
   backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }
 body.fxlow .hud-root :is(.panel, .card, .menu, .answer, .toast, .results, .mixtabs, .rail, .bar, .mixnote, .mixrecent) { background: rgba(5, 8, 11, 0.94) !important; }
 body.fxlow .ccvignette { display: none; }
+
+/* While a card is open, the event alerts step aside so the two never crowd
+   one column: the command look's bottom ticker still lists every event, and
+   the glass look keeps only the newest. Short notes (QUIET ON and the like)
+   stay. The card stops short of where one alert sits. */
+.hud-root.calm.mix.ops:has(> .card:not(.hidden)) > .toasts > .toast:not(.note) { display: none; }
+.hud-root.calm.mix:not(.ops):has(> .card:not(.hidden)) > .toasts > .toast:not(.note):not(:last-child) { display: none; }
+@media (min-width: 901px) {
+  .hud-root.calm.mix .card { max-height: calc(100vh - 330px); }
+}
