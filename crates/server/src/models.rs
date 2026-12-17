@@ -261,7 +261,11 @@ pub fn start_download(data: PathBuf, m: &'static Model) -> Result<(), String> {
                 p.done = true;
                 p.pct = 100.0;
             }
-            Err(e) => p.error = Some(e),
+            Err(e) => {
+                // In the log too, so a failed download says why where the program runs.
+                eprintln!("Model download ({}) stopped: {e}", p.id);
+                p.error = Some(e);
+            }
         });
     });
     Ok(())
