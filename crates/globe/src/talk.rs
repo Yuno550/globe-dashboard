@@ -192,7 +192,7 @@ impl App {
                     Thing::Lightning => (
                         d.strikes.iter().filter(|s| t - s[0] < 15.0 * 60_000.0 && near(s[1], s[2])).count(),
                         ("lightning flash in the last 15 minutes", "lightning flashes in the last 15 minutes"),
-                        "NOAA GOES lightning".to_string(),
+                        "NOAA GOES, FMI open data and DMI open data lightning".to_string(),
                     ),
                     Thing::Fires => (
                         d.events

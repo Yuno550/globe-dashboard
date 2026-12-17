@@ -83,6 +83,8 @@ the linked official page.
 | Buses, trains, trams and ferries in South East Queensland | [Translink](https://translink.com.au/about-translink/open-data/gtfs-rt) GTFS-realtime vehicle positions (Queensland Government), no key | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Yes (`TRANSIT_QLD=true`) |
 | Buses, trains, trams and boats in Norway | [Entur](https://developer.entur.no/open-data/realtime) GTFS-realtime vehicle positions, every operator in Norway; the app names itself in the `ET-Client-Name` header as Entur asks | [NLOD](https://developer.entur.org/pages-intro-setup-and-access): "Data made available by Entur" (text credit; the app shows no logos) | Yes (`TRANSIT_NORWAY=true`) |
 | Lightning | [NOAA GOES-19 and GOES-18 GLM](https://registry.opendata.aws/noaa-goes/) on the NOAA Open Data Dissemination program | US public domain; NOAA open data | Yes |
+| Lightning, Northern Europe | [Finnish Meteorological Institute (FMI) open data](https://en.ilmatieteenlaitos.fi/open-data-manual-fmi-wfs-services): WFS stored query `fmi::observations::lightning::simple` ("all detected lightning strikes in Northern Europe"), last 15 minutes, no key | [CC BY 4.0](https://en.ilmatieteenlaitos.fi/open-data-licence): "Source: Finnish Meteorological Institute (FMI) open data" | Yes (`LIGHTNING=true`) |
+| Lightning, Denmark and nearby seas | [Danish Meteorological Institute (DMI) Lightning Data API](https://www.dmi.dk/friedata/dokumentation/lightning-data-api) (`opendataapi.dmi.dk/v2/lightningdata`, open without a key since 2 Dec 2025), last 15 minutes. A flash FMI already shows is left out. | [CC BY 4.0](https://www.dmi.dk/friedata/dokumentation/terms-of-use): "Source: Danish Meteorological Institute (DMI) open data" | Yes (`LIGHTNING=true`) |
 | Wind | [Open-Meteo](https://open-meteo.com/en/license) | CC BY 4.0 data; the free API is for non-commercial use. Labeled in the app. | Yes |
 | Hurricane forecast cones | [NOAA NHC](https://www.nhc.noaa.gov/gis/) | [US public domain](https://www.weather.gov/disclaimer) | Yes |
 | Airports, power plants, hospitals near home | [OpenStreetMap](https://www.openstreetmap.org/copyright) through the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Asked once a week, cached. | Yes |
@@ -215,5 +217,5 @@ user's own accounts with Anthropic, OpenAI or Google, under those providers' ter
 
 | What | Source | License or terms | On by default |
 |---|---|---|---|
-| Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin (not built yet) |
+| Ships, wider | Open Waters AIS, AISHub | Personal or account-based | No, opt-in plugin (not built yet). Round 5 found no other official, open, live AIS without an account: BarentsWatch's live AIS API needs a registered client, the Danish Maritime Authority publishes past days only, NOAA MarineCadastre is historic only. |
 | Sharper imagery | Esri, Google, Cesium | Their own terms | No, opt-in plugin |

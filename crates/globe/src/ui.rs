@@ -1150,6 +1150,8 @@ impl Ui {
             ("Dutch buses and trains (opt-in, off)", "OVapi GTFS-realtime by Stichting OpenGeo (\"free to use\", best effort)", "https://gtfs.ovapi.nl/README"),
             ("Road cameras, Luxembourg, Geneva, Lyon", "CITA Luxembourg (CC0 1.0); Source: Office cantonal des transports, République et canton de Genève (opendata.swiss, open use with source); Métropole de Lyon (Licence Ouverte 2.0). Other agencies' credits are on each camera card and in Feed Health", "https://www.data.gouv.fr/fr/datasets/cameras-web-criter-de-la-metropole-de-lyon/"),
             ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
+            ("Lightning, Northern Europe", "Source: Finnish Meteorological Institute (FMI) open data, CC BY 4.0", "https://en.ilmatieteenlaitos.fi/open-data-licence"),
+            ("Lightning, Denmark and nearby seas", "Source: Danish Meteorological Institute (DMI) open data, CC BY 4.0", "https://www.dmi.dk/friedata/dokumentation/terms-of-use"),
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
             ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),

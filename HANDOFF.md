@@ -221,6 +221,27 @@ models download inside the app only when you press their button.
     GeoJSON): its own item page says no restrictions only for non-commercial use and "All rights
     reserved" otherwise, so it is left out.
 
+- Round 5, opt-in and missing feeds (b4-optin). Added, on (`LIGHTNING=true`): lightning over
+  Northern Europe from FMI's open WFS (`fmi::observations::lightning::simple`, CC BY 4.0) and
+  over Denmark and nearby seas from DMI's Lightning Data API (CC BY 4.0, no key since
+  2 Dec 2025), each the last 15 minutes, in sources/lightning_eu.rs. The two networks share
+  sensors, so the globe's data (build.rs) leaves out a DMI flash that FMI's latest update already
+  has (within about 5 km and 1.5 s; FMI gives whole seconds). This runs when the globe's data is
+  put together, so it holds whichever feed updated last. Requests: one each per 5 minutes, only
+  while the page is open (FMI allows 20,000 a day and 600 per 5 minutes; DMI 500 per 5 seconds).
+  A very large FMI answer (over 24 MB, roughly 50,000 strokes in 15 minutes) would fail that
+  update with "sent too much data". Feed Health shows each with its
+  flash count. `tools/ci/probe-b4-optin.sh` checks both live. Left out:
+  - EUMETSAT MTG Lightning Imager: downloads go through the EUMETSAT Data Store, which needs an
+    account (consumer key and secret).
+  - Met Norway lightning: only through Frost, which needs a registered client ID.
+  - Wider ships: no other official, open, live AIS without an account was found. BarentsWatch's
+    live AIS API (Kystverket's data over HTTP) needs a registered API client; the Danish Maritime
+    Authority publishes past days only, as zipped CSV (free use with credit, but not live); NOAA
+    MarineCadastre is historic only. Digitraffic (already on) covers the Baltic. Kystverket's open
+    TCP stream still gave no answer from GitHub's servers on 2026-12-17, so `SHIPS_NORWAY` stays
+    opt-in.
+
 ## First-run setup (round 2)
 
 - The first visit opens a four-step setup over the globe (web/setup.js): home base (the
@@ -248,15 +269,27 @@ models download inside the app only when you press their button.
 Set these to `true` in `.env`. Each is off because its terms are not one of the open
 licenses the spec allows (non-commercial, account-based or no license stated).
 
-- `OPENSKY`: OpenSky Network planes (non-commercial only).
-- `NYC_SUBWAY`: MTA subway trains (MTA developer terms).
-- `BOSTON_BUSES`: MBTA buses (MassDOT developer license).
-- `RADIO`: Radio Browser stations (no data license stated).
+- `OPENSKY`: OpenSky Network planes (non-commercial only). The open alternative, adsb.lol
+  (ODbL), is already on by default and covers the world.
+- `NYC_SUBWAY`: MTA subway trains (MTA developer terms). Checked round 5: MTA's licensing page
+  still points the realtime feeds to its own terms; no open-licensed official copy exists.
+- `BOSTON_BUSES`: MBTA buses (MassDOT developer license); no open-licensed official copy found.
+- `RADIO`: Radio Browser stations (no data license stated; checked again round 5, its API page
+  still names none). There is no official worldwide station list to use instead.
 - `SHIPS_NORWAY`: ships off Norway from Kystverket's open AIS stream (NLOD 2.0). Its
   license is open, but the stream is a raw TCP connection that did not answer from
   GitHub's servers, so it stays off until it can be checked.
 - `NL_TRANSIT`: Dutch buses, trams and trains from OVapi ("free to use", but no standard
-  license named).
+  license named). Checked round 5: the data underneath is NDOV open data, released as open data under CC0 by
+  the transit authorities (DOVA's "Concessiebijlage Datasets OV", Dec 2025: "De data worden als
+  open data (CC-0 licentie) beschikbaar gesteld"). GOVI's realtime page
+  (https://govi.nu/realtime.html, run like OVapi by Stichting OpenGeo) names CC0 for NDOV data in
+  general but no license on the best-effort streams themselves, and offers them only as ZeroMQ streams over raw TCP
+  (pubsub.besteffort.ndovloket.nl, port 7658 for the BISON KV6, KV15 and KV17
+  messages, fair use: one connection per stream). OVapi's own GTFS-realtime copy still names
+  no license, so it stays opt-in. Reading the CC0 stream directly would need a ZeroMQ reader and
+  a check that the port answers from outside the Netherlands; `tools/ci/probe-b4-optin.sh`
+  tries the port.
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
 Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS

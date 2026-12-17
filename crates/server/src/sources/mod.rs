@@ -19,6 +19,7 @@ pub mod hibp;
 pub mod jtwc;
 pub mod kev;
 pub mod lightning;
+pub mod lightning_eu;
 pub mod news;
 pub mod nvd;
 pub mod nws;
@@ -156,6 +157,8 @@ pub enum Id {
     AlertsGermany,
     AlertsAustria,
     AlertsSpain,
+    LightningFmi,
+    LightningDmi,
 }
 
 pub const ALL: &[Id] = &[
@@ -228,6 +231,8 @@ pub const ALL: &[Id] = &[
     Id::AlertsGermany,
     Id::AlertsAustria,
     Id::AlertsSpain,
+    Id::LightningFmi,
+    Id::LightningDmi,
 ];
 
 /// The registry row for one feed.
@@ -472,6 +477,30 @@ impl Id {
                 license_url: "https://registry.opendata.aws/noaa-goes/",
                 main: lightning::URL,
                 backup: "https://noaa-goes18.s3.amazonaws.com/",
+                watched_only: true,
+                ..base
+            },
+            Id::LightningFmi => Info {
+                key: "lightning-fmi",
+                label: "Lightning, Northern Europe (FMI)",
+                group: "sky",
+                ttl_s: 300,
+                retry_s: 300,
+                license: "CC BY 4.0, source: Finnish Meteorological Institute (FMI) open data",
+                license_url: lightning_eu::FMI_LICENSE,
+                main: lightning_eu::FMI_WFS,
+                watched_only: true,
+                ..base
+            },
+            Id::LightningDmi => Info {
+                key: "lightning-dmi",
+                label: "Lightning, Denmark and nearby seas (DMI)",
+                group: "sky",
+                ttl_s: 300,
+                retry_s: 300,
+                license: "CC BY 4.0, source: Danish Meteorological Institute (DMI) open data",
+                license_url: lightning_eu::DMI_LICENSE,
+                main: lightning_eu::DMI_API,
                 watched_only: true,
                 ..base
             },
@@ -812,7 +841,7 @@ impl Id {
             Id::Sats => c.sats,
             Id::Kev | Id::Epss | Id::Nvd | Id::Hibp | Id::SecNews => c.cyber,
             Id::Ships => c.ships,
-            Id::Lightning => c.lightning,
+            Id::Lightning | Id::LightningFmi | Id::LightningDmi => c.lightning,
             Id::Wind => c.wind,
             Id::Osm => c.osm,
             Id::Subway => c.subway,
@@ -865,6 +894,8 @@ impl Id {
             Id::SecNews => secnews::fetch(f).await,
             Id::Ships => ships::fetch(f).await,
             Id::Lightning => lightning::fetch(f).await,
+            Id::LightningFmi => lightning_eu::fetch_fmi(f).await,
+            Id::LightningDmi => lightning_eu::fetch_dmi(f).await,
             Id::Wind => wind::fetch(f).await,
             Id::Osm => osm::fetch(f, c).await,
             Id::Subway => transit::fetch_nyc(f).await,
@@ -920,6 +951,9 @@ mod tests {
             assert!(id.info().optin, "{} has its own terms, so it's opt-in", id.key());
         }
         assert!(!Id::Ships.info().optin && !Id::Lightning.info().optin);
+        for id in [Id::LightningFmi, Id::LightningDmi] {
+            assert!(ALL.contains(&id) && !id.info().optin, "{} is CC BY 4.0 with no key, so on by default", id.key());
+        }
         for f in cameras::FEEDS {
             assert!(ALL.contains(&f.id), "{} is in the list", f.key);
             assert_eq!(f.id.info().optin, f.gate != cameras::Gate::Open);
