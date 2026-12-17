@@ -50,3 +50,11 @@ blk = re.sub(r'(<gml:posList[^>]*>)([^<]{0,160})[^<]*', r'\1\2 ...', blk)
 print(blk[:5000])
 PY
 gzip -c /tmp/city/b.gml | wc -c
+echo "=====NRW (Geobasis NRW, one small page in Cologne)"
+curl -sS -m 90 -A "$UA" -o /tmp/city/nrw.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
+  "https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.950,50.935,6.9625,50.94333&limit=20"
+python3 -c "import json;d=json.load(open('/tmp/city/nrw.json'));print(d.get('type'),d.get('version'),len(d.get('CityObjects',{})),'objects',d.get('transform'))" || true
+echo "=====3DBAG (one page in Amsterdam)"
+curl -sS -m 90 -A "$UA" -o /tmp/city/bag.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
+  "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=10"
+python3 -c "import json;d=json.load(open('/tmp/city/bag.json'));print(d.get('type'),len(d.get('features',[])),'features',(d.get('metadata') or {}).get('transform'),[l.get('rel') for l in d.get('links',[])])" || true

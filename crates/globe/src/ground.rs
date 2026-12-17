@@ -272,7 +272,7 @@ struct Tile {
     tex: WebGlTexture,
     bld: Option<Mesh>,
     /// Map buildings kept on the CPU where an open city model may replace some
-    /// (around Japan only), with where each one is.
+    /// (in Japan, North Rhine-Westphalia and the Netherlands), with where each one is.
     bld_cpu: Vec<f32>,
     spans: Vec<mesh::Span>,
     used: u64,
@@ -476,8 +476,8 @@ impl Ground {
         };
         let bld = if bv.is_empty() { None } else { self.mesh(&bv, None, &[(0, 3), (1, 3), (2, 2)], mesh::BUILDING_STRIDE) };
         // Only where open city models exist is a CPU copy worth keeping.
-        let japan = spans.first().is_some_and(|s| city::mesh_code(s.lat, s.lon).is_some());
-        let (bld_cpu, spans) = if japan { (bv, spans) } else { (Vec::new(), Vec::new()) };
+        let open_model = spans.first().is_some_and(|s| city::mesh_code(s.lat, s.lon).is_some());
+        let (bld_cpu, spans) = if open_model { (bv, spans) } else { (Vec::new(), Vec::new()) };
         if let Some(old) = self.tiles.remove(&l.key) {
             self.free(old);
         }
@@ -516,9 +516,28 @@ impl Ground {
 
     /// The credit line for the city models on screen, if any are.
     pub fn city_credit(&self) -> Option<String> {
-        let shown = self.squares.values().any(|q| q.mesh.is_some() && q.used + 2 >= self.tick);
+        let mut srcs: Vec<&str> = Vec::new();
+        for q in self.squares.values().filter(|q| q.mesh.is_some() && q.used + 2 >= self.tick) {
+            for s in q.info.source.split('+') {
+                if !srcs.contains(&s) {
+                    srcs.push(s);
+                }
+            }
+        }
+        if srcs.is_empty() {
+            return None;
+        }
+        srcs.sort_unstable();
         // Latin first: the Japanese credit only draws where a Japanese font is installed.
-        shown.then(|| "3D BUILDINGS: PLATEAU, MLIT JAPAN (出典 国土交通省), CONVERTED BY THIS APP".to_string())
+        let names: Vec<&str> = srcs
+            .iter()
+            .map(|s| match *s {
+                "NRW" => "GEOBASIS NRW (DL-DE/ZERO-2-0)",
+                "3DBAG" => "3DBAG, TU DELFT AND 3DGI (CC BY 4.0)",
+                _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
+            })
+            .collect();
+        Some(format!("3D BUILDINGS: {}, CONVERTED BY THIS APP", names.join(" / ")))
     }
 
     /// Starts loading the real building squares around the target, when low enough.

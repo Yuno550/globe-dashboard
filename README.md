@@ -61,6 +61,12 @@ and `--no-browser` to start without opening a tab.
   (God's Eye View's fleet models, MIT). Chase and cockpit cameras follow a tracked plane.
   Copernicus flood maps show where they exist. Tiles you have seen are saved on disk and
   used when a tile server is down; your home area is saved at start.
+- Real building shapes in the close-up view where governments publish open 3D city models:
+  Japan (PLATEAU), Germany's North Rhine-Westphalia (Geobasis NRW) and the Netherlands (3DBAG).
+  Everywhere else the OpenStreetMap buildings are drawn.
+- Public road cameras from agencies that publish them as open data: London, Finland, British
+  Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain and Singapore.
+  Caltrans, WSDOT, Austin and NYC DOT are opt-in. Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
   "how many flights near NYC".
 - Ask box (off until you turn it on): answers country questions like "how many people are
@@ -118,6 +124,6 @@ circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{mesh code}`: real 3D buildings for one 1 km square in Japan, converted from PLATEAU's open city models (PDL1.0) and saved on disk; 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0) and the Netherlands (3DBAG, CC BY 4.0); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.

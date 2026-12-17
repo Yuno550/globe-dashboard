@@ -5,6 +5,7 @@
 //! /cam/<id>, and the server fetches it only from that agency's own image host.
 //!
 //! On by default: agencies whose camera data comes with a stated open license.
+//! Spain's DGT and Singapore's LTA joined later, both with stated open licenses.
 //! Opt-in: Caltrans, WSDOT and Austin (public, but no data license stated;
 //! CAMERAS_EXTRA=true) and NYC DOT (its feed needs a data-sharing agreement;
 //! NYC_DOT_CAMERAS=true only if you have one).
@@ -164,6 +165,30 @@ pub const FEEDS: &[Feed] = &[
         list: "https://ogckart-sn1.atlas.vegvesen.no/ogc/features/v1/collections/datex_3_1:CctvSimple/items?f=application/geo%2Bjson&limit=5000",
         hosts: &["kamera.atlas.vegvesen.no"],
         page: "https://www.vegvesen.no/trafikk/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamSpain,
+        key: "cam-es",
+        label: "Cameras, Spain highways (DGT)",
+        credit: "Dirección General de Tráfico (DGT), National Access Point nap.dgt.es (Creative Commons Attribution)",
+        license: "Creative Commons Attribution, source: DGT National Access Point",
+        license_url: "https://nap.dgt.es/en/dataset/camaras-dgt-datex2-v3-7",
+        list: "https://nap.dgt.es/datex2/v3/dgt/DevicePublication/camaras_datex2_v37.xml",
+        hosts: &["etraffic.dgt.es"],
+        page: "https://etraffic.dgt.es/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamSingapore,
+        key: "cam-sg",
+        label: "Cameras, Singapore expressways (LTA)",
+        credit: "Contains information from Traffic Images by the Land Transport Authority, accessed from data.gov.sg, made available under the Singapore Open Data Licence",
+        license: "Singapore Open Data Licence",
+        license_url: "https://data.gov.sg/open-data-licence",
+        list: "https://api.data.gov.sg/v1/transport/traffic-images",
+        hosts: &["images.data.gov.sg"],
+        page: "https://data.gov.sg/datasets/d_6cdb6b405b25aaaacbaf7689bcc6fae0/view",
         gate: Gate::Open,
     },
     Feed {
@@ -406,6 +431,64 @@ pub fn parse_hk(xml: &str) -> Vec<Camera> {
         .collect()
 }
 
+/// Spain's DGT list (DATEX II 3.7): one <ns2:device id="…"> per camera, with a
+/// point, the road and its picture on etraffic.dgt.es.
+pub fn parse_spain(xml: &str) -> Vec<Camera> {
+    let fd = feed_for(Id::CamSpain);
+    xml.split("<ns2:device ")
+        .skip(1)
+        .filter_map(|b| {
+            let b = b.split("</ns2:device>").next().unwrap_or("");
+            let head = b.split('>').next().unwrap_or("");
+            let id = head.split("id=\"").nth(1)?.split('"').next()?;
+            if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let kind = tag(b, "ns2:typeOfDevice");
+            if !kind.is_empty() && kind != "camera" {
+                return None;
+            }
+            let lat = tag(b, "loc:latitude").parse::<f64>().ok()?;
+            let lon = tag(b, "loc:longitude").parse::<f64>().ok()?;
+            let road = unescape(tag(b, "loc:roadName"));
+            let to = unescape(tag(b, "loc:roadDestination"));
+            let km = tag(b, "lse:kilometerPoint");
+            let mut name = road;
+            if !km.is_empty() {
+                name = format!("{name} km {km}");
+            }
+            if !to.is_empty() {
+                name = format!("{name}, toward {to}");
+            }
+            cam(fd, id, name.trim_start_matches(", "), lat, lon, unescape(tag(b, "fse:deviceUrl")))
+        })
+        .collect()
+}
+
+/// Singapore's LTA cameras on data.gov.sg. Each list names that minute's
+/// picture, so the server reads a fresh list when a picture is asked for.
+pub fn parse_singapore(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamSingapore);
+    let cams = v.pointer("/items/0/cameras").map(list).unwrap_or(&[]);
+    cams.iter()
+        .filter_map(|x| {
+            let id = s(x, "camera_id");
+            let loc = x.get("location")?;
+            cam(fd, &id, &format!("LTA camera {id}"), f(loc, "latitude")?, f(loc, "longitude")?, s(x, "image"))
+        })
+        .collect()
+}
+
+/// For lists whose picture address changes every minute (Singapore), the
+/// current address of one camera's picture; None for every other feed.
+pub async fn fresh_img(feed: &Feed, cam_id: &str, fx: &Fetcher) -> Option<String> {
+    if feed.id != Id::CamSingapore {
+        return None;
+    }
+    let v = fx.json(feed.list).await.ok()?;
+    parse_singapore(&v).into_iter().find(|c| c.id == cam_id).map(|c| c.img)
+}
+
 pub fn parse_iceland(v: &Value) -> Vec<Camera> {
     let fd = feed_for(Id::CamIceland);
     list(v)
@@ -558,6 +641,8 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         Id::CamHongKong => parse_hk(&text(fx, url).await?),
         Id::CamIceland => parse_iceland(&fx.json(url).await?),
         Id::CamNorway => parse_norway(&fx.json(url).await?),
+        Id::CamSpain => parse_spain(&text(fx, url).await?),
+        Id::CamSingapore => parse_singapore(&fx.json(url).await?),
         Id::CamWsdot => parse_wsdot(&loose_json(&text(fx, url).await?, url)?),
         Id::CamAustin => parse_austin(&fx.json(url).await?),
         Id::CamNyc => parse_nyc(&fx.json(url).await?),
@@ -612,6 +697,8 @@ pub fn sample() -> Vec<Camera> {
         ("cam-hk", "Cross Harbour Tunnel", 22.2950, 114.1800),
         ("cam-is", "Hellisheiði", 64.0183, -21.3426),
         ("cam-no", "E16 Flåm", 60.8611, 7.1050),
+        ("cam-es", "A-62 toward Burgos", 42.2624, -3.9403),
+        ("cam-sg", "Ayer Rajah Expressway", 1.2950, 103.7870),
     ]
     .iter()
     .enumerate()
@@ -711,6 +798,34 @@ mod tests {
         let nyc = json!([{"id":"0039e6bf","name":"Atlantic Ave @ 111 St","latitude":40.692157,"longitude":-73.834927,"area":"Brooklyn","isOnline":"true",
             "imageUrl":"https://webcams.nyctmc.org/api/cameras/0039e6bf/image"}]);
         assert_eq!(parse_nyc(&nyc)[0].name, "Atlantic Ave @ 111 St (Brooklyn)");
+    }
+
+    #[test]
+    fn spain_and_singapore() {
+        let xml = r#"<d2:payload><ns2:device xsi:type="fse:ExtendedDevice" id="176130" version="2">
+        <ns2:typeOfDevice>camera</ns2:typeOfDevice>
+        <loc:roadDestination>BURGOS</loc:roadDestination><loc:roadName>A-62</loc:roadName>
+        <loc:latitude>42.2624</loc:latitude><loc:longitude>-3.9403</loc:longitude>
+        <lse:kilometerPoint>25.3</lse:kilometerPoint>
+        <fse:deviceUrl>https://etraffic.dgt.es/camarasEtraffic/176130.jpg</fse:deviceUrl></ns2:device>
+        <ns2:device xsi:type="fse:ExtendedDevice" id="9" version="2"><ns2:typeOfDevice>camera</ns2:typeOfDevice>
+        <loc:latitude>40.0</loc:latitude><loc:longitude>-3.0</loc:longitude>
+        <fse:deviceUrl>https://evil.example/9.jpg</fse:deviceUrl></ns2:device>
+        <ns2:device id="x1"><loc:latitude>40.0</loc:latitude><loc:longitude>-3.0</loc:longitude>
+        <fse:deviceUrl>https://etraffic.dgt.es/camarasEtraffic/x1.jpg</fse:deviceUrl></ns2:device></d2:payload>"#;
+        let c = parse_spain(xml);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].id, "cam-es-176130");
+        assert_eq!(c[0].name, "A-62 km 25.3, toward BURGOS");
+        assert_eq!(c[0].img, "https://etraffic.dgt.es/camarasEtraffic/176130.jpg");
+        let sg = json!({"items":[{"timestamp":"2026-12-16T23:49:00+08:00","cameras":[
+            {"timestamp":"2026-12-16T23:48:30+08:00","image":"https://images.data.gov.sg/api/traffic-images/2026/12/abc/2701.jpg",
+             "location":{"latitude":1.323957439,"longitude":103.8728576},"camera_id":"2701","image_metadata":{"height":1080,"width":1920}},
+            {"image":"http://images.data.gov.sg/x.jpg","location":{"latitude":1.3,"longitude":103.8},"camera_id":"2702"}]}]});
+        let c = parse_singapore(&sg);
+        assert_eq!(c.len(), 1, "https only");
+        assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-sg-2701", "LTA camera 2701"));
+        assert_eq!(feed_of("cam-sg-2701").map(|f| f.key), Some("cam-sg"));
     }
 
     #[test]

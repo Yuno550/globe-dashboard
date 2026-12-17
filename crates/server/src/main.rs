@@ -17,6 +17,7 @@ mod http;
 mod kokoro;
 mod mcp;
 mod models;
+mod opencity;
 mod registry;
 mod sample;
 mod sources;
@@ -224,6 +225,9 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     if !data.demo && app.tiles.on {
         data.sources.insert("city3d".into(), app.tiles.status());
         data.sources.insert("citymodels".into(), app.city.status());
+        for (k, st) in app.city.open_statuses() {
+            data.sources.insert(k.into(), st);
+        }
     }
     if !data.demo {
         let now = util::now_ms();
@@ -628,11 +632,11 @@ async fn tile(State(app): State<Arc<App>>, Path((kind, z, x, y)): Path<(String, 
     }
 }
 
-/// Real building shapes for one 1 km grid square (JIS third mesh code), from an
-/// open city model; 204 when no open model covers it.
+/// Real building shapes for one 1 km grid square (a JIS third mesh code in Japan,
+/// an "E" square elsewhere), from an open city model; 204 when none covers it.
 async fn city_model(State(app): State<Arc<App>>, Path(code): Path<String>) -> Response {
     let code = code.trim_end_matches(".gcm").to_string();
-    if citymodels::mesh_box(&code).is_none() {
+    if citymodels::square_box(&code).is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
     match app.city.get(&code).await {
@@ -698,7 +702,12 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         return send(kind, b);
     }
     let Some(feed) = cameras::feed_of(&id) else { return StatusCode::NOT_FOUND.into_response() };
-    let img = app.store.get(feed.id).and_then(|slot| slot.out.cameras.into_iter().find(|c| c.id == id)).map(|c| c.img);
+    let stored = app.store.get(feed.id).and_then(|slot| slot.out.cameras.into_iter().find(|c| c.id == id)).map(|c| c.img);
+    // Lists whose picture address changes every minute are read again here.
+    let img = match stored {
+        Some(old) => Some(cameras::fresh_img(feed, &id, &app.fx).await.unwrap_or(old)),
+        None => None,
+    };
     let Some(img) = img.filter(|u| cameras::allowed(feed, u)) else {
         return (StatusCode::NOT_FOUND, "no picture for this camera").into_response();
     };
