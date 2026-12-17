@@ -5,6 +5,7 @@
 
 #[cfg(feature = "ask")]
 mod ask;
+mod assistant;
 mod build;
 mod cache;
 mod citymodels;
@@ -58,6 +59,8 @@ struct App {
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
     /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
     play: Option<recording::Recording>,
+    /// The talk-to-the-app assistant (its keys live in the OS credential store).
+    assistant: assistant::Assistant,
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -104,6 +107,7 @@ async fn main() {
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
         play,
+        assistant: assistant::Assistant::new(&cfg.data_dir),
     });
 
     if app.play.is_some() {
@@ -163,6 +167,7 @@ async fn main() {
         .route("/api/speak/delete", post(speak_delete))
         .route("/api/speak", post(speak_post))
         .route("/mcp", post(mcp::handle))
+        .merge(assistant::routes::router())
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(middleware::from_fn_with_state(app.clone(), local_only))
@@ -896,7 +901,9 @@ fn after_token(uri: &Uri) -> String {
 /// keeps it in a cookie that scripts can't read.
 async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
     let want = app.cfg.token.as_bytes();
-    if want.is_empty() {
+    // OpenAI's sign-in comes back here from another site, so the dashboard's
+    // SameSite cookie isn't sent; the one-time state in the address is the check.
+    if want.is_empty() || req.uri().path() == "/auth/callback" {
         return next.run(req).await;
     }
     let h = req.headers();

@@ -133,6 +133,35 @@ centre, `F` follow the tracked item again, `Esc` closes cards.
 Shared links keep the view, heading, tilt, what is tracked, the open card and the Nearby
 circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 
+## Talk to it (the assistant)
+
+Press `A` (or the ASSIST button, bottom right) to open the assistant, then type, or hold
+`V` and speak. It answers in a sentence or two and moves the globe: "fly to Oslo and show
+ships", "what are the biggest alerts right now?", "lock onto the ISS", "only the last 6
+hours". The console lists what it did, like `FLYING TO OSLO` and `LAYER: SHIPS ON`.
+It can only change the view (fly, layers, cameras, lock on, alerts, dossiers, search,
+time window). It can't send messages, browse, run code or change settings.
+
+Pick the model under SETUP:
+
+- **Local (free, the default):** the Ask model from Tools, Voice and Ask, on this
+  computer. No key. Without it, plain commands ("fly to Oslo", "ships on") still work.
+- **Claude, OpenAI or Gemini with your own API key:** choose the provider, paste the key,
+  press SAVE. The key is kept only in your computer's own key store (Windows Credential
+  Manager, macOS Keychain or the Linux Secret Service), never in `.env`, files, logs or
+  recordings; the page only ever shows its last 4 characters, and REMOVE deletes it. Only
+  this program sends it, and only to the provider's own address. The provider bills
+  your account for what the assistant uses. The cheapest current model is picked by
+  default; the list offers others.
+- **Your ChatGPT plan:** on OpenAI, press "Continue with ChatGPT" and sign in on OpenAI's
+  own page (works when the dashboard runs on this computer). Eligible usage in this app
+  uses your ChatGPT plan. Manage usage in your ChatGPT settings. Claude and Gemini plans
+  can't be used this way: Anthropic and Google don't allow other apps to use them, so
+  those take an API key.
+
+Speech in uses the speech model from Voice and Ask; spoken questions are answered out
+loud with Kokoro (or the browser's voice). There is no wake word.
+
 ## Layout
 
 - `crates/core`: shared types, alert rules, backoff and math (no network).

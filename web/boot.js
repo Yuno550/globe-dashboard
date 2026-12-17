@@ -121,6 +121,8 @@ try {
   }
   // The command-center look sits on top of the mixed look.
   try { ops(); } catch (e) { console.warn("command look off:", e); }
+  // The talk-to-the-app assistant: its own file, loaded last; if it fails, the rest runs as before.
+  import("./assistant.js").then((m) => m.assistant()).catch((e) => console.warn("assistant off:", e));
   if (seq) {
     // The whole start-up stays under three seconds: the list gets about two
     // (a slow computer sees fewer lines), a short hold, then the Earth turns in.

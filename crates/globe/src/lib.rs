@@ -1,5 +1,6 @@
 //! The globe page, all in Rust. `boot.js` only loads this module and calls `start`.
 
+mod assistant;
 mod cam3;
 mod city;
 mod data;
@@ -442,7 +443,7 @@ fn plane_raw_id(id: &str) -> String {
 
 impl App {
     fn visible(&self, e: &Event) -> bool {
-        !self.off.contains(e.kind.as_str())
+        !self.off.contains(e.kind.as_str()) && assistant::in_window(e.t)
     }
 
     fn event(&self, id: &str) -> Option<&Event> {

@@ -178,6 +178,11 @@ wasm-bindgen, js-sys and web-sys. The full download adds
 speech models through ONNX Runtime (MIT),
 [llama-cpp-2](https://crates.io/crates/llama-cpp-2) (MIT or Apache-2.0) around
 llama.cpp (MIT), and sysinfo (MIT) for the memory check.
+The assistant adds [keyring](https://crates.io/crates/keyring) (MIT or Apache-2.0),
+which keeps API keys in the computer's own credential store, and uses
+[ring](https://crates.io/crates/ring) (Apache-2.0 style ISC/OpenSSL terms, already in the
+build through rustls) for the ChatGPT sign-in's signature check. Cloud models are the
+user's own accounts with Anthropic, OpenAI or Google, under those providers' terms.
 
 ## Planned for later phases
 

@@ -45,6 +45,29 @@ pub fn tidy(s: &str) -> String {
 
 /// Answers one question. Blocking: call from spawn_blocking.
 pub fn answer(data: &Path, q: &str) -> Result<String, String> {
+    let q: String = q.chars().filter(|c| !c.is_control()).take(400).collect();
+    answer_with(data, SYSTEM, &format!("{q} /no_think"), MAX_TOKENS, 2048).map(|t| tidy(&t))
+}
+
+/// The assistant's local model: a longer prompt (the map summary) and room
+/// for a few action lines. Returns the raw text, thinking removed.
+pub fn assistant(data: &Path, system: &str, user: &str) -> Result<String, String> {
+    answer_with(data, system, user, 260, 4096).map(|t| strip_think(&t))
+}
+
+fn strip_think(s: &str) -> String {
+    let mut t = s.to_string();
+    while let (Some(a), Some(b)) = (t.find("<think>"), t.find("</think>")) {
+        if b < a {
+            break;
+        }
+        t.replace_range(a..b + "</think>".len(), "");
+    }
+    t.replace("<think>", "").replace("</think>", "")
+}
+
+/// One run of the local model with a system and a user message. Blocking.
+fn answer_with(data: &Path, system: &str, user: &str, max_tokens: i32, n_ctx: u32) -> Result<String, String> {
     let m = models::CATALOG.iter().find(|m| m.kind == models::Kind::Ask).ok_or("no model")?;
     if !models::installed(data, m) {
         return Err("The Ask model isn't downloaded.".into());
@@ -59,19 +82,19 @@ pub fn answer(data: &Path, q: &str) -> Result<String, String> {
     }
     let model = slot.as_ref().expect("model");
     let tmpl = model.chat_template(None).map_err(|e| format!("model has no chat template: {e}"))?;
-    let q: String = q.chars().filter(|c| !c.is_control()).take(400).collect();
+    let user: String = user.chars().filter(|c| !c.is_control() || *c == '\n').collect();
     let chat = vec![
-        LlamaChatMessage::new("system".into(), SYSTEM.into()).map_err(|e| e.to_string())?,
-        LlamaChatMessage::new("user".into(), format!("{q} /no_think")).map_err(|e| e.to_string())?,
+        LlamaChatMessage::new("system".into(), system.into()).map_err(|e| e.to_string())?,
+        LlamaChatMessage::new("user".into(), user).map_err(|e| e.to_string())?,
     ];
     let prompt = model.apply_chat_template(&tmpl, &chat, true).map_err(|e| format!("prompt error: {e}"))?;
-    let params = LlamaContextParams::default().with_n_ctx(NonZeroU32::new(2048));
+    let params = LlamaContextParams::default().with_n_ctx(NonZeroU32::new(n_ctx));
     let mut ctx = model.new_context(be, params).map_err(|e| format!("couldn't start the model: {e}"))?;
     let tokens = model.vocab().tokenize(prompt.as_bytes(), false, true);
-    if tokens.len() > 1500 {
+    if tokens.len() as u32 + max_tokens as u32 + 16 > n_ctx {
         return Err("question too long".into());
     }
-    let mut batch = LlamaBatch::new(2048, 1);
+    let mut batch = LlamaBatch::new(n_ctx as usize, 1);
     let last = tokens.len() as i32 - 1;
     for (i, t) in tokens.iter().enumerate() {
         batch.add(*t, i as i32, &[0], i as i32 == last).map_err(|e| e.to_string())?;
@@ -80,7 +103,7 @@ pub fn answer(data: &Path, q: &str) -> Result<String, String> {
     let mut sampler = LlamaSampler::chain_simple([LlamaSampler::temp(0.3), LlamaSampler::dist(7), LlamaSampler::greedy()]);
     let mut out: Vec<u8> = Vec::new();
     let mut n = batch.n_tokens();
-    for _ in 0..MAX_TOKENS {
+    for _ in 0..max_tokens {
         let tok = sampler.sample(&ctx, batch.n_tokens() - 1);
         sampler.accept(tok);
         if model.vocab().is_eog(tok) {
@@ -92,7 +115,7 @@ pub fn answer(data: &Path, q: &str) -> Result<String, String> {
         n += 1;
         ctx.decode(&mut batch).map_err(|e| format!("model error: {e}"))?;
     }
-    Ok(tidy(&String::from_utf8_lossy(&out)))
+    Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
 pub fn unload() {

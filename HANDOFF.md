@@ -185,6 +185,26 @@ Globe Dashboard.
 - Ways back: the Classic look switch, or open the page with `?look=classic`. If the new
   look ever fails to start, the page reopens once in the classic look by itself.
 
+## The assistant (added 2026-12-17)
+
+- Talk to the app: `A` opens the console (web/assistant.js, web/assistant.css), hold `V`
+  to talk (local speech model), answers read aloud (Kokoro or the browser's voice).
+- Models: the local Qwen3 1.7B (default, free) or the user's own key for Anthropic
+  (`claude-haiku-5-5` default), OpenAI (`gpt-6-luna`, Responses API) or Gemini
+  (`gemini-3.5-flash-lite`, generateContent). Code: crates/server/src/assistant/.
+- Keys: only in the OS credential store (`keyring` crate), service `globe-dashboard`.
+  assistant.json in the data folder holds the provider, models and each key's last 4.
+- ChatGPT plan: OpenAI's "Sign in with ChatGPT" token sharing for locally hosted apps
+  (PKCE, loopback `/auth/callback`, ID token checked against OpenAI's keys). The
+  refresh token is in the key store; the access token only in memory. `/auth/callback`
+  skips the DASH_TOKEN check (the one-time state is the check). Anthropic and Google
+  don't allow subscription use by other apps, so those are API key only.
+- Actions are a fixed list (globe_core::assist): fly_to, set_layer, open_camera, track
+  (plane, ship, satellite), stop_tracking, show_alerts, show_dossier, search,
+  set_time_window. The server checks every call; the page runs it.
+- Not tested yet: real calls to each provider and a real ChatGPT sign-in (CI makes no
+  calls with keys), the key store on a real Windows, Mac and Linux desktop.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
