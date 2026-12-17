@@ -824,6 +824,8 @@ body.ops .ccvignette { background: radial-gradient(ellipse at 50% 48%, transpare
 .hud-root.mix.ops .mixnum { font: 300 30px/1.15 var(--mono); letter-spacing: 0.02em; }
 .hud-root.mix.ops .mixsub { display: none; }
 .opsstats { display: grid; grid-template-columns: repeat(2, minmax(84px, auto)); gap: 2px 16px; margin-top: 6px; font: 10px/1.6 var(--mono); letter-spacing: 0.1em; }
+/* The counts keep their width when a long status row (locked on, new since you looked) sits under them. */
+.opsstats { max-width: 374px; }
 .opsstat { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--ops-line); }
 .opsstat b { font-weight: 400; color: var(--ops-faint); }
 .opsstat span { color: var(--ops-ink); font-variant-numeric: tabular-nums; }

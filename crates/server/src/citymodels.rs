@@ -487,7 +487,8 @@ impl CityModels {
                 break;
             }
         }
-        Ok(crate::opencity_hk::blocks(out))
+        // Off the async workers: a busy square holds thousands of footprints.
+        tokio::task::spawn_blocking(move || crate::opencity_hk::blocks(out)).await.map_err(|_| String::from("the conversion stopped"))
     }
 
     /// One piece of a square at 3DBAG, page after page.

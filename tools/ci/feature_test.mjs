@@ -81,6 +81,26 @@ async function until(fn, arg, ms = 10000, what = 'condition') {
   throw new Error(`timed out waiting for ${what}`);
 }
 
+// Waits until the close-up's "Loading 3D map · n of m" line has stayed away (or turned
+// into a note that some pieces aren't available) for `settle` ms, at most `ms` in all.
+// Says how it ended, for the log; never throws, since a slow map server isn't a page fault.
+async function mapLoaded(ms = 60000, settle = 2000) {
+  const t0 = Date.now();
+  let since = 0;
+  let last = '';
+  while (Date.now() - t0 < ms) {
+    last = await page.evaluate(() => {
+      const l = document.querySelector('.load3d');
+      return l && !l.classList.contains('hidden') ? l.textContent.trim() : '';
+    }).catch(() => '');
+    if (/^Loading 3D map/i.test(last)) since = 0;
+    else if (!since) since = Date.now();
+    else if (Date.now() - since >= settle) return `3D map ready in ${((Date.now() - t0) / 1000).toFixed(1)} s${last ? ' (' + last + ')' : ''}`;
+    await sleep(250);
+  }
+  return `3D map still loading after ${ms / 1000} s (${last})`;
+}
+
 const q = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
 const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; }, sel);
 const click = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) throw new Error('missing ' + s); e.click(); return true; }, sel);
@@ -401,10 +421,13 @@ await check('City 3D tab', async () => {
   await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /city/i.test(b.textContent))?.click());
   await sleep(3500);
   const z1 = await tele('ZOOM');
+  // The picture waits for the 3D map: the "Loading 3D map" line gone (or saying what
+  // isn't available) for two seconds in a row, or 60 s at most.
+  const loaded = await mapLoaded(60000);
   await shot('city3d');
   if (z0 === z1) throw new Error(`zoom stayed ${z0}`);
   await key('r');
-  return `${z0} → ${z1}`;
+  return `${z0} → ${z1} · ${loaded}`;
 });
 
 await check('Replay tab', async () => {
@@ -702,6 +725,21 @@ const covers = (sel) => page.evaluate((own) => {
   return out.length ? `${own} (${Math.round(a.left)},${Math.round(a.top)} ${Math.round(a.width)}x${Math.round(a.height)}) covers ${out.join(', ')}` : '';
 }, sel);
 
+// The console's first line: there, readable (not see-through) and inside the log's view.
+// Waits for any slide-in to end first. Empty when all is well, else what is wrong.
+const greeting = () => page.evaluate(async () => {
+  const log = document.querySelector('.asst .astlog');
+  const l = log && [...log.querySelectorAll('.al')].find((e) => /ONLINE/.test(e.textContent));
+  if (!l) return 'the greeting line is missing from the console';
+  await Promise.race([Promise.all(l.getAnimations().map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, 3000))]);
+  const op = Number(getComputedStyle(l).opacity);
+  const a = l.getBoundingClientRect();
+  const b = log.getBoundingClientRect();
+  if (op < 0.9) return `the greeting is see-through (opacity ${op})`;
+  if (a.height < 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) return `the greeting is outside the log's view (${Math.round(a.top)}-${Math.round(a.bottom)} in ${Math.round(b.top)}-${Math.round(b.bottom)})`;
+  return '';
+});
+
 await check('Assistant console keeps clear of the card, rail and alerts', async () => {
   const link = plane ? `/${at(plane)}&inspect=plane:${plane.id}` : '/';
   await fresh(link);
@@ -710,7 +748,9 @@ await check('Assistant console keeps clear of the card, rail and alerts', async 
   await click('.asstlaunch');
   await until(() => { const b = document.querySelector('.asst'); return b && !b.classList.contains('hidden'); }, null, 5000, 'the console');
   await sleep(1500);
+  const greet = await greeting();
   await shot('assist');
+  if (greet) throw new Error(greet);
   const bad = await covers('.asst');
   await click('.asstlaunch');
   if (bad) throw new Error(bad);
@@ -738,7 +778,9 @@ await check('Assistant console on a phone keeps clear', async () => {
   await click('.asstlaunch');
   await until(() => { const b = document.querySelector('.asst'); return b && !b.classList.contains('hidden'); }, null, 5000, 'the console');
   await sleep(1500);
+  const greet = await greeting();
   await shot('assist-phone');
+  if (greet) throw new Error(greet);
   const bad = [await covers('.asst'), await covers('.asstlaunch')].filter(Boolean).join('; ');
   await click('.asstlaunch');
   if (bad) throw new Error(bad);
