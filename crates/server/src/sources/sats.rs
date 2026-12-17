@@ -190,25 +190,60 @@ pub fn tracks(json_groups: &[String], now_ms: f64, fetched_at: f64) -> Vec<Sat> 
     out
 }
 
+/// What CelesTrak said instead of orbit data, as one short plain line, so the
+/// status shows its own reason rather than a guess.
+pub fn said(body: &str) -> String {
+    let line = globe_core::text::strip_tags(body).split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out: String = line.chars().take(120).collect();
+    if line.chars().count() > 120 {
+        out.push('…');
+    }
+    if out.is_empty() {
+        "an empty answer".into()
+    } else {
+        format!("\"{out}\"")
+    }
+}
+
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     let mut sat_json = Vec::new();
     let mut failed = Vec::new();
+    let mut why = String::new();
     for (g, kind, label, _) in GROUPS {
         match fx.text(&url(g), "application/json").await {
             Ok(t) if t.trim_start().starts_with('[') => sat_json.push(format!("{kind}\n{t}")),
-            _ => failed.push(*label),
+            Ok(t) => {
+                failed.push(*label);
+                why = format!("CelesTrak answered {} for {label}", said(&t));
+            }
+            Err(e) => {
+                // CelesTrak's usage policy: stop at the first error, don't keep asking.
+                why = e;
+                failed.extend(GROUPS.iter().skip_while(|x| x.0 != *g).map(|x| x.2));
+                break;
+            }
         }
     }
     if sat_json.is_empty() {
-        return Err("CelesTrak didn't send orbit data".into());
+        return Err(format!("CelesTrak didn't send orbit data ({why})"));
     }
-    let note = if failed.is_empty() { String::new() } else { format!("Missing: {}", failed.join(", ")) };
+    let note = if failed.is_empty() { String::new() } else { format!("Missing: {} ({why})", failed.join(", ")) };
     Ok(Out { sat_json, note, ..Default::default() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_what_celestrak_said_instead_of_data() {
+        let long = "word ".repeat(40);
+        let got = said(&long);
+        assert_eq!(got.chars().count(), 2 + 120 + 1, "quoted, cut at 120 characters with an ellipsis");
+        assert!(got.ends_with("…\""));
+        assert_eq!(said("  \n "), "an empty answer");
+        assert_eq!(said("<p>Two\n  lines</p>"), "\"Two lines\"");
+    }
 
     #[test]
     fn teme_on_the_equator() {
@@ -233,7 +268,7 @@ mod tests {
         assert_eq!(s.group, "stations");
         // Typed copies (what fetch stores) read the same, with their type.
         let typed = format!("brightest\n{json}");
-        assert_eq!(tracks(&[typed.clone()], now, now)[0].group, "brightest");
+        assert_eq!(tracks(std::slice::from_ref(&typed), now, now)[0].group, "brightest");
         let p = passes(&[typed], (40.7, -74.0), now, 24.0);
         assert!(!p.is_empty(), "the ISS passes over New York at least once a day");
         assert!(p.iter().all(|x| x.max_el >= 10.0 && x.set >= x.rise && x.peak >= x.rise));
