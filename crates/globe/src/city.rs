@@ -8,7 +8,7 @@ use crate::mesh::BUILDING_STRIDE;
 /// Where open models outside Japan have buildings (south, west, north, east):
 /// North Rhine-Westphalia (Geobasis NRW) and the Netherlands (3DBAG). The server
 /// keeps the same list.
-const OPEN_AREAS: [[f64; 4]; 2] = [[50.32, 5.86, 52.54, 9.47], [50.75, 3.35, 53.56, 7.23]];
+const OPEN_AREAS: [[f64; 4]; 3] = [[50.32, 5.86, 52.54, 9.47], [50.75, 3.35, 51.5, 6.23], [51.5, 3.35, 53.56, 7.23]];
 
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
 /// (8 digits) in Japan, or an "E" square (E plus 10 digits, the same size) elsewhere.

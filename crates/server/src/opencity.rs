@@ -29,8 +29,8 @@ pub struct ProviderInfo {
     pub license: &'static str,
     pub license_url: &'static str,
     pub url: &'static str,
-    /// south, west, north, east in degrees: where the provider has buildings.
-    pub area: [f64; 4],
+    /// Boxes (south, west, north, east in degrees) where the provider has buildings.
+    pub area: &'static [[f64; 4]],
 }
 
 pub const PROVIDERS: &[ProviderInfo] = &[
@@ -43,7 +43,7 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         license: "Datenlizenz Deutschland – Zero – Version 2.0 (dl-de/zero-2-0)",
         license_url: "https://www.govdata.de/dl-de/zero-2-0",
         url: "https://ogc-api.nrw.de/3dg/v1/collections/building",
-        area: [50.32, 5.86, 52.54, 9.47],
+        area: &[[50.32, 5.86, 52.54, 9.47]],
     },
     ProviderInfo {
         provider: Provider::Bag,
@@ -54,7 +54,8 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         license: "CC BY 4.0",
         license_url: "https://creativecommons.org/licenses/by/4.0/",
         url: "https://api.3dbag.nl/collections/pand",
-        area: [50.75, 3.35, 53.56, 7.23],
+        // Two boxes, so Cologne and Aachen (east of Dutch Limburg) stay out.
+        area: &[[50.75, 3.35, 51.5, 6.23], [51.5, 3.35, 53.56, 7.23]],
     },
 ];
 
@@ -84,7 +85,7 @@ pub fn square_code(lat: f64, lon: f64) -> Option<String> {
     if !(-90.0..90.0).contains(&lat) || !(-180.0..180.0).contains(&lon) {
         return None;
     }
-    if !PROVIDERS.iter().any(|p| inside(p.area, lat, lon)) {
+    if !PROVIDERS.iter().any(|p| p.area.iter().any(|a| inside(*a, lat, lon))) {
         return None;
     }
     let la = ((lat + 90.0) / DLAT).floor() as u32;
@@ -101,7 +102,7 @@ pub fn providers_for(code: &str) -> Vec<Provider> {
     let Some((s, w, dh, dw)) = square_box(code) else { return vec![] };
     PROVIDERS
         .iter()
-        .filter(|p| s <= p.area[2] && s + dh >= p.area[0] && w <= p.area[3] && w + dw >= p.area[1])
+        .filter(|p| p.area.iter().any(|a| s <= a[2] && s + dh >= a[0] && w <= a[3] && w + dw >= a[1]))
         .map(|p| p.provider)
         .collect()
 }
