@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn target_keys_round_trip() {
-        for t in [Target::Plane("a1b2c3".into()), Target::Sat(25544), Target::Event("sample-q1".into())] {
+        for t in [Target::Plane("a1b2c3".into()), Target::Sat(25544), Target::Event("us7000abcd".into())] {
             assert_eq!(Target::parse(&t.key()), Some(t));
         }
         assert_eq!(Target::parse("sat:abc"), None);

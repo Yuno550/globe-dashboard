@@ -88,8 +88,7 @@ export function calm() {
     return b;
   }
   const canvas = document.querySelector("canvas.overlay");
-  const sample = () => !!root.querySelector(".chip.live.sample");
-  // The static preview carries 3D tiles for a few cities only; the program's own demo has them everywhere.
+  // The static preview carries 3D tiles for a few cities only; the program loads them anywhere.
   let preview = false;
   fetch("/api/health")
     .then((r) => r.json())
@@ -162,7 +161,7 @@ export function calm() {
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, clientX: r.width / 2, clientY: r.height / 2, bubbles: true, cancelable: true }));
     const tilt = tr.querySelector('[data-key="tilt"]');
     if (tilt && !tilt.classList.contains("on")) tilt.click();
-    say(sample() ? "3D city view. Drag to move, right-drag to turn, + and − to zoom." : "3D view. Buildings load as you get close.");
+    say("3D view. Buildings load as you get close.");
   }
 
   // Runs a command as if typed into the command bar.
@@ -187,7 +186,7 @@ export function calm() {
     if (ans && /pick a plane/i.test(ans.textContent || "")) {
       camBtn.dataset.mode = "";
       camBtn.classList.remove("on");
-      if (sample()) say("With the sample data, planes fly around New York and London. Click one, then ◎.");
+      say("Click a plane first, then ◎.");
       return;
     }
     camBtn.dataset.mode = next;

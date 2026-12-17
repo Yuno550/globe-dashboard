@@ -114,7 +114,7 @@ pub fn for_vehicle(system: &str) -> &'static str {
 mod tests {
     use super::*;
 
-    fn sample() -> Vec<u8> {
+    fn fixture() -> Vec<u8> {
         let mut b = b"GMS1".to_vec();
         b.extend(3u32.to_le_bytes());
         b.extend(3u32.to_le_bytes());
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn reads_a_triangle() {
-        let m = parse(&sample()).unwrap();
+        let m = parse(&fixture()).unwrap();
         assert_eq!(m.idx, vec![0, 1, 2]);
         assert_eq!(m.data.len(), 27);
         assert_eq!(&m.data[9..18], &[2.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.2]);
@@ -149,7 +149,7 @@ mod tests {
 
     #[test]
     fn refuses_bad_files() {
-        let good = sample();
+        let good = fixture();
         assert!(parse(&good[..good.len() - 1]).is_none());
         let mut bad = good.clone();
         let last = bad.len() - 4;

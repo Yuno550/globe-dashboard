@@ -1,6 +1,7 @@
 //! Globe dashboard server: fetches free public feeds on a timer and serves the
 //! globe page on this computer. One program with the page built in: run it and
-//! it opens your browser. Run with `--demo` to see sample data only.
+//! it opens your browser. Everything it shows comes from the live feeds; with
+//! PLAY_FROM it replays a recording of them instead (see recording.rs).
 
 #[cfg(feature = "ask")]
 mod ask;
@@ -18,8 +19,8 @@ mod kokoro;
 mod mcp;
 mod models;
 mod opencity;
+mod recording;
 mod registry;
-mod sample;
 mod sources;
 mod state;
 mod tiles;
@@ -53,6 +54,8 @@ struct App {
     fx: Fetcher,
     /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
+    /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
+    play: Option<recording::Recording>,
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -68,10 +71,23 @@ async fn main() {
         eprintln!("{why}");
         std::process::exit(1);
     }
+    let play = match &cfg.play_from {
+        Some(path) => match recording::load(path) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                eprintln!("PLAY_FROM: {e}");
+                std::process::exit(1);
+            }
+        },
+        None => None,
+    };
     let store = Arc::new(Store::default());
     let wake = Arc::new(Notify::new());
     let hist_path = cfg.data_dir.join("history.json");
-    let hist = if cfg.demo { history::History::default() } else { history::load(&hist_path) };
+    let hist = match &play {
+        Some(r) => r.history.clone(),
+        None => history::load(&hist_path),
+    };
     let fx = Fetcher::new(&cfg.contact);
     let tiles = Arc::new(tiles::Tiles::new(&cfg, fx.clone()));
     let app = Arc::new(App {
@@ -82,12 +98,19 @@ async fn main() {
         history: Mutex::new(hist),
         tiles: tiles.clone(),
         city: citymodels::CityModels::new(&cfg.data_dir, cfg.city3d && cfg.city_models),
-        baselines: Mutex::new(if cfg.demo { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
+        baselines: Mutex::new(if play.is_some() { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
+        play,
     });
 
-    if !cfg.demo {
+    if app.play.is_some() {
+        // A recording: no feed is fetched. The map tiles under it are still the real map.
+        tokio::spawn(tiles::prune_loop(tiles.clone()));
+        if cfg.record_to.is_some() {
+            eprintln!("RECORD_TO is ignored while PLAY_FROM plays a recording.");
+        }
+    } else {
         let cx = Ctx { fx: fx.clone(), cfg: cfg.clone(), store: store.clone() };
         for id in ALL {
             if id.enabled(&cfg) {
@@ -107,12 +130,8 @@ async fn main() {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;
             t2.keep_home(home.lat, home.lon).await;
         });
-    } else {
-        tokio::spawn(tiles::prune_loop(tiles.clone()));
-        // Demo: a made-up "while you were away" built from the sample items.
-        let d = sample::build(&cfg.home, util::now_ms(), vec![]);
-        if let Ok(mut h) = app.history.lock() {
-            h.record(&d, util::now_ms() - 2.0 * 3_600_000.0);
+        if let Some(path) = cfg.record_to.clone() {
+            tokio::spawn(record_loop(app.clone(), path));
         }
     }
 
@@ -157,7 +176,13 @@ async fn main() {
     };
     let shown = if cfg.host == "0.0.0.0" { "127.0.0.1" } else { cfg.host.as_str() };
     let url = format!("http://{shown}:{}/", cfg.port);
-    println!("Globe dashboard is running at {url}{}", if cfg.demo { "  (demo: sample data only)" } else { "" });
+    match &app.play {
+        Some(r) => println!(
+            "Globe dashboard is running at {url}  (playing a recording of the live feeds made {}; nothing is fetched)",
+            recording::when(r.recorded_at)
+        ),
+        None => println!("Globe dashboard is running at {url}"),
+    }
     if !cfg.token.is_empty() {
         println!("Access token is on. Open {url}?token=<your DASH_TOKEN> once in each browser.");
     }
@@ -199,43 +224,82 @@ fn no_store(mut res: Response) -> Response {
     res
 }
 
+/// What the page gets: the live feeds as they are now (empty when none has
+/// loaded, with each feed's error in its status), or the recording being played.
 fn globe_data(app: &App) -> globe_core::model::GlobeData {
     let now = util::now_ms();
     let tex = gibs::ready(&app.cfg);
-    let mut data = if app.cfg.demo {
-        sample::build(&app.cfg.home, now, tex)
-    } else {
-        let live = build::build(&app.store, &app.cfg.home, now, tex.clone());
-        let all_failed = live.sources.values().filter(|s| s.status != "off").all(|s| s.status == "error");
-        if all_failed {
-            // Nothing reachable: show the sample, clearly marked, with the real source status.
-            let mut d = sample::build(&app.cfg.home, now, tex);
-            d.sources.extend(live.sources);
-            d
-        } else {
-            live
-        }
-    };
-    if !app.cfg.demo {
-        data.sources.insert("imagery".into(), gibs::status(&app.cfg));
-        data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
-        data.clouds = gibs::cloud_ready(&app.cfg);
+    if let Some(r) = &app.play {
+        let mut d = r.data();
+        // Earth pictures and clouds as saved on this computer.
+        d.textures = tex;
+        d.clouds = gibs::cloud_ready(&app.cfg);
+        d.city3d = app.tiles.on;
+        return d;
     }
+    let mut data = build::build(&app.store, &app.cfg.home, now, tex);
+    data.sources.insert("imagery".into(), gibs::status(&app.cfg));
+    data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
+    data.clouds = gibs::cloud_ready(&app.cfg);
     data.city3d = app.tiles.on;
-    if !data.demo && app.tiles.on {
+    if app.tiles.on {
         data.sources.insert("city3d".into(), app.tiles.status());
         data.sources.insert("citymodels".into(), app.city.status());
         for (k, st) in app.city.open_statuses() {
             data.sources.insert(k.into(), st);
         }
     }
-    if !data.demo {
-        let now = util::now_ms();
-        if let Ok(b) = app.baselines.lock() {
-            data.side.extend(b.unusual().iter().map(|u| u.to_side(now, false)));
-        }
+    if let Ok(b) = app.baselines.lock() {
+        data.side.extend(b.unusual().iter().map(|u| u.to_side(now)));
     }
     data
+}
+
+/// RECORD_TO: saves the live data once the feeds have loaded, then every 10 minutes.
+async fn record_loop(app: Arc<App>, path: std::path::PathBuf) {
+    // Feeds that load only while someone is looking (ships, lightning) load for a recording too.
+    util::seen_viewer();
+    tokio::time::sleep(std::time::Duration::from_secs(app.cfg.record_after_s)).await;
+    // Feeds still loading get up to five more minutes.
+    for _ in 0..60 {
+        util::seen_viewer();
+        if !globe_data(&app).sources.values().any(|s| s.status == "loading") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
+    loop {
+        util::seen_viewer();
+        let r = make_recording(&app);
+        let ok = r.data.sources.values().filter(|s| s.status == "ok").count();
+        match recording::save(&path, &r).await {
+            Ok(()) => println!(
+                "Recorded the live data to {}: {} pins, {} planes, {} ships, {} feeds ok",
+                path.display(),
+                r.data.events.len(),
+                r.data.planes.len(),
+                r.data.ships.len(),
+                ok
+            ),
+            Err(e) => eprintln!("RECORD_TO: {e}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+    }
+}
+
+/// The live data as one recording: the globe data, cameras, raw payloads and history.
+fn make_recording(app: &App) -> recording::Recording {
+    let data = globe_data(app);
+    let raw = recording::raw_ids(&data).into_iter().filter_map(|id| raw_text(app, &id).map(|t| (id, t))).collect();
+    recording::Recording {
+        format: recording::FORMAT.into(),
+        version: 1,
+        recorded_at: util::now_ms(),
+        history: app.history.lock().map(|h| h.clone()).unwrap_or_default(),
+        cameras: cameras_json(app),
+        raw,
+        data,
+    }
 }
 
 async fn globe(State(app): State<Arc<App>>) -> Response {
@@ -249,21 +313,19 @@ async fn history_loop(app: Arc<App>, path: std::path::PathBuf) {
     tokio::time::sleep(std::time::Duration::from_secs(90)).await;
     loop {
         let d = globe_data(&app);
-        if !d.demo {
-            let copy = app.history.lock().ok().map(|mut h| {
-                h.record(&d, util::now_ms());
-                h.clone()
-            });
-            if let Some(h) = copy {
-                history::save(&path, &h).await;
-            }
-            let base = app.baselines.lock().ok().map(|mut b| {
-                b.add(&d.events, util::now_ms());
-                b.clone()
-            });
-            if let Some(b) = base {
-                history::save(&path.with_file_name("baselines.json"), &b).await;
-            }
+        let copy = app.history.lock().ok().map(|mut h| {
+            h.record(&d, util::now_ms());
+            h.clone()
+        });
+        if let Some(h) = copy {
+            history::save(&path, &h).await;
+        }
+        let base = app.baselines.lock().ok().map(|mut b| {
+            b.add(&d.events, util::now_ms());
+            b.clone()
+        });
+        if let Some(b) = base {
+            history::save(&path.with_file_name("baselines.json"), &b).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(history::EVERY_MS)).await;
     }
@@ -324,7 +386,8 @@ async fn health(State(app): State<Arc<App>>) -> Response {
     let body = serde_json::json!({
         "ok": true,
         "version": env!("CARGO_PKG_VERSION"),
-        "demo": app.cfg.demo,
+        // When the data being played back was recorded; 0 when it is live.
+        "recorded_at": d.recorded_at,
         "page_built_in": embed::has_page() && app.cfg.web_dir.is_none(),
         "uptime_s": ((now - app.started) / 1000.0).round(),
         "feeds_ok": ok,
@@ -333,26 +396,23 @@ async fn health(State(app): State<Arc<App>>) -> Response {
     no_store(Json(body).into_response())
 }
 
+/// One item as its source sent it, with who sent it and when, from the live feeds.
+fn raw_text(app: &App, id: &str) -> Option<String> {
+    app.store.raw(id).map(|(src, r)| {
+        let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);
+        let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(when as i64)
+            .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
+            .unwrap_or_default();
+        format!("Source: {}\nFetched: {at}\n\n{r}", src.label())
+    })
+}
+
 /// The item as its source sent it, as plain text.
 async fn raw(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
     let id: String = id.chars().take(120).collect();
-    let text = if app.cfg.demo || id.starts_with("sample-") {
-        let d = sample::build(&app.cfg.home, util::now_ms(), vec![]);
-        let item = d
-            .events
-            .iter()
-            .find(|e| e.id == id)
-            .map(|e| serde_json::to_string_pretty(e).unwrap_or_default())
-            .or_else(|| d.planes.iter().find(|p| p.id == id).map(|p| serde_json::to_string_pretty(p).unwrap_or_default()));
-        item.map(|j| format!("Source: Sample data (made up, not real)\n\n{j}"))
-    } else {
-        app.store.raw(&id).map(|(src, r)| {
-            let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);
-            let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(when as i64)
-                .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
-                .unwrap_or_default();
-            format!("Source: {}\nFetched: {at}\n\n{r}", src.label())
-        })
+    let text = match &app.play {
+        Some(r) => r.raw.get(&id).cloned(),
+        None => raw_text(&app, &id),
     };
     match text {
         Some(t) => {
@@ -657,20 +717,23 @@ async fn city_model(State(app): State<Arc<App>>, Path(code): Path<String>) -> Re
 }
 
 /// Every public road camera that loaded, without picture addresses: the page
-/// asks /cam/<id> for a picture. Sample cameras when nothing live has loaded.
+/// asks /cam/<id> for a picture. An empty list until a camera feed loads.
 async fn cameras_list(State(app): State<Arc<App>>) -> Response {
+    let body = match &app.play {
+        Some(r) if r.cameras.is_object() => r.cameras.clone(),
+        Some(_) => serde_json::json!({"feeds": {}, "cams": []}),
+        None => cameras_json(&app),
+    };
+    no_store(Json(body).into_response())
+}
+
+fn cameras_json(app: &App) -> serde_json::Value {
     use sources::cameras;
     let mut cams: Vec<cameras::Camera> = Vec::new();
-    if !app.cfg.demo {
-        for f in cameras::FEEDS {
-            if let Some(slot) = app.store.get(f.id) {
-                cams.extend(slot.out.cameras);
-            }
+    for f in cameras::FEEDS {
+        if let Some(slot) = app.store.get(f.id) {
+            cams.extend(slot.out.cameras);
         }
-    }
-    let sample = cams.is_empty();
-    if sample {
-        cams = cameras::sample();
     }
     let feeds: serde_json::Map<String, serde_json::Value> = cameras::FEEDS
         .iter()
@@ -682,7 +745,7 @@ async fn cameras_list(State(app): State<Arc<App>>) -> Response {
         })
         .collect();
     let list: Vec<serde_json::Value> = cams.iter().map(|c| serde_json::json!([c.id, c.name, c.lat, c.lon])).collect();
-    no_store(Json(serde_json::json!({"sample": sample, "feeds": feeds, "cams": list})).into_response())
+    serde_json::json!({"feeds": feeds, "cams": list})
 }
 
 /// One camera's latest still picture, fetched from that agency's own image host
@@ -698,6 +761,9 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=30"));
         res
     };
+    if app.play.is_some() {
+        return (StatusCode::NOT_FOUND, "camera pictures come live only; this is a recording").into_response();
+    }
     if let Some((_, kind, b)) = app.cam_pics.lock().ok().and_then(|m| m.get(&id).filter(|e| now - e.0 < KEEP_MS).cloned()) {
         return send(kind, b);
     }

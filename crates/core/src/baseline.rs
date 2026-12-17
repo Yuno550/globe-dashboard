@@ -86,7 +86,7 @@ impl Baselines {
             self.names.clear();
             self.seen.clear();
         }
-        for e in events.iter().filter(|e| !e.sample && KINDS.contains(&e.kind.as_str())) {
+        for e in events.iter().filter(|e| KINDS.contains(&e.kind.as_str())) {
             if self.seen.len() >= SEEN_MAX || !self.seen.insert(e.id.clone()) {
                 continue;
             }
@@ -139,7 +139,7 @@ fn plural(kind: &str, n: u32) -> String {
 }
 
 impl Unusual {
-    pub fn to_side(&self, now_ms: f64, sample: bool) -> SideItem {
+    pub fn to_side(&self, now_ms: f64) -> SideItem {
         SideItem {
             id: format!("unusual-{}", self.key),
             kind: "unusual".into(),
@@ -149,7 +149,6 @@ impl Unusual {
             t: now_ms,
             source: "30-day baseline on this computer".into(),
             fetched_at: now_ms,
-            sample,
             ..Default::default()
         }
     }
@@ -206,17 +205,15 @@ mod tests {
     }
 
     #[test]
-    fn keeps_thirty_days_and_skips_samples() {
+    fn keeps_thirty_days_and_counts_each_item_once() {
         let mut b = Baselines::default();
         let day0 = 20_000.0 * DAY_MS;
         for d in 0..45 {
             b.add(&[q(&format!("d{d}"), 0.0, 0.0)], day0 + d as f64 * DAY_MS);
         }
         assert_eq!(b.days.len(), DAYS);
-        let mut s = q("sample", 0.0, 0.0);
-        s.sample = true;
         let before = b.counts.clone();
-        b.add(&[s], day0 + 44.0 * DAY_MS);
+        b.add(&[q("d44", 0.0, 0.0)], day0 + 44.0 * DAY_MS);
         assert_eq!(b.counts, before);
     }
 

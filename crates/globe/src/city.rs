@@ -282,7 +282,7 @@ mod tests {
         assert!(near.contains(&"53393596".to_string()), "the square to the north is within 600 m: {near:?}");
     }
 
-    fn sample() -> Vec<u8> {
+    fn fixture() -> Vec<u8> {
         let (s, w, dh, dw) = mesh_box("53393586").unwrap();
         let mut b = Vec::new();
         b.extend_from_slice(b"GCM1");
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn squares_decode_cover_and_stand_on_the_ground() {
-        let b = sample();
+        let b = fixture();
         let sq = decode(&b).unwrap();
         assert_eq!(sq.cities, vec!["渋谷区 2025".to_string()]);
         assert!(sq.covers(sq.south + 0.0001, sq.west + 0.0001));

@@ -24,14 +24,27 @@ pub fn utc_clock(ms: f64) -> String {
     format!("{:02}:{:02}:{:02}", d / 3600, (d % 3600) / 60, d % 60)
 }
 
-/// "SOURCE · fetched 4m ago", plus the sample note when it applies.
-pub fn provenance(source: &str, fetched_at: f64, sample: bool, now: f64) -> String {
+/// "2026-12-17 14:05 UTC" from milliseconds.
+pub fn utc_stamp(ms: f64) -> String {
+    let secs = (ms / 1000.0).floor() as i64;
+    let (days, d) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Days since 1970 to a calendar date (Howard Hinnant's method).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02} {:02}:{:02} UTC", d / 3600, (d % 3600) / 60)
+}
+
+/// "SOURCE · fetched 4m ago".
+pub fn provenance(source: &str, fetched_at: f64, now: f64) -> String {
     let src = if source.is_empty() { "Unknown source" } else { source };
-    let mut s = format!("{} · fetched {}", src, ago(now, fetched_at));
-    if sample {
-        s.push_str(" · SAMPLE, not live");
-    }
-    s
+    format!("{} · fetched {}", src, ago(now, fetched_at))
 }
 
 pub fn level_word(level: u8) -> &'static str {
@@ -125,8 +138,11 @@ mod tests {
         assert_eq!(ago(now, now - 3.5 * 3_600_000.0), "3h ago");
         assert_eq!(ago(now, 0.0), "not yet");
         assert_eq!(utc_clock(now), "10:00:00");
-        assert_eq!(provenance("USGS", now - 240_000.0, false, now), "USGS · fetched 4m ago");
-        assert!(provenance("", now, true, now).ends_with("SAMPLE, not live"));
+        assert_eq!(utc_stamp(now), "2026-12-15 10:00 UTC");
+        assert_eq!(utc_stamp(0.0), "1970-01-01 00:00 UTC");
+        assert_eq!(utc_stamp(951_782_400_000.0), "2000-02-29 00:00 UTC");
+        assert_eq!(provenance("USGS", now - 240_000.0, now), "USGS · fetched 4m ago");
+        assert_eq!(provenance("", now, now), "Unknown source · fetched now");
         assert_eq!(km(14_000.0), "14K KM");
         assert_eq!(span(30.0), "30s");
         assert_eq!(span(1800.0), "30m");

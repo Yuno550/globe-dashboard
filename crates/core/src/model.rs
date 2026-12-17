@@ -26,8 +26,6 @@ pub struct Event {
     pub source: String,
     /// When the server last fetched it from that source.
     pub fetched_at: f64,
-    /// Made-up demo data, shown with a SAMPLE badge.
-    pub sample: bool,
     pub link: String,
     pub why: String,
     pub detail: String,
@@ -101,7 +99,6 @@ pub struct SideItem {
     pub t: f64,
     pub source: String,
     pub fetched_at: f64,
-    pub sample: bool,
     pub link: String,
     pub detail: String,
     /// Mood words for security headlines.
@@ -280,7 +277,9 @@ pub struct Dossier {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct GlobeData {
     pub generated_at: f64,
-    pub demo: bool,
+    /// When this data was recorded from the live feeds, if it is a recording
+    /// played back (PLAY_FROM); 0 when it is live.
+    pub recorded_at: f64,
     /// True when the close-up 3D map (streets, buildings, terrain) can be served.
     pub city3d: bool,
     pub home: Home,

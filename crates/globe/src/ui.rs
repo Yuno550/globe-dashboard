@@ -86,7 +86,6 @@ pub struct Inspect {
     pub fields: Vec<(String, String)>,
     pub note: String,
     pub prov: String,
-    pub sample: bool,
     pub raw: String,
     pub track: String,
     pub tracking: bool,
@@ -152,7 +151,7 @@ pub struct Ui {
 
 impl Ui {
     pub fn build(root: &HtmlElement) -> Ui {
-        // Top left: name, sensor mode, live or sample.
+        // Top left: name, sensor mode, live or recorded.
         let tl = el("div", "hud tl", "");
         let brand = el("div", "brand", "");
         add(&brand, &el("span", "logo", "◉"));
@@ -708,13 +707,10 @@ impl Ui {
 
     fn badge_line(&self, parent: &HtmlElement, e: &Event, now: f64) {
         let p = el("div", "prov", "");
-        if e.sample {
-            add(&p, &el("span", "badge", "SAMPLE"));
-        }
         if e.stale {
             add(&p, &el("span", "badge stale", "STALE"));
         }
-        add(&p, &el("span", "", &fmt::provenance(&e.source, e.fetched_at, false, now)));
+        add(&p, &el("span", "", &fmt::provenance(&e.source, e.fetched_at, now)));
         add(parent, &p);
     }
 
@@ -849,9 +845,6 @@ impl Ui {
             add(&self.card, &el("div", "cwhy", &i.note));
         }
         let p = el("div", "prov", "");
-        if i.sample {
-            add(&p, &el("span", "badge", "SAMPLE"));
-        }
         add(&p, &el("span", "", &i.prov));
         add(&self.card, &p);
         let acts = el("div", "cacts", "");
@@ -947,7 +940,7 @@ impl Ui {
             let r = el("button", &format!("crow {}", e.mood), "");
             r.set_attribute("data-id", &e.id).ok();
             add(&r, &el("div", "ttitle", &e.title));
-            add(&r, &el("div", "prov", &format!("{} · {}", e.place, fmt::provenance(&e.source, e.fetched_at, e.sample, now))));
+            add(&r, &el("div", "prov", &format!("{} · {}", e.place, fmt::provenance(&e.source, e.fetched_at, now))));
             add(&self.drawer, &r);
         }
     }
@@ -1316,7 +1309,7 @@ fn fill_side(target: &HtmlElement, items: &[&SideItem], max: usize, now: f64) {
         if s.stale {
             add(&prov, &el("span", "badge stale", "STALE"));
         }
-        add(&prov, &el("span", "", &fmt::provenance(&s.source, s.fetched_at, s.sample, now)));
+        add(&prov, &el("span", "", &fmt::provenance(&s.source, s.fetched_at, now)));
         let raw = el("button", "rawbtn", "RAW");
         raw.set_attribute("data-raw", &s.id).ok();
         add(&prov, &raw);

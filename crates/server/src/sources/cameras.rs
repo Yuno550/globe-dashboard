@@ -684,34 +684,6 @@ pub fn image_type(b: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Cameras for the demo and the preview: real places, clearly marked SAMPLE, no pictures.
-pub fn sample() -> Vec<Camera> {
-    [
-        ("cam-tfl", "Westminster Bridge", 51.5008, -0.1218),
-        ("cam-tfl", "Trafalgar Square", 51.5080, -0.1281),
-        ("cam-fi", "Helsinki ring road", 60.2201, 24.8720),
-        ("cam-bc", "Sea-to-Sky Highway", 49.6955, -123.1558),
-        ("cam-nsw", "Sydney Harbour Bridge", -33.8523, 151.2108),
-        ("cam-yyc", "Deerfoot Trail", 51.0560, -114.0290),
-        ("cam-yyz", "Gardiner Expressway", 43.6386, -79.3949),
-        ("cam-hk", "Cross Harbour Tunnel", 22.2950, 114.1800),
-        ("cam-is", "Hellisheiði", 64.0183, -21.3426),
-        ("cam-no", "E16 Flåm", 60.8611, 7.1050),
-        ("cam-es", "A-62 toward Burgos", 42.2624, -3.9403),
-        ("cam-sg", "Ayer Rajah Expressway", 1.2950, 103.7870),
-    ]
-    .iter()
-    .enumerate()
-    .map(|(i, (k, n, lat, lon))| Camera {
-        id: format!("{k}-sample-{i}"),
-        name: format!("{n} (sample)"),
-        lat: *lat,
-        lon: *lon,
-        img: String::new(),
-    })
-    .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -863,13 +835,6 @@ mod tests {
         let c = parse_wsdot(&w);
         assert_eq!(c.len(), 1, "only WSDOT's own pictures");
         assert!((c[0].lat - 45.64).abs() < 0.05 && (c[0].lon + 122.67).abs() < 0.05, "{:?}", (c[0].lat, c[0].lon));
-    }
-
-    #[test]
-    fn samples_name_their_feed() {
-        for c in sample() {
-            assert!(feed_of(&c.id).is_some() && c.id.contains("-sample-") && c.img.is_empty(), "{}", c.id);
-        }
     }
 
     #[test]

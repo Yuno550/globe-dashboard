@@ -204,8 +204,8 @@ impl App {
                 };
                 let dist = crate::fmt::dist(km, self.miles());
                 let mut text = format!("{} within {dist} of {name} right now.", say(n, noun.0, noun.1));
-                if d.demo {
-                    text.push_str(" This is sample data.");
+                if d.recorded_at > 0.0 {
+                    text.push_str(&format!(" This is a recording from {}, not live.", crate::fmt::utc_stamp(d.recorded_at)));
                 }
                 self.open_near(lat, lon, &name, km);
                 self.fly_to(lat, lon, self.view.zoom.max(5.0));

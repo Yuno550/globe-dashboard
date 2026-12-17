@@ -132,8 +132,8 @@ fn enrich_kev(data: &mut GlobeData, tags: &BTreeMap<Id, BTreeMap<String, String>
     }
 }
 
-/// Counts, alerts and the sun, shared with the sample build.
-pub fn finish(data: &mut GlobeData, events: Vec<Event>, now: f64) {
+/// Counts, alerts and the sun.
+fn finish(data: &mut GlobeData, events: Vec<Event>, now: f64) {
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     for e in &events {
         if e.mood != "weather" {
