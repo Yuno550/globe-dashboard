@@ -682,7 +682,7 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
 @keyframes opsBlink { 50% { opacity: 0; } }
 
 /* The start-up sequence (boot.js), first visit of a session. */
-.boot.seq { background: #030507; color: #e9eef2; text-shadow: none; transition: opacity 0.38s ease, transform 0.38s ease; }
+.boot.seq { background: #030507; color: #e9eef2; text-shadow: none; transition: opacity 0.3s ease, transform 0.3s ease; }
 .boot.seq.out { opacity: 0; transform: scale(1.015); pointer-events: none; }
 .bseq { width: min(560px, 90vw); font: 11px/1.5 var(--mono); letter-spacing: 0.12em; }
 .bhead { display: flex; justify-content: space-between; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid rgba(233, 238, 242, 0.18); }

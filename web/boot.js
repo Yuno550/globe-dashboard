@@ -46,7 +46,7 @@ if (sequence) {
   const skip = mk("div", "bskip", "ANY KEY TO SKIP");
   box.append(head, list, bar, foot, skip);
   boot.append(box);
-  seq = { list, foot, bar, skipped: false, t0: performance.now() };
+  seq = { list, foot, bar, skipped: false, stop: false, t0: performance.now() };
   const skipNow = () => { if (seq) seq.skipped = true; };
   window.addEventListener("keydown", skipNow, { once: true });
   window.addEventListener("pointerdown", skipNow, { once: true });
@@ -60,7 +60,7 @@ async function playFeeds(feeds) {
     .sort((a, b) => (a.status === "off") - (b.status === "off") || String(a.label).localeCompare(String(b.label)));
   const step = Math.max(18, Math.min(70, 1500 / Math.max(1, shown.length)));
   let ok = 0;
-  for (let i = 0; i < shown.length && !seq.skipped; i++) {
+  for (let i = 0; i < shown.length && !seq.skipped && !seq.stop; i++) {
     const f = shown[i];
     const [word, cls] = STATE[f.status] || ["UNKNOWN", "off"];
     if (f.status === "ok") ok++;
@@ -122,16 +122,19 @@ try {
   // The command-center look sits on top of the mixed look.
   try { ops(); } catch (e) { console.warn("command look off:", e); }
   if (seq) {
-    // Finish the list (it never runs much past two seconds), then turn the Earth in.
-    await Promise.race([listing, wait(2200)]);
+    // The whole start-up stays under three seconds: the list gets about two
+    // (a slow computer sees fewer lines), a short hold, then the Earth turns in.
+    const since = () => performance.now() - seq.t0;
+    await Promise.race([listing, wait(Math.max(0, 2000 - since()))]);
+    seq.stop = true;
     const said = seq.foot.textContent;
     seq.foot.textContent = (said === "LINKING SENSORS" ? "" : said + " · ") + "CORE READY";
-    if (!seq.skipped) await wait(Math.max(0, Math.min(450, 2700 - (performance.now() - seq.t0))));
+    if (!seq.skipped) await wait(Math.max(0, Math.min(350, 2400 - since())));
     boot.classList.add("out");
     if (!location.hash && !seq.skipped) {
       try { intro(); } catch (e) { console.warn("intro skipped:", e); }
     }
-    await wait(seq.skipped ? 0 : 380);
+    await wait(seq.skipped ? 0 : 300);
     seq.skipped = true;
   }
   boot?.remove();
