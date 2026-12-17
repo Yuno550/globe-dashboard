@@ -180,7 +180,11 @@ pub fn pins(alert: &str, who: &Sender, now: f64) -> Vec<Event> {
     }
     let sev = first(info, "severity");
     // MeteoAlarm's awareness_level ("2; yellow; Moderate"), or FMI's own "color".
-    let awareness = [parameter(info, "awareness_level"), parameter(info, "color")].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
+    // AEMET names its colour in "AEMET-Meteoalerta nivel" ("amarillo", "naranja", "rojo").
+    let awareness = [parameter(info, "awareness_level"), parameter(info, "color"), parameter(info, "AEMET-Meteoalerta nivel")]
+        .into_iter()
+        .find(|x| !x.is_empty())
+        .unwrap_or_default();
     let level = colour_level(&awareness).or_else(|| severity_level(&sev, who.scale)).unwrap_or(0);
     // MeteoAlarm-style "green" means no warning is in force.
     if who.scale == Scale::MeteoAlarm && (colour_level(&awareness) == Some(0) || (awareness.is_empty() && level == 0 && !sev.is_empty())) {
@@ -220,14 +224,16 @@ pub fn pins(alert: &str, who: &Sender, now: f64) -> Vec<Event> {
     // for every source note to stay visible), e.g. "© GeoBasis-DE / BKG 2021 (Daten modifiziert)".
     let shapes = named(info, "eventCode", "LICENSE");
     let shapes = if shapes.is_empty() { shapes } else { format!("Area shapes: {shapes}.") };
-    let detail = clip(
-        &[desc.as_str(), impacts.as_str(), instr.as_str(), when.as_str(), who.credit, shapes.as_str()]
-            .iter()
-            .filter(|x| !x.is_empty())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" "),
-        1100,
+    // AEMET gives each warning a probability; left out, a warning would read as certain.
+    let chance = parameter(info, "AEMET-Meteoalerta probabilidad");
+    let chance = if chance.is_empty() { chance } else { format!("Probability: {chance}.") };
+    // When the service issued it (AEMET's reuse terms ask for the date of the last update).
+    let sent = first(alert, "sent");
+    let issued = if sent.is_empty() { sent } else { format!("Issued {sent}.") };
+    // The service's own words may be shortened; the time, credit and source notes never are.
+    let detail = card_text(
+        &[desc.as_str(), impacts.as_str(), instr.as_str()],
+        &[chance.as_str(), when.as_str(), issued.as_str(), who.credit, shapes.as_str()],
     );
     let web = https_only(&first(info, "web"));
     let link = if web.is_empty() { who.page.to_string() } else { web };
@@ -261,6 +267,19 @@ pub fn pins(alert: &str, who: &Sender, now: f64) -> Vec<Event> {
         });
     }
     out
+}
+
+/// Most characters of a service's own text on one card.
+pub const TEXT_BUDGET: usize = 900;
+
+/// A card's text: the service's own words (shortened past `TEXT_BUDGET`, with "…"),
+/// then lines that are always kept whole (times, credit, source notes).
+pub fn card_text(upstream: &[&str], kept: &[&str]) -> String {
+    let words = upstream.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut parts = vec![clip(&words, TEXT_BUDGET)];
+    parts.extend(kept.iter().map(|p| p.trim().to_string()));
+    parts.retain(|p| !p.is_empty());
+    parts.join(" ")
 }
 
 /// Pins from many alerts: highest level first, then newest, no repeats, at most `max`.
@@ -411,6 +430,7 @@ Minimum temperature: -1 - -3 °C</description>
     <description>Viento del suroeste de 50 a 60 km(h (fuerza 7) y olas de 2 a 3 m.</description>
     <web>https://www.aemet.es/es/eltiempo/prediccion/avisos</web>
     <parameter><valueName>AEMET-Meteoalerta nivel</valueName><value>amarillo</value></parameter>
+    <parameter><valueName>AEMET-Meteoalerta probabilidad</valueName><value>40%-70%</value></parameter>
     <area><areaDesc>Costa - Valle del Guadalentín, Lorca y Águilas</areaDesc>
       <polygon>37.2,-1.14 37.2,-1.17 37.15,-1.24 37.11,-1.35 37.37,-1.63 37.4,-1.59 37.41,-1.55 37.43,-1.52 37.44,-1.48 37.48,-1.46 37.52,-1.4 37.2,-1.14</polygon></area>
   </info></alert>"#;
@@ -428,7 +448,33 @@ Minimum temperature: -1 - -3 °C</description>
         assert_eq!(ev[0].level, 1);
         assert_eq!(ev[0].place, "Costa - Valle del Guadalentín, Lorca y Águilas, Spain");
         assert!(ev[0].detail.contains("fuerza 7") && ev[0].detail.ends_with("Fuente: AEMET."));
+        // AEMET's terms: meaning unchanged (its probability stays with the warning) and the date it was issued shown.
+        assert!(ev[0].detail.contains("Probability: 40%-70%."), "{}", ev[0].detail);
+        assert!(ev[0].detail.contains("Issued 2026-12-17T10:50:01-00:00."));
+        // The colour comes from AEMET's own level when severity is missing.
+        let no_sev = es.replace("<severity>Moderate</severity>", "");
+        assert_eq!(pins(&no_sev, &aemet, parse_time("2026-12-18T12:00:00Z").unwrap())[0].level, 1);
         assert!((ev[0].lat - 37.315).abs() < 1e-9 && (ev[0].lon - (-1.385)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn long_text_keeps_credit_and_source_notes() {
+        // FMI's wildfire text (see fmi_alert) many times over: only it is shortened.
+        let long =
+            "A risk of wildfires is high on from the night between Tuesday and Wednesday to the night between Wednesday and Thursday. "
+                .repeat(20);
+        let t = card_text(
+            &[&long],
+            &[
+                "From now until further notice.",
+                "Source: Deutscher Wetterdienst (GeoNutzV).",
+                "Area shapes: © GeoBasis-DE / BKG 2021 (Daten modifiziert).",
+            ],
+        );
+        assert!(t.contains('…'));
+        assert!(t.ends_with("Source: Deutscher Wetterdienst (GeoNutzV). Area shapes: © GeoBasis-DE / BKG 2021 (Daten modifiziert)."));
+        assert!(t.chars().count() < TEXT_BUDGET + 200);
+        assert_eq!(card_text(&["", " "], &["", "Fuente: AEMET."]), "Fuente: AEMET.");
     }
 
     #[test]

@@ -32,7 +32,7 @@ const MAX_UNPACKED: usize = 40 * 1024 * 1024;
 
 pub const NO_URL: &str = "https://api.met.no/weatherapi/metalerts/2.0/current.json?lang=en";
 pub const NO_LICENSE: &str = "https://api.met.no/doc/License";
-pub const NO_CREDIT: &str = "Data from MET Norway (NLOD 2.0 / CC BY 4.0).";
+pub const NO_CREDIT: &str = "Data from MET Norway (NLOD 2.0 / CC BY 4.0); shown here as one pin per warned area, long text shortened.";
 const NO_PAGE: &str = "https://api.met.no/weatherapi/metalerts/2.0/";
 
 fn first_upper(t: &str) -> String {
@@ -71,10 +71,6 @@ fn warning_title(name: &str) -> String {
     }
 }
 
-fn join(parts: &[&str]) -> String {
-    parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
-}
-
 pub fn parse_norway(raw: &Value, now: f64) -> Vec<Event> {
     let mut out: Vec<Event> = arr(raw, "features")
         .iter()
@@ -104,15 +100,9 @@ pub fn parse_norway(raw: &Value, now: f64) -> Vec<Event> {
             if let (false, Some(e)) = (start.is_empty(), interval.get(1).and_then(Value::as_str)) {
                 when = format!("From {start} until {e}.");
             }
-            let detail = clip(
-                &join(&[
-                    &strip_tags(&s(p, "description")),
-                    &strip_tags(&s(p, "consequences")),
-                    &strip_tags(&s(p, "instruction")),
-                    &when,
-                    NO_CREDIT,
-                ]),
-                1100,
+            let detail = cap::card_text(
+                &[&strip_tags(&s(p, "description")), &strip_tags(&s(p, "consequences")), &strip_tags(&s(p, "instruction"))],
+                &[&when, NO_CREDIT],
             );
             let web = https_only(&s(p, "web"));
             Some(Event {
@@ -156,7 +146,7 @@ fn note(n: usize, country: &str, credit: &str) -> String {
 
 pub const SE_URL: &str = "https://opendata-download-warnings.smhi.se/ibww/api/version/1/warning.json";
 pub const SE_LICENSE: &str = "https://www.smhi.se/en/services/open-data/conditions-of-use-1.33347";
-pub const SE_CREDIT: &str = "Source: SMHI (CC BY 4.0).";
+pub const SE_CREDIT: &str = "Source: SMHI (CC BY 4.0); changed: shown here as one pin per warned area, long text shortened.";
 const SE_PAGE: &str = "https://www.smhi.se/";
 
 /// The English text of a {"sv": ..., "en": ...} object, else the Swedish.
@@ -226,7 +216,7 @@ pub fn parse_sweden(raw: &Value, now: f64) -> Vec<Event> {
                 source: "SMHI".into(),
                 link: SE_PAGE.into(),
                 why,
-                detail: clip(&join(&[&texts.join(" "), &when, SE_CREDIT]), 1100),
+                detail: cap::card_text(&[&texts.join(" ")], &[&when, SE_CREDIT]),
                 ..Default::default()
             });
         }
@@ -250,7 +240,7 @@ pub const FI_URL: &str = "https://alerts.fmi.fi/cap/feed/atom_en-GB.xml";
 pub const FI_LICENSE: &str = "https://en.ilmatieteenlaitos.fi/open-data-licence";
 pub const FI: Sender = Sender {
     source: "Finnish Meteorological Institute",
-    credit: "Source: Finnish Meteorological Institute (CC BY 4.0).",
+    credit: "Source: Finnish Meteorological Institute (CC BY 4.0); shown here as one pin per warned area, long text shortened.",
     page: "https://en.ilmatieteenlaitos.fi/warnings",
     country: "Finland",
     prefix: "fi-wx",
@@ -286,7 +276,7 @@ pub const DE_LATEST: &str =
 pub const DE_LICENSE: &str = "https://www.gesetze-im-internet.de/geonutzv/BJNR054700013.html";
 pub const DE: Sender = Sender {
     source: "Deutscher Wetterdienst",
-    credit: "Source: Deutscher Wetterdienst (GeoNutzV).",
+    credit: "Source: Deutscher Wetterdienst (GeoNutzV); changed by this app: one pin per warned area, long text shortened.",
     page: "https://www.dwd.de/warnungen",
     country: "Germany",
     prefix: "de-wx",
@@ -316,12 +306,14 @@ pub fn unzip_xml(bytes: &[u8]) -> Result<Vec<String>, String> {
         if f.is_dir() || !f.name().to_ascii_lowercase().ends_with(".xml") {
             continue;
         }
-        total += f.size() as usize;
-        if total > MAX_UNPACKED {
+        // The size a zip claims can be false, so the read itself is capped too.
+        let left = MAX_UNPACKED.saturating_sub(total);
+        if left == 0 || f.size() as usize > left {
             break;
         }
         let mut t = String::new();
-        if f.read_to_string(&mut t).is_ok() {
+        if (&mut f).take(left as u64).read_to_string(&mut t).is_ok() {
+            total += t.len();
             out.push(t);
         }
     }
@@ -486,7 +478,7 @@ pub const ES_URL: &str = "https://www.aemet.es/documentos_d/eltiempo/prediccion/
 pub const ES_LICENSE: &str = "https://www.aemet.es/es/nota_legal";
 pub const ES: Sender = Sender {
     source: "AEMET",
-    credit: "Fuente: AEMET (Agencia Estatal de Meteorología).",
+    credit: "Fuente: AEMET (Agencia Estatal de Meteorología); shown here as one pin per warned area, long text shortened.",
     page: "https://www.aemet.es/es/rss_info/avisos/esp",
     country: "Spain",
     prefix: "es-wx",

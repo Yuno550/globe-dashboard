@@ -732,7 +732,10 @@ impl Id {
                 key: "alerts_no",
                 label: "Weather warnings, Norway (MET Norway)",
                 ttl_s: 900,
-                retry_s: 300,
+                // MET Norway's terms: no more than one MetAlerts poll every 10 minutes. Retries
+                // wait at least 750 s less 20% jitter (600 s), and the refresh button doesn't skip that.
+                retry_s: 750,
+                refreshable: false,
                 license: "NLOD 2.0 and CC BY 4.0; Data from MET Norway",
                 license_url: wxwarn::NO_LICENSE,
                 main: wxwarn::NO_URL,
