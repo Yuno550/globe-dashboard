@@ -1,6 +1,7 @@
-# Globe Dashboard
+# Northern Lights
 
-A live 3D globe of what's happening in the world, written in Rust.
+A live 3D globe of what's happening in the world, written in Rust. (It was called Globe
+Dashboard until December 2026; the GitHub repository keeps that name for now.)
 It is one program with the page built in. There is nothing else to install.
 Look and feature ideas are inspired by God's Eye View by Bilawal Sidhu (MIT). See CREDITS.md.
 
@@ -13,9 +14,9 @@ your connection", and Feed Health shows each feed's error.
 ## Run it (Windows)
 
 1. Open the latest green CI run (Actions, then the run), and download one of these under Artifacts:
-   - `globe-dashboard-windows-full`: everything, including local voice and the Ask box (bigger).
-   - `globe-dashboard-windows`: the same without voice and Ask (smaller).
-2. Unzip it and double-click `globe-dashboard.exe`. Your browser opens http://127.0.0.1:8788.
+   - `northern-lights-windows-full`: everything, including local voice and the Ask box (bigger).
+   - `northern-lights-windows`: the same without voice and Ask (smaller).
+2. Unzip it and double-click `northern-lights.exe`. Your browser opens http://127.0.0.1:8788.
 3. The first visit opens a short setup: your home city, the layers on at start, the look,
    sound and units, and where voice and the assistant are set. Skip it at any step; Menu,
    Setup opens it again. Home and units are saved in `settings.env` next to the exe (only
@@ -26,8 +27,8 @@ your connection", and Feed Health shows each feed's error.
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
 
-**Installer instead of a zip.** The same CI run has `globe-dashboard-windows-installer` and
-`globe-dashboard-windows-full-installer`: a setup program that installs for your Windows
+**Installer instead of a zip.** The same CI run has `northern-lights-windows-installer` and
+`northern-lights-windows-full-installer`: a setup program that installs for your Windows
 user only (no administrator rights) into `%LOCALAPPDATA%\Programs`, with a Start-menu
 shortcut and an entry in Settings > Apps to uninstall it. Once a release is published on
 GitHub, its page has the same files plus `SHA256SUMS.txt`.
@@ -39,7 +40,7 @@ release's SHA-256 checksums), then Install, which opens the installer. Turn it o
 "Daily update check" in the menu or `AUTO_UPDATE=false` in `.env`. Making a release and
 signing: [tools/release/README.md](tools/release/README.md), [docs/SIGNING.md](docs/SIGNING.md).
 
-Run `globe-dashboard.exe --no-browser` to start without opening a tab.
+Run `northern-lights.exe --no-browser` to start without opening a tab.
 
 ### Record the live feeds and play them back
 
@@ -138,7 +139,7 @@ cargo build --release -p globe-server
 ```
 
 Build the page first: the server build puts the `web` folder inside the program.
-The program is `target/release/globe-dashboard` (`.exe` on Windows).
+The program is `target/release/northern-lights` (`.exe` on Windows).
 
 ## Keys
 

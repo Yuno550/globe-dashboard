@@ -34,9 +34,9 @@ pub fn parse_json(body: &[u8], from: &str) -> Result<serde_json::Value, String> 
 impl Fetcher {
     pub fn new(contact: &str) -> Self {
         let ua = if contact.is_empty() {
-            "globe-dashboard/0.3 (personal dashboard)".to_string()
+            "northern-lights/0.3 (personal dashboard)".to_string()
         } else {
-            format!("globe-dashboard/0.3 (personal dashboard; {contact})")
+            format!("northern-lights/0.3 (personal dashboard; {contact})")
         };
         let client = reqwest::Client::builder()
             .user_agent(ua)

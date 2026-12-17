@@ -26,7 +26,7 @@ names = [a["name"] for a in d.get("assets", [])]
 for a in d.get("assets", []):
     print("  ", a["name"], a.get("size"), a.get("digest", ""))
 assert re.match(r"^\d+(\.\d+){0,2}(-[0-9A-Za-z.-]+)?$", ver), f"tag {tag!r} isn't a version the app can read"
-want = [f"globe-dashboard-{ver}-windows-x64-setup.exe", f"globe-dashboard-full-{ver}-windows-x64-setup.exe", "SHA256SUMS.txt"]
+want = [f"northern-lights-{ver}-windows-x64-setup.exe", f"northern-lights-full-{ver}-windows-x64-setup.exe", "SHA256SUMS.txt"]
 missing = [n for n in want if n not in names]
 print("missing for the in-app update:", missing or "nothing")
 PY

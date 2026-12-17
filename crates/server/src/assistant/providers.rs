@@ -211,7 +211,7 @@ pub fn build(p: Provider, model: &str, pr: &Prompt, auth: Auth) -> Result<Built,
                 body["tools"] = json!([{
                     "type": "namespace",
                     "name": "globe",
-                    "description": "Actions on the user's globe dashboard view.",
+                    "description": "Actions on the user's Northern Lights globe view.",
                     "tools": fns,
                 }]);
                 body["stream"] = json!(true);

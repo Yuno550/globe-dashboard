@@ -415,6 +415,22 @@ await check('Replay tab', async () => {
   return chip ? chip : 'no replay chip (the recording has little history)';
 });
 
+await check('R leaves a 3D close-up opened from a link', async () => {
+  await fresh('/#v=40.706,-74.011,8000.00,0,30.0,70.0');
+  const num = (z) => parseFloat(String(z || '').replace(/[^0-9.]/g, ''));
+  const z0 = await until(() => {
+    for (const c of document.querySelectorAll('.tcell')) if (c.querySelector('.tk')?.textContent.trim().toUpperCase() === 'ZOOM') return c.querySelector('.tv')?.textContent.trim();
+    return null;
+  }, null, 15000, 'the zoom readout');
+  await sleep(2500);
+  await key('r');
+  const t0 = Date.now();
+  let z = await tele('ZOOM');
+  while (num(z) > 3 && Date.now() - t0 < 15000) { await sleep(500); z = await tele('ZOOM'); }
+  if (!(num(z) <= 3)) throw new Error(`zoom ${z0} → ${z} after R`);
+  return `${z0} → ${z} in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
+});
+
 await check('Inspect a plane from a link', async () => {
   const link = plane ? `/${at(plane)}&inspect=plane:${plane.id}` : pin ? `/${at(pin)}&inspect=event:${pin.id}` : '';
   if (!link) return 'the recording has no planes or pins to open';

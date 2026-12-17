@@ -7,6 +7,7 @@ import { mix } from "./mix.js";
 import { ops, opsWanted, effectsLow } from "./ops.js";
 import { update } from "./update.js";
 import { setup } from "./setup.js";
+import { wordmark, brandClassic } from "./brand.js";
 
 const boot = document.getElementById("boot");
 // How long each start-up step took (ms from this file's start), for the CI feature test.
@@ -43,7 +44,7 @@ if (sequence) {
   boot.replaceChildren();
   const box = mk("div", "bseq");
   const head = mk("div", "bhead");
-  head.append(mk("span", "btitle", "GLOBE · OPS"), mk("span", "bclock", new Date().toISOString().slice(11, 19) + " UTC"));
+  head.append(wordmark("btitle", true), mk("span", "bclock", new Date().toISOString().slice(11, 19) + " UTC"));
   const list = mk("div", "blist");
   const bar = mk("div", "bbar");
   bar.append(mk("i"));
@@ -114,6 +115,7 @@ try {
   if (effectsLow()) document.body.classList.add("fxlow");
   try { set_effects(effectsLow(), reduced); } catch (e) { console.warn("effects switch skipped:", e); }
   // The calm layout is extra: if it fails, the app still runs as built.
+  try { brandClassic(); } catch (e) { console.warn("mark skipped:", e); }
   try { calm(); } catch (e) { console.warn("calm layout off:", e); }
   mark("calm");
   // The mixed glass look sits on top of the calm layout.

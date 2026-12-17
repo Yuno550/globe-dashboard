@@ -311,11 +311,18 @@ for (const sc of scenes) {
         for (const c of document.querySelectorAll('.tcell')) if (c.querySelector('.tk')?.textContent.trim().toUpperCase() === 'ZOOM') return c.querySelector('.tv')?.textContent.trim();
         return '?';
       });
-      // Zoom out with the mouse wheel (the R key didn't leave the close-up in headless runs).
-      await s.page.mouse.move(800, 450);
-      for (let k = 0; k < 40; k++) {
-        await s.page.mouse.wheel({ deltaY: 400 });
-        await sleep(150);
+      // R resets to the whole globe (as a person would). If the view is still
+      // close after 6 s, zoom out with the mouse wheel so the numbers stay comparable.
+      await s.page.keyboard.press('r');
+      await sleep(6000);
+      const left = parseFloat(String(await zoomNow()).replace(/[^0-9.]/g, ''));
+      console.log(`city3d: zoom ${await zoomNow()} 6 s after R`);
+      if (!(left <= 60)) {
+        await s.page.mouse.move(800, 450);
+        for (let k = 0; k < 40; k++) {
+          await s.page.mouse.wheel({ deltaY: 400 });
+          await sleep(150);
+        }
       }
       // The page lets 3D tiles go 20 s after leaving the close-up; note where the view is meanwhile.
       for (let i = 0; i < 7; i++) {

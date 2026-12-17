@@ -104,7 +104,7 @@ export function assistant() {
     store(OPEN_KEY, on ? "1" : "0");
     if (on) {
       refresh();
-      if (!log.children.length) line("sys", "ONLINE. ASK ABOUT WHAT'S ON THE GLOBE, OR SAY WHERE TO GO.");
+      if (!log.children.length) line("sys", "NORTHERN LIGHTS ONLINE. ASK ABOUT WHAT'S ON THE GLOBE, OR SAY WHERE TO GO.");
     }
   }
   launch.addEventListener("click", () => setOpen(box.classList.contains("hidden")));
@@ -323,7 +323,7 @@ export function assistant() {
       return;
     }
     if (!plan.possible) {
-      setup.append(mk("p", "astp", "ChatGPT sign-in works when the dashboard runs on this computer."));
+      setup.append(mk("p", "astp", "ChatGPT sign-in works when Northern Lights runs on this computer."));
       return;
     }
     const go = mk("button", "astbtn astwide", "Continue with ChatGPT");

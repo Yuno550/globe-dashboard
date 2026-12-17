@@ -164,8 +164,8 @@ impl Ui {
         let tl = el("div", "hud tl", "");
         let brand = el("div", "brand", "");
         add(&brand, &el("span", "logo", "◉"));
-        add(&brand, &el("span", "name", "GLOBE"));
-        add(&brand, &el("span", "name dim", "//DASH"));
+        add(&brand, &el("span", "name", "NORTHERN"));
+        add(&brand, &el("span", "name dim", "LIGHTS"));
         add(&tl, &brand);
         let chips = el("div", "chips", "");
         let mode_chip = el("span", "chip modechip", "NORMAL");

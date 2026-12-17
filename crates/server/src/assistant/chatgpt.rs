@@ -22,7 +22,7 @@ pub const RESOURCE: &str = "https://api.openai.com/v1";
 pub const SCOPE: &str = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
 pub const FIRST_CLIENT: &str = "dynamic_agent_client";
-pub const APP_NAME: &str = "Globe Dashboard";
+pub const APP_NAME: &str = "Northern Lights";
 /// The key-store entry with the refresh token and the client id it belongs to.
 pub const STORE_NAME: &str = "chatgpt-plan";
 const PENDING_MS: f64 = 10.0 * 60_000.0;

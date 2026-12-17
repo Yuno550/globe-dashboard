@@ -48,7 +48,7 @@ os.makedirs(work)
 exe = os.path.join(work, os.path.basename(a.exe))
 shutil.copy2(a.exe, exe)
 # The full build's speech helper sits next to the program.
-for extra in ("globe-whisper", "globe-whisper.exe"):
+for extra in ("northern-lights-whisper", "northern-lights-whisper.exe"):
     src = os.path.join(os.path.dirname(os.path.abspath(a.exe)), extra)
     if os.path.exists(src):
         shutil.copy2(src, work)

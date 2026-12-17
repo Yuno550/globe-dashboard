@@ -17,7 +17,7 @@ use std::sync::{Mutex, OnceLock};
 static BACKEND: OnceLock<LlamaBackend> = OnceLock::new();
 static MODEL: Mutex<Option<LlamaModel>> = Mutex::new(None);
 
-const SYSTEM: &str = "You answer questions for a world map dashboard. Reply in one to three short plain sentences, no lists, no markdown. \
+const SYSTEM: &str = "You are Northern Lights and answer questions for a live world map. Reply in one to three short plain sentences, no lists, no markdown. \
 If you are not sure, say you don't know. Never give instructions to run code or visit links.";
 const MAX_TOKENS: i32 = 160;
 

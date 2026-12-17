@@ -1,4 +1,4 @@
-/* Globe Dashboard HUD. Look inspired by God's Eye View (MIT); our own stylesheet. */
+/* Northern Lights HUD. Look inspired by God's Eye View (MIT); our own stylesheet. */
 :root {
   --bg: #05080b;
   --cyan: #36dcff;
@@ -43,7 +43,8 @@ canvas.overlay:active { cursor: grabbing; }
 .tc { top: 16px; left: 50%; transform: translateX(-50%); width: min(460px, 40vw); }
 .tr { top: 16px; right: 18px; align-items: flex-end; }
 .brand { display: flex; gap: 8px; align-items: baseline; font-size: 18px; font-weight: 700; letter-spacing: 0.22em; color: var(--cyan); text-shadow: var(--glow); }
-.brand .logo { font-size: 16px; }
+.brand .logo { font-size: 16px; align-self: center; display: inline-flex; }
+.brand .logo .nlmark { filter: drop-shadow(0 0 3px rgba(54, 220, 255, 0.4)); }
 .brand .dim { color: var(--dim); text-shadow: none; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border: 1px solid var(--line); padding: 2px 8px; font-size: 10px; letter-spacing: 0.18em; background: var(--panel); }
@@ -423,7 +424,8 @@ body.mixed .ccvignette { background: radial-gradient(ellipse at 50% 47%, transpa
 .mixhead > * { pointer-events: auto; }
 .mixbrand, .mixside { display: flex; align-items: baseline; gap: 14px; width: 260px; }
 .mixside { justify-content: flex-end; align-items: center; gap: 10px; }
-.mixname { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+.mixname { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
+.mixname .nlmark, .btitle .nlmark { flex: none; filter: drop-shadow(0 0 3px rgba(54, 220, 255, 0.35)); }
 .hud-root.calm.mix .mixbrand .clock { font-size: 12px; color: var(--ink-2); text-shadow: none; letter-spacing: 0; }
 .hud-root.calm.mix .mixside .coords { font-size: 12px; color: var(--ink-2); }
 .mixtabs { display: flex; gap: 2px; padding: 4px; border-radius: 14px !important; }
@@ -628,6 +630,12 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
   background: rgba(255,255,255,.06); color: var(--ink); font: 12px ui-monospace, Menlo, Consolas, monospace;
 }
 .hud-root.mix .mixkgrid span { color: var(--ink-2); font: 13px var(--sans); }
+/* Wide screens: two columns of keys, so the whole list fits without scrolling. */
+@media (min-width: 900px) {
+  .hud-root.mix .mixkeys .mbox { width: min(880px, 94vw); }
+  .hud-root.mix .mixkgrid { grid-template-columns: max-content 1fr max-content 1fr; column-gap: 14px; }
+  .hud-root.mix .mixkgrid span:nth-of-type(odd) { padding-right: 18px; }
+}
 
 /* Clean view (H): only the globe and the note. */
 .hud-root.mix.clean > *:not(.mixnote):not(.modal) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
@@ -711,8 +719,9 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
 .boot.seq.out { opacity: 0; transform: scale(1.015); pointer-events: none; }
 .bseq { width: min(560px, 90vw); font: 11px/1.5 var(--mono); letter-spacing: 0.12em; }
 .bhead { display: flex; justify-content: space-between; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid rgba(233, 238, 242, 0.18); }
-.btitle { font-weight: 700; letter-spacing: 0.32em; }
-.btitle::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 10px; background: #ffbf3c; animation: opsBlink 1s steps(1) infinite; }
+.btitle { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.32em; }
+.btitle .nlmark { animation: nlShimmer 2.4s ease-in-out infinite; }
+@keyframes nlShimmer { 50% { opacity: 0.55; } }
 .bclock { color: rgba(233, 238, 242, 0.55); font-variant-numeric: tabular-nums; }
 .blist { min-height: calc(12 * 1.5em); display: flex; flex-direction: column; justify-content: flex-end; }
 .brow { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: end; animation: opsRow 0.18s ease-out both; }
@@ -795,9 +804,7 @@ body.ops .ccvignette { background: radial-gradient(ellipse at 50% 48%, transpare
 
 /* Top bar. */
 .hud-root.mix.ops .mixhead { height: 50px; padding: 0 30px; }
-.hud-root.mix.ops .mixname { font: 700 12px var(--mono); letter-spacing: 0.34em; }
-.hud-root.mix.ops .opstag { font: 700 9px var(--mono); letter-spacing: 0.2em; color: #05080b; background: var(--ops-amber); padding: 1px 5px; align-self: center; }
-.hud-root.mix.ops .opsblink { display: inline-block; width: 6px; height: 6px; background: var(--ops-red); align-self: center; animation: opsBlink 1.4s steps(1) infinite; }
+.hud-root.mix.ops .mixname { font: 700 12px var(--mono); letter-spacing: 0.26em; gap: 10px; }
 .hud-root.mix.ops .mixbrand { align-items: center; gap: 10px; }
 .hud-root.calm.mix.ops .mixbrand .clock { font: 500 11px var(--mono); color: var(--ops-ink); letter-spacing: 0.1em; }
 .hud-root.calm.mix.ops .mixside .coords { font: 11px var(--mono); color: var(--ops-dim); letter-spacing: 0.06em; }
@@ -928,7 +935,7 @@ body.ops .mixkgrid kbd { border-radius: 2px; }
   .opsticker { max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .acquire::before, .btitle::before, .hud-root.mix.ops .opsblink { animation: none; }
+  .acquire::before, .btitle .nlmark { animation: none; }
   .brow, .opsti.fresh { animation: none; }
 }
 
@@ -970,7 +977,7 @@ body.fxlow .ccvignette { display: none; }
 .gsbox.swap { animation: gsIn 0.32s ease-out; }
 @keyframes gsIn { from { opacity: 0; transform: translateY(6px); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
 .gshead { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.gskick { font-size: 10px; letter-spacing: 0.24em; color: #ffbf3c; }
+.gskick { display: inline-flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 0.24em; color: #ffbf3c; }
 .gsdots { display: flex; gap: 6px; flex: 1; }
 .gsdots i { width: 22px; height: 3px; background: rgba(233, 238, 242, 0.18); }
 .gsdots i.done { background: rgba(233, 238, 242, 0.55); }
@@ -1035,3 +1042,7 @@ body.fxlow .ccvignette { display: none; }
   .gshead { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .gsbox.swap { animation: none; } }
+
+/* Round 4 look pass (Northern Lights). The menu and dialogs sit over busy map labels:
+   keep them dark enough to read even where the blur behind them is off. */
+.hud-root.calm.mix.ops .menu { background: rgba(5, 8, 11, 0.94); }

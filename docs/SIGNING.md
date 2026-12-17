@@ -44,11 +44,11 @@ From SignPath Foundation's conditions (https://signpath.org/terms):
    wording when they accept the project.
 4. **Multi-factor sign-in** for everyone on the team, on GitHub and on SignPath.
 5. **Own code only.** Only programs built from this repo's source get signed
-   (`globe-dashboard.exe`, `globe-whisper.exe`, the installers). Other people's
+   (`northern-lights.exe`, `northern-lights-whisper.exe`, the installers). Other people's
    DLLs (ONNX Runtime, DirectML) may ride along unsigned.
 6. **Metadata in the files.** Signed programs must carry a product name and
    version. Done: `crates/server/build.rs` and `crates/whisper-helper/build.rs`
-   write them on Windows (product name "Globe Dashboard"), and the installer sets
+   write them on Windows (product name "Northern Lights"), and the installer sets
    the same product name.
 7. **Built in CI from the source.** Done: the release workflow builds on GitHub's
    runners.
@@ -72,7 +72,7 @@ From SignPath Foundation's conditions (https://signpath.org/terms):
      ```xml
      <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
        <zip-file>
-         <pe-file-set product-name="Globe Dashboard">
+         <pe-file-set product-name="Northern Lights">
            <include path="*.exe" min-matches="1" max-matches="unbounded" />
            <for-each>
              <authenticode-sign />
@@ -128,7 +128,7 @@ https://learn.microsoft.com/azure/artifact-signing/faq.
 
 ## What gets signed
 
-- `globe-dashboard.exe` and, in the full build, `globe-whisper.exe`, before the
+- `northern-lights.exe` and, in the full build, `northern-lights-whisper.exe`, before the
   installer and the zip are made, so both carry the signed programs.
 - The two installers (`*-setup.exe`).
 - Not signed: Inno Setup's uninstaller inside the install folder (`unins000.exe`;

@@ -4,7 +4,7 @@
 # terrain tiles the globe's relief picture is built from. Prints what each
 # official address sends now; exits non-zero when either sends no picture.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 fail=0
 mkdir -p /tmp/maps
 

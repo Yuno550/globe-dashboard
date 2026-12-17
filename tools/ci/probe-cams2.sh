@@ -2,17 +2,32 @@
 # Live check of the round 1 camera catalogs (Luxembourg, Geneva, Lyon, Nebraska):
 # fetches each list, prints how many cameras it has, then fetches one camera's
 # still picture and checks that it is a JPEG or PNG from the agency's own host.
-# Exits non-zero if any catalog sends no cameras or its picture check fails.
+# Exits non-zero if any catalog sends no cameras or its picture check fails. A server
+# that does not answer at all (twice) is reported as SKIP; more than one fails the run.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 dir=$(mktemp -d)
 fail=0
+skipped=0
 
 # name | list url | kind (kml, esri, geojson) | field holding the picture (or a template)
 while IFS='|' read -r name url kind field; do
   [ -z "$name" ] && continue
   out="$dir/$name.list"
   code=$(curl -sS -L -m 60 -A "$UA" -o "$out" -w '%{http_code}' "$url" 2>&1) || true
+  if [ ! -s "$out" ] && [ "${code: -3}" = 000 ]; then
+    # No answer at all (a timeout or a dropped connection): try once more.
+    sleep 15
+    code=$(curl -sS -L -m 90 -A "$UA" -o "$out" -w '%{http_code}' "$url" 2>&1) || true
+  fi
+  if [ ! -s "$out" ] && [ "${code: -3}" = 000 ]; then
+    # The agency's server didn't answer from here twice. That says nothing about
+    # its list, so it is reported, not failed; the app shows it in Feed Health.
+    echo "=====CAT $name http=000"
+    echo "SKIP $name: the server did not answer twice ($(echo "$code" | head -c 120 | tr '\n' ' '))"
+    skipped=$((skipped+1))
+    continue
+  fi
   res=$(python3 -I - "$out" "$kind" "$field" <<'PY'
 import json, re, sys
 path, kind, field = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -64,6 +79,10 @@ nebraska-optin|https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServ
 LIST
 
 rm -rf "$dir"
+if [ "$skipped" -gt 1 ]; then
+  echo "probe-cams2: $skipped servers did not answer: treating that as a network problem here"
+  fail=1
+fi
 if [ "$fail" -ne 0 ]; then
   echo "probe-cams2: at least one catalog failed"
   exit 1

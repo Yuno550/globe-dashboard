@@ -133,14 +133,14 @@ export function update() {
       if (d.state === "downloading") {
         msg.textContent = d.pct >= 0 ? `Downloading the installer… ${d.pct}%` : "Downloading the installer…";
       } else if (d.state === "ready") {
-        msg.textContent = "Downloaded, and it matches the release's SHA-256 checksum. Install opens the installer; the dashboard then closes so it can update.";
+        msg.textContent = "Downloaded, and it matches the release's SHA-256 checksum. Install opens the installer; Northern Lights then closes so it can update.";
         const go = mk("button", "btn on", "Install");
         go.addEventListener("click", async () => {
           go.disabled = true;
           try {
             await api("/api/update/install", true);
             clearInterval(poll);
-            msg.textContent = "The installer is open. The dashboard is closing so it can update. When the installer is done, start it again from the Start menu.";
+            msg.textContent = "The installer is open. Northern Lights is closing so it can update. When the installer is done, start it again from the Start menu.";
             row.replaceChildren();
           } catch (e) {
             msg.textContent = `Couldn't start the installer: ${e.message || e}`;

@@ -27,7 +27,8 @@ The look and feature ideas are inspired by **God's Eye View** by Bilawal Sidhu
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
-This project is its own Rust code with its own name. "God's Eye View" is the
+This project, Northern Lights (formerly Globe Dashboard), is its own Rust code with its own
+name. "God's Eye View" is the
 original author's name for their project; this project is not affiliated with it.
 No pictures from the original project's posts are included. Its 3D fleet models
 and two strips of its plane and ship view sprites (rendered by that project from
@@ -150,7 +151,7 @@ is checked against its SHA-256 fingerprint before use. DELETE removes it.
 | Speech to text (default) | [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), ONNX int8 copy by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Download on request |
 | Speech to text, English on low memory | [Moonshine base](https://huggingface.co/moonshine-ai/moonshine) by Moonshine AI (formerly Useful Sensors) | [MIT](https://huggingface.co/moonshine-ai/moonshine) | Download on request |
 | Browser speech fallback | Your browser's own speech service | Your browser's terms. Chrome sends audio to Google and Safari to Apple; the app asks before using it. | Only after you agree |
-| Speech to text, about 100 languages | [Whisper base](https://github.com/openai/whisper) by OpenAI, ggml copy from [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) by Georgi Gerganov, run by the separate `globe-whisper` helper program (whisper-rs + whisper.cpp) | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | Download on request |
+| Speech to text, about 100 languages | [Whisper base](https://github.com/openai/whisper) by OpenAI, ggml copy from [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) by Georgi Gerganov, run by the separate `northern-lights-whisper` helper program (whisper-rs + whisper.cpp) | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | Download on request |
 | Read-aloud voice (offline) | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, ONNX copy by [onnx-community](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), voice af_heart | [Apache-2.0](https://huggingface.co/hexgrad/Kokoro-82M) | Download on request |
 | **GPL-3.0 part:** words into sounds for Kokoro | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) rules and English data, through the Rust [espeak-ng crate](https://crates.io/crates/espeak-ng) | [GPL-3.0-or-later](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING) | Built into the full download |
 | Read-aloud answers (fallback) | Your browser's own voices (speechSynthesis) | Built into the browser | Yes, when Kokoro isn't downloaded |
@@ -167,7 +168,7 @@ and the [Kokoro author's note](https://huggingface.co/hexgrad/Kokoro-82M/discuss
 
 **Whisper runs in its own program.** whisper.cpp and llama.cpp (used by the Ask model)
 each carry their own copy of the ggml library and can't be linked into one program, so
-the full download ships a second small program, `globe-whisper`, that the main program
+the full download ships a second small program, `northern-lights-whisper`, that the main program
 starts only when Whisper is the chosen speech model.
 
 ## Rust libraries

@@ -1,8 +1,8 @@
 # Builds the per-user Windows installer from a folder that holds the program.
-#   pwsh tools/release/build-installer.ps1 -Flavor basic -Source dist/globe-dashboard -Out dist/installer
+#   pwsh tools/release/build-installer.ps1 -Flavor basic -Source dist/northern-lights -Out dist/installer
 # Uses Inno Setup (free, open source). If the runner has no Inno Setup, it is
 # installed with Chocolatey first (CI machines only). Writes
-#   <Out>/globe-dashboard[-full]-<version>-windows-x64-setup.exe
+#   <Out>/northern-lights[-full]-<version>-windows-x64-setup.exe
 # and prints its SHA-256.
 param(
   [Parameter(Mandatory)][ValidateSet("basic", "full")][string]$Flavor,
@@ -45,7 +45,7 @@ if (-not $iscc) { throw "Inno Setup's compiler (ISCC.exe) was not found" }
 Write-Host "Inno Setup: $iscc"
 
 $src = (Resolve-Path $Source).Path
-if (-not (Test-Path (Join-Path $src "globe-dashboard.exe"))) { throw "$src has no globe-dashboard.exe" }
+if (-not (Test-Path (Join-Path $src "northern-lights.exe"))) { throw "$src has no northern-lights.exe" }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $outDir = (Resolve-Path $Out).Path
 $icon = Join-Path $root "crates/server/assets/app.ico"
@@ -56,7 +56,7 @@ if (-not (Test-Path $icon)) { throw "missing $icon" }
   "/DOutputDir=$outDir" "/DIconFile=$icon" "/DRepo=$repo" (Join-Path $root "tools/release/installer.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
 
-$name = if ($Flavor -eq "full") { "globe-dashboard-full-$Version-windows-x64-setup.exe" } else { "globe-dashboard-$Version-windows-x64-setup.exe" }
+$name = if ($Flavor -eq "full") { "northern-lights-full-$Version-windows-x64-setup.exe" } else { "northern-lights-$Version-windows-x64-setup.exe" }
 $setup = Join-Path $outDir $name
 if (-not (Test-Path $setup)) { throw "expected $setup" }
 $h = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()

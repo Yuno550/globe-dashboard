@@ -4,8 +4,8 @@
 # official address sends now; exits non-zero only when a source the app
 # turns on by default sends nothing usable.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
-DT="Digitraffic-User: globe-dashboard/0.3"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
+DT="Digitraffic-User: northern-lights/0.3"
 fail=0
 mkdir -p /tmp/move
 

@@ -1,5 +1,5 @@
 //! On Windows: puts the app icon and the version details (product name,
-//! description, version) into globe-dashboard.exe, so Explorer, the taskbar and
+//! description, version) into northern-lights.exe, so Explorer, the taskbar and
 //! the installer show them, and signed files carry the metadata signing services
 //! ask for. The icon is drawn by tools/release/make_icon.py. Elsewhere: nothing.
 fn main() {
@@ -10,11 +10,11 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/app.ico");
-    res.set("ProductName", "Globe Dashboard");
-    res.set("FileDescription", "Globe Dashboard");
-    res.set("CompanyName", "Globe Dashboard contributors");
-    res.set("OriginalFilename", "globe-dashboard.exe");
-    res.set("InternalName", "globe-dashboard");
+    res.set("ProductName", "Northern Lights");
+    res.set("FileDescription", "Northern Lights");
+    res.set("CompanyName", "Northern Lights contributors");
+    res.set("OriginalFilename", "northern-lights.exe");
+    res.set("InternalName", "northern-lights");
     // A missing resource compiler only costs the icon, never the build.
     if let Err(e) = res.compile() {
         println!("cargo:warning=no Windows icon or version details in the program: {e}");

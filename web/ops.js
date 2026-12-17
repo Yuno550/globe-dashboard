@@ -90,14 +90,9 @@ export function ops() {
   for (const c of ["f-tl", "f-tr", "f-bl", "f-br", "f-tm", "f-bm", "f-lm", "f-rm"]) frame.append(mk("i", c));
   document.body.insertBefore(frame, root);
 
-  // The name in the top bar gets a small live mark.
-  const name = root.querySelector(".mixname");
-  if (name) {
-    name.textContent = "GLOBE";
-    const tag = mk("span", "opstag", "OPS");
-    name.after(tag);
-    name.before(mk("i", "opsblink"));
-  }
+  // The name in the top bar: capitals and the mono face in this look.
+  const name = root.querySelector(".mixname .nlname");
+  if (name) name.textContent = "NORTHERN LIGHTS";
 
   // The big number: one line, with the live counts per layer under it.
   const hero = root.querySelector(".mixhero");

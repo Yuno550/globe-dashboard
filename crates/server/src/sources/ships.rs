@@ -13,7 +13,7 @@ use std::sync::Mutex;
 pub const URL: &str = "https://meri.digitraffic.fi/api/ais/v1/locations";
 pub const VESSELS: &str = "https://meri.digitraffic.fi/api/ais/v1/vessels";
 /// Digitraffic asks each app to name itself in this header.
-pub const USER_HEADER: (&str, &str) = ("Digitraffic-User", "globe-dashboard/0.3");
+pub const USER_HEADER: (&str, &str) = ("Digitraffic-User", "northern-lights/0.3");
 pub const MAX_SHIPS: usize = 5000;
 /// Reports older than this are left off the map.
 const MAX_AGE_MS: f64 = 60.0 * 60_000.0;

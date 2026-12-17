@@ -33,7 +33,7 @@ a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 U = f"http://127.0.0.1:{a.port}"
 H = {"x-requested-with": "globe"}
-exe = os.path.join(a.dir, "globe-dashboard.exe" if sys.platform.startswith("win") else "globe-dashboard")
+exe = os.path.join(a.dir, "northern-lights.exe" if sys.platform.startswith("win") else "northern-lights")
 
 
 def call(path, method="GET", body=None, ctype=None, timeout=600):

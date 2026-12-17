@@ -8,7 +8,7 @@
 # exist and for a byte-range request (the app asks for one first).
 # Exits non-zero when a tile can't be fetched or holds no buildings.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 D=$(mktemp -d)
 fail=0
 

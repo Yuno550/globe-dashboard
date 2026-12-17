@@ -278,7 +278,7 @@ async fn download(data: &Path, m: &Model) -> Result<(), String> {
     let d = dir(data, m.id);
     tokio::fs::create_dir_all(&d).await.map_err(|e| format!("couldn't make the model folder: {e}"))?;
     let client = reqwest::Client::builder()
-        .user_agent("globe-dashboard (personal dashboard; model download)")
+        .user_agent("northern-lights (personal dashboard; model download)")
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))

@@ -219,8 +219,8 @@ pub fn tools(layers: &[String]) -> Vec<Tool> {
     v
 }
 
-pub const SYSTEM: &str = "You are the voice of a world map dashboard that shows public live data: earthquakes, storms, fires, \
-news headlines, planes, ships, satellites, weather and public road cameras. The user talks to you, often out loud. \
+pub const SYSTEM: &str = "You are Northern Lights, the voice of a live world map that shows public live data: earthquakes, storms, fires, \
+news headlines, planes, ships, satellites, weather and public road cameras. The user talks to you, often out loud; if asked your name, you are Northern Lights. \
 Answer in one to three short plain sentences that sound natural when read aloud: no lists, no markdown, no links. \
 When the user asks you to show, open, find or follow something, use the tools; you may call several at once. \
 The tools are all you can do: you cannot send messages, browse the web, run code or change settings. \
@@ -393,7 +393,7 @@ impl Assistant {
             .https_only(true)
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(90))
-            .user_agent(concat!("globe-dashboard-assistant/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("northern-lights-assistant/", env!("CARGO_PKG_VERSION")))
             .build()
             .unwrap_or_default();
         Assistant { store, path, settings: Mutex::new(settings), client, chatgpt: Default::default() }

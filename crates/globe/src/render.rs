@@ -398,6 +398,9 @@ impl Painter<'_> {
         self.font(9.5, "500");
         c.set_text_align("left");
         c.set_text_baseline("middle");
+        // Names already written this frame: the ISS and Tiangong modules share one spot,
+        // and two names on top of each other can't be read.
+        let mut named: Vec<[f64; 4]> = Vec::new();
         for (name, lat, lon, station, col) in sats {
             let (x, y, z) = self.view.project(to_vec(*lat, *lon));
             if z <= 0.0 {
@@ -411,10 +414,13 @@ impl Painter<'_> {
             c.fill();
             c.set_shadow_blur(0.0);
             // Names keep off the panels and bars (the painter starts with them taken).
-            let under_hud = || self.tags.borrow().iter().any(|&t| overlaps(t, [x + 5.0, y - 6.0, name.len() as f64 * 6.5, 12.0]));
-            if (*station || self.view.zoom > 2.5) && !under_hud() {
+            let rect = [x + 5.0, y - 6.0, name.len() as f64 * 6.5, 12.0];
+            let under_hud = || self.tags.borrow().iter().any(|&t| overlaps(t, rect));
+            let crowded = named.iter().any(|&t| overlaps(t, rect));
+            if (*station || self.view.zoom > 2.5) && !crowded && !under_hud() {
                 c.set_fill_style_str("rgba(180,236,250,0.8)");
                 c.fill_text(&name.to_uppercase(), x + 6.0, y).ok();
+                named.push(rect);
             }
         }
     }

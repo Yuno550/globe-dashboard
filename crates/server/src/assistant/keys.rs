@@ -8,7 +8,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 /// The name the entries are saved under in the credential store.
-pub const SERVICE: &str = "globe-dashboard";
+pub const SERVICE: &str = "northern-lights";
+/// The name used before the app was called Northern Lights. A key saved under
+/// it is moved to [`SERVICE`] the first time it is read, so no saved key is lost.
+pub const OLD_SERVICE: &str = "globe-dashboard";
 
 pub trait SecretStore: Send + Sync {
     fn get(&self, name: &str) -> Result<Option<String>, String>;
@@ -16,8 +19,12 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, name: &str) -> Result<(), String>;
 }
 
-/// The computer's own credential store.
+/// The computer's own credential store, under [`SERVICE`], with keys saved under
+/// [`OLD_SERVICE`] moved over when first read.
 pub struct OsStore;
+
+/// One service name in the computer's credential store.
+struct OsService(&'static str);
 
 fn os_err(e: keyring::Error) -> String {
     // The keyring's own errors never contain the secret, but keep them short.
@@ -26,9 +33,9 @@ fn os_err(e: keyring::Error) -> String {
     format!("the computer's key store said: {s}")
 }
 
-impl SecretStore for OsStore {
+impl SecretStore for OsService {
     fn get(&self, name: &str) -> Result<Option<String>, String> {
-        let e = keyring::Entry::new(SERVICE, name).map_err(os_err)?;
+        let e = keyring::Entry::new(self.0, name).map_err(os_err)?;
         match e.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
@@ -37,17 +44,50 @@ impl SecretStore for OsStore {
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        let e = keyring::Entry::new(SERVICE, name).map_err(os_err)?;
+        let e = keyring::Entry::new(self.0, name).map_err(os_err)?;
         e.set_password(value).map_err(os_err)
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
-        let e = keyring::Entry::new(SERVICE, name).map_err(os_err)?;
+        let e = keyring::Entry::new(self.0, name).map_err(os_err)?;
         match e.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(err) => Err(os_err(err)),
         }
     }
+}
+
+impl SecretStore for OsStore {
+    fn get(&self, name: &str) -> Result<Option<String>, String> {
+        get_moving(&OsService(SERVICE), &OsService(OLD_SERVICE), name)
+    }
+    fn set(&self, name: &str, value: &str) -> Result<(), String> {
+        OsService(SERVICE).set(name, value)
+    }
+    fn delete(&self, name: &str) -> Result<(), String> {
+        delete_both(&OsService(SERVICE), &OsService(OLD_SERVICE), name)
+    }
+}
+
+/// Reads `name` from the new store; if it isn't there but the old one has it,
+/// copies it over and removes the old entry (only once the copy is saved).
+pub fn get_moving(new: &dyn SecretStore, old: &dyn SecretStore, name: &str) -> Result<Option<String>, String> {
+    if let Some(v) = new.get(name)? {
+        return Ok(Some(v));
+    }
+    // An old store that can't be read is the same as one with nothing in it.
+    let Ok(Some(v)) = old.get(name) else { return Ok(None) };
+    if new.set(name, &v).is_ok() {
+        let _ = old.delete(name);
+    }
+    Ok(Some(v))
+}
+
+/// Forgets `name` in both stores, so a removed key can't come back from the old one.
+pub fn delete_both(new: &dyn SecretStore, old: &dyn SecretStore, name: &str) -> Result<(), String> {
+    new.delete(name)?;
+    let _ = old.delete(name);
+    Ok(())
 }
 
 /// A store in memory, for tests.
@@ -145,6 +185,24 @@ mod tests {
         let r = redact("Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.sig", &[]);
         assert!(!r.contains("eyJhbGciOiJSUzI1NiJ9"), "{r}");
         assert_eq!(redact("model not found", &[]), "model not found");
+    }
+
+    #[test]
+    fn keys_saved_under_the_old_name_move_over_once() {
+        let new = MemStore::default();
+        let old = MemStore::default();
+        old.set("anthropic", "sk-ant-old-key-0123456789").unwrap();
+        assert_eq!(get_moving(&new, &old, "anthropic").unwrap().as_deref(), Some("sk-ant-old-key-0123456789"));
+        assert_eq!(new.get("anthropic").unwrap().as_deref(), Some("sk-ant-old-key-0123456789"), "copied to the new name");
+        assert_eq!(old.get("anthropic").unwrap(), None, "removed from the old name");
+        // The new name wins over a leftover old entry.
+        old.set("openai", "old").unwrap();
+        new.set("openai", "new").unwrap();
+        assert_eq!(get_moving(&new, &old, "openai").unwrap().as_deref(), Some("new"));
+        assert_eq!(get_moving(&new, &old, "gemini").unwrap(), None);
+        // Removing a key clears both names.
+        delete_both(&new, &old, "openai").unwrap();
+        assert_eq!(get_moving(&new, &old, "openai").unwrap(), None);
     }
 
     #[test]

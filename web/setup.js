@@ -15,6 +15,7 @@
 // A shared view link (#v=…) doesn't open it either.
 // No HTML strings: every element is made with createElement and textContent.
 import { place_search, view_spot, set_home, reload_globe } from "./pkg/globe.js";
+import { markSvg } from "./brand.js";
 
 const KEY = "globe.setup.v1";
 const LOOK = "globe.mix.v1";
@@ -156,7 +157,8 @@ export async function open() {
   wrap.setAttribute("aria-label", "Setup");
   const box = mk("div", "gsbox");
   const head = mk("div", "gshead");
-  const kick = mk("span", "gskick", "INITIAL CONFIGURATION");
+  const kick = mk("span", "gskick");
+  kick.append(markSvg(18), document.createTextNode("NORTHERN LIGHTS · FIRST RUN"));
   const dots = mk("div", "gsdots");
   const skipAll = btn("gsskip", "SKIP SETUP", "Close and keep what's set now (Esc)");
   head.append(kick, dots, skipAll);

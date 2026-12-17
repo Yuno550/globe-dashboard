@@ -2,7 +2,7 @@
 # Prints what each public camera catalog sends right now: status, size and the
 # shape of the first records. Used to check the parsers against the real feeds.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 mkdir -p /tmp/cams
 while IFS='|' read -r name url; do
   [ -z "$name" ] && continue
@@ -51,7 +51,7 @@ LIST
 
 # Pictures that came back as something else in the app's own check.
 echo "=====PIC nsw"
-curl -s -m 30 -A "globe-dashboard/0.3 (personal dashboard)" -H 'accept: image/jpeg, image/png, image/gif, image/webp' -D - -o pic.bin \
+curl -s -m 30 -A "northern-lights/0.3 (personal dashboard)" -H 'accept: image/jpeg, image/png, image/gif, image/webp' -D - -o pic.bin \
   "https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/5_ways_miranda.jpeg" | head -20
 head -c 400 pic.bin | strings | head -20
 echo "=====PIC nsw (browser accept)"

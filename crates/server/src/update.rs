@@ -25,7 +25,7 @@ use std::time::Duration;
 /// copies already installed keep finding their updates.
 pub const REPO: &str = "Yuno550/globe-dashboard";
 /// The start of every release file's name (see tools/release/README.md).
-pub const ASSET_PREFIX: &str = "globe-dashboard";
+pub const ASSET_PREFIX: &str = "northern-lights";
 /// The checksum file published with each release: "<sha256>  <file name>" lines.
 pub const SUMS_NAME: &str = "SHA256SUMS.txt";
 
@@ -652,7 +652,7 @@ async fn download(State(u): State<Arc<Updater>>, headers: HeaderMap) -> Response
         return refuse(StatusCode::NOT_IMPLEMENTED, "The installer is for Windows. Get the new version from the release page.");
     }
     if !u.local {
-        return refuse(StatusCode::FORBIDDEN, "Updates are installed on the computer the dashboard runs on.");
+        return refuse(StatusCode::FORBIDDEN, "Updates are installed on the computer Northern Lights runs on.");
     }
     {
         let Ok(mut d) = u.dl.lock() else { return refuse(StatusCode::INTERNAL_SERVER_ERROR, "busy") };
@@ -680,7 +680,7 @@ async fn install(State(u): State<Arc<Updater>>, headers: HeaderMap) -> Response 
         return refuse(StatusCode::FORBIDDEN, "missing header");
     }
     if !cfg!(windows) || !u.local {
-        return refuse(StatusCode::FORBIDDEN, "Updates are installed on the computer the dashboard runs on, on Windows.");
+        return refuse(StatusCode::FORBIDDEN, "Updates are installed on the computer Northern Lights runs on, on Windows.");
     }
     let ready = u.dl.lock().ok().and_then(|d| match &*d {
         Dl::Ready { path, sha, version } => Some((path.clone(), sha.clone(), version.clone())),
@@ -737,16 +737,16 @@ mod tests {
         let a = "a".repeat(64);
         let b = "B".repeat(64);
         let sums = format!(
-            "\u{feff}{a}  globe-dashboard-0.3.0-windows-x64-setup.exe\n{b} *globe-dashboard-full-0.3.0-windows-x64-setup.exe\r\nnot a line\nSHA256 (x.zip) = {a}\n"
+            "\u{feff}{a}  northern-lights-0.3.0-windows-x64-setup.exe\n{b} *northern-lights-full-0.3.0-windows-x64-setup.exe\r\nnot a line\nSHA256 (x.zip) = {a}\n"
         );
-        assert_eq!(sum_for(&sums, "globe-dashboard-0.3.0-windows-x64-setup.exe"), Some(a.clone()));
-        assert_eq!(sum_for(&sums, "globe-dashboard-full-0.3.0-windows-x64-setup.exe"), Some(b.to_ascii_lowercase()));
+        assert_eq!(sum_for(&sums, "northern-lights-0.3.0-windows-x64-setup.exe"), Some(a.clone()));
+        assert_eq!(sum_for(&sums, "northern-lights-full-0.3.0-windows-x64-setup.exe"), Some(b.to_ascii_lowercase()));
         assert_eq!(sum_for(&sums, "x.zip"), Some(a.clone()));
         assert_eq!(sum_for(&sums, "missing.exe"), None);
         assert_eq!(sum_for(&format!("{}  short.exe", "ab"), "short.exe"), None, "a short hash isn't a SHA-256");
         assert_eq!(sum_for(&format!("{}  bad.exe", "z".repeat(64)), "bad.exe"), None);
         assert_eq!(
-            sum_for(&format!("{a}  globe-dashboard-0.3.0-windows-x64-setup.exe.part"), "globe-dashboard-0.3.0-windows-x64-setup.exe"),
+            sum_for(&format!("{a}  northern-lights-0.3.0-windows-x64-setup.exe.part"), "northern-lights-0.3.0-windows-x64-setup.exe"),
             None
         );
     }
@@ -770,18 +770,18 @@ mod tests {
     fn sample(tag: &str) -> serde_json::Value {
         serde_json::json!({
             "tag_name": tag,
-            "name": "Globe Dashboard 0.3.0",
+            "name": "Northern Lights 0.3.0",
             "html_url": format!("https://github.com/{REPO}/releases/tag/{tag}"),
             "published_at": "2026-12-20T10:00:00Z",
             "body": "## What's new\r\n- <b>Updates</b> in the app\u{7}\n",
             "assets": [
-                {"name": "globe-dashboard-0.3.0-windows-x64-setup.exe", "size": 1234, "digest": "sha256:ABC",
-                 "browser_download_url": format!("https://github.com/{REPO}/releases/download/{tag}/globe-dashboard-0.3.0-windows-x64-setup.exe")},
-                {"name": "globe-dashboard-full-0.3.0-windows-x64-setup.exe", "size": 5678,
-                 "browser_download_url": format!("https://github.com/{REPO}/releases/download/{tag}/globe-dashboard-full-0.3.0-windows-x64-setup.exe")},
+                {"name": "northern-lights-0.3.0-windows-x64-setup.exe", "size": 1234, "digest": "sha256:ABC",
+                 "browser_download_url": format!("https://github.com/{REPO}/releases/download/{tag}/northern-lights-0.3.0-windows-x64-setup.exe")},
+                {"name": "northern-lights-full-0.3.0-windows-x64-setup.exe", "size": 5678,
+                 "browser_download_url": format!("https://github.com/{REPO}/releases/download/{tag}/northern-lights-full-0.3.0-windows-x64-setup.exe")},
                 {"name": "SHA256SUMS.txt", "size": 300,
                  "browser_download_url": format!("https://github.com/{REPO}/releases/download/{tag}/SHA256SUMS.txt")},
-                {"name": "globe-dashboard-0.3.0-windows-x64.zip", "size": 999,
+                {"name": "northern-lights-0.3.0-windows-x64.zip", "size": 999,
                  "browser_download_url": "http://example.com/plain-http.zip"}
             ]
         })
@@ -791,13 +791,13 @@ mod tests {
     fn release_answer() {
         let r = parse_release(&sample("v0.3.0"), "basic").unwrap();
         assert_eq!(r.version, "0.3.0");
-        assert_eq!(r.installer.as_ref().unwrap().name, "globe-dashboard-0.3.0-windows-x64-setup.exe");
+        assert_eq!(r.installer.as_ref().unwrap().name, "northern-lights-0.3.0-windows-x64-setup.exe");
         assert_eq!(r.installer.as_ref().unwrap().digest, "sha256:abc");
         assert_eq!(r.sums.as_ref().unwrap().name, SUMS_NAME);
         assert!(r.page.starts_with("https://github.com/"));
         assert_eq!(r.notes, "## What's new\n- <b>Updates</b> in the app", "plain text, control characters dropped, markup left as text");
         let f = parse_release(&sample("v0.3.0"), "full").unwrap();
-        assert_eq!(f.installer.unwrap().name, "globe-dashboard-full-0.3.0-windows-x64-setup.exe");
+        assert_eq!(f.installer.unwrap().name, "northern-lights-full-0.3.0-windows-x64-setup.exe");
         // A release without this build's installer: still a note, no download.
         let none = parse_release(&sample("v0.4.0"), "basic").unwrap();
         assert!(none.installer.is_none(), "the names carry the version, so 0.3.0 files don't count for 0.4.0");

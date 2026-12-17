@@ -10,7 +10,7 @@ use serde_json::Value;
 /// How the local model is told to act. Short: it has a small context.
 pub fn system(layers: &[String]) -> String {
     format!(
-        "You are the voice assistant of a world map dashboard. You can only change the map view. \
+        "You are Northern Lights, the voice assistant of a live world map. You can only change the map view. \
 To act, write each action on its own line as one JSON object, exactly like these:\n\
 {{\"act\":\"fly_to\",\"place\":\"Oslo\"}}\n\
 {{\"act\":\"set_layer\",\"layer\":\"ships\",\"on\":true}}\n\

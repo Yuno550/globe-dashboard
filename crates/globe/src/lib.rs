@@ -3236,6 +3236,9 @@ fn wire(app: &Rc<RefCell<App>>) {
         let mut s = a.borrow_mut();
         let (lat, lon, z) = (s.view.lat, s.view.lon, s.view.zoom);
         let (h, ti) = (s.view.hdg, s.view.tilt);
+        // A key that starts a camera flight (R, G, N, T) must keep it: only keys
+        // that move the view by hand stop a flight in progress.
+        let flight_before = s.fly.as_ref().map(|f| f.t0);
         let nudge = |s: &mut App, dx: f64, dy: f64| {
             let (dlat, dlon) = s.view.drag_to_move(dx, dy);
             let (la, lo, zz) = (s.view.lat + dlat, s.view.lon + dlon, s.view.zoom);
@@ -3293,7 +3296,12 @@ fn wire(app: &Rc<RefCell<App>>) {
             "-" | "_" => s.view.set(lat, lon, z / 1.3),
             _ => return,
         }
-        s.input();
+        if s.fly.as_ref().map(|f| f.t0).is_some_and(|t0| Some(t0) != flight_before) {
+            s.last_input = now();
+            s.hash_dirty = true;
+        } else {
+            s.input();
+        }
     });
 }
 

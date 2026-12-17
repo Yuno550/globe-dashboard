@@ -5,6 +5,8 @@
 // built, so every button keeps its data-key and the app's own click handling.
 // No HTML strings: every element is made with createElement and textContent.
 
+import { wordmark } from "./brand.js";
+
 const KEY = "globe.mix.v1";
 const NS = "http://www.w3.org/2000/svg";
 
@@ -85,7 +87,7 @@ export function mix() {
   // coordinates and the menu on the right.
   const head = mk("header", "mixhead");
   const brand = mk("div", "mixbrand");
-  brand.append(mk("span", "mixname", "Globe"));
+  brand.append(wordmark("mixname", false));
   const clock = tr.querySelector(".clock");
   if (clock) brand.append(clock);
   const tabs = mk("div", "mixtabs");

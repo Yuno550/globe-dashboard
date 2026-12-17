@@ -1,4 +1,4 @@
-//! Globe dashboard server: fetches free public feeds on a timer and serves the
+//! Northern Lights server: fetches free public feeds on a timer and serves the
 //! globe page on this computer. One program with the page built in: run it and
 //! it opens your browser. Everything it shows comes from the live feeds; with
 //! PLAY_FROM it replays a recording of them instead (see recording.rs).
@@ -198,7 +198,7 @@ async fn main() {
     let listener = match tokio::net::TcpListener::bind(&addr).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Couldn't open {addr}: {e}. Is the dashboard already running? Try --port 8790.");
+            eprintln!("Couldn't open {addr}: {e}. Is Northern Lights already running? Try --port 8790.");
             std::process::exit(1);
         }
     };
@@ -206,10 +206,10 @@ async fn main() {
     let url = format!("http://{shown}:{}/", cfg.port);
     match &app.play {
         Some(r) => println!(
-            "Globe dashboard is running at {url}  (playing a recording of the live feeds made {}; nothing is fetched)",
+            "Northern Lights is running at {url}  (playing a recording of the live feeds made {}; nothing is fetched)",
             recording::when(r.recorded_at)
         ),
-        None => println!("Globe dashboard is running at {url}"),
+        None => println!("Northern Lights is running at {url}"),
     }
     if !cfg.token.is_empty() {
         println!("Access token is on. Open {url}?token=<your DASH_TOKEN> once in each browser.");
@@ -417,8 +417,8 @@ async fn export(State(app): State<Arc<App>>) -> Response {
     };
     let Ok(body) = serde_json::to_vec(&f) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     let name = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now as i64)
-        .map(|d| d.format("globe-%Y%m%d-%H%M.globe").to_string())
-        .unwrap_or_else(|| "globe.globe".into());
+        .map(|d| d.format("northern-lights-%Y%m%d-%H%M.globe").to_string())
+        .unwrap_or_else(|| "northern-lights.globe".into());
     let mut res = Response::new(Body::from(body));
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -985,7 +985,7 @@ async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Respons
     }
     let mut res = (
         StatusCode::UNAUTHORIZED,
-        "This dashboard needs its access token. Open the address once with ?token=YOUR_TOKEN at the end (DASH_TOKEN in .env).",
+        "Northern Lights needs its access token here. Open the address once with ?token=YOUR_TOKEN at the end (DASH_TOKEN in .env).",
     )
         .into_response();
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
@@ -1007,7 +1007,7 @@ async fn local_only(State(app): State<Arc<App>>, req: Request, next: Next) -> Re
     }
     let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     if !reads && !local::write_ok(get("origin"), get("sec-fetch-site"), get("host")) {
-        return refuse("Other web sites can't change this dashboard. Use its own page.");
+        return refuse("Other web sites can't change Northern Lights. Use its own page.");
     }
     next.run(req).await
 }

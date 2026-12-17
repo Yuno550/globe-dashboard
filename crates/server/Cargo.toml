@@ -1,12 +1,12 @@
 [package]
 name = "globe-server"
-description = "Local web server for the globe dashboard: fetches the public feeds and serves the page."
+description = "Local web server for Northern Lights, the live globe: fetches the public feeds and serves the page."
 version.workspace = true
 edition.workspace = true
 publish = false
 
 [[bin]]
-name = "globe-dashboard"
+name = "northern-lights"
 path = "src/main.rs"
 
 [features]

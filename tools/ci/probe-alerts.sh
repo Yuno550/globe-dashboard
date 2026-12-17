@@ -4,7 +4,7 @@
 # Prints status, size and the start of each answer, checks each looks like the
 # data the parsers expect, and exits non-zero if any feed is down or changed shape.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 dir=$(mktemp -d)
 fail=0
 

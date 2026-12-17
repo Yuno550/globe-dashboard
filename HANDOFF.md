@@ -1,4 +1,4 @@
-# Hand-off: Globe Dashboard v2 (Rust)
+# Hand-off: Northern Lights (Rust; formerly Globe Dashboard v2)
 
 State on 2026-12-16. Everything is on the branch `claude/project-thread-m73amg`
 on draft pull request #1. The owner made the repo public on 2026-12-15. Nothing is
@@ -7,9 +7,9 @@ merged to main and there is no release.
 ## How to run it
 
 1. On the pull request, open the latest green CI run, then Artifacts.
-2. Download `globe-dashboard-windows-full` (everything) or `globe-dashboard-windows`
+2. Download `northern-lights-windows-full` (everything) or `northern-lights-windows`
    (no voice or Ask, smaller). Unzip it.
-3. Double-click `globe-dashboard.exe`. The browser opens http://127.0.0.1:8788.
+3. Double-click `northern-lights.exe`. The browser opens http://127.0.0.1:8788.
    Windows may warn because the program isn't signed: "More info", then "Run anyway".
 4. Optional: copy `.env.example` to `.env` next to the exe to set your home place and
    turn opt-in plugins on. `--no-browser` skips the tab. `RECORD_TO` and `PLAY_FROM`
@@ -58,7 +58,7 @@ models download inside the app only when you press their button.
   - Kokoro read-aloud voice (download on request in Voice and Ask). It uses eSpeak NG,
     which is GPL-3.0, so the full download is GPL-3.0 as a whole. Labeled in CREDITS.md
     and in the Credits panel. The browser's voices are the fallback.
-  - Whisper speech to text, run by a separate helper program (globe-whisper) next to the
+  - Whisper speech to text, run by a separate helper program (northern-lights-whisper) next to the
     main program, so whisper.cpp and llama.cpp never link into one binary.
   - ISS and Tiangong 3D models, drawn at their live CelesTrak orbit positions. Select the
     station and press STATION VIEW, or say "show me the ISS" or "Tiangong up close".
@@ -184,7 +184,7 @@ Every default layer, tile, model and voice is public domain, MIT, Apache-2.0, BS
 CC BY or ODbL, each with a link in `CREDITS.md` and in the app's Credits panel.
 God's Eye View is credited under MIT (Copyright (c) 2026 Bilawal Sidhu) as the
 inspiration and the source of the 3D fleet models. The product's own name is
-Globe Dashboard.
+Northern Lights (Globe Dashboard until the round-4 rename on 2026-12-17).
 
 ## The mixed look and its helpers (added 2026-12-16)
 
@@ -240,7 +240,9 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Models: the local Qwen3 1.7B (default, free) or the user's own key for Anthropic
   (`claude-haiku-5-5` default), OpenAI (`gpt-6-luna`, Responses API) or Gemini
   (`gemini-3.5-flash-lite`, generateContent). Code: crates/server/src/assistant/.
-- Keys: only in the OS credential store (`keyring` crate), service `globe-dashboard`.
+- Keys: only in the OS credential store (`keyring` crate), service `northern-lights`. A key
+  saved under the old service `globe-dashboard` is copied over the first time it is read and
+  then removed there (crates/server/src/assistant/keys.rs, `get_moving`).
   assistant.json in the data folder holds the provider, models and each key's last 4.
 - ChatGPT plan: OpenAI's "Sign in with ChatGPT" token sharing for locally hosted apps
   (PKCE, loopback `/auth/callback`, ID token checked against OpenAI's keys). The
@@ -280,8 +282,8 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Installers (round 2, release helper): both Windows jobs build a per-user Inno Setup
   installer, install it quietly, check the program (with its icon and version details),
   the Start-menu shortcut and the uninstall entry, start the installed program, then
-  uninstall it and check it's gone. Artifacts: `globe-dashboard-windows-installer` and
-  `globe-dashboard-windows-full-installer`. The smoke test checks the update routes
+  uninstall it and check it's gone. Artifacts: `northern-lights-windows-installer` and
+  `northern-lights-windows-full-installer`. The smoke test checks the update routes
   (off while playing a recording, nothing installs without the page asking).
 
 - Performance (round 3, `tools/perf/`): jobs `perf-linux` and `perf-windows` run the

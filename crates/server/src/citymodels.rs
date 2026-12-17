@@ -102,7 +102,7 @@ pub fn mesh_code(lat: f64, lon: f64) -> Option<String> {
 impl CityModels {
     pub fn new(data_dir: &std::path::Path, on: bool) -> CityModels {
         let client = reqwest::Client::builder()
-            .user_agent("globe-dashboard/0.3 (personal dashboard; open city models)")
+            .user_agent("northern-lights/0.3 (personal dashboard; open city models)")
             .https_only(true)
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))

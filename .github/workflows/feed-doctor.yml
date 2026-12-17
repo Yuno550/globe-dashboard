@@ -26,7 +26,7 @@ jobs:
         env:
           OPEN_BROWSER: "false"
         run: |
-          ./target/release/globe-dashboard --no-browser --port 8795 &
+          ./target/release/northern-lights --no-browser --port 8795 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8795/api/globe > /dev/null && break; sleep 1; done
           # Some feeds load only while someone is looking.
           for i in 1 2 3 4; do sleep 45; curl -sf http://127.0.0.1:8795/api/globe > /dev/null; done

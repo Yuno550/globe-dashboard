@@ -57,7 +57,7 @@ pub fn from_json(v: &serde_json::Value) -> Result<Home, String> {
 /// The file's text for a home.
 pub fn to_text(h: &Home) -> String {
     format!(
-        "# Saved by the dashboard's setup. Real environment variables win over this file,\n# and it wins over .env. Delete it (or use Setup, Forget) to go back to .env.\nHOME_NAME=\"{}\"\nHOME_LAT={:.5}\nHOME_LON={:.5}\nUNITS={}\n",
+        "# Saved by Northern Lights' setup. Real environment variables win over this file,\n# and it wins over .env. Delete it (or use Setup, Forget) to go back to .env.\nHOME_NAME=\"{}\"\nHOME_LAT={:.5}\nHOME_LON={:.5}\nUNITS={}\n",
         clean_name(&h.name),
         h.lat,
         h.lon,

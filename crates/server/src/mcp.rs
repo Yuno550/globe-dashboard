@@ -112,8 +112,8 @@ pub async fn handle(State(app): State<Arc<crate::App>>, headers: HeaderMap, body
         "initialize" => Ok(json!({
             "protocolVersion": VERSION,
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "globe-dashboard", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "Read-only view of the globe dashboard on this computer. Data comes from public feeds; check each item's source."
+            "serverInfo": {"name": "northern-lights", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": "Read-only view of Northern Lights, the live globe on this computer. Data comes from public feeds; check each item's source."
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),

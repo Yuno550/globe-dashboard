@@ -1,4 +1,4 @@
-; Windows installer for the globe dashboard, built with Inno Setup (free,
+; Windows installer for Northern Lights, built with Inno Setup (free,
 ; open source: https://jrsoftware.org/isinfo.php). It installs for the
 ; current user only (no administrator rights), into
 ; %LOCALAPPDATA%\Programs\<folder>, adds a Start-menu shortcut with the app
@@ -34,19 +34,21 @@
   #define Repo "Yuno550/globe-dashboard"
 #endif
 
-#define Prefix "globe-dashboard"
+#define Prefix "northern-lights"
 #define ExeName Prefix + ".exe"
 
 #if Flavor == "full"
-  #define AppName "Globe Dashboard (voice + ask)"
+  #define AppName "Northern Lights (voice + ask)"
   #define AppGuid "{{624EE673-4FAB-41CF-85AB-8614DC55A6B6}"
-  #define DirName "Globe Dashboard Full"
+  #define DirName "Northern Lights Full"
   #define OutBase Prefix + "-full-" + AppVersion + "-windows-x64-setup"
+  #define OldAppName "Globe Dashboard (voice + ask)"
 #else
-  #define AppName "Globe Dashboard"
+  #define AppName "Northern Lights"
   #define AppGuid "{{93B92A7B-08E6-4019-A5E8-F8BF43F58C33}"
-  #define DirName "Globe Dashboard"
+  #define DirName "Northern Lights"
   #define OutBase Prefix + "-" + AppVersion + "-windows-x64-setup"
+  #define OldAppName "Globe Dashboard"
 #endif
 
 [Setup]
@@ -54,13 +56,13 @@ AppId={#AppGuid}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Globe Dashboard contributors
+AppPublisher=Northern Lights contributors
 AppPublisherURL=https://github.com/{#Repo}
 AppSupportURL=https://github.com/{#Repo}/issues
 AppUpdatesURL=https://github.com/{#Repo}/releases
 VersionInfoVersion={#NumVersion}
 ; One product name for both builds (signing services check it).
-VersionInfoProductName=Globe Dashboard
+VersionInfoProductName=Northern Lights
 VersionInfoDescription={#AppName} setup
 ; Per user: no administrator rights, and nothing outside this user's folders.
 PrivilegesRequired=lowest
@@ -84,6 +86,16 @@ SetupLogging=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Add a shortcut on the desktop"; Flags: unchecked
+
+[InstallDelete]
+; Before the rename the app was called Globe Dashboard. The same AppId means an
+; update installs into the old folder (and keeps its data folder); these take
+; away the old program, helper, icon and shortcuts so only one copy is left.
+Type: files; Name: "{app}\globe-dashboard.exe"
+Type: files; Name: "{app}\globe-dashboard.ico"
+Type: files; Name: "{app}\globe-whisper.exe"
+Type: files; Name: "{autoprograms}\{#OldAppName}.lnk"
+Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

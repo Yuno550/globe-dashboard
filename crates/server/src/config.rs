@@ -235,7 +235,7 @@ impl Config {
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--demo" => eprintln!(
-                    "--demo was removed: the dashboard only shows real data. See PLAY_FROM in .env.example to replay a recording."
+                    "--demo was removed: Northern Lights only shows real data. See PLAY_FROM in .env.example to replay a recording."
                 ),
                 "--no-browser" => no_browser = true,
                 "--port" => match it.next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p > 0) {

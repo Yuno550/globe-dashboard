@@ -11,20 +11,27 @@
 | `probe-latest.sh` | Prints what the app's update check sees on GitHub now (CI, "Public camera catalogs" job) |
 
 CI (`.github/workflows/ci.yml`) builds and tests both installers on every push and
-keeps them as artifacts: `globe-dashboard-windows-installer` and
-`globe-dashboard-windows-full-installer`, next to the portable folders
-`globe-dashboard-windows` and `globe-dashboard-windows-full`.
+keeps them as artifacts: `northern-lights-windows-installer` and
+`northern-lights-windows-full-installer`, next to the portable folders
+`northern-lights-windows` and `northern-lights-windows-full`.
 
 Release file names (the app's update check looks for these exact names):
 
-- `globe-dashboard-<version>-windows-x64-setup.exe` and `globe-dashboard-<version>-windows-x64.zip`
-- `globe-dashboard-full-<version>-windows-x64-setup.exe` and `globe-dashboard-full-<version>-windows-x64.zip`
+- `northern-lights-<version>-windows-x64-setup.exe` and `northern-lights-<version>-windows-x64.zip`
+- `northern-lights-full-<version>-windows-x64-setup.exe` and `northern-lights-full-<version>-windows-x64.zip`
 - `SHA256SUMS.txt`: one `<sha256>  <file name>` line per file
 
-The installer puts the program in `%LOCALAPPDATA%\Programs\Globe Dashboard` (or
-`Globe Dashboard Full`), adds it to the Start menu, and lists it in Settings > Apps.
+The installer puts the program in `%LOCALAPPDATA%\Programs\Northern Lights` (or
+`Northern Lights Full`), adds it to the Start menu, and lists it in Settings > Apps.
 Uninstalling removes the program and its `data` folder (saved feeds, map tiles,
 downloaded models); a `.env` you made stays. The two builds install side by side.
+
+The app was called Globe Dashboard before December 2026. The installers keep the same
+AppId values, so a copy installed under the old name is updated in place: it stays in its
+old folder (with its `data` folder, `settings.env` and `.env`), and the installer removes
+the old `globe-dashboard.exe`, `globe-whisper.exe`, icon and Start-menu shortcut. Copies
+older than the rename look for `globe-dashboard-*` release files, so they won't see a
+release named `northern-lights-*`; there was no published release before the rename.
 
 ## Making a release (the owner)
 

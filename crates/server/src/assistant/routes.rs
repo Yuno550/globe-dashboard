@@ -121,7 +121,7 @@ async fn plan_start(State(app): State<Arc<App>>, headers: HeaderMap) -> Response
         return fail(StatusCode::FORBIDDEN, "missing header");
     }
     if !app.cfg.is_local() {
-        return fail(StatusCode::FORBIDDEN, "ChatGPT sign-in works only when the dashboard runs on this computer (HOST=127.0.0.1).");
+        return fail(StatusCode::FORBIDDEN, "ChatGPT sign-in works only when Northern Lights runs on this computer (HOST=127.0.0.1).");
     }
     match app.assistant.plan_start(app.cfg.port, util::now_ms()).await {
         Ok(url) => ok(json!({"url": url})),
@@ -164,7 +164,7 @@ async fn callback(State(app): State<Arc<App>>, uri: Uri) -> Response {
     };
     let html = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"4;url=/\">\
-<title>Globe dashboard</title></head><body><p>{}</p><p><a href=\"/\">Back to the dashboard</a></p></body></html>",
+<title>Northern Lights</title></head><body><p>{}</p><p><a href=\"/\">Back to Northern Lights</a></p></body></html>",
         escape(&msg)
     );
     let mut r = html.into_response();

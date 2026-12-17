@@ -89,9 +89,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/app
-          cp target/release/globe-dashboard.exe dist/app/
+          cp target/release/northern-lights.exe dist/app/
           if [ "${{ matrix.flavor }}" = full ]; then
-            cp target/release/globe-whisper.exe dist/app/
+            cp target/release/northern-lights-whisper.exe dist/app/
             cp target/release/*.dll target/release/build/*.dll dist/app/ 2>/dev/null || true
           fi
           cp .env.example README.md CREDITS.md dist/app/
@@ -190,7 +190,7 @@ jobs:
         flavor: [basic, full]
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      NAME: ${{ matrix.flavor == 'full' && 'globe-dashboard-full' || 'globe-dashboard' }}
+      NAME: ${{ matrix.flavor == 'full' && 'northern-lights-full' || 'northern-lights' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -330,8 +330,8 @@ jobs:
         run: |
           cd release
           ls -la
-          for f in "globe-dashboard-$VERSION-windows-x64-setup.exe" "globe-dashboard-full-$VERSION-windows-x64-setup.exe" \
-                   "globe-dashboard-$VERSION-windows-x64.zip" "globe-dashboard-full-$VERSION-windows-x64.zip"; do
+          for f in "northern-lights-$VERSION-windows-x64-setup.exe" "northern-lights-full-$VERSION-windows-x64-setup.exe" \
+                   "northern-lights-$VERSION-windows-x64.zip" "northern-lights-full-$VERSION-windows-x64.zip"; do
             test -f "$f" || { echo "::error::missing $f"; exit 1; }
           done
           sha256sum -- *.exe *.zip > SHA256SUMS.txt
@@ -352,12 +352,12 @@ jobs:
           cat > notes.md <<EOF
           Windows downloads for version $VERSION ($signed):
 
-          - globe-dashboard-$VERSION-windows-x64-setup.exe: installer (no administrator rights needed)
-          - globe-dashboard-full-$VERSION-windows-x64-setup.exe: installer with local voice and Ask
+          - northern-lights-$VERSION-windows-x64-setup.exe: installer (no administrator rights needed)
+          - northern-lights-full-$VERSION-windows-x64-setup.exe: installer with local voice and Ask
           - the .zip files: the same programs, portable (unzip and run)
           - SHA256SUMS.txt: SHA-256 checksums; the app checks the installer against it before running it
 
           EOF
           gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Globe Dashboard $VERSION" --notes-file notes.md
+            --title "Northern Lights $VERSION" --notes-file notes.md
           echo "Draft release $GITHUB_REF_NAME made. Open Releases on GitHub to read it and press Publish release."
