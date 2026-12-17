@@ -370,7 +370,8 @@ impl Painter<'_> {
             }
             c.set_fill_style_str(col);
             c.set_shadow_color(col);
-            c.set_shadow_blur(8.0);
+            // Hundreds of buoys: no glow keeps the frame cheap.
+            c.set_shadow_blur(if e.kind == "buoy" { 0.0 } else { 8.0 });
             c.begin_path();
             if e.kind == "weather" {
                 c.rect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
