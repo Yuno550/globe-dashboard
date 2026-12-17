@@ -66,6 +66,17 @@ pub fn mood_color(mood: &str) -> &'static str {
     }
 }
 
+/// Pin colours for kinds that read better in their own colour than their mood's.
+pub fn kind_color(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "aurora" => "#7dffb0",
+        "buoy" => "#8fd8ff",
+        "river" => "#4d8dff",
+        "volcano" => "#ff8a3d",
+        _ => return None,
+    })
+}
+
 /// A length of time in seconds as "45s", "12m", "3h" or "2d".
 pub fn span(secs: f64) -> String {
     let s = secs.max(0.0);
