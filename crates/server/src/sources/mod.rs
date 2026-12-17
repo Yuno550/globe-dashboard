@@ -6,6 +6,7 @@ pub mod adsb;
 pub mod air;
 pub mod ais;
 pub mod cameras;
+pub mod cameras2;
 pub mod eccc;
 pub mod epss;
 pub mod floods;
