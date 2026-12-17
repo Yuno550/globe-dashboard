@@ -7,7 +7,8 @@
 //! On by default: agencies whose camera data comes with a stated open license.
 //! Spain's DGT and Singapore's LTA joined later, both with stated open licenses,
 //! then Iowa DOT (CC BY 4.0), Illinois DOT (CC BY-SA 2.0), York Region and the
-//! City of Surrey (each its own open government licence).
+//! City of Surrey (each its own open government licence), and Newfoundland and
+//! Labrador (Open Government Licence – Newfoundland and Labrador).
 //! Opt-in: Caltrans, WSDOT and Austin (public, but no data license stated;
 //! CAMERAS_EXTRA=true) and NYC DOT (its feed needs a data-sharing agreement;
 //! NYC_DOT_CAMERAS=true only if you have one).
@@ -271,10 +272,10 @@ pub const FEEDS: &[Feed] = &[
         label: "Cameras, York Region, Ontario (York Region)",
         credit: "Contains public sector information made available under The Regional Municipality of York's Open Data Licence",
         license: "York Region Open Data Licence",
-        license_url: "https://www.york.ca/opendata",
+        license_url: "https://www.york.ca/york-region/statistics-and-data/open-data",
         list: "https://ww8.yorkmaps.ca/arcgis/rest/services/OpenData/Traffic/MapServer/0/query?where=1%3D1&outFields=FACILITYID,photo,cameralocation&outSR=4326&f=json",
         hosts: &["ww5.yorkmaps.ca"],
-        page: "https://www.york.ca/newsroom/traffic-cameras",
+        page: "https://www.york.ca/york-region/statistics-and-data/open-data",
         gate: Gate::Open,
     },
     Feed {
@@ -287,6 +288,18 @@ pub const FEEDS: &[Feed] = &[
         list: "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Traffic%20Cameras/FeatureServer/0/query?where=1%3D1&outFields=CAMERAID,LOCATION,IMAGE&outSR=4326&f=json",
         hosts: &["stcameleonprod.blob.core.windows.net"],
         page: "https://www.surrey.ca/services-payments/parking-streets-transportation/traffic-management-centre",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamNewfoundland,
+        key: "cam-nfld",
+        label: "Cameras, Newfoundland and Labrador highways (Transportation and Infrastructure)",
+        credit: "Contains information licensed under the Open Government Licence - Newfoundland and Labrador",
+        license: "Open Government Licence – Newfoundland and Labrador",
+        license_url: "https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence",
+        list: "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=location,url&outSR=4326&f=json",
+        hosts: &["www.gov.nl.ca"],
+        page: "https://www.gov.nl.ca/ti/roads/home/",
         gate: Gate::Open,
     },
 ];
@@ -310,6 +323,8 @@ pub fn allowed(feed: &Feed, url: &str) -> bool {
         && (feed.id != Id::CamTfl || url[8 + h.len()..].starts_with("/jamcams.tfl.gov.uk/"))
         // Surrey's pictures sit in its camera vendor's shared Azure storage: only Surrey's folder there.
         && (feed.id != Id::CamSurrey || url[8 + h.len()..].starts_with("/prodcameleon-blob/"))
+        // The province's main web host: only its highway camera folder there.
+        && (feed.id != Id::CamNewfoundland || url[8 + h.len()..].starts_with("/ti/highway-cams/"))
 }
 
 /// The host exactly as written (the shared helper drops "www.", which these lists keep).
@@ -713,6 +728,18 @@ pub fn parse_surrey(v: &Value) -> Vec<Camera> {
         .collect()
 }
 
+/// Pictures sit at "…/cameras/sites/<site>/current.jpg": the site's folder is the id.
+pub fn parse_newfoundland(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamNewfoundland);
+    esri(v)
+        .filter_map(|(a, lat, lon)| {
+            let img = s(a, "url");
+            let site = img.split("/sites/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("").to_string();
+            cam(fd, &site, &s(a, "location"), lat, lon, img)
+        })
+        .collect()
+}
+
 /// Every record of an Esri feature query, a page at a time (at most 10 pages).
 async fn esri_all(fx: &Fetcher, url: &str) -> Result<Value, String> {
     let mut all: Vec<Value> = Vec::new();
@@ -782,6 +809,7 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         Id::CamIllinois => parse_illinois(&esri_all(fx, url).await?),
         Id::CamYork => parse_york(&esri_all(fx, url).await?),
         Id::CamSurrey => parse_surrey(&esri_all(fx, url).await?),
+        Id::CamNewfoundland => parse_newfoundland(&esri_all(fx, url).await?),
         Id::CamCaltrans => {
             // One list per district; a district that fails doesn't darken the rest.
             let (mut all, mut errs) = (Vec::new(), Vec::new());
@@ -1030,6 +1058,20 @@ mod tests {
         assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-sry-enc_83A_140_cam1", "83A Ave & 140 St"));
         assert_eq!(feed_of("cam-sry-enc_83A_140_cam1").map(|f| f.key), Some("cam-sry"));
         assert_eq!(feed_of("cam-is-hellisheidi_1").map(|f| f.key), Some("cam-is"), "Iceland and Iowa stay apart");
+    }
+
+    #[test]
+    fn newfoundland() {
+        let v = json!({"features":[
+            {"attributes":{"objectid":10,"globalid":"2c9117a7-18c5-487e-8f4d-5c523f465810","location":"Heart's Content Barrens",
+             "url":"https://www.gov.nl.ca/ti/highway-cams/cameras/sites/heartscontent_amec/current.jpg","CamType":"CAM"},
+             "geometry":{"x":-53.29388300039257,"y":47.83224999995166}},
+            {"attributes":{"location":"Elsewhere on the site","url":"https://www.gov.nl.ca/other/sites/x/current.jpg"},"geometry":{"x":-53.0,"y":47.0}}]});
+        let c = parse_newfoundland(&v);
+        assert_eq!(c.len(), 1, "only the highway camera folder");
+        assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-nfld-heartscontent_amec", "Heart's Content Barrens"));
+        assert!((c[0].lat - 47.83225).abs() < 1e-6 && (c[0].lon + 53.293883).abs() < 1e-6);
+        assert_eq!(feed_of("cam-nfld-heartscontent_amec").map(|f| f.key), Some("cam-nfld"));
     }
 
     #[test]

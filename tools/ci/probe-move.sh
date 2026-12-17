@@ -9,27 +9,6 @@ DT="Digitraffic-User: globe-dashboard/0.3"
 fail=0
 mkdir -p /tmp/move
 
-show_json() {
-  python3 - "$1" <<'PY'
-import json, sys
-raw = open(sys.argv[1], 'rb').read()
-try:
-    v = json.loads(raw)
-except Exception:
-    print(raw[:2500].decode('utf-8', 'replace'))
-    sys.exit(0)
-def trim(x):
-    if isinstance(x, dict):
-        return {k: trim(w) for k, w in list(x.items())[:40]}
-    if isinstance(x, list):
-        return [trim(w) for w in x[:2]] + ([f"... {len(x)} items"] if len(x) > 2 else [])
-    if isinstance(x, str):
-        return x[:300]
-    return x
-print(json.dumps(trim(v), indent=1)[:5000])
-PY
-}
-
 get() { # name url [extra curl args...]
   local name=$1 url=$2; shift 2
   local out="/tmp/move/$name"
@@ -53,51 +32,35 @@ echo "##### Dutch buses and trains, OVapi (opt-in)"
 get nl "https://gtfs.ovapi.nl/nl/vehiclePositions.pb" -H "Accept-Encoding: gzip"
 
 echo "##### Ships off Norway, Kystverket open AIS (opt-in, raw TCP)"
-if timeout 20 bash -c 'exec 3<>/dev/tcp/153.44.253.27/5631 && head -c 600 <&3' 2>&1 | head -5; then :; else
-  echo "no answer from 153.44.253.27:5631 in 20 s"
-fi
+ais=$(timeout 20 bash -c 'exec 3<>/dev/tcp/153.44.253.27/5631 && head -c 600 <&3' 2>&1)
+if [ -n "$ais" ]; then echo "$ais" | head -5; else echo "no answer from 153.44.253.27:5631 in 20 s"; fi
 
 echo "##### Road cameras (default on): list, then one picture"
-cam() { # name list-url python-expression-giving-first-picture-url
-  local name=$1 url=$2 expr=$3
+cam() { # name list-url picture-prefix python-expression-giving-the-picture-url-of-record-a
+  local name=$1 url=$2 prefix=$3 expr=$4 pic ok=0
   if ! get "cam-$name" "$url"; then fail=1; return; fi
-  local pic
-  pic=$(python3 -c "import json;v=json.load(open('/tmp/move/cam-$name'));f=[x['attributes'] for x in v.get('features',[])];print(len(f),'cameras',file=__import__('sys').stderr);print(next((p for p in ($expr for a in f) if p and p.startswith('https://')),''))")
-  [ -n "$pic" ] || { echo "no https picture"; fail=1; return; }
-  echo "picture: $pic"
-  get "pic-$name" "$pic" || fail=1
-}
-cam iowa "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&outFields=COMMON_ID,Desc_,ImageURL&outSR=4326&f=json" "a.get('ImageURL')"
-cam illinois "https://services2.arcgis.com/aIrBD8yn1TDTEXoz/arcgis/rest/services/TrafficCamerasTM_Public/FeatureServer/0/query?where=1%3D1&outFields=CameraLocation,CameraDirection,SnapShot,TooOld&outSR=4326&f=json" "(None if a.get('TooOld') in (True,'true') else a.get('SnapShot'))"
-cam york "https://ww8.yorkmaps.ca/arcgis/rest/services/OpenData/Traffic/MapServer/0/query?where=1%3D1&outFields=FACILITYID,photo,cameralocation&outSR=4326&f=json" "a.get('photo')"
-cam surrey "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Traffic%20Cameras/FeatureServer/0/query?where=1%3D1&outFields=CAMERAID,LOCATION,IMAGE&outSR=4326&f=json" "a.get('IMAGE')"
-
-echo "##### Surrey: picture status for 12 cameras"
-python3 -c "import json;v=json.load(open('/tmp/move/cam-surrey'));[print(x['attributes'].get('IMAGE')) for x in v['features'][:40] if (x['attributes'].get('IMAGE') or '').startswith('https://')]" | head -12 | while read -r u; do
-  curl -sS -m 20 -A "$UA" -o /dev/null -w "%{http_code} %{size_download} $u\n" "$u"
-done
-echo "##### Candidate: Newfoundland and Labrador highway cameras"
-get nl-cams "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json"
-python3 -c "import json;v=json.load(open('/tmp/move/nl-cams'));[print(x['attributes'].get('CamType'),x['attributes'].get('url')) for x in v['features']]" | sort | uniq -c -w4
-python3 -c "import json;v=json.load(open('/tmp/move/nl-cams'));[print(x['attributes'].get('url')) for x in v['features'][:48:6]]" | while read -r u; do
-  curl -sS -m 20 -A "$UA" -o /dev/null -w "%{http_code} %{size_download} %{content_type} $u\n" "$u"
-done
-python3 -c "import json;v=json.load(open('/tmp/move/nl-cams'));print(json.dumps(v['features'][-1]))"
-for u in "https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence" https://www.york.ca/york-region/statistics-and-data/open-data https://www.gov.nl.ca/ti/roads/home/; do
-  curl -sS -L -m 30 -A "$UA" -o /tmp/move/page -w "PAGE %{http_code} %{url_effective}\n" "$u"
-  python3 - <<'PY2'
-import re, html
-t = open('/tmp/move/page', encoding='utf-8', errors='replace').read()
-t = re.sub(r'(?s)<(script|style)[^>]*>.*?</\1>', ' ', t)
-t = ' '.join(html.unescape(re.sub('<[^>]+>', ' ', t)).split())
-for m in re.finditer(r'(?i)licen[cs]e|camera|attribut|commercial', t):
-    print('  ...', t[max(0, m.start()-200):m.start()+300])
-    break
-i = t.lower().find('you are free')
-if i >= 0: print('  FREE:', t[i:i+1500])
-i = t.lower().find('camera')
-if i >= 0: print('  CAM:', t[max(0,i-300):i+400])
+  python3 - "/tmp/move/cam-$name" "$prefix" "$expr" > "/tmp/move/pics-$name" <<'PY2'
+import json, sys
+v = json.load(open(sys.argv[1]))
+recs = [x.get('attributes', {}) for x in v.get('features', [])]
+print(len(recs), 'cameras', file=sys.stderr)
+pics = [eval(sys.argv[3], {}, {'a': a}) for a in recs]
+for p in [p for p in pics if p and p.startswith(sys.argv[2])][:5]:
+    print(p)
 PY2
-done
+  [ -s "/tmp/move/pics-$name" ] || { echo "no picture on the agency's own host"; fail=1; return; }
+  while read -r pic; do
+    echo "picture: $pic"
+    get "pic-$name" "$pic" || continue
+    if [ "$(head -c 3 "/tmp/move/pic-$name" | od -An -tx1 | tr -d ' \n')" = "ffd8ff" ]; then ok=1; break; fi
+  done < "/tmp/move/pics-$name"
+  [ $ok = 1 ] || { echo "none of the first five pictures answered with a JPEG"; fail=1; }
+}
+cam iowa "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&outFields=COMMON_ID,Desc_,ImageURL&outSR=4326&f=json" "https://atmsqf.iowadot.gov/" "a.get('ImageURL')"
+cam illinois "https://services2.arcgis.com/aIrBD8yn1TDTEXoz/arcgis/rest/services/TrafficCamerasTM_Public/FeatureServer/0/query?where=1%3D1&outFields=CameraLocation,CameraDirection,SnapShot,TooOld&outSR=4326&f=json" "https://cctv.travelmidwest.com/" "(None if a.get('TooOld') in (True,'true') else a.get('SnapShot'))"
+cam york "https://ww8.yorkmaps.ca/arcgis/rest/services/OpenData/Traffic/MapServer/0/query?where=1%3D1&outFields=FACILITYID,photo,cameralocation&outSR=4326&f=json" "https://ww5.yorkmaps.ca/" "a.get('photo')"
+cam surrey "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Traffic%20Cameras/FeatureServer/0/query?where=1%3D1&outFields=CAMERAID,LOCATION,IMAGE&outSR=4326&f=json" "https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/" "a.get('IMAGE')"
+cam newfoundland "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=location,url&outSR=4326&f=json" "https://www.gov.nl.ca/ti/highway-cams/" "a.get('url')"
+
 echo "##### done (fail=$fail)"
 exit $fail
