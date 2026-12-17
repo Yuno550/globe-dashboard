@@ -1432,7 +1432,7 @@ impl App {
             self.note("THAT FILE ISN'T A .GLOBE FILE");
             return;
         }
-        if globe_core::replay::made_up(text) {
+        if made_up(text) {
             self.note("THAT FILE WAS SAVED IN THE OLD DEMO MODE AND HOLDS MADE-UP DATA, SO IT ISN'T OPENED");
             return;
         }
@@ -3059,9 +3059,24 @@ fn load3d_line((drawn, wanted, loading, failed): (usize, usize, usize, usize)) -
     format!("Loading 3D map · {drawn} of {wanted}")
 }
 
+/// True for a .globe file saved by the removed demo mode: its data was made up
+/// (marked `demo` or `sample` by older versions), so it is not opened as a replay.
+fn made_up(text: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return false };
+    let marked = |x: &serde_json::Value| x.get("sample").and_then(|s| s.as_bool()) == Some(true);
+    let list = |path: &str| v.pointer(path).and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(marked));
+    v.pointer("/data/demo").and_then(|d| d.as_bool()) == Some(true) || list("/data/events") || list("/data/side")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{live_words, load3d_line, plane_flags};
+    #[test]
+    fn old_demo_files_are_spotted() {
+        assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"demo":true,"events":[]}}"#));
+        assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"sample-q1","sample":true}]}}"#));
+        assert!(!made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"usgs-1"}]}}"#));
+    }
+    use super::{live_words, load3d_line, made_up, plane_flags};
     use globe_core::model::{GlobeData, Plane, SourceStatus};
 
     #[test]

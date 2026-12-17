@@ -50,15 +50,6 @@ pub struct GlobeFile {
     pub history: History,
 }
 
-/// True for a .globe file saved by the removed demo mode: its data was made up
-/// (marked `demo` or `sample` by older versions), so it is not opened as a replay.
-pub fn made_up(text: &str) -> bool {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return false };
-    let marked = |x: &serde_json::Value| x.get("sample").and_then(|s| s.as_bool()) == Some(true);
-    let list = |path: &str| v.pointer(path).and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(marked));
-    v.pointer("/data/demo").and_then(|d| d.as_bool()) == Some(true) || list("/data/events") || list("/data/side")
-}
-
 impl History {
     /// Adds what's new in this data and one tick, and forgets what's past a week.
     pub fn record(&mut self, d: &GlobeData, now: f64) {
@@ -108,13 +99,6 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn old_demo_files_are_spotted() {
-        assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"demo":true,"events":[]}}"#));
-        assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"sample-q1","sample":true}]}}"#));
-        assert!(!made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"usgs-1"}]}}"#));
-    }
 
     #[test]
     fn notes_new_items_once() {
