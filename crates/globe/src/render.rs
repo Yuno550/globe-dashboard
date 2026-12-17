@@ -379,14 +379,6 @@ impl Painter<'_> {
             }
             c.fill();
             c.set_shadow_blur(0.0);
-            if e.sample {
-                // A hollow ring marks sample pins even before you open them.
-                c.set_stroke_style_str("rgba(255,255,255,0.7)");
-                c.set_line_width(1.0);
-                c.begin_path();
-                c.arc(x, y, r + 2.5, 0.0, std::f64::consts::TAU).ok();
-                c.stroke();
-            }
             if selected == Some(e.id.as_str()) {
                 self.brackets(x, y, r + 9.0, CYAN);
             }

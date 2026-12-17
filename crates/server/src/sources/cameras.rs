@@ -5,7 +5,10 @@
 //! /cam/<id>, and the server fetches it only from that agency's own image host.
 //!
 //! On by default: agencies whose camera data comes with a stated open license.
-//! Spain's DGT and Singapore's LTA joined later, both with stated open licenses.
+//! Spain's DGT and Singapore's LTA joined later, both with stated open licenses,
+//! then Iowa DOT (CC BY 4.0), Illinois DOT (CC BY-SA 2.0), York Region and the
+//! City of Surrey (each its own open government licence), and Newfoundland and
+//! Labrador (Open Government Licence – Newfoundland and Labrador).
 //! Opt-in: Caltrans, WSDOT and Austin (public, but no data license stated;
 //! CAMERAS_EXTRA=true) and NYC DOT (its feed needs a data-sharing agreement;
 //! NYC_DOT_CAMERAS=true only if you have one).
@@ -239,6 +242,66 @@ pub const FEEDS: &[Feed] = &[
         page: "https://webcams.nyctmc.org/",
         gate: Gate::Nyc,
     },
+    Feed {
+        id: Id::CamIowa,
+        key: "cam-ia",
+        label: "Cameras, Iowa highways (Iowa DOT)",
+        credit: "Iowa Department of Transportation, CC BY 4.0",
+        license: "CC BY 4.0, Iowa Department of Transportation (with Iowa DOT's GIS data terms)",
+        license_url: "https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5",
+        list: "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query?where=1%3D1&outFields=COMMON_ID,Desc_,ImageURL&outSR=4326&f=json",
+        hosts: &["atmsqf.iowadot.gov"],
+        page: "https://511ia.org/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamIllinois,
+        key: "cam-il",
+        label: "Cameras, Illinois (IDOT, Travel Midwest)",
+        credit: "Illinois Department of Transportation, Travel Midwest (CC BY-SA 2.0)",
+        license: "CC BY-SA 2.0, Illinois Department of Transportation",
+        license_url: "https://www.arcgis.com/home/item.html?id=8a885da23dfb46caaa1827ad920fb5b1",
+        list: "https://services2.arcgis.com/aIrBD8yn1TDTEXoz/arcgis/rest/services/TrafficCamerasTM_Public/FeatureServer/0/query?where=1%3D1&outFields=CameraLocation,CameraDirection,SnapShot,TooOld&outSR=4326&f=json",
+        hosts: &["cctv.travelmidwest.com"],
+        page: "https://www.travelmidwest.com/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamYork,
+        key: "cam-yrk",
+        label: "Cameras, York Region, Ontario (York Region)",
+        credit: "Contains public sector information made available under The Regional Municipality of York's Open Data Licence",
+        license: "York Region Open Data Licence",
+        license_url: "https://www.york.ca/york-region/statistics-and-data/open-data",
+        list: "https://ww8.yorkmaps.ca/arcgis/rest/services/OpenData/Traffic/MapServer/0/query?where=1%3D1&outFields=FACILITYID,photo,cameralocation&outSR=4326&f=json",
+        hosts: &["ww5.yorkmaps.ca"],
+        page: "https://www.york.ca/york-region/statistics-and-data/open-data",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamSurrey,
+        key: "cam-sry",
+        label: "Cameras, Surrey, British Columbia (City of Surrey)",
+        credit: "Contains information licensed under the Open Government Licence – Surrey",
+        license: "Open Government Licence – Surrey",
+        license_url: "https://www.surrey.ca/services-payments/online-services/open-data",
+        list: "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Traffic%20Cameras/FeatureServer/0/query?where=1%3D1&outFields=CAMERAID,LOCATION,IMAGE&outSR=4326&f=json",
+        hosts: &["stcameleonprod.blob.core.windows.net"],
+        page: "https://www.surrey.ca/services-payments/parking-streets-transportation/traffic-management-centre",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamNewfoundland,
+        key: "cam-nfld",
+        label: "Cameras, Newfoundland and Labrador highways (Transportation and Infrastructure)",
+        credit: "Contains information licensed under the Open Government Licence - Newfoundland and Labrador",
+        license: "Open Government Licence – Newfoundland and Labrador",
+        license_url: "https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence",
+        list: "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=location,url&outSR=4326&f=json",
+        hosts: &["www.gov.nl.ca"],
+        page: "https://www.gov.nl.ca/ti/roads/home/",
+        gate: Gate::Open,
+    },
 ];
 
 pub fn feed(id: Id) -> Option<&'static Feed> {
@@ -255,9 +318,16 @@ pub fn allowed(feed: &Feed, url: &str) -> bool {
     let h = exact_host(url);
     url.starts_with("https://")
         && !url.contains('@')
+        // No "..", plain or escaped, so the folder checks below can't be stepped out of.
+        && !url.contains("..")
+        && !url.to_ascii_lowercase().contains("%2e")
         && feed.hosts.iter().any(|x| h.eq_ignore_ascii_case(x))
         // TfL's pictures sit in a shared Amazon address: only TfL's own folder there.
         && (feed.id != Id::CamTfl || url[8 + h.len()..].starts_with("/jamcams.tfl.gov.uk/"))
+        // Surrey's pictures sit in its camera vendor's shared Azure storage: only Surrey's folder there.
+        && (feed.id != Id::CamSurrey || url[8 + h.len()..].starts_with("/prodcameleon-blob/"))
+        // The province's main web host: only its highway camera folder there.
+        && (feed.id != Id::CamNewfoundland || url[8 + h.len()..].starts_with("/ti/highway-cams/"))
 }
 
 /// The host exactly as written (the shared helper drops "www.", which these lists keep).
@@ -600,6 +670,98 @@ pub fn parse_nyc(v: &Value) -> Vec<Camera> {
         .collect()
 }
 
+/// Esri feature query results (f=json, outSR=4326): each record's fields and its point.
+fn esri(v: &Value) -> impl Iterator<Item = (&Value, f64, f64)> {
+    features(v).iter().filter_map(|x| {
+        let a = x.get("attributes")?;
+        let g = x.get("geometry")?;
+        Some((a, f(g, "y")?, f(g, "x")?))
+    })
+}
+
+/// The file name of a picture address, without its extension ("…/crtv57hd.jpeg" → "crtv57hd").
+fn stem(url: &str) -> String {
+    let file = url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("");
+    file.rsplit_once('.').map(|(a, _)| a).unwrap_or(file).to_string()
+}
+
+pub fn parse_iowa(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamIowa);
+    esri(v)
+        .filter_map(|(a, lat, lon)| {
+            let img = s(a, "ImageURL");
+            let mut id = s(a, "COMMON_ID");
+            if id.is_empty() {
+                id = stem(&img);
+            }
+            cam(fd, &id, &s(a, "Desc_"), lat, lon, img)
+        })
+        .collect()
+}
+
+pub fn parse_illinois(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamIllinois);
+    esri(v)
+        .filter_map(|(a, lat, lon)| {
+            // A picture the agency marks as too old is left off.
+            if s(a, "TooOld").eq_ignore_ascii_case("true") {
+                return None;
+            }
+            let img = s(a, "SnapShot");
+            let dir = s(a, "CameraDirection");
+            let place = s(a, "CameraLocation");
+            let name = if dir.is_empty() { place } else { format!("{place}, looking {dir}") };
+            cam(fd, &stem(&img), &name, lat, lon, img)
+        })
+        .collect()
+}
+
+pub fn parse_york(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamYork);
+    esri(v).filter_map(|(a, lat, lon)| cam(fd, &s(a, "FACILITYID"), &s(a, "cameralocation"), lat, lon, s(a, "photo"))).collect()
+}
+
+pub fn parse_surrey(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamSurrey);
+    esri(v)
+        .filter_map(|(a, lat, lon)| {
+            let img = s(a, "IMAGE");
+            cam(fd, &stem(&img), &s(a, "LOCATION"), lat, lon, img)
+        })
+        .collect()
+}
+
+/// Pictures sit at "…/cameras/sites/<site>/current.jpg": the site's folder is the id.
+pub fn parse_newfoundland(v: &Value) -> Vec<Camera> {
+    let fd = feed_for(Id::CamNewfoundland);
+    esri(v)
+        .filter_map(|(a, lat, lon)| {
+            let img = s(a, "url");
+            let site = img.split("/sites/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("").to_string();
+            cam(fd, &site, &s(a, "location"), lat, lon, img)
+        })
+        .collect()
+}
+
+/// Every record of an Esri feature query, a page at a time (at most 10 pages).
+async fn esri_all(fx: &Fetcher, url: &str) -> Result<Value, String> {
+    let mut all: Vec<Value> = Vec::new();
+    for page in 0..10 {
+        let u = if page == 0 { url.to_string() } else { format!("{url}&resultOffset={}", all.len()) };
+        let v = loose_json(&text(fx, &u).await?, url)?;
+        if let Some(e) = v.get("error") {
+            return Err(format!("{} said: {}", host(url), s(e, "message")));
+        }
+        let got = features(&v).len();
+        all.extend(features(&v).iter().cloned());
+        let more = v.get("exceededTransferLimit").and_then(Value::as_bool) == Some(true);
+        if !more || got == 0 {
+            break;
+        }
+    }
+    Ok(serde_json::json!({ "features": all }))
+}
+
 fn done(cams: Vec<Camera>, url: &str) -> Result<Out, String> {
     if cams.is_empty() {
         return Err("the camera list had no cameras this app can show".into());
@@ -646,6 +808,11 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         Id::CamWsdot => parse_wsdot(&loose_json(&text(fx, url).await?, url)?),
         Id::CamAustin => parse_austin(&fx.json(url).await?),
         Id::CamNyc => parse_nyc(&fx.json(url).await?),
+        Id::CamIowa => parse_iowa(&esri_all(fx, url).await?),
+        Id::CamIllinois => parse_illinois(&esri_all(fx, url).await?),
+        Id::CamYork => parse_york(&esri_all(fx, url).await?),
+        Id::CamSurrey => parse_surrey(&esri_all(fx, url).await?),
+        Id::CamNewfoundland => parse_newfoundland(&esri_all(fx, url).await?),
         Id::CamCaltrans => {
             // One list per district; a district that fails doesn't darken the rest.
             let (mut all, mut errs) = (Vec::new(), Vec::new());
@@ -684,34 +851,6 @@ pub fn image_type(b: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Cameras for the demo and the preview: real places, clearly marked SAMPLE, no pictures.
-pub fn sample() -> Vec<Camera> {
-    [
-        ("cam-tfl", "Westminster Bridge", 51.5008, -0.1218),
-        ("cam-tfl", "Trafalgar Square", 51.5080, -0.1281),
-        ("cam-fi", "Helsinki ring road", 60.2201, 24.8720),
-        ("cam-bc", "Sea-to-Sky Highway", 49.6955, -123.1558),
-        ("cam-nsw", "Sydney Harbour Bridge", -33.8523, 151.2108),
-        ("cam-yyc", "Deerfoot Trail", 51.0560, -114.0290),
-        ("cam-yyz", "Gardiner Expressway", 43.6386, -79.3949),
-        ("cam-hk", "Cross Harbour Tunnel", 22.2950, 114.1800),
-        ("cam-is", "Hellisheiði", 64.0183, -21.3426),
-        ("cam-no", "E16 Flåm", 60.8611, 7.1050),
-        ("cam-es", "A-62 toward Burgos", 42.2624, -3.9403),
-        ("cam-sg", "Ayer Rajah Expressway", 1.2950, 103.7870),
-    ]
-    .iter()
-    .enumerate()
-    .map(|(i, (k, n, lat, lon))| Camera {
-        id: format!("{k}-sample-{i}"),
-        name: format!("{n} (sample)"),
-        lat: *lat,
-        lon: *lon,
-        img: String::new(),
-    })
-    .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -730,6 +869,10 @@ mod tests {
         assert!(!allowed(tfl, "https://evil.example/x.jpg"));
         assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com@evil.example/x.jpg"));
         assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/someone-else/x.jpg"), "only TfL's folder");
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/../someone-else/x.jpg"), "no stepping out");
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/%2E%2E/someone-else/x.jpg"));
+        let sry = feed(Id::CamSurrey).unwrap();
+        assert!(!allowed(sry, "https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/../other/x.jpg"));
         let bc = feed(Id::CamDriveBc).unwrap();
         assert!(allowed(bc, "https://www.drivebc.ca/images/160.jpg"), "www. is part of the host here");
         assert!(!allowed(bc, "https://drivebc.ca.evil.example/images/160.jpg"));
@@ -866,10 +1009,48 @@ mod tests {
     }
 
     #[test]
-    fn samples_name_their_feed() {
-        for c in sample() {
-            assert!(feed_of(&c.id).is_some() && c.id.contains("-sample-") && c.img.is_empty(), "{}", c.id);
-        }
+    fn iowa_illinois_york_surrey() {
+        let ia = json!({"features":[{"attributes":{"COMMON_ID":"CRTV57","Desc_":"CR - IA 100 @ MM 4.1 (Covington Rd)",
+            "ImageURL":"https://atmsqf.iowadot.gov/SNAPSHOTS/PUBLIC/Metro/crtv57hd.jpeg"},"geometry":{"x":-91.76693,"y":42.012635}}],"exceededTransferLimit":true});
+        let c = parse_iowa(&ia);
+        assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-ia-CRTV57", "CR - IA 100 @ MM 4.1 (Covington Rd)"));
+        assert!((c[0].lat - 42.012635).abs() < 1e-9 && (c[0].lon + 91.76693).abs() < 1e-9);
+        let il = json!({"features":[
+            {"attributes":{"CameraLocation":"I-294 at Golf Road","CameraDirection":"N","TooOld":"false",
+             "SnapShot":"https://cctv.travelmidwest.com/snapshots/IL-ISTHA_1_Cook_NB_I-294_4205560_-8786770_1_N.jpg"},"geometry":{"x":-87.86770450712838,"y":42.05560708327364}},
+            {"attributes":{"CameraLocation":"Old","CameraDirection":"S","TooOld":"true",
+             "SnapShot":"https://cctv.travelmidwest.com/snapshots/old_S.jpg"},"geometry":{"x":-87.8,"y":42.0}}]});
+        let c = parse_illinois(&il);
+        assert_eq!(c.len(), 1, "a picture marked too old is left off");
+        assert_eq!(c[0].id, "cam-il-IL-ISTHA_1_Cook_NB_I-294_4205560_-8786770_1_N");
+        assert_eq!(c[0].name, "I-294 at Golf Road, looking N");
+        let yrk = json!({"features":[{"attributes":{"FACILITYID":"21","photo":"https://ww5.yorkmaps.ca/webtrafficimages/loc21.jpg",
+            "cameralocation":"Highway 7 and Leslie Street"},"geometry":{"x":-79.38230940047303,"y":43.84438561894178}}]});
+        assert_eq!(parse_york(&yrk)[0].id, "cam-yrk-21");
+        let sry = json!({"features":[
+            {"attributes":{"CAMERAID":null,"LOCATION":null,"IMAGE":null},"geometry":{"x":-122.68234236655442,"y":49.1769859290026}},
+            {"attributes":{"CAMERAID":null,"LOCATION":"83A Ave & 140 St","IMAGE":"https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/TMCNVR02/enc_83A_140_cam1.jpg"},
+             "geometry":{"x":-122.83443996879859,"y":49.154528432473406}},
+            {"attributes":{"LOCATION":"Elsewhere","IMAGE":"https://stcameleonprod.blob.core.windows.net/someone-else/x.jpg"},"geometry":{"x":-122.8,"y":49.1}}]});
+        let c = parse_surrey(&sry);
+        assert_eq!(c.len(), 1, "no picture, or a picture outside Surrey's folder, is left off");
+        assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-sry-enc_83A_140_cam1", "83A Ave & 140 St"));
+        assert_eq!(feed_of("cam-sry-enc_83A_140_cam1").map(|f| f.key), Some("cam-sry"));
+        assert_eq!(feed_of("cam-is-hellisheidi_1").map(|f| f.key), Some("cam-is"), "Iceland and Iowa stay apart");
+    }
+
+    #[test]
+    fn newfoundland() {
+        let v = json!({"features":[
+            {"attributes":{"objectid":10,"globalid":"2c9117a7-18c5-487e-8f4d-5c523f465810","location":"Heart's Content Barrens",
+             "url":"https://www.gov.nl.ca/ti/highway-cams/cameras/sites/heartscontent_amec/current.jpg","CamType":"CAM"},
+             "geometry":{"x":-53.29388300039257,"y":47.83224999995166}},
+            {"attributes":{"location":"Elsewhere on the site","url":"https://www.gov.nl.ca/other/sites/x/current.jpg"},"geometry":{"x":-53.0,"y":47.0}}]});
+        let c = parse_newfoundland(&v);
+        assert_eq!(c.len(), 1, "only the highway camera folder");
+        assert_eq!((c[0].id.as_str(), c[0].name.as_str()), ("cam-nfld-heartscontent_amec", "Heart's Content Barrens"));
+        assert!((c[0].lat - 47.83225).abs() < 1e-6 && (c[0].lon + 53.293883).abs() < 1e-6);
+        assert_eq!(feed_of("cam-nfld-heartscontent_amec").map(|f| f.key), Some("cam-nfld"));
     }
 
     #[test]

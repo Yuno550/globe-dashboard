@@ -71,7 +71,8 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
         if !o.ships.is_empty() {
             data.ships.extend(o.ships.iter().cloned());
             data.ships_at = data.ships_at.max(slot.updated_at);
-            data.ships_source = "Fintraffic Digitraffic".into();
+            let name = if *id == Id::ShipsNorway { "Kystverket" } else { "Fintraffic Digitraffic" };
+            data.ships_source = if data.ships_source.is_empty() { name.into() } else { format!("{} + {name}", data.ships_source) };
         }
         if !o.strikes.is_empty() {
             data.strikes.extend(o.strikes.iter().copied());
@@ -87,6 +88,12 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
         if !slot.out.tags.is_empty() {
             tags.insert(*id, slot.out.tags);
         }
+    }
+    // A ship heard by both Finland and Norway shows once, at its newest place.
+    if data.ships_source.contains(" + ") {
+        let mut seen = HashSet::new();
+        data.ships.sort_by(|a, b| b.t.total_cmp(&a.t));
+        data.ships.retain(|s| seen.insert(s.id.clone()));
     }
     enrich_kev(&mut data, &tags);
     data.dossiers = crate::dossier::build(&events, &data, now);
@@ -132,8 +139,8 @@ fn enrich_kev(data: &mut GlobeData, tags: &BTreeMap<Id, BTreeMap<String, String>
     }
 }
 
-/// Counts, alerts and the sun, shared with the sample build.
-pub fn finish(data: &mut GlobeData, events: Vec<Event>, now: f64) {
+/// Counts, alerts and the sun.
+fn finish(data: &mut GlobeData, events: Vec<Event>, now: f64) {
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     for e in &events {
         if e.mood != "weather" {

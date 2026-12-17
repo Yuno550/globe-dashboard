@@ -57,9 +57,9 @@ fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
             let rows: Vec<Value> = ev
                 .iter()
                 .take(limit)
-                .map(|e| json!({"kind": e.kind, "title": e.title, "place": e.place, "lat": e.lat, "lon": e.lon, "time_ms": e.t, "source": e.source, "sample": e.sample}))
+                .map(|e| json!({"kind": e.kind, "title": e.title, "place": e.place, "lat": e.lat, "lon": e.lon, "time_ms": e.t, "source": e.source}))
                 .collect();
-            Ok(text(json!({"demo": d.demo, "events": rows})))
+            Ok(text(json!({"recorded_at": d.recorded_at, "events": rows})))
         }
         "count_near" => {
             let (lat, lon) = (num("lat").ok_or("lat is required")?, num("lon").ok_or("lon is required")?);
@@ -75,7 +75,7 @@ fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
                 "lightning" => d.strikes.iter().filter(|s| near(s[1], s[2])).count(),
                 _ => d.planes.iter().filter(|p| near(p.lat, p.lon)).count(),
             };
-            Ok(text(json!({"what": what, "km": km, "count": n, "demo": d.demo})))
+            Ok(text(json!({"what": what, "km": km, "count": n, "recorded_at": d.recorded_at})))
         }
         "source_status" => {
             let rows: Vec<Value> = d

@@ -52,10 +52,13 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("news", "Headlines", "bad"),
     ("quake", "Earthquakes", "bad"),
     ("hazard", "Fires & volcanoes", "bad"),
-    ("storm", "Hurricanes", "bad"),
+    ("storm", "Hurricanes & typhoons", "bad"),
+    ("tsunami", "Tsunami messages", "bad"),
     ("flood", "Flood maps", "bad"),
     ("weather", "Weather", "weather"),
     ("alert", "Home alerts", "weather"),
+    ("wxalert", "Weather alerts (Canada)", "weather"),
+    ("air", "Air quality", "weather"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
     ("squawk", "Plane emergencies", "bad"),
@@ -86,7 +89,6 @@ pub struct Inspect {
     pub fields: Vec<(String, String)>,
     pub note: String,
     pub prov: String,
-    pub sample: bool,
     pub raw: String,
     pub track: String,
     pub tracking: bool,
@@ -152,7 +154,7 @@ pub struct Ui {
 
 impl Ui {
     pub fn build(root: &HtmlElement) -> Ui {
-        // Top left: name, sensor mode, live or sample.
+        // Top left: name, sensor mode, live or recorded.
         let tl = el("div", "hud tl", "");
         let brand = el("div", "brand", "");
         add(&brand, &el("span", "logo", "◉"));
@@ -708,13 +710,10 @@ impl Ui {
 
     fn badge_line(&self, parent: &HtmlElement, e: &Event, now: f64) {
         let p = el("div", "prov", "");
-        if e.sample {
-            add(&p, &el("span", "badge", "SAMPLE"));
-        }
         if e.stale {
             add(&p, &el("span", "badge stale", "STALE"));
         }
-        add(&p, &el("span", "", &fmt::provenance(&e.source, e.fetched_at, false, now)));
+        add(&p, &el("span", "", &fmt::provenance(&e.source, e.fetched_at, now)));
         add(parent, &p);
     }
 
@@ -849,9 +848,6 @@ impl Ui {
             add(&self.card, &el("div", "cwhy", &i.note));
         }
         let p = el("div", "prov", "");
-        if i.sample {
-            add(&p, &el("span", "badge", "SAMPLE"));
-        }
         add(&p, &el("span", "", &i.prov));
         add(&self.card, &p);
         let acts = el("div", "cacts", "");
@@ -947,7 +943,7 @@ impl Ui {
             let r = el("button", &format!("crow {}", e.mood), "");
             r.set_attribute("data-id", &e.id).ok();
             add(&r, &el("div", "ttitle", &e.title));
-            add(&r, &el("div", "prov", &format!("{} · {}", e.place, fmt::provenance(&e.source, e.fetched_at, e.sample, now))));
+            add(&r, &el("div", "prov", &format!("{} · {}", e.place, fmt::provenance(&e.source, e.fetched_at, now))));
             add(&self.drawer, &r);
         }
     }
@@ -1115,6 +1111,10 @@ impl Ui {
             ("Fires, storms, volcanoes", "NASA EONET (public domain)", "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy"),
             ("Hurricanes", "NOAA NHC (US public domain)", "https://www.weather.gov/disclaimer"),
             ("Home weather alerts", "NOAA NWS (US public domain)", "https://www.weather.gov/disclaimer"),
+            ("Weather alerts, Canada", "Data Source: Environment and Climate Change Canada (ECCC Data Services End-use Licence)", "https://eccc-msc.github.io/open-data/licence/readme_en"),
+            ("Typhoons and cyclones", "Joint Typhoon Warning Center, US Navy and US Air Force (US government work, public domain)", "https://www.copyright.gov/title17/92chap1.html#105"),
+            ("Tsunami messages", "NOAA Pacific and National Tsunami Warning Centers, tsunami.gov (US public domain)", "https://www.weather.gov/disclaimer"),
+            ("Air quality", "Open-Meteo, from Copernicus Atmosphere Monitoring Service forecasts (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("World weather", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Satellites", "CelesTrak (orbit data; fetched once per update as its policy asks)", "https://celestrak.org/usage-policy.php"),
             ("Planes", "adsb.lol (ODbL 1.0)", "https://opendatacommons.org/licenses/odbl/1-0/"),
@@ -1126,6 +1126,9 @@ impl Ui {
             ("Security news, headlines", "Each publisher's own RSS feed; every item links to its article", ""),
             ("Clouds over time", "GOES-East, GOES-West, Himawari infrared through NASA GIBS (no restrictions)", "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy"),
             ("Ships (Baltic)", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/terms-of-service/"),
+            ("Ships off Norway (opt-in, off)", "Norwegian Coastal Administration (Kystverket) open AIS, NLOD 2.0", "https://data.norge.no/nlod/en/2.0"),
+            ("Trains in Finland", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/terms-of-service/"),
+            ("Dutch buses and trains (opt-in, off)", "OVapi GTFS-realtime by Stichting OpenGeo (\"free to use\", best effort)", "https://gtfs.ovapi.nl/README"),
             ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
@@ -1135,6 +1138,8 @@ impl Ui {
             ("Real 3D buildings in Japan", "出典：国土交通省 PLATEAU 3D city models (PDL1.0, compatible with CC BY 4.0). Converted into simple meshes by this app, not made or checked by MLIT; model copyright: each city", "https://www.mlit.go.jp/plateau/site-policy/"),
             ("Real 3D buildings in North Rhine-Westphalia", "3D-Gebäudemodelle LoD2: Bezirksregierung Köln, Geobasis NRW (dl-de/zero-2-0). Converted into simple meshes by this app", "https://www.govdata.de/dl-de/zero-2-0"),
             ("Real 3D buildings in the Netherlands", "3DBAG by 3DGI and TU Delft (CC BY 4.0), from BAG and AHN. Converted into simple meshes by this app", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Real 3D buildings in Berlin", "3D-Gebäudemodelle LoD2: Geoportal Berlin (dl-de/zero-2-0). Converted into simple meshes by this app", "https://www.govdata.de/dl-de/zero-2-0"),
+            ("Real 3D buildings in Bavaria", "3D-Gebäudemodelle (LoD2): Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (CC BY 4.0). Converted into simple meshes by this app, data changed", "https://creativecommons.org/licenses/by/4.0/"),
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
             ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
@@ -1316,7 +1321,7 @@ fn fill_side(target: &HtmlElement, items: &[&SideItem], max: usize, now: f64) {
         if s.stale {
             add(&prov, &el("span", "badge stale", "STALE"));
         }
-        add(&prov, &el("span", "", &fmt::provenance(&s.source, s.fetched_at, s.sample, now)));
+        add(&prov, &el("span", "", &fmt::provenance(&s.source, s.fetched_at, now)));
         let raw = el("button", "rawbtn", "RAW");
         raw.set_attribute("data-raw", &s.id).ok();
         add(&prov, &raw);

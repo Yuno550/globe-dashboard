@@ -1,14 +1,23 @@
-//! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW in
-//! Germany, 3DBAG in the Netherlands), served by our own server one 1 km grid
+//! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW,
+//! Berlin and Bavaria in Germany, 3DBAG in the Netherlands), served by our own server one 1 km grid
 //! square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
 
 use crate::cam3::Frame;
 use crate::mesh::BUILDING_STRIDE;
 
 /// Where open models outside Japan have buildings (south, west, north, east):
-/// North Rhine-Westphalia (Geobasis NRW) and the Netherlands (3DBAG). The server
-/// keeps the same list.
-const OPEN_AREAS: [[f64; 4]; 3] = [[50.32, 5.86, 52.54, 9.47], [50.75, 3.35, 51.5, 6.23], [51.5, 3.35, 53.56, 7.23]];
+/// North Rhine-Westphalia (Geobasis NRW), the Netherlands (3DBAG), Berlin and
+/// Bavaria (four boxes). The server keeps the same list (opencity.rs).
+const OPEN_AREAS: [[f64; 4]; 8] = [
+    [50.32, 5.86, 52.54, 9.47],
+    [50.75, 3.35, 51.5, 6.23],
+    [51.5, 3.35, 53.56, 7.23],
+    [52.33, 13.08, 52.68, 13.77],
+    [47.27, 9.53, 48.0, 13.1],
+    [48.0, 9.95, 49.0, 13.84],
+    [49.0, 8.97, 49.8, 13.0],
+    [49.8, 8.97, 50.57, 12.3],
+];
 
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
 /// (8 digits) in Japan, or an "E" square (E plus 10 digits, the same size) elsewhere.
@@ -107,7 +116,7 @@ pub struct Square {
     /// Which cities the models came from ("渋谷区 2025"); the full credit is in Credits.
     #[allow(dead_code)]
     pub cities: Vec<String>,
-    /// Who made the models: "PLATEAU", "NRW", "3DBAG" or several joined by "+".
+    /// Who made the models: "PLATEAU", "NRW", "3DBAG", "BERLIN", "BAYERN" or several joined by "+".
     pub source: String,
     grid: usize,
     bits: Vec<u8>,
@@ -267,8 +276,8 @@ mod tests {
         assert_eq!(mesh_code(35.6580, 139.7016).as_deref(), Some("53393586"));
         assert_eq!(mesh_code(34.7025, 135.4959).as_deref(), Some("52350349"));
         assert!(mesh_code(51.5, -0.12).is_none());
-        // Cologne and Amsterdam get "E" squares, which hold the spot.
-        for (la, lo) in [(50.9413, 6.9583), (52.3731, 4.8922)] {
+        // Cologne, Amsterdam, Berlin, Munich and Nuremberg get "E" squares, which hold the spot.
+        for (la, lo) in [(50.9413, 6.9583), (52.3731, 4.8922), (52.5163, 13.3777), (48.1374, 11.5755), (49.4521, 11.0767)] {
             let c = mesh_code(la, lo).unwrap();
             assert!(c.starts_with('E') && c.len() == 11, "{c}");
             let (s, w, dh, dw) = mesh_box(&c).unwrap();
@@ -282,7 +291,7 @@ mod tests {
         assert!(near.contains(&"53393596".to_string()), "the square to the north is within 600 m: {near:?}");
     }
 
-    fn sample() -> Vec<u8> {
+    fn fixture() -> Vec<u8> {
         let (s, w, dh, dw) = mesh_box("53393586").unwrap();
         let mut b = Vec::new();
         b.extend_from_slice(b"GCM1");
@@ -318,7 +327,7 @@ mod tests {
 
     #[test]
     fn squares_decode_cover_and_stand_on_the_ground() {
-        let b = sample();
+        let b = fixture();
         let sq = decode(&b).unwrap();
         assert_eq!(sq.cities, vec!["渋谷区 2025".to_string()]);
         assert!(sq.covers(sq.south + 0.0001, sq.west + 0.0001));

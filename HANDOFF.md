@@ -12,7 +12,8 @@ merged to main and there is no release.
 3. Double-click `globe-dashboard.exe`. The browser opens http://127.0.0.1:8788.
    Windows may warn because the program isn't signed: "More info", then "Run anyway".
 4. Optional: copy `.env.example` to `.env` next to the exe to set your home place and
-   turn opt-in plugins on. `--demo` shows sample data only; `--no-browser` skips the tab.
+   turn opt-in plugins on. `--no-browser` skips the tab. `RECORD_TO` and `PLAY_FROM`
+   record the live feeds to a file and play it back (see the README).
 
 Nothing else is installed: no Node, Python, LM Studio, Ollama or Pinokio. Voice and Ask
 models download inside the app only when you press their button.
@@ -46,6 +47,13 @@ models download inside the app only when you press their button.
 ## What was removed or left out, and why
 
 - LM Studio: removed from every plan, per the spec (zero installs).
+- Sample data and demo mode: removed on 2026-12-17. The made-up pins, planes, ships,
+  cameras and the plane emergency (SMP711), the `--demo` flag and `DEMO` setting, the
+  "(demo: sample data only)" line, the SAMPLE badges and rings, and the fallback that
+  showed sample pins when every feed failed are all gone. With no internet the globe
+  stays empty and says "No live data yet: check your connection"; Feed Health shows
+  each feed's error. Tests and the static preview use a recording of the live feeds
+  instead (`RECORD_TO`, `PLAY_FROM`), marked with the time it was made.
 - Nothing else from the earlier left-out list. On Dec 16 these four were added:
   - Kokoro read-aloud voice (download on request in Voice and Ask). It uses eSpeak NG,
     which is GPL-3.0, so the full download is GPL-3.0 as a whole. Labeled in CREDITS.md
@@ -73,8 +81,32 @@ models download inside the app only when you press their button.
     license couldn't be confirmed.
   - Taiwan, Estonia and Germany's Autobahn API: no license confirmed from an official page.
   - Catalonia: pictures only over plain http.
+- World alerts and air (Dec 17). Added: weather alerts across Canada (ECCC), typhoons and
+  cyclones from the Joint Typhoon Warning Center, tsunami messages from NOAA's PTWC and
+  NTWC, and air quality in about 40 world cities from Open-Meteo (CAMS). Left out:
+  - Europe's MeteoAlarm warnings: EUMETNET's general terms allow only private, research and
+    educational use unless EUMETNET agrees in writing, and forbid automated extraction.
+    No open license was found, so it isn't fetched, not even as an opt-in.
+  - GDACS: its terms name no license.
   - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
     Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
+- Moving things and more cameras (Dec 17). Added: every train in Finland from Fintraffic
+  Digitraffic (CC BY 4.0, on), and public road cameras from Iowa DOT (CC BY 4.0), Illinois
+  DOT through Travel Midwest (CC BY-SA 2.0), York Region (York Region Open Data Licence),
+  the City of Surrey (Open Government Licence – Surrey) and Newfoundland and Labrador (Open
+  Government Licence – Newfoundland and Labrador), all on. Ships off Norway (Kystverket)
+  and Dutch transit (OVapi) are opt-in; see below.
+- Real buildings for Berlin and Bavaria (Dec 17). Berlin: Geoportal Berlin LoD2, 1 km zipped
+  CityGML tiles in UTM 33 (dl-de/zero-2-0). Bavaria: Bayerische Vermessungsverwaltung LoD2,
+  2 km CityGML tiles in UTM 32 (CC BY 4.0, per the portal's own product list), fetched in pieces
+  from both official hosts because a central Munich tile is 120-160 MB. Downloaded tiles are
+  kept on disk (newest 4) so the squares that share a tile download it once. Left out:
+  - New York City: the only official 3D buildings (OTI's "3-D Building Model" on NYC Open
+    Data, 2014, marked historical) come as one citywide 916 MB zip, in State Plane feet, with
+    no per-area download. The TU Munich CityGML version is not an official source.
+  - Other US cities: none found with official open LoD2 in per-area CityGML or CityJSON.
+    Washington, DC publishes a 3D buildings scene layer (ArcGIS I3S) that could be a later
+    candidate; its format and terms weren't checked.
 
 ## Opt-in plugins (off by default)
 
@@ -85,9 +117,14 @@ licenses the spec allows (non-commercial, account-based or no license stated).
 - `NYC_SUBWAY`: MTA subway trains (MTA developer terms).
 - `BOSTON_BUSES`: MBTA buses (MassDOT developer license).
 - `RADIO`: Radio Browser stations (no data license stated).
+- `SHIPS_NORWAY`: ships off Norway from Kystverket's open AIS stream (NLOD 2.0). Its
+  license is open, but the stream is a raw TCP connection that did not answer from
+  GitHub's servers, so it stays off until it can be checked.
+- `NL_TRANSIT`: Dutch buses, trams and trains from OVapi ("free to use", but no standard
+  license named).
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
-Open-Meteo weather and wind (CC BY 4.0, free API is non-commercial) and publisher RSS
+Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS
 headlines stay on and are labeled, as the spec says.
 
 ## Licenses
@@ -109,7 +146,8 @@ Globe Dashboard.
 - Plane emergencies: a plane squawking 7700, 7600 or 7500, or sending an ADS-B emergency
   status (low fuel, radio failure and so on), gets its own pin and alert, in its own layer
   ("Plane emergencies"). The plane's card shows its squawk code and what it means, and a
-  MILITARY line when the open aircraft database flags it. Sample data has one (SMP711).
+  MILITARY line when the open aircraft database flags it. Unit tests cover the squawk
+  parser (crates/server adsb) and the card rows (crates/globe `plane_flags`).
 - `X` measures: click two places for the distance (km and miles) and starting heading,
   drawn as the shortest path on the globe.
 - `G` follows a random plane in the air.
@@ -121,15 +159,19 @@ Globe Dashboard.
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
-  inside, sample-data smoke test, token lock, MCP origin check, live feeds check,
+  inside, a recording of the live feeds made in the job (RECORD_TO), a smoke test that
+  plays it back (PLAY_FROM), a no-internet test (the globe stays empty and every feed
+  shows its error), token lock, MCP origin check, live feeds check,
   headless Chrome screenshots of the globe and the 3D close-up.
 - Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 37 features one by
-  one on sample data and fails the build if any miss. It covers the layers list, fly to a
+  one on that recording of real data and fails the build if any miss. Checks that need a
+  plane, a pin or an emergency use one from the recording and say so when it has none. It
+  covers the "Recorded <time>" chip, the layers list, fly to a
   place, place search, recent searches, Ask, the menu, every keyboard helper, zoom keys and
   rail, sensor looks, the Info panel, all five drawers, Feed Health, Credits, Bigger text,
   City 3D, Replay, an Inspect card from a link, export, the Classic switch and back, phone
   width, and no script errors.
-- Windows: builds and starts with sample data.
+- Windows: builds, runs live, records the feeds and plays the recording back.
 - Full build on Linux: says "Fly to Tokyo" into each speech model twice, once with a
   robot voice (espeak) and once with the app's own Kokoro voice. Parakeet and Whisper
   heard "Fly to Tokyo" both times. Moonshine heard the Kokoro clip right ("Fly to

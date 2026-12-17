@@ -74,7 +74,6 @@ struct CamFeed {
 #[derive(Default, serde::Deserialize)]
 #[serde(default)]
 struct CamList {
-    sample: bool,
     feeds: HashMap<String, CamFeed>,
     cams: Vec<Cam>,
 }
@@ -207,6 +206,8 @@ struct App {
     cam_pic_at: f64,
 }
 
+/// The page's clock. While the program plays a recording (PLAY_FROM), boot.js
+/// starts it at the moment the recording was made.
 fn now() -> f64 {
     js_sys::Date::now()
 }
@@ -318,21 +319,60 @@ fn short(s: &str, n: usize) -> String {
     }
 }
 
-/// The raw-payload id for a plane: live ones are stored as "plane-HEX".
+/// A plane card's extra rows: where it is registered, its squawk code and what
+/// an emergency code means, and the military flag.
+fn plane_flags(pl: &Plane) -> Vec<(String, String)> {
+    let mut f = Vec::new();
+    if !pl.country.is_empty() {
+        f.push(("REGISTERED".to_string(), pl.country.to_uppercase()));
+    }
+    if !pl.sqk.is_empty() {
+        f.push(("SQUAWK".to_string(), pl.sqk.clone()));
+        if let Some(m) = globe_core::model::squawk_meaning(&pl.sqk) {
+            f.push(("ALERT".to_string(), m.to_uppercase()));
+        }
+    }
+    if pl.mil {
+        f.push(("FLAGGED".to_string(), "MILITARY".to_string()));
+    }
+    f
+}
+
+/// What the live chip says, and whether it is a warning: live, a recording and
+/// when it was made, the last saved copies, or no live data at all. The map
+/// layers (Earth pictures, clouds, 3D tiles) don't count as live data.
+fn live_words(d: &GlobeData) -> (String, bool) {
+    if d.recorded_at > 0.0 {
+        return (format!("RECORDED {} · NOT LIVE", fmt::utc_stamp(d.recorded_at)), true);
+    }
+    let feeds: Vec<&str> = d
+        .sources
+        .iter()
+        .filter(|(k, s)| !matches!(k.as_str(), "imagery" | "clouds" | "city3d") && s.group != "Map" && s.status != "off")
+        .map(|(_, s)| s.status.as_str())
+        .collect();
+    if feeds.contains(&"ok") {
+        ("LIVE".into(), false)
+    } else if feeds.contains(&"stale") {
+        ("OFFLINE · LAST SAVED DATA: CHECK YOUR CONNECTION".into(), true)
+    } else if feeds.contains(&"error") {
+        ("NO LIVE DATA YET: CHECK YOUR CONNECTION".into(), true)
+    } else {
+        ("LOADING LIVE FEEDS".into(), false)
+    }
+}
+
 fn ship_name(s: &Ship) -> String {
     if s.name.trim().is_empty() {
-        format!("MMSI {}", s.id.trim_start_matches("sample-"))
+        format!("MMSI {}", s.id)
     } else {
         s.name.trim().to_string()
     }
 }
 
+/// The raw-payload id for a plane: they are stored as "plane-HEX".
 fn plane_raw_id(id: &str) -> String {
-    if id.starts_with("sample-") {
-        id.to_string()
-    } else {
-        format!("plane-{id}")
-    }
+    format!("plane-{id}")
 }
 
 impl App {
@@ -692,23 +732,11 @@ impl App {
             ("ALTITUDE".to_string(), format!("{} · {}", flight_level(pl.alt_m, miles), fmt::height(pl.alt_m, !miles))),
             ("SPEED".to_string(), fmt::knots(pl.speed_ms)),
             ("HEADING".to_string(), format!("{:03.0}°", pl.hdg.rem_euclid(360.0))),
-            ("HEX".to_string(), pl.id.trim_start_matches("sample-").to_uppercase()),
+            ("HEX".to_string(), pl.id.to_uppercase()),
             ("FROM HOME".to_string(), fmt::dist(distance_km(home.0, home.1, lat, lon), miles)),
             ("POSITION".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
         ];
-        if !pl.country.is_empty() {
-            fields.push(("REGISTERED".to_string(), pl.country.to_uppercase()));
-        }
-        if !pl.sqk.is_empty() {
-            fields.push(("SQUAWK".to_string(), pl.sqk.clone()));
-            if let Some(m) = globe_core::model::squawk_meaning(&pl.sqk) {
-                fields.push(("ALERT".to_string(), m.to_uppercase()));
-            }
-        }
-        if pl.mil {
-            fields.push(("FLAGGED".to_string(), "MILITARY".to_string()));
-        }
-        let sample = pl.id.starts_with("sample-");
+        fields.extend(plane_flags(pl));
         ui::Inspect {
             kind: "PLANE · ADS-B".into(),
             mood: "plane".into(),
@@ -716,8 +744,7 @@ impl App {
             sub: format!("Last report {}", fmt::ago(t, at)),
             fields,
             note: "Between reports the page moves it along its heading at its last speed, so it can drift a little.".into(),
-            prov: fmt::provenance(&src, at, false, t),
-            sample,
+            prov: fmt::provenance(&src, at, t),
             raw: plane_raw_id(&pl.id),
             track: Target::Plane(pl.id.clone()).key(),
             tracking: self.target == Some(Target::Plane(pl.id.clone())),
@@ -755,7 +782,7 @@ impl App {
             ("TYPE".to_string(), sh.kind.to_uppercase()),
             ("SPEED".to_string(), format!("{:.1} KT", sh.sog)),
             ("COURSE".to_string(), format!("{:03.0}°", sh.cog.rem_euclid(360.0))),
-            ("MMSI".to_string(), sh.id.trim_start_matches("sample-").to_string()),
+            ("MMSI".to_string(), sh.id.clone()),
             ("FROM HOME".to_string(), fmt::dist(distance_km(home.0, home.1, lat, lon), miles)),
             ("POSITION".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
         ];
@@ -769,8 +796,7 @@ impl App {
             sub: format!("Last report {}", fmt::ago(t, sh.t)),
             fields,
             note: "Between reports the page moves it along its course at its last speed, for up to 20 minutes.".into(),
-            prov: fmt::provenance(&sh.source, sh.t, false, t),
-            sample: sh.id.starts_with("sample-"),
+            prov: fmt::provenance(&sh.source, sh.t, t),
             raw: String::new(),
             track: Target::Ship(sh.id.clone()).key(),
             tracking: self.target == Some(Target::Ship(sh.id.clone())),
@@ -804,7 +830,7 @@ impl App {
                 ],
                 note: "Listed in the Radio Browser directory. The globe only links to the station's own page; it never plays streams."
                     .into(),
-                prov: fmt::provenance("Radio Browser", d.generated_at, false, t),
+                prov: fmt::provenance("Radio Browser", d.generated_at, t),
                 lat: r.lat,
                 lon: r.lon,
                 links: {
@@ -827,13 +853,12 @@ impl App {
                 title: if p.name.is_empty() { p.kind.clone() } else { p.name.clone() },
                 fields: vec![("POSITION".to_string(), globe_core::geo::format_lat_lon(p.lat, p.lon))],
                 prov: "© OpenStreetMap contributors (ODbL)".into(),
-                sample: p.id.starts_with("sample-"),
                 lat: p.lat,
                 lon: p.lon,
                 ..Default::default()
             }),
             "vehicle" => d.vehicles.iter().find(|v| v.id == id).map(|v| ui::Inspect {
-                kind: if v.system.to_lowercase().contains("subway") { "NYC SUBWAY · MTA".into() } else { "BOSTON BUS · MBTA".into() },
+                kind: vehicle_source(&v.system).0.into(),
                 mood: "plane".into(),
                 title: if v.label.is_empty() { format!("Route {}", v.route) } else { v.label.clone() },
                 sub: v.status.clone(),
@@ -841,13 +866,7 @@ impl App {
                     ("ROUTE".to_string(), v.route.to_uppercase()),
                     ("POSITION".to_string(), globe_core::geo::format_lat_lon(v.lat, v.lon)),
                 ],
-                prov: fmt::provenance(
-                    if v.system.to_lowercase().contains("subway") { "MTA" } else { "MBTA" },
-                    v.t,
-                    v.id.starts_with("sample-"),
-                    t,
-                ),
-                sample: v.id.starts_with("sample-"),
+                prov: fmt::provenance(vehicle_source(&v.system).1, v.t, t),
                 lat: v.lat,
                 lon: v.lon,
                 ..Default::default()
@@ -871,7 +890,6 @@ impl App {
         };
         let key = id.split('-').take(2).collect::<Vec<_>>().join("-");
         let feed = self.cams.feeds.get(&key).cloned().unwrap_or_default();
-        let sample = self.cams.sample || id.contains("-sample-");
         let who =
             feed.label.split('(').nth(1).map(|x| x.trim_end_matches(')').replace(", opt-in", "")).unwrap_or_else(|| feed.label.clone());
         let mut links = vec![];
@@ -889,17 +907,12 @@ impl App {
                 ("POSITION".to_string(), globe_core::geo::format_lat_lon(c.2, c.3)),
                 ("LICENSE".to_string(), short(&feed.license, 60)),
             ],
-            note: if sample {
-                "A sample camera place. With live data, the latest still from the agency's own camera shows here.".into()
-            } else {
-                format!("{}. A public camera that a road agency publishes; the picture is a still, not video.", feed.credit)
-            },
-            prov: if sample { "SAMPLE · NOT A LIVE CAMERA".into() } else { format!("{who} · OPEN DATA") },
-            sample,
+            note: format!("{}. A public camera that a road agency publishes; the picture is a still, not video.", feed.credit),
+            prov: format!("{who} · OPEN DATA"),
             lat: c.2,
             lon: c.3,
             links,
-            image: if sample { String::new() } else { format!("/cam/{id}") },
+            image: format!("/cam/{id}"),
             ..Default::default()
         };
         self.selected = None;
@@ -954,8 +967,7 @@ impl App {
             sub: "Position worked out on this computer from the orbit data (SGP4).".into(),
             fields,
             note: String::new(),
-            prov: fmt::provenance(&s.source, s.fetched_at, false, t),
-            sample: false,
+            prov: fmt::provenance(&s.source, s.fetched_at, t),
             raw: format!("sat-{}", s.id),
             track: Target::Sat(s.id).key(),
             tracking: self.target == Some(Target::Sat(s.id)),
@@ -1023,7 +1035,7 @@ impl App {
                     id: e.id.clone(),
                     mood: e.mood.clone(),
                     title: e.title.clone(),
-                    sub: format!("{} · {}", e.kind.to_uppercase(), fmt::provenance(&e.source, e.fetched_at, e.sample, t)),
+                    sub: format!("{} · {}", e.kind.to_uppercase(), fmt::provenance(&e.source, e.fetched_at, t)),
                     km,
                 });
             }
@@ -1313,7 +1325,7 @@ impl App {
         let i = self.cloud_at.and_then(|k| d.clouds.iter().position(|t| *t as i64 == k)).unwrap_or(n - 1);
         u.time_range.set_value(&i.to_string());
         let t = d.clouds[i];
-        let tag = if d.demo { "SAMPLE · " } else { "" };
+        let tag = if d.recorded_at > 0.0 { "RECORDED · " } else { "" };
         u.time_label.set_text_content(Some(&format!(
             "{tag}CLOUDS {} UTC · {} · NASA GIBS",
             fmt::utc_clock(t).get(..5).unwrap_or(""),
@@ -1420,6 +1432,10 @@ impl App {
             self.note("THAT FILE ISN'T A .GLOBE FILE");
             return;
         }
+        if made_up(text) {
+            self.note("THAT FILE WAS SAVED IN THE OLD DEMO MODE AND HOLDS MADE-UP DATA, SO IT ISN'T OPENED");
+            return;
+        }
         self.file_mode = true;
         self.cloud_follow_latest = false;
         self.cloud_at = None;
@@ -1428,7 +1444,7 @@ impl App {
         self.away_since = f.history.span().map(|s| s.0).unwrap_or(0.0);
         self.apply(f.data);
         self.ui.live_chip.set_text_content(Some(&format!("REPLAY FILE · SAVED {} UTC · NOT LIVE", fmt::utc_clock(f.exported_at))));
-        ui::set_class(&self.ui.live_chip, "sample", true);
+        ui::set_class(&self.ui.live_chip, "warn", true);
         self.ui.show_away(&self.away, self.away_since, f.exported_at, true);
         self.start_replay();
     }
@@ -1458,8 +1474,9 @@ impl App {
         }
         self.ui.set_sources(&d.sources, t);
         self.ui.set_side(&d.side, t);
-        self.ui.live_chip.set_text_content(Some(if d.demo { "SAMPLE DATA" } else { "LIVE" }));
-        ui::set_class(&self.ui.live_chip, "sample", d.demo);
+        let (chip, warn) = live_words(&d);
+        self.ui.live_chip.set_text_content(Some(&chip));
+        ui::set_class(&self.ui.live_chip, "warn", warn);
         self.draw_spark(&d.events, t);
         // Earth pictures, once each.
         for name in &d.textures {
@@ -2084,7 +2101,7 @@ impl App {
         }
         let (mut pins, mut sats, mut planes, mut srcs_ok, mut srcs) = (0, 0, 0, 0, 0);
         let mut updated = String::from("--:--:--");
-        let mut demo = false;
+        let mut mode = "LIVE FEEDS".to_string();
         if let Some(d) = &self.data {
             pins = d.events.len();
             sats = d.sats.len();
@@ -2097,7 +2114,7 @@ impl App {
             srcs = d.sources.values().filter(|s| s.status != "off").count();
             srcs_ok = d.sources.values().filter(|s| s.status == "ok").count();
             updated = fmt::utc_clock(self.got_at);
-            demo = d.demo;
+            mode = live_words(d).0;
         }
         u.status.set_text_content(Some(&format!(
             "NODES {} │ SOURCES {}/{} │ FRAME {:.0} MS │ LATENCY {:.0} MS │ UPDATED {} UTC │ {}",
@@ -2107,7 +2124,7 @@ impl App {
             self.frame_ms,
             self.latency,
             updated,
-            if demo { "SAMPLE DATA · NOT LIVE" } else { "LIVE FEEDS" }
+            mode
         )));
     }
 
@@ -2270,12 +2287,12 @@ async fn fetch_globe(app: &Rc<RefCell<App>>) {
         Ok((401, _)) => {
             let a = app.borrow();
             a.ui.live_chip.set_text_content(Some("LOCKED · OPEN THE ADDRESS WITH ?token=YOUR_TOKEN"));
-            ui::set_class(&a.ui.live_chip, "sample", true);
+            ui::set_class(&a.ui.live_chip, "warn", true);
         }
         _ => {
             let a = app.borrow();
             a.ui.live_chip.set_text_content(Some("SERVER UNREACHABLE"));
-            ui::set_class(&a.ui.live_chip, "sample", true);
+            ui::set_class(&a.ui.live_chip, "warn", true);
         }
     }
 }
@@ -3042,9 +3059,58 @@ fn load3d_line((drawn, wanted, loading, failed): (usize, usize, usize, usize)) -
     format!("Loading 3D map · {drawn} of {wanted}")
 }
 
+/// True for a .globe file saved by the removed demo mode: its data was made up
+/// (marked `demo` or `sample` by older versions), so it is not opened as a replay.
+fn made_up(text: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return false };
+    let marked = |x: &serde_json::Value| x.get("sample").and_then(|s| s.as_bool()) == Some(true);
+    let list = |path: &str| v.pointer(path).and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(marked));
+    v.pointer("/data/demo").and_then(|d| d.as_bool()) == Some(true) || list("/data/events") || list("/data/side")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::load3d_line;
+    #[test]
+    fn old_demo_files_are_spotted() {
+        assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"demo":true,"events":[]}}"#));
+        assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"sample-q1","sample":true}]}}"#));
+        assert!(!made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"usgs-1"}]}}"#));
+    }
+    use super::{live_words, load3d_line, made_up, plane_flags};
+    use globe_core::model::{GlobeData, Plane, SourceStatus};
+
+    #[test]
+    fn emergency_squawk_shows_on_the_plane_card() {
+        let pl = Plane { id: "a1b2c3".into(), sqk: "7700".into(), country: "United Kingdom".into(), ..Default::default() };
+        let f = plane_flags(&pl);
+        assert!(f.contains(&("SQUAWK".to_string(), "7700".to_string())), "{f:?}");
+        assert!(f.contains(&("ALERT".to_string(), "GENERAL EMERGENCY".to_string())), "{f:?}");
+        let quiet = plane_flags(&Plane { sqk: "1200".into(), ..Default::default() });
+        assert_eq!(quiet, vec![("SQUAWK".to_string(), "1200".to_string())]);
+        assert!(plane_flags(&Plane { mil: true, ..Default::default() }).contains(&("FLAGGED".to_string(), "MILITARY".to_string())));
+    }
+
+    fn with(feeds: &[(&str, &str, &str)]) -> GlobeData {
+        let mut d = GlobeData::default();
+        for (k, group, status) in feeds {
+            d.sources.insert(k.to_string(), SourceStatus { group: group.to_string(), status: status.to_string(), ..Default::default() });
+        }
+        d
+    }
+
+    #[test]
+    fn live_chip_says_when_nothing_live_loaded() {
+        let down = with(&[("quakes", "world", "error"), ("news", "world", "error"), ("imagery", "world", "ok"), ("city3d", "Map", "ok")]);
+        assert_eq!(live_words(&down), ("NO LIVE DATA YET: CHECK YOUR CONNECTION".to_string(), true));
+        let up = with(&[("quakes", "world", "ok"), ("news", "world", "error")]);
+        assert_eq!(live_words(&up), ("LIVE".to_string(), false));
+        let old = with(&[("quakes", "world", "stale"), ("news", "world", "error")]);
+        assert!(live_words(&old).1 && live_words(&old).0.contains("LAST SAVED"));
+        assert_eq!(live_words(&with(&[("quakes", "world", "loading"), ("radio", "home", "off")])).0, "LOADING LIVE FEEDS");
+        let mut rec = with(&[("quakes", "world", "ok")]);
+        rec.recorded_at = 1_797_328_800_000.0;
+        assert_eq!(live_words(&rec), ("RECORDED 2026-12-15 10:00 UTC · NOT LIVE".to_string(), true));
+    }
 
     #[test]
     fn loading_line_says_what_is_happening() {
@@ -3064,10 +3130,10 @@ mod tests {
 
     #[test]
     fn reads_shared_links() {
-        let s = crate::parse_hash("#v=40.7,-74,6,4,30,45&track=plane:sample-a1&inspect=sat:25544&near=250").unwrap();
+        let s = crate::parse_hash("#v=40.7,-74,6,4,30,45&track=plane:a1b2c3&inspect=sat:25544&near=250").unwrap();
         assert_eq!(s.inspect.as_deref(), Some("sat:25544"));
         assert_eq!((s.lat, s.lon, s.zoom, s.mode, s.hdg, s.tilt), (40.7, -74.0, 6.0, 4, 30.0, 45.0));
-        assert_eq!(s.track.as_deref(), Some("plane:sample-a1"));
+        assert_eq!(s.track.as_deref(), Some("plane:a1b2c3"));
         assert_eq!(s.near, Some(250.0));
         let old = crate::parse_hash("#v=1,2,3").unwrap();
         assert_eq!((old.mode, old.hdg, old.tilt, old.track, old.near), (0, 0.0, 0.0, None, None));
@@ -3101,5 +3167,19 @@ fn sat_heading(s: &globe_core::model::Sat, t: f64) -> f64 {
             y.atan2(x).to_degrees().rem_euclid(360.0)
         }
         _ => 0.0,
+    }
+}
+
+/// The card heading and credit for a train or bus, by the system that sent it.
+fn vehicle_source(system: &str) -> (&'static str, &'static str) {
+    let s = system.to_lowercase();
+    if s.contains("subway") {
+        ("NYC SUBWAY · MTA", "MTA")
+    } else if s.contains("finland") {
+        ("FINLAND TRAIN · FINTRAFFIC", "Fintraffic / digitraffic.fi, CC BY 4.0")
+    } else if s.contains("netherlands") {
+        ("NETHERLANDS TRANSIT · OVAPI", "OVapi (Stichting OpenGeo)")
+    } else {
+        ("BOSTON BUS · MBTA", "MBTA")
     }
 }

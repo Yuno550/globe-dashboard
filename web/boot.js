@@ -4,6 +4,20 @@ import { calm } from "./calm.js";
 import { mix } from "./mix.js";
 
 const boot = document.getElementById("boot");
+// While the program plays a recording of the live feeds (PLAY_FROM), the page's
+// clock starts at the moment it was recorded, so ages and moving planes read as
+// they did then. The page says "Recorded <time>" the whole time.
+try {
+  const h = await fetch("/api/health", { cache: "no-store" });
+  const rec = h.ok ? Number((await h.json()).recorded_at) || 0 : 0;
+  if (rec > 0) {
+    const realNow = Date.now.bind(Date);
+    const t0 = realNow();
+    Date.now = () => rec + (realNow() - t0);
+  }
+} catch (e) {
+  console.warn("clock check skipped:", e);
+}
 try {
   await init();
   start();

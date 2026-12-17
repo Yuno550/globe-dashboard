@@ -5,8 +5,10 @@ It is one program with the page built in. There is nothing else to install.
 Look and feature ideas are inspired by God's Eye View by Bilawal Sidhu (MIT). See CREDITS.md.
 
 Every pin, alert and card shows where it came from and when it was fetched.
-Made-up demo data always carries a SAMPLE badge, and a feed that is failing shows its
-last good copy with a STALE badge.
+Everything on the globe is real data from the live feeds; there is no made-up or sample
+data. A feed that is failing shows its last good copy with a STALE badge. With no
+internet connection the globe starts empty, the top chip says "No live data yet: check
+your connection", and Feed Health shows each feed's error.
 
 ## Run it (Windows)
 
@@ -19,9 +21,23 @@ last good copy with a STALE badge.
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
 
-Run `globe-dashboard.exe --demo` to see sample data instead of live feeds (zooming in
-close still loads the real street map; set `CITY_3D=false` too for no network calls at all),
-and `--no-browser` to start without opening a tab.
+Run `globe-dashboard.exe --no-browser` to start without opening a tab.
+
+### Record the live feeds and play them back
+
+For tests, demos and the static preview, the program can save what the live feeds sent
+and serve it again later, without fetching anything:
+
+- `RECORD_TO=recording.json` runs live as usual and, once the feeds have loaded
+  (`RECORD_AFTER` seconds, 120 by default, plus up to five minutes for feeds still
+  loading), saves the globe data, the road camera list, each item's raw payload and the
+  history to that file. It saves again every 10 minutes while it runs.
+- `PLAY_FROM=recording.json` serves that file instead of the feeds. The page shows
+  "Recorded <date> <time> UTC · not live" and runs its clock from that moment. Camera
+  pictures are live only, so they don't show; zooming in close still loads the real
+  street map (set `CITY_3D=false` too for no network calls at all).
+
+A recording holds only what the feeds sent at that moment.
 
 ## Use it on your phone (Tailscale)
 
@@ -33,7 +49,8 @@ and `--no-browser` to start without opening a tab.
 
 ## What's on it
 
-- Earthquakes, fires, storms, volcanoes, hurricanes, world weather, your home weather alerts.
+- Earthquakes, fires, storms, volcanoes, hurricanes, typhoons (JTWC), tsunami messages (NOAA),
+  world weather, air quality (Open-Meteo, CAMS), weather alerts across Canada (ECCC), your home weather alerts.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
@@ -52,20 +69,23 @@ and `--no-browser` to start without opening a tab.
 - TILT leans the camera over for a 3D look, N-UP turns north back to the top. The red N on
   the ring always points north.
 
-- Ships (Baltic AIS), lightning, wind, cloud pictures you can scrub through time, hurricane
-  forecast cones, airports, power plants and hospitals near home, satellite passes over home,
-  place dossiers, and a "while you were away" replay. NYC subway trains, Boston buses and
-  world radio stations are opt-in.
+- Ships (Baltic AIS), trains across Finland (Digitraffic), lightning, wind, cloud pictures you
+  can scrub through time, hurricane forecast cones, airports, power plants and hospitals near
+  home, satellite passes over home, place dossiers, and a "while you were away" replay. Ships
+  off Norway (Kystverket AIS), Dutch buses and trains (OVapi), NYC subway trains, Boston buses
+  and world radio stations are opt-in.
 - Close-up 3D: fly in low and the globe turns into ground with height, OpenFreeMap streets
   and buildings, NASA ground colour, and planes, ships, trains and buses drawn as 3D models
   (God's Eye View's fleet models, MIT). Chase and cockpit cameras follow a tracked plane.
   Copernicus flood maps show where they exist. Tiles you have seen are saved on disk and
   used when a tile server is down; your home area is saved at start.
 - Real building shapes in the close-up view where governments publish open 3D city models:
-  Japan (PLATEAU), Germany's North Rhine-Westphalia (Geobasis NRW) and the Netherlands (3DBAG).
+  Japan (PLATEAU), Germany's North Rhine-Westphalia (Geobasis NRW), Berlin (Geoportal Berlin) and
+  Bavaria (Bayerische Vermessungsverwaltung), and the Netherlands (3DBAG).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
-  Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain and Singapore.
+  Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
+  Iowa, Illinois, York Region (Ontario), Surrey (British Columbia) and Newfoundland and Labrador.
   Caltrans, WSDOT, Austin and NYC DOT are opt-in. Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
   "how many flights near NYC".
@@ -124,6 +144,6 @@ circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0) and the Netherlands (3DBAG, CC BY 4.0); 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0) and the Netherlands (3DBAG, CC BY 4.0); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.

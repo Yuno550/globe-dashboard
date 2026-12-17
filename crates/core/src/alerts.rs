@@ -105,7 +105,7 @@ impl Tuning {
 pub fn opening_picks(events: &[Event]) -> Vec<String> {
     let mut bad: Vec<&Event> = events.iter().filter(|e| e.mood == "bad" && e.kind != "weather" && e.level >= 1).collect();
     let mut good: Vec<&Event> = events.iter().filter(|e| e.mood == "good").collect();
-    let mut wx: Vec<&Event> = events.iter().filter(|e| e.kind == "weather" && e.level >= 2).collect();
+    let mut wx: Vec<&Event> = events.iter().filter(|e| matches!(e.kind.as_str(), "weather" | "wxalert" | "air") && e.level >= 2).collect();
     bad.sort_by(|a, b| rank(a, b));
     good.sort_by(|a, b| rank(a, b));
     wx.sort_by(|a, b| rank(a, b));
@@ -173,6 +173,20 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_picks_take_weather_alerts_and_bad_air() {
+        let ev = |id: &str, kind: &str, level: u8| Event {
+            id: id.into(),
+            kind: kind.into(),
+            mood: "weather".into(),
+            level,
+            ..Default::default()
+        };
+        assert_eq!(opening_picks(&[ev("ca-1", "wxalert", 3)]), vec!["ca-1".to_string()]);
+        assert_eq!(opening_picks(&[ev("air-1", "air", 2)]), vec!["air-1".to_string()]);
+        assert!(opening_picks(&[ev("ca-2", "wxalert", 1)]).is_empty());
+    }
 
     fn ev(id: &str, kind: &str, mood: &str, level: u8, t: f64) -> Event {
         Event { id: id.into(), kind: kind.into(), mood: mood.into(), level, t, ..Default::default() }

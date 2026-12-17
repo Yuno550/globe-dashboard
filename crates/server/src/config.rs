@@ -22,7 +22,12 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub token: String,
-    pub demo: bool,
+    /// Save the live data to this file once the feeds have loaded (RECORD_TO).
+    pub record_to: Option<PathBuf>,
+    /// Seconds to let the feeds load before the first recording (RECORD_AFTER).
+    pub record_after_s: u64,
+    /// Serve a recording made with RECORD_TO instead of fetching (PLAY_FROM).
+    pub play_from: Option<PathBuf>,
     pub home: Home,
     pub contact: String,
     pub celsius: bool,
@@ -58,6 +63,17 @@ pub struct Config {
     /// NYC DOT cameras: only for someone with NYC DOT's data-sharing agreement.
     pub nyc_cameras: bool,
     pub floods: bool,
+    /// Weather alerts across Canada (ECCC), typhoons (JTWC), tsunami messages (NOAA), air quality (Open-Meteo, CAMS).
+    pub canada_alerts: bool,
+    pub typhoons: bool,
+    pub tsunami: bool,
+    pub air: bool,
+    /// Ships off Norway from Kystverket's open AIS stream (SHIPS_NORWAY).
+    pub ships_norway: bool,
+    /// Finland's trains from Digitraffic (TRAINS, on by default).
+    pub trains: bool,
+    /// Dutch buses and trains from OVapi (NL_TRANSIT, opt-in).
+    pub nl_transit: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
     /// Real building shapes from open city models (Japan's PLATEAU) in the close-up view.
@@ -152,12 +168,13 @@ impl Config {
             _ => d,
         };
         let mut port = num("PORT", 8788.0) as u16;
-        let mut demo = flag("DEMO", false);
         let mut no_browser = false;
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
-                "--demo" => demo = true,
+                "--demo" => eprintln!(
+                    "--demo was removed: the dashboard only shows real data. See PLAY_FROM in .env.example to replay a recording."
+                ),
                 "--no-browser" => no_browser = true,
                 "--port" => {
                     if let Some(p) = it.next().and_then(|p| p.parse().ok()) {
@@ -171,7 +188,9 @@ impl Config {
             host: get("HOST", "127.0.0.1"),
             port,
             token: get("DASH_TOKEN", ""),
-            demo,
+            record_to: Some(get("RECORD_TO", "")).filter(|f| !f.is_empty()).map(PathBuf::from),
+            record_after_s: (num("RECORD_AFTER", 120.0) as u64).clamp(5, 3600),
+            play_from: Some(get("PLAY_FROM", "")).filter(|f| !f.is_empty()).map(PathBuf::from),
             home: Home {
                 name: get("HOME_NAME", "New York, NY"),
                 lat: num("HOME_LAT", 40.7128),
@@ -199,6 +218,13 @@ impl Config {
             wind: flag("WIND", true),
             clouds: flag("CLOUDS", true),
             floods: flag("FLOODS", true),
+            canada_alerts: flag("CANADA_ALERTS", true),
+            typhoons: flag("TYPHOONS", true),
+            tsunami: flag("TSUNAMI", true),
+            air: flag("AIR_QUALITY", true),
+            ships_norway: flag("SHIPS_NORWAY", false),
+            trains: flag("TRAINS", true),
+            nl_transit: flag("NL_TRANSIT", false),
             city3d: flag("CITY_3D", true),
             city_models: flag("CITY_MODELS", true),
             fetch_ahead: flag("FETCH_AHEAD", true),

@@ -7,7 +7,7 @@ build (v-<name>/), so a browser never mixes a new page with old cached files.
 Binary files are written as base64 text, the only way the preview host serves
 them: each 3D model on its own, and the map tiles in small packs, so a close-up
 downloads only what it shows."""
-import base64, json, os, shutil, sys
+import base64, json, os, shutil, sys, time
 
 bundle, web, out = sys.argv[1:4]
 build = sys.argv[4] if len(sys.argv) > 4 else ""
@@ -55,6 +55,12 @@ for key in sorted(tiles):
 if buf:
     b64(os.path.join(files, "tiles", f"pack-{n}.b64.txt"), bytes(buf))
 
+# Raw payloads: one raw.json (id -> text) from a recording, or one file per id.
+raw_json, raw_dir = os.path.join(bundle, "api", "raw.json"), os.path.join(bundle, "api", "raw")
+raw = json.load(open(raw_json, encoding="utf-8")) if os.path.exists(raw_json) else {}
+if os.path.isdir(raw_dir):
+    raw.update({f[:-4]: open(os.path.join(raw_dir, f), encoding="utf-8", errors="replace").read() for f in os.listdir(raw_dir)})
+
 cities_path = os.path.join(bundle, "api", "cities3d.json")
 cities = json.load(open(cities_path)) if os.path.exists(cities_path) else ["New York"]
 api = {
@@ -64,14 +70,17 @@ api = {
     "ask": json.load(open(os.path.join(bundle, "api/ask-status.json"))),
     "cameras": (json.load(open(os.path.join(bundle, "api/cameras.json")))
                 if os.path.exists(os.path.join(bundle, "api/cameras.json"))
-                else {"sample": True, "feeds": {}, "cams": []}),
-    "raw": {f[:-4]: open(os.path.join(bundle, "api/raw", f), encoding="utf-8", errors="replace").read()
-            for f in os.listdir(os.path.join(bundle, "api/raw"))},
+                else {"feeds": {}, "cams": []}),
+    "raw": raw,
     "packs": {"tiles": idx, "models": models, "cities": cities},
 }
 json.dump(api, open(os.path.join(files, "api.json"), "w"), separators=(",", ":"))
+# The page's clock starts at the moment the live feeds were recorded.
+captured = api["globe"].get("recorded_at") or api["globe"]["generated_at"]
+recorded = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(captured / 1000))
 shell = (open(os.path.join(os.path.dirname(__file__), "index.html")).read()
-         .replace("__CAPTURED_AT__", str(int(api["globe"]["generated_at"])))
+         .replace("__CAPTURED_AT__", str(int(captured)))
+         .replace("__RECORDED__", recorded)
          .replace("__DIR__", sub)
          .replace("__BUILD__", build or "dev"))
 open(os.path.join(out, "index.html"), "w").write(shell)

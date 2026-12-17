@@ -49,7 +49,7 @@ canvas.overlay:active { cursor: grabbing; }
 .chip { border: 1px solid var(--line); padding: 2px 8px; font-size: 10px; letter-spacing: 0.18em; background: var(--panel); }
 .chip.live { color: var(--green); border-color: rgba(62, 230, 160, 0.45); }
 .chip.live::before { content: "● "; }
-.chip.live.sample { color: var(--amber); border-color: rgba(255, 181, 71, 0.5); }
+.chip.live.warn { color: var(--amber); border-color: rgba(255, 181, 71, 0.5); }
 .chip.since { color: var(--amber); border-color: rgba(255, 181, 71, 0.5); }
 .chip.since:hover { background: rgba(255, 181, 71, 0.12); }
 .inspired { font-size: 9px; letter-spacing: 0.2em; color: var(--dim); text-align: left; }

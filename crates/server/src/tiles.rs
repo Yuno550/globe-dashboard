@@ -212,7 +212,7 @@ impl Tiles {
             busy: Mutex::new(HashSet::new()),
             warmed: Mutex::new(Vec::new()),
             vt_template: Mutex::new(None),
-            // The demo uses made-up feed data, but the map under it is the real map.
+            // A recording played back (PLAY_FROM) still gets the real map under it.
             on: cfg.city3d,
             ahead: cfg.fetch_ahead,
             down: Mutex::new(Default::default()),
