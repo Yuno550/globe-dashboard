@@ -8,6 +8,7 @@ pub mod ais;
 pub mod aurora;
 pub mod buoys;
 pub mod cameras;
+pub mod cameras2;
 pub mod eccc;
 pub mod epss;
 pub mod floods;
@@ -143,6 +144,10 @@ pub enum Id {
     FloodsUk,
     TransitSeq,
     TransitNorway,
+    CamLuxembourg,
+    CamGeneva,
+    CamLyon,
+    CamNebraska,
 }
 
 pub const ALL: &[Id] = &[
@@ -205,6 +210,10 @@ pub const ALL: &[Id] = &[
     Id::FloodsUk,
     Id::TransitSeq,
     Id::TransitNorway,
+    Id::CamLuxembourg,
+    Id::CamGeneva,
+    Id::CamLyon,
+    Id::CamNebraska,
 ];
 
 /// The registry row for one feed.
