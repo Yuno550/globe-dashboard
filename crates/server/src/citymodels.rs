@@ -299,12 +299,21 @@ impl CityModels {
         let mut all: HashMap<String, Building> = HashMap::new();
         let mut used: Vec<&'static opencity::ProviderInfo> = Vec::new();
         let mut errs = Vec::new();
+        // M-V's credit names the year of its data, read from the tiles.
+        let mut mv_year: Option<u32> = None;
         for p in opencity::providers_for(code) {
             let info = opencity::info(p);
             let r = match p {
                 Provider::Nrw => self.fetch_nrw(s, w, dh, dw).await,
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
-                Provider::Berlin | Provider::Bavaria => self.fetch_tiles(p, s, w, dh, dw).await,
+                Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
+                    self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
+                        if p == Provider::Mv {
+                            mv_year = mv_year.max(y);
+                        }
+                        b
+                    })
+                }
             };
             self.note_open(info.key, &r.as_ref().map(|_| ()).map_err(Clone::clone));
             match r {
@@ -328,9 +337,22 @@ impl CityModels {
         if all.is_empty() {
             return Ok(None);
         }
+        let (mut tags, mut credits) = (Vec::new(), Vec::new());
+        for p in &used {
+            match (p.provider, mv_year) {
+                (Provider::Mv, Some(y)) => {
+                    tags.push(format!("{}{y}", p.source));
+                    credits.push(p.credit.replace("(year of the data delivery)", &y.to_string()));
+                }
+                _ => {
+                    tags.push(p.source.to_string());
+                    credits.push(p.credit.to_string());
+                }
+            }
+        }
         let meta = serde_json::json!({
-            "source": used.iter().map(|p| p.source).collect::<Vec<_>>().join("+"),
-            "credit": used.iter().map(|p| p.credit).collect::<Vec<_>>().join(" "),
+            "source": tags.join("+"),
+            "credit": credits.join(" "),
             "license": used.iter().map(|p| p.license).collect::<Vec<_>>().join("; "),
             "license_url": used.first().map(|p| p.license_url).unwrap_or(""),
             "cities": [],
@@ -468,23 +490,27 @@ impl CityModels {
         Ok(out)
     }
 
-    /// The buildings of every Berlin or Bavarian tile a square touches. A tile
-    /// that doesn't exist (outside the state, or no buildings) is skipped.
-    async fn fetch_tiles(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+    /// The buildings of every tile (Berlin, Bavaria, Brandenburg, M-V) a square
+    /// touches, and the newest creation year in them. A tile that doesn't exist
+    /// (outside the state, or no buildings) is skipped.
+    async fn fetch_tiles(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<(Vec<(String, Building)>, Option<u32>), String> {
         let (layout, who) = match p {
             Provider::Berlin => (opentiles::BERLIN, "Geoportal Berlin"),
+            Provider::Brandenburg => (opentiles::BRANDENBURG, "GeoBasis-DE/LGB"),
+            Provider::Mv => (opentiles::MV, "GeoBasis-DE/M-V"),
             _ => (opentiles::BAVARIA, "the Bavarian tile host"),
         };
-        let mut out = Vec::new();
+        let (mut out, mut year) = (Vec::new(), None);
         for (e, n) in opentiles::tiles_for(layout, s, w, dh, dw) {
             let Some(text) = self.tile_text(p, who, e, n).await? else { continue };
             let zone = layout.zone;
-            let found = tokio::task::spawn_blocking(move || opentiles::parse_utm(zone, &text))
+            let (found, y) = tokio::task::spawn_blocking(move || (opentiles::parse_utm(zone, &text), opentiles::newest_year(&text)))
                 .await
                 .map_err(|_| String::from("the conversion stopped"))?;
+            year = year.max(y);
             out.extend(found.into_iter().enumerate().map(|(i, b)| (format!("{e}_{n}:{i}"), b)));
         }
-        Ok(out)
+        Ok((out, year))
     }
 
     /// One tile's CityGML, from disk when it was fetched lately, otherwise from the provider.
@@ -510,14 +536,18 @@ impl CityModels {
         }
         let urls = match p {
             Provider::Berlin => vec![opentiles::berlin_url(e, n)],
+            Provider::Brandenburg => vec![opentiles::brandenburg_url(e, n)],
+            Provider::Mv => vec![opentiles::mv_url(e, n)],
             _ => opentiles::bavaria_urls(e, n),
         };
         let client = self.client.as_ref().ok_or("no web client")?;
         let Some(body) = fetch_whole(client, &urls, who, MAX_FILE).await? else { return Ok(None) };
         let text = match p {
-            Provider::Berlin => tokio::task::spawn_blocking(move || opentiles::unzip_gml(&body, MAX_FILE))
-                .await
-                .map_err(|_| String::from("the unzip stopped"))??,
+            Provider::Berlin | Provider::Brandenburg | Provider::Mv => {
+                tokio::task::spawn_blocking(move || opentiles::unzip_gml(&body, MAX_FILE))
+                    .await
+                    .map_err(|_| String::from("the unzip stopped"))??
+            }
             _ => utf8(body),
         };
         let _ = tokio::fs::create_dir_all(&dir).await;

@@ -171,8 +171,19 @@ void main() {
   vec3 base = vec3(0.74, 0.77, 0.8);
   bool roof = v_w.y < 0.0;
   if (roof) base = vec3(0.6, 0.63, 0.66);
+  if (roof && v_w.x > 0.5) {
+    // Open city model roofs: pitch and one of three colours (city.rs roof_code).
+    float r = v_w.x - 1.0;
+    float k = floor(r * 0.5);
+    float pitch = r - 2.0 * k;
+    vec3 tiles = k < 0.5 ? vec3(0.62, 0.36, 0.29) : (k < 1.5 ? vec3(0.36, 0.39, 0.43) : vec3(0.52, 0.45, 0.4));
+    vec3 flat_ = vec3(0.55, 0.57, 0.58) + 0.04 * (k - 1.0);
+    base = mix(flat_, tiles, smoothstep(0.04, 0.12, pitch));
+  }
   float lit = 0.42 + 0.62 * max(dot(n, u_sunl), 0.0) + 0.08 * n.z;
   vec3 col = base * mix(0.12, lit, u_day);
+  // Walls darken where they meet the ground, so buildings sit on it.
+  if (!roof) col *= 0.74 + 0.26 * smoothstep(0.0, 5.0, v_w.y);
   if (!roof) {
     // Floors about 3.2 m apart; some windows lit after dark.
     vec2 cell = floor(vec2(v_w.x / 2.8, v_w.y / 3.2));
@@ -529,14 +540,20 @@ impl Ground {
         }
         srcs.sort_unstable();
         // Latin first: the Japanese credit only draws where a Japanese font is installed.
-        let names: Vec<&str> = srcs
+        let names: Vec<String> = srcs
             .iter()
-            .map(|s| match *s {
-                "NRW" => "GEOBASIS NRW (DL-DE/ZERO-2-0)",
-                "3DBAG" => "3DBAG, TU DELFT AND 3DGI (CC BY 4.0)",
-                "BERLIN" => "GEOPORTAL BERLIN (DL-DE/ZERO-2-0)",
-                "BAYERN" => "BAYERISCHE VERMESSUNGSVERWALTUNG, WWW.GEODATEN.BAYERN.DE (CC BY 4.0)",
-                _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
+            .map(|s| {
+                match *s {
+                    "NRW" => "GEOBASIS NRW (DL-DE/ZERO-2-0)",
+                    "3DBAG" => "3DBAG, TU DELFT AND 3DGI (CC BY 4.0)",
+                    "BERLIN" => "GEOPORTAL BERLIN (DL-DE/ZERO-2-0)",
+                    "BAYERN" => "BAYERISCHE VERMESSUNGSVERWALTUNG, WWW.GEODATEN.BAYERN.DE (CC BY 4.0)",
+                    "BRANDENBURG" => "© GEOBASIS-DE/LGB, DL-DE/BY-2-0 (DATEN GEÄNDERT)",
+                    // M-V's credit carries the year of its data ("MV2025").
+                    m if m.starts_with("MV") => return format!("© GEOBASIS-DE/M-V {} (CC BY 4.0)", &m[2..]).replace("  ", " "),
+                    _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
+                }
+                .to_string()
             })
             .collect();
         Some(format!("3D BUILDINGS: {}, CONVERTED BY THIS APP", names.join(" / ")))

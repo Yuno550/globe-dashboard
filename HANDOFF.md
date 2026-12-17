@@ -107,6 +107,17 @@ models download inside the app only when you press their button.
   - Other US cities: none found with official open LoD2 in per-area CityGML or CityJSON.
     Washington, DC publishes a 3D buildings scene layer (ArcGIS I3S) that could be a later
     candidate; its format and terms weren't checked.
+- Real buildings for Brandenburg and Mecklenburg-Vorpommern (round 1, cities helper).
+  Brandenburg: LGB LoD2, 1 km zipped CityGML tiles in UTM 33 named `lod2_33EEE-NNNN.zip`
+  in the open folder on data.geobasis-bb.de (dl-de/by-2-0, "© GeoBasis-DE/LGB"). M-V: LAiV
+  LoD2, 2 km zipped CityGML tiles in UTM 33 named `lod2_33_EEE_NNNN_2_gml.zip` in its ATOM
+  feed (CC BY 4.0, "© GeoBasis-DE/M-V" plus the year, read from the tiles' creation dates).
+  Both reuse the Berlin tile code. Real model roofs now get one of three colours and a
+  pitched or flat look, and walls darken near the ground. `tools/ci/probe-cities2.sh` checks
+  one tile of each. Left out this round (no per-area tiles, or license or download not
+  confirmable from an official page here): Hamburg, Hesse, Saxony, Thuringia, Lower Saxony,
+  Saxony-Anhalt, Switzerland (CityGML tiles about 120 MB, terms page not read), Helsinki,
+  Montreal (tiles per borough with no grid index), Vienna, New York.
 
 ## Opt-in plugins (off by default)
 

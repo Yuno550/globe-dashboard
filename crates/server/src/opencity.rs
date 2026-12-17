@@ -9,6 +9,10 @@
 //!
 //! - Berlin (Geoportal Berlin, dl-de/zero-2-0) and Bavaria (Bayerische
 //!   Vermessungsverwaltung, CC BY 4.0): LoD2 CityGML tiles in UTM; see opentiles.rs.
+//! - Brandenburg (Potsdam, Cottbus, Frankfurt (Oder); GeoBasis-DE/LGB,
+//!   dl-de/by-2-0) and Mecklenburg-Vorpommern (Rostock, Schwerin, Stralsund,
+//!   Greifswald; GeoBasis-DE/M-V, CC BY 4.0): LoD2 CityGML tiles in UTM 33, also
+//!   in opentiles.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -23,6 +27,8 @@ pub enum Provider {
     Bag,
     Berlin,
     Bavaria,
+    Brandenburg,
+    Mv,
 }
 
 pub struct ProviderInfo {
@@ -84,6 +90,31 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2",
         // Bavaria in four boxes; tiles that don't exist (outside the state) are simply missing.
         area: &[[47.27, 9.53, 48.0, 13.1], [48.0, 9.95, 49.0, 13.84], [49.0, 8.97, 49.8, 13.0], [49.8, 8.97, 50.57, 12.3]],
+    },
+    ProviderInfo {
+        provider: Provider::Brandenburg,
+        key: "citymodels-brandenburg",
+        label: "3D city models (GeoBasis-DE/LGB, Brandenburg, Germany)",
+        source: "BRANDENBURG",
+        credit: "3D-Gebäudemodelle LoD2: © GeoBasis-DE/LGB, dl-de/by-2-0 (Daten geändert: converted into simple 3D meshes by this app).",
+        license: "Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0)",
+        license_url: "https://www.govdata.de/dl-de/by-2-0",
+        url: "https://data.geobasis-bb.de/geobasis/daten/3d_gebaeude/lod2_gml/",
+        // Brandenburg in two boxes (the north-west reaches past 12° E, the south-east to the Neisse).
+        // Berlin's box lies inside; its squares ask both, and Brandenburg has no tiles there.
+        area: &[[52.6, 11.26, 53.56, 14.5], [51.35, 12.2, 52.6, 14.77]],
+    },
+    ProviderInfo {
+        provider: Provider::Mv,
+        key: "citymodels-mv",
+        label: "3D city models (GeoBasis-DE/M-V, Mecklenburg-Vorpommern, Germany)",
+        source: "MV",
+        credit: "3D-Gebäudemodelle LoD2: © GeoBasis-DE/M-V (year of the data delivery), CC BY 4.0. Converted into simple 3D meshes by this app (data changed).",
+        license: "CC BY 4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+        url: "https://www.geodaten-mv.de/dienste/gebaeude_atom",
+        // Mecklenburg-Vorpommern in two boxes, so Lübeck (west of 11° E, north of 53.8° N) stays out.
+        area: &[[53.1, 10.58, 53.8, 11.0], [53.1, 11.0, 54.7, 14.43]],
     },
 ];
 
@@ -340,11 +371,21 @@ mod tests {
         assert_eq!(providers_for(&a), vec![Provider::Bag]);
         assert!(square_code(48.8566, 2.3522).is_none(), "no open provider in Paris yet");
         let berlin = square_code(52.5163, 13.3777).expect("Brandenburg Gate");
-        assert_eq!(providers_for(&berlin), vec![Provider::Berlin]);
+        assert_eq!(providers_for(&berlin)[0], Provider::Berlin);
         let munich = square_code(48.1374, 11.5755).expect("Marienplatz");
         assert_eq!(providers_for(&munich), vec![Provider::Bavaria]);
         assert_eq!(providers_for(&square_code(49.4521, 11.0767).expect("Nuremberg")), vec![Provider::Bavaria]);
         assert!(square_code(48.2082, 16.3738).is_none(), "Vienna is outside Bavaria");
+        let potsdam = square_code(52.3906, 13.0645).expect("Potsdam");
+        assert_eq!(providers_for(&potsdam), vec![Provider::Brandenburg]);
+        assert_eq!(providers_for(&square_code(51.7563, 14.3329).expect("Cottbus")), vec![Provider::Brandenburg]);
+        assert_eq!(providers_for(&square_code(54.0887, 12.1405).expect("Rostock")), vec![Provider::Mv]);
+        assert_eq!(providers_for(&square_code(53.6355, 11.4012).expect("Schwerin")), vec![Provider::Mv]);
+        // Central Berlin asks Berlin and Brandenburg (whose tiles stop at the city line).
+        assert!(providers_for(&berlin).contains(&Provider::Brandenburg));
+        assert!(square_code(53.8655, 10.6866).is_none(), "Lübeck is in Schleswig-Holstein");
+        assert!(square_code(53.4285, 14.5528).is_none(), "Szczecin is in Poland");
+        assert!(square_code(51.3397, 12.3731).is_none(), "Leipzig is in Saxony");
         assert!(square_code(53.5511, 9.9937).is_none(), "Hamburg has no provider yet");
         assert!(square_code(40.7, -74.0).is_none());
         assert!(square_box("E1234").is_none() && square_box("53393586").is_none() && square_box("E99999999999").is_none());
