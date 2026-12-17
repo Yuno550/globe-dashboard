@@ -579,14 +579,24 @@ impl CityModels {
 /// (Bavaria names two hosts for each tile), which is several times faster
 /// than one long download from its servers.
 pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, max: usize) -> Result<Option<Vec<u8>>, String> {
-    let first = urls.first().ok_or("no address")?;
-    let mut res = client.get(first).header("Range", "bytes=0-0").send().await.map_err(|_| format!("couldn't reach {who}"))?;
+    // The first question goes to each listed copy in turn until one answers, so a
+    // host that is down doesn't fail the tile when its mirror has it.
+    let mut answer: Option<(&String, reqwest::Response)> = None;
+    let mut last_err = format!("couldn't reach {who}");
+    for u in urls {
+        match client.get(u).header("Range", "bytes=0-0").send().await {
+            Ok(r) if r.status().is_success() || matches!(r.status().as_u16(), 404 | 410) => {
+                answer = Some((u, r));
+                break;
+            }
+            Ok(r) => last_err = format!("{who} answered {}", r.status().as_u16()),
+            Err(_) => last_err = format!("couldn't reach {who}"),
+        }
+    }
+    let (first, mut res) = answer.ok_or(last_err)?;
     let st = res.status().as_u16();
     if st == 404 || st == 410 {
         return Ok(None);
-    }
-    if !res.status().is_success() {
-        return Err(format!("{who} answered {st}"));
     }
     let total = (st == 206)
         .then(|| {

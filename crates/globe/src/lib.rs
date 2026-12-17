@@ -1432,6 +1432,10 @@ impl App {
             self.note("THAT FILE ISN'T A .GLOBE FILE");
             return;
         }
+        if globe_core::replay::made_up(text) {
+            self.note("THAT FILE WAS SAVED IN THE OLD DEMO MODE AND HOLDS MADE-UP DATA, SO IT ISN'T OPENED");
+            return;
+        }
         self.file_mode = true;
         self.cloud_follow_latest = false;
         self.cloud_at = None;
