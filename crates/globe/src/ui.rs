@@ -55,10 +55,14 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("storm", "Hurricanes & typhoons", "bad"),
     ("tsunami", "Tsunami messages", "bad"),
     ("flood", "Flood maps", "bad"),
+    ("river", "Rivers in flood", "bad"),
+    ("volcano", "Volcano alerts", "bad"),
     ("weather", "Weather", "weather"),
     ("alert", "Home alerts", "weather"),
     ("wxalert", "Weather alerts (Canada)", "weather"),
     ("air", "Air quality", "weather"),
+    ("buoy", "Ocean buoys", "neutral"),
+    ("aurora", "Aurora", "good"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
     ("squawk", "Plane emergencies", "bad"),
@@ -77,7 +81,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("grid", "Lat / lon grid", "neutral"),
 ];
 
-pub const MODES: &[&str] = &["NORMAL", "NVG", "THERMAL", "CRT", "TACTICAL"];
+pub const MODES: &[&str] = &["NORMAL", "NVG", "THERMAL", "CRT", "TACTICAL", "NOIR", "ANIME"];
 
 /// What an Inspect card shows for a plane or satellite. Every value is plain text.
 #[derive(Default)]
@@ -150,6 +154,8 @@ pub struct Ui {
     pub time_range: HtmlInputElement,
     pub file_input: HtmlInputElement,
     pub replay_chip: HtmlElement,
+    /// "ACQUIRING ▸ TOKYO" while the camera flies, then "ON TARGET".
+    pub acquire: HtmlElement,
 }
 
 impl Ui {
@@ -158,11 +164,11 @@ impl Ui {
         let tl = el("div", "hud tl", "");
         let brand = el("div", "brand", "");
         add(&brand, &el("span", "logo", "◉"));
-        add(&brand, &el("span", "name", "GLOBE"));
-        add(&brand, &el("span", "name dim", "//DASH"));
+        add(&brand, &el("span", "name", "NORTHERN"));
+        add(&brand, &el("span", "name dim", "LIGHTS"));
         add(&tl, &brand);
         let chips = el("div", "chips", "");
-        let mode_chip = el("span", "chip", "NORMAL");
+        let mode_chip = el("span", "chip modechip", "NORMAL");
         let live_chip = el("span", "chip live", "CONNECTING");
         let since_chip = el("button", "chip since hidden", "");
         let track_chip = el("button", "chip track hidden", "");
@@ -214,7 +220,7 @@ impl Ui {
             ("near", "NEARBY"),
             ("quiet", "QUIET"),
             ("spin", "SPIN"),
-            ("mute", "MUTED"),
+            ("mute", "SOUND OFF"),
             ("health", "HEALTH"),
         ] {
             let b = el("button", "btn", text);
@@ -348,6 +354,9 @@ impl Ui {
         let replay_chip = el("button", "chip replay hidden", "");
         replay_chip.set_attribute("data-key", "replay-stop").ok();
         add(root, &replay_chip);
+        let acquire = el("div", "acquire hidden", "");
+        acquire.set_attribute("aria-hidden", "true").ok();
+        add(root, &acquire);
 
         Ui {
             root: root.clone(),
@@ -381,6 +390,7 @@ impl Ui {
             time_range,
             file_input,
             replay_chip,
+            acquire,
         }
     }
 
@@ -655,7 +665,10 @@ impl Ui {
             add(&top, &el("span", "dist", &format!("{}", i + 1)));
             add(&top, &el("span", "", &s.name));
             add(&r, &top);
-            add(&r, &el("div", "prov", &format!("{} · {}", globe_core::geo::format_lat_lon(s.lat, s.lon), MODES[s.mode.min(4)])));
+            add(
+                &r,
+                &el("div", "prov", &format!("{} · {}", globe_core::geo::format_lat_lon(s.lat, s.lon), MODES[s.mode.min(MODES.len() - 1)])),
+            );
             let row = el("div", "arow", "");
             let b = el("button", "btn small", "GO");
             b.set_attribute("data-talk", "scene-go").ok();
@@ -787,7 +800,7 @@ impl Ui {
     fn track_buttons(&self, key: &str, tracking: bool, lat: f64, lon: f64, label: &str) {
         let row = el("div", "cacts", "");
         if !key.is_empty() {
-            let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "TRACKING ✓" } else { "TRACK" });
+            let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "LOCKED ✓" } else { "LOCK ON · F" });
             t.set_attribute("data-track", key).ok();
             add(&row, &t);
         }
@@ -1129,6 +1142,7 @@ impl Ui {
             ("Ships off Norway (opt-in, off)", "Norwegian Coastal Administration (Kystverket) open AIS, NLOD 2.0", "https://data.norge.no/nlod/en/2.0"),
             ("Trains in Finland", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/terms-of-service/"),
             ("Dutch buses and trains (opt-in, off)", "OVapi GTFS-realtime by Stichting OpenGeo (\"free to use\", best effort)", "https://gtfs.ovapi.nl/README"),
+            ("Road cameras, Luxembourg, Geneva, Lyon", "CITA Luxembourg (CC0 1.0); Source: Office cantonal des transports, République et canton de Genève (opendata.swiss, open use with source); Métropole de Lyon (Licence Ouverte 2.0). Other agencies' credits are on each camera card and in Feed Health", "https://www.data.gouv.fr/fr/datasets/cameras-web-criter-de-la-metropole-de-lyon/"),
             ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
@@ -1140,8 +1154,12 @@ impl Ui {
             ("Real 3D buildings in the Netherlands", "3DBAG by 3DGI and TU Delft (CC BY 4.0), from BAG and AHN. Converted into simple meshes by this app", "https://creativecommons.org/licenses/by/4.0/"),
             ("Real 3D buildings in Berlin", "3D-Gebäudemodelle LoD2: Geoportal Berlin (dl-de/zero-2-0). Converted into simple meshes by this app", "https://www.govdata.de/dl-de/zero-2-0"),
             ("Real 3D buildings in Bavaria", "3D-Gebäudemodelle (LoD2): Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (CC BY 4.0). Converted into simple meshes by this app, data changed", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Real 3D buildings in Brandenburg", "3D-Gebäudemodelle LoD2: © GeoBasis-DE/LGB, dl-de/by-2-0 (Daten geändert: converted into simple meshes by this app)", "https://www.govdata.de/dl-de/by-2-0"),
+            ("Real 3D buildings in Mecklenburg-Vorpommern", "3D-Gebäudemodelle LoD2: © GeoBasis-DE/M-V and the year of the data, shown on the map (CC BY 4.0). Converted into simple meshes by this app, data changed", "https://creativecommons.org/licenses/by/4.0/"),
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
+            ("Aerial photos (US), globe relief", "USDA, USGS The National Map: Orthoimagery (no use constraints). Globe relief and sea floor from the same Terrain Tiles on AWS as the close-up ground (ETOPO1 under the sea)", "https://catalog.data.gov/dataset/usgs-imagery-only-base-map-service-from-the-national-map"),
             ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
+            ("Plane and ship symbols, extra looks and scopes", "Sprites cut from God's Eye View's plane and ship view sheets, and the Noir and Anime looks, satellite footprint, sun and moon ring, radar scope, cursor point and split-flap text ported from it (MIT, Copyright (c) 2026 Bilawal Sidhu)", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
             ("Country facts", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
             ("Speech to text (download on request)", "NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0); Moonshine base (MIT)", "https://creativecommons.org/licenses/by/4.0/"),
@@ -1151,6 +1169,14 @@ impl Ui {
             ("Space stations", "ISS and Tiangong models from the God's Eye View fleet (MIT), placed from CelesTrak orbit data", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Shortwave receiver links", "ReceiverBook (OpenWebRX) and the rx-tx.info receiver map (KiwiSDR, WebSDR, OpenWebRX); links only", "https://rx-tx.info/map-sdr-points"),
             ("Ask box model (off, download on request)", "Qwen3 1.7B by the Qwen team (Apache-2.0)", "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF"),
+            ("Aurora and Kp", "NOAA Space Weather Prediction Center, OVATION aurora forecast and planetary K-index (US public domain)", "https://registry.opendata.aws/noaa-space-weather/"),
+            ("Ocean buoys", "NOAA National Data Buoy Center, part of the National Weather Service (US public domain; some stations run by partners)", "https://www.weather.gov/disclaimer"),
+            ("Volcano alerts, US", "USGS Volcano Hazards Program (US public domain)", "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"),
+            ("Volcanoes and felt quakes, New Zealand", "GeoNet, Earth Sciences New Zealand (CC BY 3.0 NZ). We acknowledge the New Zealand GeoNet programme and its sponsors NHC, Earth Sciences NZ, LINZ, NEMA and MBIE for providing data used here", "https://geonet.org.nz/policy"),
+            ("Rivers in flood, US", "NOAA National Weather Service, National Water Prediction Service gauges (US public domain)", "https://www.weather.gov/disclaimer"),
+            ("Flood warnings, England", "This uses Environment Agency flood and river level data from the real-time data API (Beta). Open Government Licence v3.0", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"),
+            ("Buses, trains and ferries, South East Queensland", "Translink, Queensland Government GTFS-realtime (CC BY 4.0)", "https://translink.com.au/about-translink/open-data/gtfs-rt"),
+            ("Buses, trains and boats, Norway", "Data made available by Entur (NLOD)", "https://developer.entur.org/pages-intro-setup-and-access"),
             ("Fonts", "Your system's monospace font", ""),
         ];
         let t = el("div", "ctable", "");
@@ -1225,7 +1251,7 @@ impl Ui {
                     bits.push("loaded from disk".into());
                 }
                 if !s.backup.is_empty() {
-                    bits.push(format!("backup {}", host(&s.backup).unwrap_or_default()));
+                    bits.push(backup_words(&s.backup));
                 }
                 add(&facts, &el("span", "", &bits.join(" · ")));
                 if s.license_url.starts_with("https://") {
@@ -1266,6 +1292,16 @@ fn state_word(s: &SourceStatus) -> String {
 }
 
 /// "earthquake.usgs.gov" from a full address.
+/// A feed's backup as Feed Health shows it: the host of a backup address, or
+/// the server's own words when the backup is not an address ("Tiles saved on
+/// this computer").
+pub fn backup_words(backup: &str) -> String {
+    match host(backup) {
+        Some(h) => format!("backup {h}"),
+        None => format!("backup: {}", backup.to_lowercase()),
+    }
+}
+
 pub fn host(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
     let h = rest.split(['/', '?', '#']).next()?;
@@ -1336,6 +1372,8 @@ mod tests {
     fn host_of_url() {
         assert_eq!(super::host("https://earthquake.usgs.gov/a/b?x=1").as_deref(), Some("earthquake.usgs.gov"));
         assert_eq!(super::host("nothing"), None);
+        assert_eq!(super::backup_words("https://kev.example.org/x.json"), "backup kev.example.org");
+        assert_eq!(super::backup_words("Tiles saved on this computer"), "backup: tiles saved on this computer");
         assert_eq!(super::compass(350.0), "N");
         assert_eq!(super::compass(225.0), "SW");
     }

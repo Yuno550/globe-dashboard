@@ -9,12 +9,15 @@
 //! then Iowa DOT (CC BY 4.0), Illinois DOT (CC BY-SA 2.0), York Region and the
 //! City of Surrey (each its own open government licence), and Newfoundland and
 //! Labrador (Open Government Licence – Newfoundland and Labrador).
-//! Opt-in: Caltrans, WSDOT and Austin (public, but no data license stated;
+//! Round 1 added Luxembourg's CITA (CC0), the Canton of Geneva (opendata.swiss,
+//! open use with source) and the Métropole de Lyon (Licence Ouverte 2.0), and
+//! Nebraska DOT as opt-in; their parsers live in cameras2.rs.
+//! Opt-in: Caltrans, WSDOT, Austin and Nebraska (public, but no data license stated;
 //! CAMERAS_EXTRA=true) and NYC DOT (its feed needs a data-sharing agreement;
 //! NYC_DOT_CAMERAS=true only if you have one).
 
 use crate::http::{host, looks_like_html, Fetcher};
-use crate::sources::{Id, Out};
+use crate::sources::{cameras2, Id, Out};
 use crate::util::{f, s, valid_lat_lon};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -302,6 +305,54 @@ pub const FEEDS: &[Feed] = &[
         page: "https://www.gov.nl.ca/ti/roads/home/",
         gate: Gate::Open,
     },
+    Feed {
+        id: Id::CamLuxembourg,
+        key: "cam-lu",
+        label: "Cameras, Luxembourg motorways (CITA)",
+        credit: "CITA, Luxembourg (CC0 1.0)",
+        license: "CC0 1.0, CITA (data.public.lu)",
+        license_url: "https://data.public.lu/en/datasets/cita-cameras-autoroute/",
+        list: "https://www.cita.lu/kml/cameras.kml",
+        hosts: &["www.cita.lu"],
+        page: "https://www.cita.lu/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamGeneva,
+        key: "cam-ge",
+        label: "Cameras, Geneva (Canton of Geneva)",
+        credit: "Source: Office cantonal des transports, République et canton de Genève (SITG, opendata.swiss)",
+        license: "opendata.swiss: open use, must provide the source",
+        license_url: "https://ckan.opendata.swiss/en/dataset/infomobilite-cameras-de-surveillance-du-trafic",
+        list: "https://ge.ch/terags/rest/services/SITG/INFOMOB_CAMERA_TEMPS_REEL/MapServer/0/query?where=1%3D1&outFields=NOM,DIRECTION,LABEL1,IMAGE&outSR=4326&f=json",
+        hosts: &["app2.ge.ch"],
+        page: "https://ckan.opendata.swiss/en/dataset/infomobilite-cameras-de-surveillance-du-trafic",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamLyon,
+        key: "cam-lyon",
+        label: "Cameras, Lyon (Métropole de Lyon, Criter)",
+        credit: "Métropole de Lyon, data.grandlyon.com (Licence Ouverte / Open Licence 2.0)",
+        license: "Licence Ouverte / Open Licence 2.0, Métropole de Lyon",
+        license_url: "https://www.data.gouv.fr/fr/datasets/cameras-web-criter-de-la-metropole-de-lyon/",
+        list: "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:pvo_patrimoine_voirie.pvocameracriter&outputFormat=application/json&SRSNAME=EPSG:4326",
+        hosts: &["download.data.grandlyon.com"],
+        page: "https://data.grandlyon.com/",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamNebraska,
+        key: "cam-ne",
+        label: "Cameras, Nebraska highways (Nebraska DOT, opt-in)",
+        credit: "Nebraska Department of Transportation",
+        license: "Public NDOT service (NDOT asks to be acknowledged); no license stated, so opt-in (CAMERAS_EXTRA)",
+        license_url: "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer/info/iteminfo",
+        list: "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer/0/query?where=1%3D1&outFields=IRISID,PhotoURL,Status,location&outSR=4326&f=json",
+        hosts: &["dot511.nebraska.gov"],
+        page: "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer",
+        gate: Gate::Extra,
+    },
 ];
 
 pub fn feed(id: Id) -> Option<&'static Feed> {
@@ -328,6 +379,8 @@ pub fn allowed(feed: &Feed, url: &str) -> bool {
         && (feed.id != Id::CamSurrey || url[8 + h.len()..].starts_with("/prodcameleon-blob/"))
         // The province's main web host: only its highway camera folder there.
         && (feed.id != Id::CamNewfoundland || url[8 + h.len()..].starts_with("/ti/highway-cams/"))
+        // Feeds added in round 1 name their image folder in cameras2.
+        && cameras2::folder(feed.id).is_none_or(|d| url[8 + h.len()..].starts_with(d))
 }
 
 /// The host exactly as written (the shared helper drops "www.", which these lists keep).
@@ -336,7 +389,7 @@ fn exact_host(url: &str) -> &str {
     rest.split(['/', '?', '#']).next().unwrap_or("")
 }
 
-fn cam(feed: &Feed, id: &str, name: &str, lat: f64, lon: f64, img: String) -> Option<Camera> {
+pub(super) fn cam(feed: &Feed, id: &str, name: &str, lat: f64, lon: f64, img: String) -> Option<Camera> {
     let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).take(80).collect();
     if id.is_empty() || !valid_lat_lon(lat, lon) || (lat == 0.0 && lon == 0.0) || !allowed(feed, &img) {
         return None;
@@ -349,17 +402,17 @@ fn list(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 
-fn features(v: &Value) -> &[Value] {
+pub(super) fn features(v: &Value) -> &[Value] {
     v.get("features").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
 }
 
 /// [lon, lat] from a GeoJSON point.
-fn point(g: Option<&Value>) -> Option<(f64, f64)> {
+pub(super) fn point(g: Option<&Value>) -> Option<(f64, f64)> {
     let c = g?.get("coordinates")?.as_array()?;
     Some((c.get(1)?.as_f64()?, c.first()?.as_f64()?))
 }
 
-fn feed_for(id: Id) -> &'static Feed {
+pub(super) fn feed_for(id: Id) -> &'static Feed {
     feed(id).expect("a camera feed")
 }
 
@@ -471,7 +524,7 @@ pub fn parse_toronto(body: &str) -> Vec<Camera> {
 }
 
 /// The text inside the first <tag>…</tag> of `block`.
-fn tag<'a>(block: &'a str, name: &str) -> &'a str {
+pub(super) fn tag<'a>(block: &'a str, name: &str) -> &'a str {
     let open = format!("<{name}>");
     let close = format!("</{name}>");
     block
@@ -480,7 +533,7 @@ fn tag<'a>(block: &'a str, name: &str) -> &'a str {
         .unwrap_or("")
 }
 
-fn unescape(t: &str) -> String {
+pub(super) fn unescape(t: &str) -> String {
     t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
@@ -671,7 +724,7 @@ pub fn parse_nyc(v: &Value) -> Vec<Camera> {
 }
 
 /// Esri feature query results (f=json, outSR=4326): each record's fields and its point.
-fn esri(v: &Value) -> impl Iterator<Item = (&Value, f64, f64)> {
+pub(super) fn esri(v: &Value) -> impl Iterator<Item = (&Value, f64, f64)> {
     features(v).iter().filter_map(|x| {
         let a = x.get("attributes")?;
         let g = x.get("geometry")?;
@@ -680,7 +733,7 @@ fn esri(v: &Value) -> impl Iterator<Item = (&Value, f64, f64)> {
 }
 
 /// The file name of a picture address, without its extension ("…/crtv57hd.jpeg" → "crtv57hd").
-fn stem(url: &str) -> String {
+pub(super) fn stem(url: &str) -> String {
     let file = url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("");
     file.rsplit_once('.').map(|(a, _)| a).unwrap_or(file).to_string()
 }
@@ -744,7 +797,7 @@ pub fn parse_newfoundland(v: &Value) -> Vec<Camera> {
 }
 
 /// Every record of an Esri feature query, a page at a time (at most 10 pages).
-async fn esri_all(fx: &Fetcher, url: &str) -> Result<Value, String> {
+pub(super) async fn esri_all(fx: &Fetcher, url: &str) -> Result<Value, String> {
     let mut all: Vec<Value> = Vec::new();
     for page in 0..10 {
         let u = if page == 0 { url.to_string() } else { format!("{url}&resultOffset={}", all.len()) };
@@ -782,7 +835,7 @@ fn loose_json(t: &str, url: &str) -> Result<Value, String> {
     })
 }
 
-async fn text(fx: &Fetcher, url: &str) -> Result<String, String> {
+pub(super) async fn text(fx: &Fetcher, url: &str) -> Result<String, String> {
     let b = fx.bytes(url, "application/json, application/xml, text/xml, text/plain, */*", 24 * 1024 * 1024).await?;
     if looks_like_html(&b) {
         return Err(format!("{} sent a web page instead of a camera list", host(url)));
@@ -813,6 +866,10 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         Id::CamYork => parse_york(&esri_all(fx, url).await?),
         Id::CamSurrey => parse_surrey(&esri_all(fx, url).await?),
         Id::CamNewfoundland => parse_newfoundland(&esri_all(fx, url).await?),
+        Id::CamLuxembourg => cameras2::parse_luxembourg(&text(fx, url).await?),
+        Id::CamGeneva => cameras2::parse_geneva(&esri_all(fx, url).await?),
+        Id::CamLyon => cameras2::parse_lyon(&loose_json(&text(fx, url).await?, url)?),
+        Id::CamNebraska => cameras2::parse_nebraska(&esri_all(fx, url).await?),
         Id::CamCaltrans => {
             // One list per district; a district that fails doesn't darken the rest.
             let (mut all, mut errs) = (Vec::new(), Vec::new());
@@ -833,7 +890,96 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         }
         _ => return Err("not a camera feed".into()),
     };
+    if checks_pictures(id) {
+        return checked(fx, cams, url).await;
+    }
     done(cams, url)
+}
+
+/// Feeds whose lists name pictures that are sometimes gone. Live Traffic NSW's
+/// picture links (the only ones its open list gives; its other API needs a key)
+/// answer with a "temporarily unavailable" web page from here, and some of
+/// Surrey's answer "not found". Their pictures are checked each time the list is
+/// read, and cameras without a working picture are left off the globe.
+pub fn checks_pictures(id: Id) -> bool {
+    matches!(id, Id::CamNsw | Id::CamSurrey)
+}
+
+/// What a HEAD check of one picture link said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pic {
+    Works,
+    Gone,
+    /// No answer, HEAD not allowed, a server error: the camera stays.
+    Unknown,
+}
+
+/// A picture works when it answers 2xx with an image type. "Not found", or a web
+/// page or XML error in its place, means it's gone. Anything else is unknown.
+pub fn judge(status: u16, content_type: &str) -> Pic {
+    let kind = content_type.trim().to_ascii_lowercase();
+    match status {
+        200..=299 if kind.starts_with("image/") => Pic::Works,
+        200..=299 if kind.starts_with("text/html") || kind.starts_with("application/xml") || kind.starts_with("text/xml") => Pic::Gone,
+        404 | 410 => Pic::Gone,
+        _ => Pic::Unknown,
+    }
+}
+
+/// The cameras to keep, and how many were left off because their picture is gone.
+pub fn keep(cams: Vec<Camera>, verdicts: &[Pic]) -> (Vec<Camera>, usize) {
+    let gone = verdicts.iter().filter(|v| **v == Pic::Gone).count();
+    let kept = cams.into_iter().enumerate().filter(|(i, _)| verdicts.get(*i) != Some(&Pic::Gone)).map(|(_, c)| c).collect();
+    (kept, gone)
+}
+
+/// Checks at most this many pictures at once, and stops starting new checks
+/// after this long (the unchecked ones stay), well inside the feed's time limit.
+const PIC_CHECKS_AT_ONCE: usize = 8;
+const PIC_CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(150);
+
+async fn checked(fx: &Fetcher, cams: Vec<Camera>, url: &str) -> Result<Out, String> {
+    if cams.is_empty() {
+        return done(cams, url);
+    }
+    let n = cams.len();
+    let t0 = std::time::Instant::now();
+    let mut verdicts = vec![Pic::Unknown; n];
+    let mut set = tokio::task::JoinSet::new();
+    let mut next = 0;
+    loop {
+        while set.len() < PIC_CHECKS_AT_ONCE && next < n && t0.elapsed() < PIC_CHECK_BUDGET {
+            let (i, link, fx) = (next, cams[next].img.clone(), fx.clone());
+            set.spawn(async move {
+                let v = match fx.head(&link, "image/jpeg, image/png, image/gif, image/webp").await {
+                    Ok((status, kind)) => judge(status, &kind),
+                    Err(_) => Pic::Unknown,
+                };
+                (i, v)
+            });
+            next += 1;
+        }
+        match set.join_next().await {
+            Some(Ok((i, v))) => verdicts[i] = v,
+            Some(Err(_)) => {}
+            None => break,
+        }
+    }
+    let (kept, gone) = keep(cams, &verdicts);
+    if kept.is_empty() {
+        return Ok(Out {
+            note: format!(
+                "none of the {n} cameras' pictures load right now (the picture host sent a web page or \"not found\"), so they're hidden until the pictures come back"
+            ),
+            url: url.into(),
+            ..Default::default()
+        });
+    }
+    let mut out = done(kept, url)?;
+    if gone > 0 {
+        out.note = format!("{} cameras ({gone} more hidden: their picture is gone)", out.cameras.len());
+    }
+    Ok(out)
 }
 
 /// What a still picture is, from its first bytes. Anything else is refused.
@@ -855,6 +1001,33 @@ pub fn image_type(b: &[u8]) -> Option<&'static str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn pictures_that_are_gone_are_left_off() {
+        // What the hosts really answered from GitHub's servers on 2026-12-17:
+        // Live Traffic NSW's picture link gave a 307-byte "temporarily unavailable"
+        // page with 200 and text/html; Surrey's storage gave 404 with application/xml
+        // for enc_83A_140_cam1.jpg and 200 image/jpeg for enc_fraser_184_quadN.jpg.
+        assert_eq!(judge(200, "text/html"), Pic::Gone);
+        assert_eq!(judge(404, "application/xml"), Pic::Gone);
+        assert_eq!(judge(200, "image/jpeg"), Pic::Works);
+        assert_eq!(judge(200, " Image/PNG "), Pic::Works);
+        assert_eq!(judge(410, ""), Pic::Gone);
+        for (st, k) in [(405, ""), (503, "text/html"), (200, ""), (200, "application/octet-stream"), (403, "application/xml")] {
+            assert_eq!(judge(st, k), Pic::Unknown, "{st} {k}: the camera stays");
+        }
+        let sry = json!({"features":[
+            {"attributes":{"LOCATION":"83A Ave & 140 St","IMAGE":"https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/TMCNVR02/enc_83A_140_cam1.jpg"},"geometry":{"x":-122.83,"y":49.16}},
+            {"attributes":{"LOCATION":"Fraser Hwy & 184 St","IMAGE":"https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/TMCNVR02/enc_fraser_184_quadN.jpg"},"geometry":{"x":-122.71,"y":49.12}}]});
+        let cams = parse_surrey(&sry);
+        assert_eq!(cams.len(), 2);
+        let (kept, gone) = keep(cams.clone(), &[Pic::Gone, Pic::Works]);
+        assert_eq!((kept.len(), gone), (1, 1));
+        assert_eq!(kept[0].id, "cam-sry-enc_fraser_184_quadN");
+        let (kept, gone) = keep(cams, &[Pic::Unknown, Pic::Unknown]);
+        assert_eq!((kept.len(), gone), (2, 0), "no answer keeps the camera");
+        assert!(checks_pictures(Id::CamNsw) && checks_pictures(Id::CamSurrey) && !checks_pictures(Id::CamTfl));
+    }
 
     #[test]
     fn every_feed_has_safe_hosts() {

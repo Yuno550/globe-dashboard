@@ -26,6 +26,18 @@ pub const HUBS: &[(&str, f64, f64)] = &[
     ("Sao Paulo", -23.43, -46.47),
 ];
 
+/// How long one circle may take; the busiest ones are a few megabytes.
+pub const WAIT: Duration = Duration::from_secs(45);
+
+/// No new circle is started after this, so the last one (and its one smaller
+/// retry) still ends inside the registry's own limit.
+pub const ALL_WAIT: Duration = Duration::from_secs(140);
+
+/// The radius to ask for once after a full circle failed: half, if that is still 60 nm or more.
+pub fn retry_radius(r: u32) -> Option<u32> {
+    (r >= 120).then_some(r / 2)
+}
+
 pub fn url(lat: f64, lon: f64, radius_nm: u32) -> String {
     format!("https://api.adsb.lol/v2/point/{lat:.3}/{lon:.3}/{}", radius_nm.min(MAX_RADIUS_NM))
 }
@@ -109,6 +121,8 @@ pub fn parse(
                 hdg: f(a, "track").or_else(|| f(a, "true_heading")).unwrap_or(0.0).round(),
                 sqk: s(a, "squawk").chars().filter(char::is_ascii_digit).take(4).collect(),
                 mil: f(a, "dbFlags").is_some_and(|v| (v as u64) & 1 == 1),
+                typ: s(a, "t").chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(),
+                cat: s(a, "category").chars().filter(|c| c.is_ascii_alphanumeric()).take(2).collect(),
                 id: hex,
             };
             let status: String = s(a, "emergency").chars().filter(char::is_ascii_lowercase).take(12).collect();
@@ -132,19 +146,41 @@ pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
     let mut planes = Vec::new();
     let mut events = Vec::new();
     let mut failed = Vec::new();
+    let mut smaller = Vec::new();
     let now = crate::util::now_ms();
     let pts = points(c);
+    let end = tokio::time::Instant::now() + ALL_WAIT;
     for (i, (name, lat, lon)) in pts.iter().enumerate() {
+        if tokio::time::Instant::now() >= end {
+            failed.push(name.clone());
+            continue;
+        }
         if i > 0 {
             tokio::time::sleep(Duration::from_millis(1500)).await;
         }
-        match fx.json(&url(*lat, *lon, c.adsb_radius_nm)).await {
-            Ok(v) if v.get("ac").is_some_and(Value::is_array) => planes.extend(parse(&v, name, now, &mut seen, &mut raw, &mut events)),
-            Ok(_) => failed.push(name.clone()),
-            Err(e) => {
-                eprintln!("adsb.lol {name}: {e}");
-                failed.push(name.clone());
+        // A busy area's full circle is a big answer that adsb.lol sometimes can't
+        // finish in time; a smaller circle around the same spot usually comes back.
+        let mut radius = c.adsb_radius_nm;
+        loop {
+            match fx.json_slow(&url(*lat, *lon, radius), WAIT).await {
+                Ok(v) if v.get("ac").is_some_and(Value::is_array) => {
+                    planes.extend(parse(&v, name, now, &mut seen, &mut raw, &mut events));
+                    if radius < c.adsb_radius_nm {
+                        smaller.push(format!("{name} {radius} nm"));
+                    }
+                }
+                Ok(_) => failed.push(name.clone()),
+                Err(e) => {
+                    eprintln!("adsb.lol {name} ({radius} nm): {e}");
+                    if let Some(r) = retry_radius(radius).filter(|_| radius == c.adsb_radius_nm) {
+                        radius = r;
+                        tokio::time::sleep(Duration::from_millis(1500)).await;
+                        continue;
+                    }
+                    failed.push(name.clone());
+                }
             }
+            break;
         }
         if planes.len() >= MAX_PLANES {
             break;
@@ -155,6 +191,9 @@ pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
     }
     planes.truncate(MAX_PLANES);
     let mut note = format!("{} planes within {} nm of home and {} hubs", planes.len(), c.adsb_radius_nm, pts.len() - 1);
+    if !smaller.is_empty() {
+        note.push_str(&format!(" · smaller circle: {}", smaller.join(", ")));
+    }
     if !failed.is_empty() {
         note.push_str(&format!(" · missing: {}", failed.join(", ")));
     }
@@ -169,9 +208,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_failed_circle_is_asked_again_smaller_within_the_time_limit() {
+        assert_eq!(retry_radius(250), Some(125));
+        assert_eq!(retry_radius(120), Some(60));
+        assert_eq!(retry_radius(100), None);
+        assert!(url(40.7128, -74.006, 125).ends_with("/40.713/-74.006/125"));
+        // Two tries of the home circle plus the wait for the rest still end
+        // before the registry stops the whole fetch.
+        assert!(ALL_WAIT + WAIT * 2 + Duration::from_secs(5) < crate::registry::FETCH_LIMIT);
+    }
+
+    #[test]
     fn parses_adsb_lol_and_skips_ground_and_repeats() {
         let raw = serde_json::json!({"ac": [
-            {"hex": "a1b2c3", "flight": "DAL123  ", "r": "N123DL", "lat": 40.6, "lon": -73.8, "alt_baro": 10000, "gs": 400.0, "track": 90.0},
+            {"hex": "a1b2c3", "flight": "DAL123  ", "r": "N123DL", "t": "B738", "category": "A3", "lat": 40.6, "lon": -73.8, "alt_baro": 10000, "gs": 400.0, "track": 90.0},
             {"hex": "a1b2c3", "flight": "DAL123", "lat": 40.6, "lon": -73.8, "alt_baro": 10000},
             {"hex": "dddddd", "flight": "GND1", "lat": 40.6, "lon": -73.8, "alt_baro": "ground"},
             {"hex": "eeeeee", "lat": 95.0, "lon": 0.0, "alt_baro": 1000}
@@ -185,6 +235,7 @@ mod tests {
         assert_eq!((p[0].cs.as_str(), p[0].id.as_str(), p[0].hdg), ("DAL123", "a1b2c3", 90.0));
         assert_eq!(p[0].alt_m, 3048.0);
         assert_eq!(p[0].speed_ms, 206.0);
+        assert_eq!((p[0].typ.as_str(), p[0].cat.as_str()), ("B738", "A3"));
         assert!(rawmap["plane-a1b2c3"].contains("N123DL"));
         assert_eq!(url(40.7, -73.9, 999), "https://api.adsb.lol/v2/point/40.700/-73.900/250");
     }

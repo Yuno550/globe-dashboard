@@ -1,10 +1,11 @@
-//! Globe dashboard server: fetches free public feeds on a timer and serves the
+//! Northern Lights server: fetches free public feeds on a timer and serves the
 //! globe page on this computer. One program with the page built in: run it and
 //! it opens your browser. Everything it shows comes from the live feeds; with
 //! PLAY_FROM it replays a recording of them instead (see recording.rs).
 
 #[cfg(feature = "ask")]
 mod ask;
+mod assistant;
 mod build;
 mod cache;
 mod citymodels;
@@ -14,17 +15,21 @@ mod embed;
 mod gibs;
 mod history;
 mod http;
+mod idle;
 #[cfg(feature = "kokoro")]
 mod kokoro;
+mod local;
 mod mcp;
 mod models;
 mod opencity;
 mod opentiles;
 mod recording;
 mod registry;
+mod settings;
 mod sources;
 mod state;
 mod tiles;
+mod update;
 mod util;
 #[cfg(feature = "voice")]
 mod voice;
@@ -57,6 +62,16 @@ struct App {
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
     /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
     play: Option<recording::Recording>,
+    /// The talk-to-the-app assistant (its keys live in the OS credential store).
+    assistant: assistant::Assistant,
+    /// A home saved from the page's setup since the program started (settings.rs).
+    home_live: std::sync::RwLock<Option<globe_core::model::Home>>,
+}
+
+/// Home as the page should see it now: a home saved from the setup since the
+/// start wins, then the one the program started with.
+fn live_home(app: &App) -> globe_core::model::Home {
+    app.home_live.read().ok().and_then(|h| h.clone()).unwrap_or_else(|| app.cfg.home.clone())
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -103,6 +118,8 @@ async fn main() {
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
         play,
+        home_live: std::sync::RwLock::new(None),
+        assistant: assistant::Assistant::new(&cfg.data_dir),
     });
 
     if app.play.is_some() {
@@ -136,6 +153,12 @@ async fn main() {
         }
     }
 
+    // Once-a-day update check against GitHub Releases (update.rs); off with AUTO_UPDATE=false.
+    let updater = update::Updater::new(&cfg.data_dir, cfg.auto_update, app.play.is_some(), cfg.is_local());
+    tokio::spawn(update::run(updater.clone()));
+    // Local models (voice, read aloud, Ask) are let go after a while unused (idle.rs).
+    tokio::spawn(idle::run(cfg.model_idle_s));
+
     let router = Router::new()
         .route("/api/globe", get(globe))
         .route("/api/health", get(health))
@@ -144,6 +167,7 @@ async fn main() {
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
+        .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/cam/{id}", get(camera_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
@@ -162,8 +186,11 @@ async fn main() {
         .route("/api/speak/delete", post(speak_delete))
         .route("/api/speak", post(speak_post))
         .route("/mcp", post(mcp::handle))
+        .merge(update::router(updater))
+        .merge(assistant::routes::router())
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .layer(middleware::from_fn_with_state(app.clone(), local_only))
         .layer(middleware::from_fn(security_headers))
         .with_state(app.clone());
 
@@ -171,7 +198,7 @@ async fn main() {
     let listener = match tokio::net::TcpListener::bind(&addr).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Couldn't open {addr}: {e}. Is the dashboard already running? Try --port 8790.");
+            eprintln!("Couldn't open {addr}: {e}. Is Northern Lights already running? Try --port 8790.");
             std::process::exit(1);
         }
     };
@@ -179,10 +206,10 @@ async fn main() {
     let url = format!("http://{shown}:{}/", cfg.port);
     match &app.play {
         Some(r) => println!(
-            "Globe dashboard is running at {url}  (playing a recording of the live feeds made {}; nothing is fetched)",
+            "Northern Lights is running at {url}  (playing a recording of the live feeds made {}; nothing is fetched)",
             recording::when(r.recorded_at)
         ),
-        None => println!("Globe dashboard is running at {url}"),
+        None => println!("Northern Lights is running at {url}"),
     }
     if !cfg.token.is_empty() {
         println!("Access token is on. Open {url}?token=<your DASH_TOKEN> once in each browser.");
@@ -230,15 +257,20 @@ fn no_store(mut res: Response) -> Response {
 fn globe_data(app: &App) -> globe_core::model::GlobeData {
     let now = util::now_ms();
     let tex = gibs::ready(&app.cfg);
+    let saved_home = app.home_live.read().ok().and_then(|h| h.clone());
     if let Some(r) = &app.play {
         let mut d = r.data();
+        // A home saved from the setup while a recording plays shows at once.
+        if let Some(h) = saved_home {
+            d.home = h;
+        }
         // Earth pictures and clouds as saved on this computer.
         d.textures = tex;
         d.clouds = gibs::cloud_ready(&app.cfg);
         d.city3d = app.tiles.on;
         return d;
     }
-    let mut data = build::build(&app.store, &app.cfg.home, now, tex);
+    let mut data = build::build(&app.store, saved_home.as_ref().unwrap_or(&app.cfg.home), now, tex);
     data.sources.insert("imagery".into(), gibs::status(&app.cfg));
     data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
     data.clouds = gibs::cloud_ready(&app.cfg);
@@ -256,6 +288,32 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data
 }
 
+/// Every feed's status row, as in the globe data, without building the rest of
+/// it (pins, planes, satellite tracks, dossiers): Feed Health and the start-up
+/// check ask for this, and the whole build costs far more than they need.
+fn feed_statuses(app: &App) -> (std::collections::BTreeMap<String, globe_core::model::SourceStatus>, f64) {
+    if let Some(r) = &app.play {
+        return (r.data.sources.clone(), r.recorded_at);
+    }
+    let mut out: std::collections::BTreeMap<String, globe_core::model::SourceStatus> = app
+        .store
+        .read(|slots| {
+            let empty = state::Slot::default();
+            ALL.iter().map(|id| (id.key().to_string(), build::status(*id, slots.get(id).unwrap_or(&empty)))).collect()
+        })
+        .unwrap_or_default();
+    out.insert("imagery".into(), gibs::status(&app.cfg));
+    out.insert("clouds".into(), gibs::cloud_status(&app.cfg));
+    if app.tiles.on {
+        out.insert("city3d".into(), app.tiles.status());
+        out.insert("citymodels".into(), app.city.status());
+        for (k, st) in app.city.open_statuses() {
+            out.insert(k.into(), st);
+        }
+    }
+    (out, 0.0)
+}
+
 /// RECORD_TO: saves the live data once the feeds have loaded, then every 10 minutes.
 async fn record_loop(app: Arc<App>, path: std::path::PathBuf) {
     // Feeds that load only while someone is looking (ships, lightning) load for a recording too.
@@ -264,7 +322,7 @@ async fn record_loop(app: Arc<App>, path: std::path::PathBuf) {
     // Feeds still loading get up to five more minutes.
     for _ in 0..60 {
         util::seen_viewer();
-        if !globe_data(&app).sources.values().any(|s| s.status == "loading") {
+        if !feed_statuses(&app).0.values().any(|s| s.status == "loading") {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
@@ -328,6 +386,10 @@ async fn history_loop(app: Arc<App>, path: std::path::PathBuf) {
         if let Some(b) = base {
             history::save(&path.with_file_name("baselines.json"), &b).await;
         }
+        // Not held through the wait; and the freed pages of this pass and the
+        // feeds' last fetches go back to the system (util::trim_memory).
+        drop(d);
+        util::trim_memory();
         tokio::time::sleep(std::time::Duration::from_millis(history::EVERY_MS)).await;
     }
 }
@@ -355,8 +417,8 @@ async fn export(State(app): State<Arc<App>>) -> Response {
     };
     let Ok(body) = serde_json::to_vec(&f) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     let name = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now as i64)
-        .map(|d| d.format("globe-%Y%m%d-%H%M.globe").to_string())
-        .unwrap_or_else(|| "globe.globe".into());
+        .map(|d| d.format("northern-lights-%Y%m%d-%H%M.globe").to_string())
+        .unwrap_or_else(|| "northern-lights.globe".into());
     let mut res = Response::new(Body::from(body));
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -368,10 +430,9 @@ async fn export(State(app): State<Arc<App>>) -> Response {
 
 /// Every feed's health: status, age, latency, address in use, license, breaker.
 async fn health(State(app): State<Arc<App>>) -> Response {
-    let d = globe_data(&app);
+    let (sources, recorded_at) = feed_statuses(&app);
     let now = util::now_ms();
-    let feeds: Vec<serde_json::Value> = d
-        .sources
+    let feeds: Vec<serde_json::Value> = sources
         .iter()
         .map(|(k, s)| {
             serde_json::json!({
@@ -383,12 +444,12 @@ async fn health(State(app): State<Arc<App>>) -> Response {
             })
         })
         .collect();
-    let ok = d.sources.values().filter(|s| s.status == "ok").count();
+    let ok = sources.values().filter(|s| s.status == "ok").count();
     let body = serde_json::json!({
         "ok": true,
         "version": env!("CARGO_PKG_VERSION"),
         // When the data being played back was recorded; 0 when it is live.
-        "recorded_at": d.recorded_at,
+        "recorded_at": recorded_at,
         "page_built_in": embed::has_page() && app.cfg.web_dir.is_none(),
         "uptime_s": ((now - app.started) / 1000.0).round(),
         "feeds_ok": ok,
@@ -400,7 +461,7 @@ async fn health(State(app): State<Arc<App>>) -> Response {
 /// One item as its source sent it, with who sent it and when, from the live feeds.
 fn raw_text(app: &App, id: &str) -> Option<String> {
     app.store.raw(id).map(|(src, r)| {
-        let when = app.store.get(src).map(|s| s.updated_at).unwrap_or(0.0);
+        let when = app.store.with(src, |s| s.updated_at).unwrap_or(0.0);
         let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(when as i64)
             .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
             .unwrap_or_default();
@@ -515,6 +576,7 @@ async fn model_delete(app: &App, headers: &HeaderMap, uri: &Uri, kind: models::K
     ask::unload();
     #[cfg(feature = "kokoro")]
     kokoro::unload();
+    util::trim_memory();
     match models::delete(&app.cfg.data_dir, m) {
         Ok(()) => no_store(Json(serde_json::json!({"ok": true})).into_response()),
         Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
@@ -547,13 +609,26 @@ async fn voice_use(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) ->
     }
 }
 
+/// Speech arrives as 16 kHz mono f32 samples: whole samples, a tenth of a
+/// second to 30 seconds. An empty clip (a tap on the mic) gets a plain answer
+/// instead of reaching the speech model.
+fn audio_ok(len: usize) -> Result<(), &'static str> {
+    if len % 4 != 0 || len > 30 * 16_000 * 4 {
+        return Err("audio must be up to 30 seconds of 16 kHz samples");
+    }
+    if len < 1_600 * 4 {
+        return Err("I didn't hear anything. Try again and speak a little longer.");
+    }
+    Ok(())
+}
+
 /// 16 kHz mono f32 (little-endian) in, text out. At most 30 seconds.
 async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, body: axum::body::Bytes) -> Response {
     if !from_page(&headers) {
         return fail(StatusCode::FORBIDDEN, "missing header");
     }
-    if body.len() % 4 != 0 || body.len() > 30 * 16_000 * 4 {
-        return fail(StatusCode::BAD_REQUEST, "audio must be up to 30 seconds of 16 kHz samples");
+    if let Err(why) = audio_ok(body.len()) {
+        return fail(StatusCode::BAD_REQUEST, why);
     }
     #[cfg(feature = "voice")]
     {
@@ -730,11 +805,11 @@ async fn cameras_list(State(app): State<Arc<App>>) -> Response {
 
 fn cameras_json(app: &App) -> serde_json::Value {
     use sources::cameras;
-    let mut cams: Vec<cameras::Camera> = Vec::new();
+    // Read in place: copying each camera feed's whole slot (with every raw
+    // payload) for each request was the slow part of this answer.
+    let mut list: Vec<serde_json::Value> = Vec::new();
     for f in cameras::FEEDS {
-        if let Some(slot) = app.store.get(f.id) {
-            cams.extend(slot.out.cameras);
-        }
+        app.store.with(f.id, |slot| list.extend(slot.out.cameras.iter().map(|c| serde_json::json!([c.id, c.name, c.lat, c.lon]))));
     }
     let feeds: serde_json::Map<String, serde_json::Value> = cameras::FEEDS
         .iter()
@@ -745,7 +820,6 @@ fn cameras_json(app: &App) -> serde_json::Value {
             )
         })
         .collect();
-    let list: Vec<serde_json::Value> = cams.iter().map(|c| serde_json::json!([c.id, c.name, c.lat, c.lon])).collect();
     serde_json::json!({"feeds": feeds, "cams": list})
 }
 
@@ -769,7 +843,7 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         return send(kind, b);
     }
     let Some(feed) = cameras::feed_of(&id) else { return StatusCode::NOT_FOUND.into_response() };
-    let stored = app.store.get(feed.id).and_then(|slot| slot.out.cameras.into_iter().find(|c| c.id == id)).map(|c| c.img);
+    let stored = app.store.with(feed.id, |slot| slot.out.cameras.iter().find(|c| c.id == id).map(|c| c.img.clone())).flatten();
     // Lists whose picture address changes every minute are read again here.
     let img = match stored {
         Some(old) => Some(cameras::fresh_img(feed, &id, &app.fx).await.unwrap_or(old)),
@@ -807,12 +881,74 @@ async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response
 }
 
 fn cookie_token(headers: &HeaderMap) -> Option<String> {
-    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
-    raw.split(';').map(str::trim).find_map(|kv| kv.strip_prefix(&format!("{COOKIE}="))).map(String::from)
+    // A browser may send several Cookie headers; any of them can hold ours.
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|raw| raw.split(';'))
+        .map(str::trim)
+        .find_map(|kv| kv.strip_prefix(&format!("{COOKIE}=")))
+        .map(String::from)
 }
 
 fn query_token(uri: &Uri) -> Option<String> {
     uri.query()?.split('&').find_map(|kv| kv.strip_prefix("token=")).map(String::from)
+}
+
+/// A token from an address or a cookie matches as written or with its %XX
+/// escapes read: a browser sends a token with symbols ("/", "=", ";") escaped.
+fn token_matches(got: &str, want: &[u8]) -> bool {
+    same(got.as_bytes(), want) || (got.contains('%') && same(pct_decode(got).as_bytes(), want))
+}
+
+/// %XX back to text. A plus stays a plus: people type tokens into the
+/// address bar, where "+" is just "+".
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => match (hex_digit(b[i + 1]), hex_digit(b[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push(h * 16 + l);
+                    i += 3;
+                    continue;
+                }
+                _ => out.push(b'%'),
+            },
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_digit(c: u8) -> Option<u8> {
+    (c as char).to_digit(16).map(|d| d as u8)
+}
+
+/// A token as a cookie value: letters, digits and - . _ ~ as they are, the
+/// rest as %XX, so a token with ";" or spaces can't break the cookie.
+fn cookie_value(t: &str) -> String {
+    t.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+/// Where to send the browser once the token is in a cookie: the same page,
+/// with the rest of its address but not the token. Never "//host", which a
+/// browser reads as another site.
+fn after_token(uri: &Uri) -> String {
+    let path = uri.path();
+    let path = if path.starts_with("//") || !path.starts_with('/') { "/" } else { path };
+    let rest: Vec<&str> = uri.query().unwrap_or("").split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
+    if rest.is_empty() {
+        path.to_string()
+    } else {
+        format!("{path}?{}", rest.join("&"))
+    }
 }
 
 /// With DASH_TOKEN set, every request needs it: the page, its files, the Earth
@@ -820,25 +956,27 @@ fn query_token(uri: &Uri) -> Option<String> {
 /// keeps it in a cookie that scripts can't read.
 async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
     let want = app.cfg.token.as_bytes();
-    if want.is_empty() {
+    // OpenAI's sign-in comes back here from another site, so the dashboard's
+    // SameSite cookie isn't sent; the one-time state in the address is the check.
+    if want.is_empty() || req.uri().path() == "/auth/callback" {
         return next.run(req).await;
     }
     let h = req.headers();
     let header_ok = h.get("x-dash-token").is_some_and(|v| same(v.as_bytes(), want));
-    let cookie_ok = cookie_token(h).is_some_and(|c| same(c.as_bytes(), want));
+    let cookie_ok = cookie_token(h).is_some_and(|c| token_matches(&c, want));
     if header_ok || cookie_ok {
         return next.run(req).await;
     }
     if let Some(q) = query_token(req.uri()) {
-        if same(q.as_bytes(), want) && req.method() == Method::GET {
+        if token_matches(&q, want) && req.method() == Method::GET {
             // Swap the token in the address for a cookie, and drop it from the address.
             let mut res = Response::new(Body::empty());
             *res.status_mut() = StatusCode::SEE_OTHER;
-            let path = req.uri().path().to_string();
-            if let Ok(v) = HeaderValue::from_str(&path) {
+            let to = after_token(req.uri());
+            if let Ok(v) = HeaderValue::from_str(&to) {
                 res.headers_mut().insert(header::LOCATION, v);
             }
-            let c = format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000", app.cfg.token);
+            let c = format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000", cookie_value(&app.cfg.token));
             if let Ok(v) = HeaderValue::from_str(&c) {
                 res.headers_mut().insert(header::SET_COOKIE, v);
             }
@@ -847,11 +985,31 @@ async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Respons
     }
     let mut res = (
         StatusCode::UNAUTHORIZED,
-        "This dashboard needs its access token. Open the address once with ?token=YOUR_TOKEN at the end (DASH_TOKEN in .env).",
+        "Northern Lights needs its access token here. Open the address once with ?token=YOUR_TOKEN at the end (DASH_TOKEN in .env).",
     )
         .into_response();
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
     no_store(res)
+}
+
+/// Turns away other web sites: a site name pointed at this computer, and a
+/// page elsewhere that tries to download, delete or refresh (see local.rs).
+async fn local_only(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok());
+    let refuse = |why: &'static str| {
+        let mut res = (StatusCode::FORBIDDEN, why).into_response();
+        res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+        no_store(res)
+    };
+    if !local::host_ok(app.cfg.is_local(), get("host")) {
+        return refuse("This dashboard answers only at http://127.0.0.1 or http://localhost on this computer.");
+    }
+    let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if !reads && !local::write_ok(get("origin"), get("sec-fetch-site"), get("host")) {
+        return refuse("Other web sites can't change Northern Lights. Use its own page.");
+    }
+    next.run(req).await
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -884,6 +1042,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn audio_size_checks() {
+        assert!(audio_ok(16_000 * 4).is_ok());
+        assert!(audio_ok(0).unwrap_err().contains("didn't hear"));
+        assert!(audio_ok(7).is_err());
+        assert!(audio_ok(31 * 16_000 * 4).is_err());
+    }
+
+    #[test]
     fn token_compare() {
         assert!(same(b"abc", b"abc"));
         assert!(!same(b"abd", b"abc"));
@@ -897,6 +1063,42 @@ mod tests {
         assert_eq!(cookie_token(&h).as_deref(), Some("secret-secret-123"));
         let u: Uri = "/?x=1&token=abc".parse().unwrap();
         assert_eq!(query_token(&u).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn tokens_with_symbols_survive_the_address_and_the_cookie() {
+        let token = "a+b/c=d;e f%-0123456789";
+        let want = token.as_bytes();
+        let u: Uri = "/?token=a%2Bb%2Fc%3Dd%3Be%20f%25-0123456789".parse().unwrap();
+        assert!(token_matches(&query_token(&u).unwrap(), want));
+        let typed: Uri = "/?token=a+b-0123456789".parse().unwrap();
+        assert!(token_matches(&query_token(&typed).unwrap(), b"a+b-0123456789"), "a typed plus stays a plus");
+        assert!(token_matches("ab%41", b"ab%41"), "a token that itself holds % still matches as written");
+        assert!(!token_matches("wrong", want));
+        let c = cookie_value(token);
+        assert!(!c.contains(';') && !c.contains(' '), "{c}");
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, HeaderValue::from_str(&format!("gd_token={c}")).unwrap());
+        assert!(token_matches(&cookie_token(&h).unwrap(), want));
+        // A plain token reads the same as before, so cookies already set keep working.
+        assert_eq!(cookie_value("ci-token-0123456789abcdef"), "ci-token-0123456789abcdef");
+        assert_eq!(pct_decode("100%"), "100%");
+        assert_eq!(pct_decode("%zz"), "%zz");
+        assert_eq!(pct_decode("%a€x"), "%a€x", "no panic on a broken escape before a wide letter");
+        let mut two = HeaderMap::new();
+        two.append(header::COOKIE, HeaderValue::from_static("a=1"));
+        two.append(header::COOKIE, HeaderValue::from_static("gd_token=x-y"));
+        assert_eq!(cookie_token(&two).as_deref(), Some("x-y"));
+    }
+
+    #[test]
+    fn token_redirect_keeps_the_page_and_stays_here() {
+        let u: Uri = "/?token=abc".parse().unwrap();
+        assert_eq!(after_token(&u), "/");
+        let u: Uri = "/?near=250&token=abc&v=1".parse().unwrap();
+        assert_eq!(after_token(&u), "/?near=250&v=1");
+        let u = Uri::builder().path_and_query("//evil.example/?token=abc").build().unwrap();
+        assert_eq!(after_token(&u), "/", "never a link to another site");
     }
 
     #[test]

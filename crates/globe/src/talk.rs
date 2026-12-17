@@ -78,7 +78,7 @@ impl Talk {
                         zoom: n[2],
                         hdg: n[3],
                         tilt: n[4],
-                        mode: p[6].parse().unwrap_or(0).min(4),
+                        mode: p[6].parse().unwrap_or(0).min(crate::ui::MODES.len() - 1),
                     });
                 }
             }
@@ -126,7 +126,7 @@ const NICKNAMES: &[(&str, &str)] = &[
 
 impl App {
     /// A place by name or "lat, lon": where it is, a good zoom, and its name.
-    fn find_place(&self, q: &str) -> Option<(f64, f64, f64, String)> {
+    pub(crate) fn find_place(&self, q: &str) -> Option<(f64, f64, f64, String)> {
         let q = q.trim().trim_end_matches(['?', '.', '!']).trim();
         let q = NICKNAMES.iter().find(|(k, _)| *k == q.to_lowercase()).map(|(_, v)| *v).unwrap_or(q);
         let hit = search::find(q, &self.countries, &self.states, &self.cities, 1).into_iter().next()?;
@@ -158,6 +158,7 @@ impl App {
         match cmd {
             Command::FlyTo(place) => match self.find_place(&place) {
                 Some((lat, lon, zoom, name)) => {
+                    self.aim(&name);
                     self.fly_to(lat, lon, zoom);
                     self.answer(&format!("Flying to {name}."), "", spoken);
                 }
@@ -387,6 +388,7 @@ impl App {
                     .cloned()
                     .or_else(|| search::find(&q, &self.countries, &self.states, &self.cities, 1).into_iter().next())
                 {
+                    self.aim(&h.name);
                     self.fly_to(h.lat, h.lon, h.zoom);
                     self.ui.hide_answer();
                 } else if self.talk.ask_on {

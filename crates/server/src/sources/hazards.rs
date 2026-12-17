@@ -35,11 +35,21 @@ fn centre(g: &Value) -> Option<(f64, f64)> {
             Some((p.first()?.as_f64()?, p.get(1)?.as_f64()?))
         })
         .collect();
+    // A closed ring repeats its first point at the end; count it once.
+    let pts = match (pts.first(), pts.last()) {
+        (Some(a), Some(b)) if pts.len() > 1 && a == b => &pts[..pts.len() - 1],
+        _ => &pts[..],
+    };
     if pts.is_empty() {
         return None;
     }
+    // Longitudes are taken relative to the first point, so a fire area that
+    // crosses the 180° line centres there and not on the far side of the world.
+    let lon0 = pts[0].0;
     let n = pts.len() as f64;
-    Some((pts.iter().map(|p| p.0).sum::<f64>() / n, pts.iter().map(|p| p.1).sum::<f64>() / n))
+    let dlon = pts.iter().map(|p| (p.0 - lon0 + 540.0).rem_euclid(360.0) - 180.0).sum::<f64>() / n;
+    let lon = (lon0 + dlon + 540.0).rem_euclid(360.0) - 180.0;
+    Some((lon, pts.iter().map(|p| p.1).sum::<f64>() / n))
 }
 
 pub fn parse(raw: &Value) -> Vec<Event> {
@@ -103,5 +113,14 @@ mod tests {
         assert!((ev[0].lat - 37.75).abs() < 1e-9);
         assert_eq!(ev[1].link, "https://inciweb.example/1");
         assert_eq!(ev[1].source, "NASA EONET");
+        assert!((ev[0].lon - 15.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn area_across_the_date_line_centres_there() {
+        let g = serde_json::json!({"type": "Polygon", "coordinates": [[[179.0, -17.0], [-179.0, -17.0], [-179.0, -16.0], [179.0, -16.0], [179.0, -17.0]]]});
+        let (lon, lat) = centre(&g).unwrap();
+        assert!((lon.abs() - 180.0).abs() < 1e-9, "{lon}");
+        assert!((lat + 16.5).abs() < 1e-9, "the closing point is counted once: {lat}");
     }
 }

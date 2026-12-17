@@ -15,7 +15,11 @@ use std::sync::Mutex;
 
 pub const MTA_BASE: &str = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs";
 pub const MTA_FEEDS: &[&str] = &["", "-ace", "-bdfm", "-g", "-jz", "-nqrw", "-l", "-7", "-si"];
-pub const MTA_STATIONS: &str = "https://data.ny.gov/api/views/39hk-dx4f/rows.csv?accessType=DOWNLOAD";
+/// The MTA Subway Stations list on data.ny.gov (dataset 39hk-dx4f). The old
+/// /api/views/…/rows.csv address now answers 410 Gone; these are the export
+/// address the data.gov catalog lists and the dataset's SODA address.
+pub const MTA_STATIONS: &str = "https://data.ny.gov/api/v3/views/39hk-dx4f/export.csv?accessType=DOWNLOAD";
+pub const MTA_STATIONS_SODA: &str = "https://data.ny.gov/resource/39hk-dx4f.csv?$limit=5000";
 pub const MBTA_URL: &str = "https://api-v3.mbta.com/vehicles?filter%5Broute_type%5D=3&include=route";
 pub const MTA_TERMS: &str = "https://www.mta.info/developers/terms-and-conditions";
 pub const MBTA_TERMS: &str = "https://www.mbta.com/developers/v3-api";
@@ -143,8 +147,11 @@ pub fn read_feed(b: &[u8]) -> Vec<RtVehicle> {
 /// Station id -> (lat, lon, name) from the data.ny.gov station list.
 pub fn read_stations(csv: &str) -> HashMap<String, (f64, f64, String)> {
     let mut lines = csv.lines();
-    let head: Vec<String> = lines.next().unwrap_or("").split(',').map(|h| h.trim().trim_matches('"').to_string()).collect();
-    let col = |name: &str| head.iter().position(|h| h.eq_ignore_ascii_case(name));
+    // Column names as the export writes them ("GTFS Stop ID") or as the SODA
+    // address does ("gtfs_stop_id"); a byte-order mark may lead the file.
+    let key = |h: &str| h.trim().trim_start_matches('\u{feff}').trim_matches('"').to_ascii_lowercase().replace(' ', "_");
+    let head: Vec<String> = lines.next().unwrap_or("").split(',').map(key).collect();
+    let col = |name: &str| head.iter().position(|h| *h == key(name));
     let (Some(id), Some(nm), Some(la), Some(lo)) = (col("GTFS Stop ID"), col("Stop Name"), col("GTFS Latitude"), col("GTFS Longitude"))
     else {
         return HashMap::new();
@@ -179,7 +186,9 @@ pub fn subway(rt: Vec<RtVehicle>, stops: &HashMap<String, (f64, f64, String)>) -
     rt.into_iter()
         .filter_map(|r| {
             let base = r.stop.trim_end_matches(['N', 'S']);
-            let (lat, lon, name) = stops.get(base)?;
+            let (slat, slon, name) = stops.get(base)?;
+            // Most MTA feeds give only the stop; use the train's own position when one is sent.
+            let (lat, lon) = if r.lat != 0.0 && valid_lat_lon(r.lat, r.lon) { (r.lat, r.lon) } else { (*slat, *slon) };
             let word = match r.status {
                 1 => "at",
                 0 => "arriving at",
@@ -191,9 +200,9 @@ pub fn subway(rt: Vec<RtVehicle>, stops: &HashMap<String, (f64, f64, String)>) -
                 label: format!("{} train", r.route),
                 status: format!("{word} {name}"),
                 route: r.route,
-                lat: *lat,
-                lon: *lon,
-                brg: 0.0,
+                lat,
+                lon,
+                brg: r.brg,
                 t: r.t,
             })
         })
@@ -239,10 +248,22 @@ pub fn mbta(v: &Value) -> Vec<Vehicle> {
 pub async fn fetch_nyc(fx: &Fetcher) -> Result<Out, String> {
     let have = STOPS.lock().map(|s| s.as_ref().is_some_and(|m| !m.is_empty())).unwrap_or(false);
     if !have {
-        let csv = fx.text(MTA_STATIONS, "text/csv").await?;
-        let m = read_stations(&csv);
+        let mut m = HashMap::new();
+        let mut errs = Vec::new();
+        for url in [MTA_STATIONS, MTA_STATIONS_SODA] {
+            match fx.text(url, "text/csv").await {
+                Ok(csv) => {
+                    m = read_stations(&csv);
+                    if !m.is_empty() {
+                        break;
+                    }
+                    errs.push(format!("{}: the station list had no stations", crate::http::host(url)));
+                }
+                Err(e) => errs.push(e),
+            }
+        }
         if m.is_empty() {
-            return Err("the NYC station list didn't read".into());
+            return Err(format!("couldn't load the NYC station list ({})", errs.join("; then ")));
         }
         if let Ok(mut s) = STOPS.lock() {
             *s = Some(m);
@@ -329,6 +350,17 @@ mod tests {
         assert_eq!(stops["A27"].2, "42 St, Port Authority");
         let v = subway(r, &stops);
         assert_eq!(v[0].status, "at 42 St, Port Authority");
+        assert!((v[0].lat - 40.75).abs() < 1e-4, "the train's own position wins when it sends one");
+        // The SODA address writes field names, and Excel-style files start with a BOM.
+        let soda = read_stations(
+            "\u{feff}\"gtfs_stop_id\",\"station_id\",\"stop_name\",\"gtfs_latitude\",\"gtfs_longitude\"\n\"A27\",\"1\",\"42 St-Port Authority Bus Terminal\",\"40.757308\",\"-73.989735\"\n",
+        );
+        assert_eq!(soda["A27"].2, "42 St-Port Authority Bus Terminal");
+        let mut no_pos = read_feed(&msg);
+        no_pos[0].lat = 0.0;
+        no_pos[0].lon = 0.0;
+        assert!((subway(no_pos, &soda)[0].lat - 40.757308).abs() < 1e-6, "a train with no position sits at its station");
+        assert!(MTA_STATIONS.starts_with("https://data.ny.gov/") && !MTA_STATIONS.contains("rows.csv"));
         assert!(read_feed(&[0xff, 0xff]).is_empty());
     }
 

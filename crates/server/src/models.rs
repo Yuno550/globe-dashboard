@@ -44,9 +44,12 @@ impl Model {
 }
 
 /// Joins a pinned Hugging Face commit URL and a file name at compile time.
+/// (Parakeet's repo history was rewritten upstream in Dec 2026 and the earlier
+/// pinned commit is gone; the sizes and fingerprints below are the new commit's,
+/// as Hugging Face's own file list gives them.)
 macro_rules! parakeet {
     ($f:literal) => {
-        concat!("https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce", $f)
+        concat!("https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/12905fe4f1766394867ef901b8ef4673a1f4fe2b", $f)
     };
 }
 macro_rules! moonshine {
@@ -83,20 +86,20 @@ pub const CATALOG: &[Model] = &[
             File {
                 name: "encoder-model.int8.onnx",
                 url: parakeet!("/encoder-model.int8.onnx"),
-                size: 652_183_999,
-                sha256: "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+                size: 636_386_400,
+                sha256: "e8d4ad9e39f32d3fa75d7b688bd125fb9e4e471f84ef633254d8407982c80642",
             },
             File {
                 name: "decoder_joint-model.int8.onnx",
                 url: parakeet!("/decoder_joint-model.int8.onnx"),
-                size: 18_202_004,
-                sha256: "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+                size: 30_045_854,
+                sha256: "f47653b884df8e3ff8fb8153140398c2e3cbc76ef90d1265e2051041e6822c2c",
             },
             File {
                 name: "nemo128.onnx",
                 url: parakeet!("/nemo128.onnx"),
-                size: 139_764,
-                sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
+                size: 138_778,
+                sha256: "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
             },
             File {
                 name: "vocab.txt",
@@ -107,8 +110,8 @@ pub const CATALOG: &[Model] = &[
             File {
                 name: "config.json",
                 url: parakeet!("/config.json"),
-                size: 97,
-                sha256: "666903c76b9798caf2c210afd4f6cd60b08a8dbf9800ec8d7a3bc0d2148ac466",
+                size: 221,
+                sha256: "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
             },
         ],
     },
@@ -261,7 +264,11 @@ pub fn start_download(data: PathBuf, m: &'static Model) -> Result<(), String> {
                 p.done = true;
                 p.pct = 100.0;
             }
-            Err(e) => p.error = Some(e),
+            Err(e) => {
+                // In the log too, so a failed download says why where the program runs.
+                eprintln!("Model download ({}) stopped: {e}", p.id);
+                p.error = Some(e);
+            }
         });
     });
     Ok(())
@@ -271,7 +278,7 @@ async fn download(data: &Path, m: &Model) -> Result<(), String> {
     let d = dir(data, m.id);
     tokio::fs::create_dir_all(&d).await.map_err(|e| format!("couldn't make the model folder: {e}"))?;
     let client = reqwest::Client::builder()
-        .user_agent("globe-dashboard (personal dashboard; model download)")
+        .user_agent("northern-lights (personal dashboard; model download)")
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))
@@ -286,15 +293,34 @@ async fn download(data: &Path, m: &Model) -> Result<(), String> {
             continue;
         }
         let part = d.join(format!("{}.part", f.name));
-        let res = client.get(f.url).send().await.map_err(|e| format!("couldn't reach Hugging Face: {e}"))?;
+        // A download that broke off picks up where it stopped: hash what's
+        // already on disk and ask only for the rest.
+        let (mut hash, mut got) = hash_part(&part, f.size).await;
+        set_progress(|p| p.got = before + got);
+        let mut req = client.get(f.url);
+        if got > 0 {
+            req = req.header("Range", format!("bytes={got}-"));
+        }
+        let res = req.send().await.map_err(|e| format!("couldn't reach Hugging Face: {}", crate::http::why(&e)))?;
         if !res.status().is_success() {
             return Err(format!("Hugging Face answered {} for {}", res.status().as_u16(), f.name));
         }
+        let resumed = got > 0 && res.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+        let mut out = if resumed {
+            tokio::fs::OpenOptions::new().append(true).open(&part).await
+        } else {
+            // A full answer starts the file again.
+            hash = Sha256::new();
+            got = 0;
+            tokio::fs::File::create(&part).await
+        }
+        .map_err(|e| format!("couldn't write {}: {e}", f.name))?;
         let mut res = res;
-        let mut out = tokio::fs::File::create(&part).await.map_err(|e| format!("couldn't write {}: {e}", f.name))?;
-        let mut hash = Sha256::new();
-        let mut got = 0u64;
-        while let Some(chunk) = res.chunk().await.map_err(|e| format!("the download broke off: {e}"))? {
+        while let Some(chunk) = res
+            .chunk()
+            .await
+            .map_err(|e| format!("the download broke off ({}); press Download again to pick up where it stopped", crate::http::why(&e)))?
+        {
             got += chunk.len() as u64;
             if got > f.size {
                 let _ = tokio::fs::remove_file(&part).await;
@@ -319,6 +345,30 @@ async fn download(data: &Path, m: &Model) -> Result<(), String> {
         before += f.size;
     }
     Ok(())
+}
+
+/// The hash and length of a part-downloaded file, to resume it. A part that is
+/// missing, unreadable or longer than the whole file starts again from zero.
+async fn hash_part(part: &Path, size: u64) -> (Sha256, u64) {
+    use tokio::io::AsyncReadExt;
+    let mut hash = Sha256::new();
+    let Ok(mut f) = tokio::fs::File::open(part).await else { return (hash, 0) };
+    let mut buf = vec![0u8; 1 << 20];
+    let mut got = 0u64;
+    loop {
+        match f.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(n) => {
+                hash.update(&buf[..n]);
+                got += n as u64;
+            }
+            Err(_) => return (Sha256::new(), 0),
+        }
+    }
+    if got >= size {
+        return (Sha256::new(), 0);
+    }
+    (hash, got)
 }
 
 fn hex(b: &[u8]) -> String {
@@ -418,6 +468,23 @@ mod tests {
         assert_eq!(recommend(4.0, "de-DE"), "parakeet");
         assert_eq!(recommend(16.0, "ja"), "browser");
         assert_eq!(recommend(16.0, ""), "parakeet");
+    }
+
+    #[tokio::test]
+    async fn a_broken_download_resumes_from_its_part() {
+        let dir = std::env::temp_dir().join(format!("gd-part-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("m.bin.part");
+        let (_, got) = hash_part(&part, 10).await;
+        assert_eq!(got, 0, "no part yet");
+        std::fs::write(&part, b"abc").unwrap();
+        let (mut h, got) = hash_part(&part, 10).await;
+        assert_eq!(got, 3);
+        h.update(b"def");
+        assert_eq!(hex(&h.finalize()), hex(&Sha256::digest(b"abcdef")), "the rest hashes on from the part");
+        let (_, got) = hash_part(&part, 3).await;
+        assert_eq!(got, 0, "a part as long as the file starts again");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

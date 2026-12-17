@@ -19,10 +19,16 @@ pub fn url(cve: &str) -> String {
     format!("{URL}?cveId={cve}")
 }
 
+/// What a CVE gets when NVD has no score for it yet (or no record at all).
+pub const NO_SCORE: &str = "no score yet";
+
 /// "9.8 CRITICAL" from the newest CVSS version NVD has for the CVE.
+/// NVD answers a CVE it hasn't published yet with an empty list; that is
+/// "no score yet", not a failure, so the run moves on to the other bugs.
 pub fn severity(raw: &Value) -> Option<String> {
-    let cve = raw.get("vulnerabilities")?.as_array()?.first()?.get("cve")?;
-    let m = cve.get("metrics")?;
+    let Some(first) = raw.get("vulnerabilities")?.as_array()?.first() else { return Some(NO_SCORE.into()) };
+    let cve = first.get("cve")?;
+    let Some(m) = cve.get("metrics") else { return Some(NO_SCORE.into()) };
     for key in ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"] {
         let Some(first) = m.get(key).and_then(Value::as_array).and_then(|a| a.first()) else { continue };
         let data = first.get("cvssData")?;
@@ -37,16 +43,25 @@ pub fn severity(raw: &Value) -> Option<String> {
         };
         return Some(format!("{score:.1} {}", sev.to_uppercase()).trim().to_string());
     }
-    Some("no score yet".into())
+    Some(NO_SCORE.into())
+}
+
+/// Which CVEs to ask about this run: never-asked ones first, then ones NVD
+/// had no score for last time (it scores new bugs within days).
+pub fn todo<'a>(cves: &'a [String], known: &std::collections::BTreeMap<String, String>) -> Vec<&'a String> {
+    let mut v: Vec<&String> = cves.iter().filter(|c| !known.contains_key(*c)).collect();
+    v.extend(cves.iter().filter(|c| known.get(*c).is_some_and(|t| t == NO_SCORE)));
+    v.truncate(PER_RUN);
+    v
 }
 
 pub async fn fetch(fx: &Fetcher, c: &Config, store: &Store) -> Result<Out, String> {
-    let cves = store.get(Id::Kev).map(|s| kev::cves(&s.out.side)).unwrap_or_default();
+    let cves = store.with(Id::Kev, |s| kev::cves(&s.out.side)).unwrap_or_default();
     // Keep what we already know; ask only about new CVEs.
     let mut out = store.get(Id::Nvd).map(|s| s.out).unwrap_or_default();
     out.tags.retain(|k, _| cves.contains(k));
     out.raw.retain(|k, _| k.strip_prefix("nvd-").is_some_and(|c| cves.iter().any(|x| x == c)));
-    let todo: Vec<&String> = cves.iter().filter(|c| !out.tags.contains_key(*c)).take(PER_RUN).collect();
+    let todo = todo(&cves, &out.tags);
     let mut errs = Vec::new();
     for (i, cve) in todo.iter().enumerate() {
         if i > 0 {
@@ -67,7 +82,8 @@ pub async fn fetch(fx: &Fetcher, c: &Config, store: &Store) -> Result<Out, Strin
     if !todo.is_empty() && errs.len() == todo.len() {
         return Err(errs.join("; "));
     }
-    out.note = format!("Severity known for {} of {} bugs. {NOTICE}", out.tags.len(), cves.len());
+    let scored = out.tags.values().filter(|t| t.as_str() != NO_SCORE).count();
+    out.note = format!("Severity known for {scored} of {} bugs. {NOTICE}", cves.len());
     Ok(out)
 }
 
@@ -87,5 +103,25 @@ mod tests {
         let none = serde_json::json!({"vulnerabilities": [{"cve": {"metrics": {}}}]});
         assert_eq!(severity(&none).unwrap(), "no score yet");
         assert!(severity(&serde_json::json!({})).is_none());
+        // A CVE NVD hasn't published yet: 200 with an empty list.
+        let empty = serde_json::json!({"resultsPerPage": 0, "startIndex": 0, "totalResults": 0, "vulnerabilities": []});
+        assert_eq!(severity(&empty).as_deref(), Some(NO_SCORE));
+        let no_metrics = serde_json::json!({"vulnerabilities": [{"cve": {"id": "CVE-2"}}]});
+        assert_eq!(severity(&no_metrics).as_deref(), Some(NO_SCORE));
+    }
+
+    #[test]
+    fn unscored_bugs_dont_block_the_rest() {
+        let cves: Vec<String> = (1..=7).map(|i| format!("CVE-2026-{i}")).collect();
+        let mut known = std::collections::BTreeMap::new();
+        for c in &cves[..4] {
+            known.insert(c.clone(), NO_SCORE.to_string());
+        }
+        known.insert(cves[4].clone(), "9.8 CRITICAL".into());
+        let t = todo(&cves, &known);
+        assert_eq!(t.len(), PER_RUN);
+        assert_eq!(t[0], &cves[5], "never-asked bugs go first");
+        assert_eq!(t[1], &cves[6]);
+        assert!(!t.contains(&&cves[4]), "a scored bug isn't asked again");
     }
 }

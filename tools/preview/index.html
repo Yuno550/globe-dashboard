@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Globe dashboard preview</title>
-<meta name="claude:search" content="A clickable preview of a 3D globe dashboard built in Rust and WebAssembly. Spin the Earth, open earthquakes, planes, ships and news pins, switch sensor looks and fly into 3D close-ups of saved cities with buildings and vehicle models. Every pin is real data, recorded from the live public feeds at one moment and marked with that time; live feeds, voice and the Ask box need the downloaded program.">
+<title>Northern Lights preview</title>
+<meta name="claude:search" content="A clickable preview of Northern Lights, a live 3D globe built in Rust and WebAssembly. Spin the Earth, open earthquakes, planes, ships and news pins, switch sensor looks and fly into 3D close-ups of saved cities with buildings and vehicle models. Every pin is real data, recorded from the live public feeds at one moment and marked with that time; live feeds, voice and the Ask box need the downloaded program.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./__DIR__styles.css">
+<link rel="stylesheet" href="./__DIR__gev.css">
 <style>
 #pv{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;
   max-width:min(92vw,720px);padding:8px 10px 8px 14px;border-radius:999px;background:rgba(8,14,22,.88);color:#e8f1ff;
@@ -133,6 +134,8 @@
       const p = appPath(v);
       if (!p) return desc.set.call(this, v);
       const path = p.split("?")[0];
+      // The plane and ship sprite strips are plain files here.
+      if (/^\/models\/[a-z-]+\.png$/.test(path)) return desc.set.call(this, new URL(path.slice(1), base).href);
       if (path.startsWith("/tex/")) {
         const n = path.slice(5);
         return desc.set.call(this, new URL("tex/" + n + (n.startsWith("clouds-") ? ".png" : ".jpg"), base).href);
@@ -164,6 +167,7 @@
 }
 </script>
 <script type="module" src="./__DIR__boot.js"></script>
+<script type="module" src="./__DIR__gev.js"></script>
 </head>
 <body>
 <noscript><p class="noscript">This dashboard needs JavaScript and WebAssembly turned on.</p></noscript>

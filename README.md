@@ -1,6 +1,7 @@
-# Globe Dashboard
+# Northern Lights
 
-A live 3D globe of what's happening in the world, written in Rust.
+A live 3D globe of what's happening in the world, written in Rust. (It was called Globe
+Dashboard until December 2026; the GitHub repository keeps that name for now.)
 It is one program with the page built in. There is nothing else to install.
 Look and feature ideas are inspired by God's Eye View by Bilawal Sidhu (MIT). See CREDITS.md.
 
@@ -13,15 +14,33 @@ your connection", and Feed Health shows each feed's error.
 ## Run it (Windows)
 
 1. Open the latest green CI run (Actions, then the run), and download one of these under Artifacts:
-   - `globe-dashboard-windows-full`: everything, including local voice and the Ask box (bigger).
-   - `globe-dashboard-windows`: the same without voice and Ask (smaller).
-2. Unzip it and double-click `globe-dashboard.exe`. Your browser opens http://127.0.0.1:8788.
-3. Optional: copy `.env.example` to `.env` next to the exe, set your home place, and start it again.
+   - `northern-lights-windows-full`: everything, including local voice and the Ask box (bigger).
+   - `northern-lights-windows`: the same without voice and Ask (smaller).
+2. Unzip it and double-click `northern-lights.exe`. Your browser opens http://127.0.0.1:8788.
+3. The first visit opens a short setup: your home city, the layers on at start, the look,
+   sound and units, and where voice and the assistant are set. Skip it at any step; Menu,
+   Setup opens it again. Home and units are saved in `settings.env` next to the exe (only
+   the program writes it; real environment variables win over it, and it wins over `.env`).
+   Layers, look and sound stay in your browser. Open the page with `?setup=0` to keep it closed.
+   Optional: copy `.env.example` to `.env` next to the exe for every other setting.
 4. To stop it, close its window (or press Ctrl+C in it).
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
 
-Run `globe-dashboard.exe --no-browser` to start without opening a tab.
+**Installer instead of a zip.** The same CI run has `northern-lights-windows-installer` and
+`northern-lights-windows-full-installer`: a setup program that installs for your Windows
+user only (no administrator rights) into `%LOCALAPPDATA%\Programs`, with a Start-menu
+shortcut and an entry in Settings > Apps to uninstall it. Once a release is published on
+GitHub, its page has the same files plus `SHA256SUMS.txt`.
+
+**Updates.** Once a day the program asks GitHub whether a newer release is out (only
+api.github.com, nothing about you is sent). If one is, a small note shows its release
+notes. Nothing installs by itself: press Download (the file is checked against the
+release's SHA-256 checksums), then Install, which opens the installer. Turn it off with
+"Daily update check" in the menu or `AUTO_UPDATE=false` in `.env`. Making a release and
+signing: [tools/release/README.md](tools/release/README.md), [docs/SIGNING.md](docs/SIGNING.md).
+
+Run `northern-lights.exe --no-browser` to start without opening a tab.
 
 ### Record the live feeds and play them back
 
@@ -51,6 +70,9 @@ A recording holds only what the feeds sent at that moment.
 
 - Earthquakes, fires, storms, volcanoes, hurricanes, typhoons (JTWC), tsunami messages (NOAA),
   world weather, air quality (Open-Meteo, CAMS), weather alerts across Canada (ECCC), your home weather alerts.
+- Aurora forecast and Kp (NOAA SWPC), ocean buoys (NOAA NDBC), volcano alerts (USGS, GeoNet),
+  New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
+  and live buses, trains and ferries in South East Queensland (Translink) and Norway (Entur).
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
@@ -81,12 +103,13 @@ A recording holds only what the feeds sent at that moment.
   used when a tile server is down; your home area is saved at start.
 - Real building shapes in the close-up view where governments publish open 3D city models:
   Japan (PLATEAU), Germany's North Rhine-Westphalia (Geobasis NRW), Berlin (Geoportal Berlin) and
-  Bavaria (Bayerische Vermessungsverwaltung), and the Netherlands (3DBAG).
+  Bavaria (Bayerische Vermessungsverwaltung), Brandenburg (GeoBasis-DE/LGB) and Mecklenburg-Vorpommern
+  (GeoBasis-DE/M-V), and the Netherlands (3DBAG).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
-  Iowa, Illinois, York Region (Ontario), Surrey (British Columbia) and Newfoundland and Labrador.
-  Caltrans, WSDOT, Austin and NYC DOT are opt-in. Pictures come through your own server.
+  Iowa, Illinois, York Region (Ontario), Surrey (British Columbia), Newfoundland and Labrador,
+  Luxembourg, Geneva and Lyon. Caltrans, WSDOT, Austin, Nebraska and NYC DOT are opt-in. Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
   "how many flights near NYC".
 - Ask box (off until you turn it on): answers country questions like "how many people are
@@ -116,7 +139,7 @@ cargo build --release -p globe-server
 ```
 
 Build the page first: the server build puts the `web` folder inside the program.
-The program is `target/release/globe-dashboard` (`.exe` on Windows).
+The program is `target/release/northern-lights` (`.exe` on Windows).
 
 ## Keys
 
@@ -128,6 +151,35 @@ centre, `F` follow the tracked item again, `Esc` closes cards.
 
 Shared links keep the view, heading, tilt, what is tracked, the open card and the Nearby
 circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
+
+## Talk to it (the assistant)
+
+Press `A` (or the ASSIST button, bottom right) to open the assistant, then type, or hold
+`V` and speak. It answers in a sentence or two and moves the globe: "fly to Oslo and show
+ships", "what are the biggest alerts right now?", "lock onto the ISS", "only the last 6
+hours". The console lists what it did, like `FLYING TO OSLO` and `LAYER: SHIPS ON`.
+It can only change the view (fly, layers, cameras, lock on, alerts, dossiers, search,
+time window). It can't send messages, browse, run code or change settings.
+
+Pick the model under SETUP:
+
+- **Local (free, the default):** the Ask model from Tools, Voice and Ask, on this
+  computer. No key. Without it, plain commands ("fly to Oslo", "ships on") still work.
+- **Claude, OpenAI or Gemini with your own API key:** choose the provider, paste the key,
+  press SAVE. The key is kept only in your computer's own key store (Windows Credential
+  Manager, macOS Keychain or the Linux Secret Service), never in `.env`, files, logs or
+  recordings; the page only ever shows its last 4 characters, and REMOVE deletes it. Only
+  this program sends it, and only to the provider's own address. The provider bills
+  your account for what the assistant uses. The cheapest current model is picked by
+  default; the list offers others.
+- **Your ChatGPT plan:** on OpenAI, press "Continue with ChatGPT" and sign in on OpenAI's
+  own page (works when the dashboard runs on this computer). Eligible usage in this app
+  uses your ChatGPT plan. Manage usage in your ChatGPT settings. Claude and Gemini plans
+  can't be used this way: Anthropic and Google don't allow other apps to use them, so
+  those take an API key.
+
+Speech in uses the speech model from Voice and Ask; spoken questions are answered out
+loud with Kokoro (or the browser's voice). There is no wake word.
 
 ## Layout
 
@@ -141,9 +193,11 @@ circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 - `/api/globe`: everything the page draws.
 - `/api/health`: every feed's health as JSON.
 - `/api/raw/{id}`: one item as its source sent it, as plain text.
+- `/api/settings`: the home and units in use (GET); the page's Setup saves a new home
+  or `{"reset": true}` with POST (from the page only).
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0) and the Netherlands (3DBAG, CC BY 4.0); 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0) and the Netherlands (3DBAG, CC BY 4.0); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.

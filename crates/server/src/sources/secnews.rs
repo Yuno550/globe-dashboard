@@ -1,7 +1,7 @@
 //! Security headlines from BleepingComputer, Krebs on Security and The Hacker
 //! News RSS. Headline and link only, with the mood words that rated them.
 
-use crate::http::{host, Fetcher};
+use crate::http::Fetcher;
 use crate::sources::news::item_raw;
 use crate::sources::Out;
 use crate::util::{now_ms, parse_time};
@@ -53,7 +53,7 @@ pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     for (name, url) in FEEDS {
         match fx.feed_text(url).await {
             Ok(xml) => side.extend(to_items(&xml, name, url, now)),
-            Err(_) => failed.push(host(url)),
+            Err(e) => failed.push(crate::sources::news::why_failed(url, &e)),
         }
     }
     if side.is_empty() && !failed.is_empty() {

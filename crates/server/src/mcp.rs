@@ -93,11 +93,7 @@ fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
 fn origin_ok(headers: &HeaderMap) -> bool {
     match headers.get("origin").and_then(|o| o.to_str().ok()) {
         None => true,
-        Some(o) => {
-            let host = o.trim_start_matches("http://").trim_start_matches("https://");
-            let host = host.split(':').next().unwrap_or("");
-            host == "127.0.0.1" || host == "localhost" || host == "[::1]"
-        }
+        Some(o) => crate::local::origin_authority(o).is_some_and(|a| crate::local::is_loopback(&crate::local::host_of(a))),
     }
 }
 
@@ -116,8 +112,8 @@ pub async fn handle(State(app): State<Arc<crate::App>>, headers: HeaderMap, body
         "initialize" => Ok(json!({
             "protocolVersion": VERSION,
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "globe-dashboard", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "Read-only view of the globe dashboard on this computer. Data comes from public feeds; check each item's source."
+            "serverInfo": {"name": "northern-lights", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": "Read-only view of Northern Lights, the live globe on this computer. Data comes from public feeds; check each item's source."
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),
@@ -153,6 +149,11 @@ mod tests {
         h.insert("origin", HeaderValue::from_static("https://evil.example"));
         assert!(!origin_ok(&h));
         h.insert("origin", HeaderValue::from_static("http://localhost.evil.example"));
+        assert!(!origin_ok(&h));
+        // The IPv6 address of this computer is this computer too.
+        h.insert("origin", HeaderValue::from_static("http://[::1]:8788"));
+        assert!(origin_ok(&h));
+        h.insert("origin", HeaderValue::from_static("null"));
         assert!(!origin_ok(&h));
     }
 

@@ -34,8 +34,41 @@ pub fn parse_coords(q: &str) -> Option<(f64, f64)> {
     ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
 }
 
-fn norm(s: &str) -> String {
-    s.trim().to_lowercase()
+/// Lower case with accents taken off and dashes as spaces, so "sao paulo"
+/// finds São Paulo, "zurich" Zürich and "osaka" Ōsaka, typed or spoken.
+pub fn norm(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.trim().chars().flat_map(char::to_lowercase) {
+        match c {
+            'à'..='å' | 'ā' | 'ă' | 'ą' => out.push('a'),
+            'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => out.push('c'),
+            'ď' | 'đ' | 'ð' => out.push('d'),
+            'è'..='ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => out.push('e'),
+            'ĝ' | 'ğ' | 'ġ' | 'ģ' => out.push('g'),
+            'ĥ' | 'ħ' => out.push('h'),
+            'ì'..='ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => out.push('i'),
+            'ĵ' => out.push('j'),
+            'ķ' => out.push('k'),
+            'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => out.push('l'),
+            'ñ' | 'ń' | 'ņ' | 'ň' => out.push('n'),
+            'ò'..='ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => out.push('o'),
+            'ŕ' | 'ŗ' | 'ř' => out.push('r'),
+            'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => out.push('s'),
+            'ţ' | 'ť' | 'ŧ' | 'ț' => out.push('t'),
+            'ù'..='ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => out.push('u'),
+            'ŵ' => out.push('w'),
+            'ý' | 'ÿ' | 'ŷ' => out.push('y'),
+            'ź' | 'ż' | 'ž' => out.push('z'),
+            'ß' => out.push_str("ss"),
+            'æ' => out.push_str("ae"),
+            'œ' => out.push_str("oe"),
+            'þ' => out.push_str("th"),
+            '-' | '‐' | '–' | '—' | '_' => out.push(' '),
+            '’' | '‘' | '`' => out.push('\''),
+            c => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Up to `max` matches, best first.
@@ -100,5 +133,25 @@ mod tests {
         assert_eq!(g[0].sub, "Country");
         assert_eq!(g.len(), 2);
         assert!(find("x", &co, &ad, &ci, 5).is_empty());
+    }
+
+    #[test]
+    fn accents_and_dashes_dont_matter() {
+        // Lines as they are in web/data/cities.txt (Natural Earth).
+        let ci = data::cities(
+            "São Paulo|Brazil|São Paulo|-23.557|-46.627|18845000\nŌsaka|Japan|Osaka|34.691|135.504|11294000\nZürich|Switzerland|Zürich|47.382|8.548|1108000\nMontréal|Canada|Québec|45.502|-73.585|3678000\nWinston-Salem|United States of America|North Carolina|36.1|-80.24|300000\n",
+        );
+        for (q, want) in [
+            ("sao paulo", "São Paulo"),
+            ("osaka", "Ōsaka"),
+            ("ZURICH", "Zürich"),
+            ("montreal", "Montréal"),
+            ("winston salem", "Winston-Salem"),
+        ] {
+            let h = find(q, &[], &[], &ci, 3);
+            assert_eq!(h.first().map(|h| h.name.as_str()), Some(want), "{q}");
+        }
+        assert_eq!(find("são", &[], &[], &ci, 3).len(), 1, "accents typed still match");
+        assert_eq!(norm("  Île-de-France "), "ile de france");
     }
 }

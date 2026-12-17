@@ -1,10 +1,11 @@
-//! Shared pieces of the globe dashboard.
+//! Shared pieces of Northern Lights (the live globe).
 //!
 //! `geo` is the map math, `model` is the JSON the server sends to the globe,
 //! and `alerts` decides which pins are allowed to pop up as a notification.
 //! The `feeds` feature adds the headline readers the server uses.
 
 pub mod alerts;
+pub mod assist;
 pub mod baseline;
 pub mod breaker;
 pub mod command;

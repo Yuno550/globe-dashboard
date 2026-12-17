@@ -34,9 +34,9 @@ pub fn parse_json(body: &[u8], from: &str) -> Result<serde_json::Value, String> 
 impl Fetcher {
     pub fn new(contact: &str) -> Self {
         let ua = if contact.is_empty() {
-            "globe-dashboard/0.3 (personal dashboard)".to_string()
+            "northern-lights/0.3 (personal dashboard)".to_string()
         } else {
-            format!("globe-dashboard/0.3 (personal dashboard; {contact})")
+            format!("northern-lights/0.3 (personal dashboard; {contact})")
         };
         let client = reqwest::Client::builder()
             .user_agent(ua)
@@ -49,10 +49,22 @@ impl Fetcher {
     }
 
     pub async fn bytes(&self, url: &str, accept: &str, max: usize) -> Result<Vec<u8>, String> {
-        self.bytes_with(url, accept, max, None).await
+        self.bytes_with(url, accept, max, None, None).await
     }
 
-    async fn bytes_with(&self, url: &str, accept: &str, max: usize, extra: Option<(&str, &str)>) -> Result<Vec<u8>, String> {
+    /// Bytes with one extra request header (Entur's ET-Client-Name, for one).
+    pub async fn bytes_with_header(&self, url: &str, accept: &str, max: usize, name: &str, value: &str) -> Result<Vec<u8>, String> {
+        self.bytes_with(url, accept, max, Some((name, value)), None).await
+    }
+
+    async fn bytes_with(
+        &self,
+        url: &str,
+        accept: &str,
+        max: usize,
+        extra: Option<(&str, &str)>,
+        wait: Option<Duration>,
+    ) -> Result<Vec<u8>, String> {
         if !url.starts_with("https://") {
             return Err(format!("{} isn't an https link", host(url)));
         }
@@ -60,7 +72,10 @@ impl Fetcher {
         if let Some((k, v)) = extra {
             req = req.header(k, v);
         }
-        let res = req.send().await.map_err(|e| format!("couldn't reach {}: {}", host(url), short(&e.to_string())))?;
+        if let Some(w) = wait {
+            req = req.timeout(w);
+        }
+        let res = req.send().await.map_err(|e| format!("couldn't reach {}: {}", host(url), why(&e)))?;
         let status = res.status();
         if !status.is_success() {
             return Err(format!("{} answered {}", host(url), status.as_u16()));
@@ -68,11 +83,29 @@ impl Fetcher {
         if res.content_length().is_some_and(|n| n as usize > max) {
             return Err(format!("{} sent too much data", host(url)));
         }
-        let body = res.bytes().await.map_err(|e| format!("{} broke off: {}", host(url), short(&e.to_string())))?;
+        let body = res.bytes().await.map_err(|e| format!("{} broke off: {}", host(url), why(&e)))?;
         if body.len() > max {
             return Err(format!("{} sent too much data", host(url)));
         }
         Ok(body.to_vec())
+    }
+
+    /// The status and content type a link answers with, asked with HEAD so
+    /// nothing is downloaded (used to check that camera pictures still exist).
+    pub async fn head(&self, url: &str, accept: &str) -> Result<(u16, String), String> {
+        if !url.starts_with("https://") {
+            return Err(format!("{} isn't an https link", host(url)));
+        }
+        let res = self
+            .client
+            .head(url)
+            .header("Accept", accept)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|e| format!("couldn't reach {}: {}", host(url), why(&e)))?;
+        let kind = res.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        Ok((res.status().as_u16(), kind))
     }
 
     pub async fn text(&self, url: &str, accept: &str) -> Result<String, String> {
@@ -96,7 +129,14 @@ impl Fetcher {
 
     /// JSON with one extra request header, such as an API key from .env.
     pub async fn json_with_header(&self, url: &str, name: &str, value: &str) -> Result<serde_json::Value, String> {
-        let b = self.bytes_with(url, "application/json", MAX_BYTES, Some((name, value))).await?;
+        let b = self.bytes_with(url, "application/json", MAX_BYTES, Some((name, value)), None).await?;
+        parse_json(&b, &host(url))
+    }
+
+    /// JSON from a service that may take longer than the usual 30 seconds to
+    /// answer (Overpass runs the query before it sends anything).
+    pub async fn json_slow(&self, url: &str, wait: Duration) -> Result<serde_json::Value, String> {
+        let b = self.bytes_with(url, "application/json", MAX_BYTES, None, Some(wait)).await?;
         parse_json(&b, &host(url))
     }
 
@@ -138,7 +178,38 @@ pub fn host(url: &str) -> String {
 }
 
 fn short(s: &str) -> String {
-    s.chars().take(120).collect()
+    s.chars().take(160).collect()
+}
+
+/// Why a request failed, in words: the deepest cause (timed out, refused,
+/// certificate, DNS) rather than reqwest's "error sending request for url
+/// (...)", which hides the cause behind a long address.
+pub fn why(e: &reqwest::Error) -> String {
+    let mut words: Vec<String> = Vec::new();
+    if e.is_timeout() {
+        words.push("timed out".into());
+    }
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(e);
+    let mut last = String::new();
+    while let Some(c) = cause {
+        last = c.to_string();
+        cause = c.source();
+    }
+    if !last.is_empty() && !words.iter().any(|w| last.contains(w.as_str())) {
+        words.push(last);
+    }
+    if words.is_empty() {
+        words.push(drop_url(&e.to_string()));
+    }
+    short(&words.join(": "))
+}
+
+/// "error sending request for url (https://…)" -> "error sending request".
+fn drop_url(s: &str) -> String {
+    match s.find(" for url (") {
+        Some(i) => s[..i].to_string(),
+        None => s.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -155,8 +226,20 @@ mod tests {
         assert_eq!(parse_json(b"\xEF\xBB\xBF{\"a\":1}", "x").unwrap()["a"], 1, "a byte-order mark is skipped");
         assert!(parse_json(b"  ", "x").unwrap_err().contains("empty"));
         assert_eq!(parse_json(b"{\"a\":[1]}", "x").unwrap()["a"][0], 1);
+        assert_eq!(drop_url("error sending request for url (https://a.org/x?q=1)"), "error sending request");
+        assert_eq!(drop_url("plain"), "plain");
         let check = has_list("features");
         assert!(check(&serde_json::json!({"features": []})).is_ok());
         assert!(check(&serde_json::json!({"features": {}})).is_err());
+    }
+
+    #[tokio::test]
+    async fn failure_says_why_without_the_address() {
+        // Nothing listens on port 1 here, so the connection is refused at once.
+        let fx = Fetcher::new("");
+        let e = fx.bytes("https://127.0.0.1:1/some/long/path?data=secret-query", "*/*", 10).await.unwrap_err();
+        assert!(e.starts_with("couldn't reach 127.0.0.1: "), "{e}");
+        assert!(!e.contains("secret-query") && !e.contains("for url"), "the cause, not the address: {e}");
+        assert!(e.len() > "couldn't reach 127.0.0.1: ".len() + 3, "{e}");
     }
 }

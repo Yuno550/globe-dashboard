@@ -1,4 +1,4 @@
-# Hand-off: Globe Dashboard v2 (Rust)
+# Hand-off: Northern Lights (Rust; formerly Globe Dashboard v2)
 
 State on 2026-12-16. Everything is on the branch `claude/project-thread-m73amg`
 on draft pull request #1. The owner made the repo public on 2026-12-15. Nothing is
@@ -7,9 +7,9 @@ merged to main and there is no release.
 ## How to run it
 
 1. On the pull request, open the latest green CI run, then Artifacts.
-2. Download `globe-dashboard-windows-full` (everything) or `globe-dashboard-windows`
+2. Download `northern-lights-windows-full` (everything) or `northern-lights-windows`
    (no voice or Ask, smaller). Unzip it.
-3. Double-click `globe-dashboard.exe`. The browser opens http://127.0.0.1:8788.
+3. Double-click `northern-lights.exe`. The browser opens http://127.0.0.1:8788.
    Windows may warn because the program isn't signed: "More info", then "Run anyway".
 4. Optional: copy `.env.example` to `.env` next to the exe to set your home place and
    turn opt-in plugins on. `--no-browser` skips the tab. `RECORD_TO` and `PLAY_FROM`
@@ -58,7 +58,7 @@ models download inside the app only when you press their button.
   - Kokoro read-aloud voice (download on request in Voice and Ask). It uses eSpeak NG,
     which is GPL-3.0, so the full download is GPL-3.0 as a whole. Labeled in CREDITS.md
     and in the Credits panel. The browser's voices are the fallback.
-  - Whisper speech to text, run by a separate helper program (globe-whisper) next to the
+  - Whisper speech to text, run by a separate helper program (northern-lights-whisper) next to the
     main program, so whisper.cpp and llama.cpp never link into one binary.
   - ISS and Tiangong 3D models, drawn at their live CelesTrak orbit positions. Select the
     station and press STATION VIEW, or say "show me the ISS" or "Tiangong up close".
@@ -96,6 +96,24 @@ models download inside the app only when you press their button.
   the City of Surrey (Open Government Licence – Surrey) and Newfoundland and Labrador (Open
   Government Licence – Newfoundland and Labrador), all on. Ships off Norway (Kystverket)
   and Dutch transit (OVapi) are opt-in; see below.
+- Round 1 cameras (Dec 17). Added, on: Luxembourg's CITA motorway cameras (CC0 1.0, about
+  90), the Canton of Geneva (opendata.swiss open use with source, 18) and the Métropole de
+  Lyon's Criter web cameras (Licence Ouverte 2.0, 15). Opt-in (`CAMERAS_EXTRA`): Nebraska DOT
+  (about 550 in service with a picture; public, no license stated). `tools/ci/probe-cams2.sh` checks them live.
+  Left out:
+  - Málaga: CC BY-SA 4.0 list, but its picture host did not resolve from outside.
+  - Utah UDOT's open CCTV layer: last updated 2020 and marked informational only; UDOT's
+    current list needs a developer key.
+  - Missouri MoDOT and Maryland CHART: video streams only, no still pictures.
+  - Ontario MTO: OGL-Ontario list, but its server did not answer from outside.
+  - Ontario 511, Alberta 511, New Brunswick 511, Yukon 511, Wisconsin 511, Ottawa, NCDOT,
+    Queensland and Sweden (Trafikverket): a developer key or registration (and for
+    Trafikverket a POST API), so not fetched.
+  - Kentucky, Idaho, Oregon (through a third party), Dublin/Fingal, Bellevue (written
+    permission for commercial use), Taiwan county CCTV (streams): no open license confirmed,
+    or no https still pictures.
+  - Sioux Falls, Seattle, DC DDOT, Sheffield, Leeds, Durham: open camera lists without
+    picture addresses.
 - Real buildings for Berlin and Bavaria (Dec 17). Berlin: Geoportal Berlin LoD2, 1 km zipped
   CityGML tiles in UTM 33 (dl-de/zero-2-0). Bavaria: Bayerische Vermessungsverwaltung LoD2,
   2 km CityGML tiles in UTM 32 (CC BY 4.0, per the portal's own product list), fetched in pieces
@@ -107,6 +125,39 @@ models download inside the app only when you press their button.
   - Other US cities: none found with official open LoD2 in per-area CityGML or CityJSON.
     Washington, DC publishes a 3D buildings scene layer (ArcGIS I3S) that could be a later
     candidate; its format and terms weren't checked.
+- Real buildings for Brandenburg and Mecklenburg-Vorpommern (round 1, cities helper).
+  Brandenburg: LGB LoD2, 1 km zipped CityGML tiles in UTM 33 named `lod2_33EEE-NNNN.zip`
+  in the open folder on data.geobasis-bb.de (dl-de/by-2-0, "© GeoBasis-DE/LGB"). M-V: LAiV
+  LoD2, 2 km zipped CityGML tiles in UTM 33 named `lod2_33_EEE_NNNN_2_gml.zip` in its ATOM
+  feed (CC BY 4.0, "© GeoBasis-DE/M-V" plus the year, read from the tiles' creation dates).
+  Both reuse the Berlin tile code. Real model roofs now get one of three colours and a
+  pitched or flat look, and walls darken near the ground. `tools/ci/probe-cities2.sh` checks
+  one tile of each. Left out this round (no per-area tiles, or license or download not
+  confirmable from an official page here): Hamburg, Hesse, Saxony, Thuringia, Lower Saxony,
+  Saxony-Anhalt, Switzerland (CityGML tiles about 120 MB, terms page not read), Helsinki,
+  Montreal (tiles per borough with no grid index), Vienna, New York.
+
+## First-run setup (round 2)
+
+- The first visit opens a four-step setup over the globe (web/setup.js): home base (the
+  app's own place search, or "use this view"), layers on at start (the app's own layer
+  switches), look (command, glass or classic), Reduce effects, sound and units, and a
+  button to the voice and assistant settings. Each step can be skipped; Menu, Setup opens it
+  again. `?setup=0` keeps it closed (CI screenshots and the feature test use it), `?setup=1`
+  opens it, and a shared view link (#v=…) doesn't open it.
+- Home and units go to `settings.env` next to the program (crates/server/src/settings.rs,
+  GET and POST `/api/settings`, only HOME_NAME, HOME_LAT, HOME_LON and UNITS). Real
+  environment variables win over it; it wins over `.env`. The page sees a new home at once;
+  temperatures switch units on the next start. "Forget saved home" removes the file.
+  In the static preview the home stays in the browser.
+- The assistant helper can mark its settings button with `data-setup-target="assistant"`;
+  the setup's extras button opens that, else the Voice & Ask drawer.
+- Cameras: Live Traffic NSW's picture links answer with a "temporarily unavailable" web
+  page from outside, and some of Surrey's answer 404. Both feeds now check each picture
+  (HEAD, 8 at a time, at most 150 s) when the list is read, and leave off cameras whose
+  picture is gone. When none works (NSW from GitHub's servers), the feed shows no cameras
+  and says why in Feed Health. NSW's other camera API needs a key, so there is no other
+  official picture address.
 
 ## Opt-in plugins (off by default)
 
@@ -133,7 +184,7 @@ Every default layer, tile, model and voice is public domain, MIT, Apache-2.0, BS
 CC BY or ODbL, each with a link in `CREDITS.md` and in the app's Credits panel.
 God's Eye View is credited under MIT (Copyright (c) 2026 Bilawal Sidhu) as the
 inspiration and the source of the 3D fleet models. The product's own name is
-Globe Dashboard.
+Northern Lights (Globe Dashboard until the round-4 rename on 2026-12-17).
 
 ## The mixed look and its helpers (added 2026-12-16)
 
@@ -156,6 +207,54 @@ Globe Dashboard.
 - Ways back: the Classic look switch, or open the page with `?look=classic`. If the new
   look ever fails to start, the page reopens once in the classic look by itself.
 
+## God's Eye View extras (added 2026-12-17, round 2)
+
+Ported from God's Eye View (MIT, Copyright (c) 2026 Bilawal Sidhu) into this app's own
+code: `crates/globe/src/gev.rs`, `web/gev.js`, `web/gev.css`, and the Noir and Anime
+grades in the shaders of `gl.rs` and `ground.rs`.
+
+- Sensor looks `6` Noir (black and white, hard contrast, film grain) and `7` Anime
+  (flat colour bands with ink edges). Voice and Ask words: "noir", "film noir",
+  "anime", "cartoon"; "flir" now means Thermal.
+- Planes and ships far away are drawn as small shaded top-down sprites by class
+  (airliner, widebody, helicopter, tanker, sailing boat and so on), cut from God's Eye
+  View's view sheets (`web/models/plane-sprites.png`, `ship-sprites.png`, made by
+  `tools/gev_sprites.py`). Military planes are tinted orange, the locked or picked one
+  is white and larger. Off with Reduce effects (the old symbols come back).
+- A tracked satellite shows its footprint on the ground: the horizon ring, the 10°
+  elevation ring, the sensor cone and the nadir line, with both sizes in km.
+- Zoomed out, a ring round the Earth marks where the Sun and the Moon are overhead,
+  with the Moon's phase (off with Reduce effects).
+- With a plane or ship locked, a heading-up radar scope (40 nm for planes, 12 nm for
+  ships) shows the nearest 60 craft round it.
+- `O` orbits the view slowly (refused under reduce motion), `Shift+N` locks north up,
+  `P` copies the point under the pointer, `` ` `` shows the frame rate, and the bottom bar
+  shows CURSOR with the point under the pointer.
+- Status text (the sensor look, the lock-on line, the newest event) flips in like a
+  split-flap board; off under reduce motion or Reduce effects.
+
+## The assistant (added 2026-12-17)
+
+- Talk to the app: `A` opens the console (web/assistant.js, web/assistant.css), hold `V`
+  to talk (local speech model), answers read aloud (Kokoro or the browser's voice).
+- Models: the local Qwen3 1.7B (default, free) or the user's own key for Anthropic
+  (`claude-haiku-5-5` default), OpenAI (`gpt-6-luna`, Responses API) or Gemini
+  (`gemini-3.5-flash-lite`, generateContent). Code: crates/server/src/assistant/.
+- Keys: only in the OS credential store (`keyring` crate), service `northern-lights`. A key
+  saved under the old service `globe-dashboard` is copied over the first time it is read and
+  then removed there (crates/server/src/assistant/keys.rs, `get_moving`).
+  assistant.json in the data folder holds the provider, models and each key's last 4.
+- ChatGPT plan: OpenAI's "Sign in with ChatGPT" token sharing for locally hosted apps
+  (PKCE, loopback `/auth/callback`, ID token checked against OpenAI's keys). The
+  refresh token is in the key store; the access token only in memory. `/auth/callback`
+  skips the DASH_TOKEN check (the one-time state is the check). Anthropic and Google
+  don't allow subscription use by other apps, so those are API key only.
+- Actions are a fixed list (globe_core::assist): fly_to, set_layer, open_camera, track
+  (plane, ship, satellite), stop_tracking, show_alerts, show_dossier, search,
+  set_time_window. The server checks every call; the page runs it.
+- Not tested yet: real calls to each provider and a real ChatGPT sign-in (CI makes no
+  calls with keys), the key store on a real Windows, Mac and Linux desktop.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
@@ -163,7 +262,7 @@ Globe Dashboard.
   plays it back (PLAY_FROM), a no-internet test (the globe stays empty and every feed
   shows its error), token lock, MCP origin check, live feeds check,
   headless Chrome screenshots of the globe and the 3D close-up.
-- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 37 features one by
+- Feature test (`tools/ci/feature_test.mjs`): headless Chrome tries 42 features one by
   one on that recording of real data and fails the build if any miss. Checks that need a
   plane, a pin or an emergency use one from the recording and say so when it has none. It
   covers the "Recorded <time>" chip, the layers list, fly to a
@@ -180,10 +279,96 @@ Globe Dashboard.
   for every model or the build fails. Then the Ask model answered "The capital of
   France is Paris."
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
+- Installers (round 2, release helper): both Windows jobs build a per-user Inno Setup
+  installer, install it quietly, check the program (with its icon and version details),
+  the Start-menu shortcut and the uninstall entry, start the installed program, then
+  uninstall it and check it's gone. Artifacts: `northern-lights-windows-installer` and
+  `northern-lights-windows-full-installer`. The smoke test checks the update routes
+  (off while playing a recording, nothing installs without the page asking).
+
+- Performance (round 3, `tools/perf/`): jobs `perf-linux` and `perf-windows` run the
+  server live with the default feeds and with every opt-in feed, then play a recording
+  back, sampling RAM (working set / RSS, peak, private), CPU, threads, handles and the
+  disk cache; then headless Chrome measures the page at the start view, over busy Europe
+  and in the 3D close-up of New York (JS heap, wasm memory, an estimate of WebGL
+  texture and buffer memory, frame time, process memory). The full-build jobs add the
+  speech, read-aloud and Ask models: RAM with each loaded and after they are let go.
+  Each job prints a table, warns (never fails) on large numbers and uploads perf.json.
+  Measured in CI on 2026-12-17 (round 3, before → after the memory changes): Linux server
+  steady RSS 139 → 71-73 MB with the default feeds and 142 → 90-95 MB with every opt-in
+  feed (Windows working set stays 44-55 MB); /api/health 9-13 ms → 1.4 ms; after
+  leaving the 3D close-up the page's GPU textures
+  drop from 307 to 104 MB and buffers from 126 to 1 MB; the full build falls from
+  2.9 GB (speech + read aloud + Ask loaded) to 84 MB (Linux) and 51 MB (Windows) once the
+  models sit unused for MODEL_IDLE_S.
+  Run by hand: `python3 tools/perf/server_perf.py --exe <program> --name x --out perf-out`,
+  `node tools/perf/page_perf.mjs <url> perf-out`, `python3 tools/perf/report.py perf-out`.
+
+## Installer, updates and releases (round 2)
+
+- Installer: `tools/release/` (Inno Setup, per user, no admin; Start menu, icon,
+  uninstall entry). The portable folders stay.
+- Update check: `crates/server/src/update.rs`. At most once a day it reads
+  `releases/latest` of the repo named in `REPO` at the top of that file, shows a note
+  with the release notes as plain text, downloads the installer only on Download,
+  checks it against the release's `SHA256SUMS.txt` (and GitHub's own digest), and opens
+  it only on Install. Off: `AUTO_UPDATE=false` or the menu's "Daily update check".
+- Releases: `.github/workflows/release.yml`, on a `v*` tag or by hand. A tag makes a
+  draft release; the owner publishes it. Steps: tools/release/README.md.
+- Signing: off until the owner sets it up (SignPath Foundation, free, or Azure
+  Artifact Signing, $9.99 a month). What to do: docs/SIGNING.md.
+
+## Round 3 tester notes
+
+- Slow computers: when frames run slower than about 70 ms, the globe drops the glow blur
+  round satellites, pins and country names and draws its GL picture at 0.6 size (stretched);
+  both come back when frames are quicker than 22 ms. Reduce effects also drops the glows.
+- The relief tiles are read from a memory-backed canvas (`willReadFrequently`); reading
+  GPU canvases held up start-up for about 15 s under CI's software GPU.
+- `web/place.js` keeps the assistant console, its ASSIST button and the update note clear
+  of the header, card, zoom rail, alerts, radar scope and search dock; on a phone the
+  button moves off the search bar.
+- Feature test: start-up and frame timing in the log (`window.__prof` turns on the
+  per-part frame report, `prof_report()`), console and button overlap checks on desktop
+  and phone, classic look's top row on a phone and at 1024 px.
+- Queensland and Norway vehicles pick train, ferry, metro-bus and coach models from their
+  route ids (Translink four-letter rail codes, F and M routes; Entur VYG, GOA, FLT, VYX).
+
+## Round 4: the Northern Lights name, look pass, fixes
+
+- The name. Every place a user sees it says Northern Lights: page title, boot screen, the
+  top bars of all three looks (a three-ribbon mark drawn in `web/brand.js`, no image file),
+  assistant and voice replies and prompts, startup line, exports (`northern-lights-*.globe`),
+  Windows file details, installer names and Start-menu shortcut, and download names
+  (`northern-lights*.exe/.zip`, SHA256SUMS, the update check's `ASSET_PREFIX`).
+- Kept on purpose, so nothing breaks for existing users: internal crate names (`globe`,
+  `globe-server`, `globe_core`, `whisper-helper`), the wasm file `pkg/globe.js`,
+  browser storage keys `globe.*`, the `.globe` file type, the file markers
+  `globe-dashboard-recording` and `globe-dashboard-replay` (old files still load), the
+  repo slug `Yuno550/globe-dashboard` (one constant, `REPO` in `crates/server/src/update.rs`),
+  both installer AppId GUIDs, and the data folder (`data/` next to the program).
+- Upgrades. The installer keeps the AppId, so it installs into the old folder and keeps
+  `data/`; it deletes the old `globe-dashboard.exe`, `globe-whisper.exe`, the old icon and the
+  old "Globe Dashboard" shortcuts (`[InstallDelete]`); the installer test checks this.
+  Assistant keys: the OS credential store service is now `northern-lights`; a key still under
+  `globe-dashboard` is read once, saved under the new name and removed from the old one.
+  The voice helper is `northern-lights-whisper` (an old `globe-whisper` next to it still works).
+- Fixes: R, N and T no longer stop their own camera flight (the key handler marked the key
+  press as user input after starting the flight, which cancelled it), so R leaves a 3D
+  close-up opened from a link; feature test "R leaves a 3D close-up opened from a link".
+  Parakeet gets the same quiet padding and level as Moonshine; once it heard nothing in the
+  flat espeak clip, which is now a warning in CI (the Kokoro clip must still say Tokyo).
+  The camera catalog probe asks a silent server once more and allows one skip.
+- Look pass: the assistant console and update note take the glass and command styles;
+  station and SUN/MOON names keep off each other and the bars; the credit, status line,
+  shortcut sheet (two columns) and the Setup button fit; the "Loading 3D map" line sits
+  above the time bar; HUD text keeps a dark edge over the light 3D city; the name fits a phone.
 
 ## Not tested yet
 
 - A real Windows PC: double-click start, the browser opening, SmartScreen warning text.
+- The update note with a real published release (there is none yet), and installing an
+  update over a running copy on a real PC.
 - A real microphone, and speech models on Windows (they run in CI on Linux only).
 - GPU drawing on real graphics cards (CI draws with a software renderer).
 - Phone use over Tailscale.

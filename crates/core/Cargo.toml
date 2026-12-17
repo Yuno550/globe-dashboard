@@ -1,6 +1,6 @@
 [package]
 name = "globe_core"
-description = "Shared pieces of the globe dashboard: map math, the event model, and the rules for which alerts pop."
+description = "Shared pieces of Northern Lights: map math, the event model, and the rules for which alerts pop."
 version.workspace = true
 edition.workspace = true
 publish = false

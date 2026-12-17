@@ -1,11 +1,11 @@
-//! globe-whisper: a small helper program that turns speech into text with Whisper.
+//! northern-lights-whisper: a small helper program that turns speech into text with Whisper.
 //!
 //! The main program can't link whisper.cpp, because the Ask model (llama.cpp) carries
 //! its own copy of ggml. So the main program starts this helper when Whisper is the
 //! chosen speech model, writes 16 kHz mono f32 little-endian samples to its stdin,
 //! and reads the words back from stdout. Nothing is saved to disk.
 //!
-//! Usage: globe-whisper <path to ggml model> <language code or "auto">
+//! Usage: northern-lights-whisper <path to ggml model> <language code or "auto">
 
 use std::io::{Read, Write};
 

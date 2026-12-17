@@ -28,7 +28,7 @@ pub enum Command {
     },
     /// The newest entry in CISA's Known Exploited Vulnerabilities list.
     LatestKev,
-    /// Sensor look: 0 normal, 1 night vision, 2 thermal, 3 CRT, 4 tactical.
+    /// Sensor look: 0 normal, 1 night vision, 2 thermal, 3 CRT, 4 tactical, 5 noir, 6 anime.
     Mode(u8),
     /// Show or hide a layer by its key in the layer list.
     Layer {
@@ -106,6 +106,12 @@ const MODES: &[(&str, u8)] = &[
     ("retro", 3),
     ("tactical", 4),
     ("black and white", 4),
+    // Two more looks from God's Eye View.
+    ("flir", 2),
+    ("noir", 5),
+    ("film noir", 5),
+    ("anime", 6),
+    ("cartoon", 6),
 ];
 
 /// Spoken layer names to layer keys.
@@ -115,7 +121,8 @@ const LAYERS: &[(&str, &str)] = &[
     ("earthquakes", "quake"),
     ("quakes", "quake"),
     ("fires", "hazard"),
-    ("volcanoes", "hazard"),
+    ("wildfires", "hazard"),
+    ("fires and volcanoes", "hazard"),
     ("hurricanes", "storm"),
     ("storms", "storm"),
     ("typhoons", "storm"),
@@ -128,6 +135,19 @@ const LAYERS: &[(&str, &str)] = &[
     ("canada alerts", "wxalert"),
     ("air quality", "air"),
     ("pollution", "air"),
+    ("river floods", "river"),
+    ("rivers", "river"),
+    ("flood warnings", "river"),
+    // "Volcanoes" means the volcano alert layer (USGS, GeoNet); fires are the EONET layer.
+    ("volcanoes", "volcano"),
+    ("volcano alerts", "volcano"),
+    ("volcanos", "volcano"),
+    ("volcano", "volcano"),
+    ("aurora", "aurora"),
+    ("northern lights", "aurora"),
+    ("southern lights", "aurora"),
+    ("buoys", "buoy"),
+    ("ocean buoys", "buoy"),
     ("floods", "flood"),
     ("flood maps", "flood"),
     ("weather", "weather"),
@@ -165,6 +185,14 @@ const LAYERS: &[(&str, &str)] = &[
     ("place names", "labels"),
     ("grid", "grid"),
 ];
+
+/// Every layer key that has a spoken name (each layer in the list needs one).
+pub fn layer_keys() -> Vec<&'static str> {
+    let mut v: Vec<&'static str> = LAYERS.iter().map(|(_, k)| *k).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
 
 fn layer_key(s: &str) -> Option<&'static str> {
     let s = s.trim().trim_start_matches("the ").trim_end_matches(" layer").trim();
@@ -416,6 +444,9 @@ mod tests {
         assert_eq!(parse("Biggest quake today?"), Command::BiggestQuake { hours: 24.0 });
         assert_eq!(parse("latest CISA KEV"), Command::LatestKev);
         assert_eq!(parse("switch to thermal"), Command::Mode(2));
+        assert_eq!(parse("switch to noir"), Command::Mode(5));
+        assert_eq!(parse("anime mode"), Command::Mode(6));
+        assert_eq!(parse("flir"), Command::Mode(2));
     }
 
     #[test]
@@ -434,6 +465,9 @@ mod tests {
         assert_eq!(parse("hide the clouds"), Command::Layer { key: "clouds", on: false });
         assert_eq!(parse("show lightning"), Command::Layer { key: "lightning", on: true });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
+        // Volcanoes are the volcano alert layer, fires the EONET fires layer.
+        assert_eq!(parse("show volcanoes"), Command::Layer { key: "volcano", on: true });
+        assert_eq!(parse("hide the fires"), Command::Layer { key: "hazard", on: false });
         assert_eq!(parse("strongest earthquake this week"), Command::BiggestQuake { hours: 168.0 });
         assert_eq!(parse("what's the newest exploited bug"), Command::LatestKev);
         assert_eq!(parse("save scene as Harbor"), Command::SaveScene("harbor".into()));

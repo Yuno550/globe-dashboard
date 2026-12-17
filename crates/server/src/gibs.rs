@@ -114,7 +114,10 @@ pub async fn ensure(c: &Config, fx: &Fetcher) {
 // Cold cloud tops show bright; the globe turns brightness into cloud. Europe
 // and Africa sit outside these three satellites' view and stay clear.
 
-pub const CLOUD_LAYERS: &str = "GOES-East_ABI_Band13_Clean_Infrared,GOES-West_ABI_Band13_Clean_Infrared,Himawari_AHI_Band13_Clean_Infrared";
+/// WMS draws the first layer bottom-most. GOES-East goes on top, so the bright rim at the edge
+/// of GOES-West's view (about 60° W) no longer cuts across the Americas and the Atlantic; the
+/// seams that are left sit out in the middle of the Pacific.
+pub const CLOUD_LAYERS: &str = "GOES-West_ABI_Band13_Clean_Infrared,Himawari_AHI_Band13_Clean_Infrared,GOES-East_ABI_Band13_Clean_Infrared";
 pub const CLOUD_FRAMES: usize = 7;
 const STEP_MS: f64 = 30.0 * 60_000.0;
 /// The satellites' pictures reach GIBS a little late.

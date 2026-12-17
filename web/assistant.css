@@ -1,0 +1,81 @@
+/* The assistant console (web/assistant.js), in the command-center look. Our own stylesheet. */
+.asstlaunch {
+  position: fixed; right: 18px; bottom: 36px; z-index: 30; padding: 5px 12px 5px 22px; font: 10px/1 var(--mono); letter-spacing: 0.24em;
+  color: var(--cyan); background: rgba(4, 14, 20, 0.82); border: 1px solid var(--line); box-shadow: var(--glow);
+}
+.asstlaunch::before {
+  content: ""; position: absolute; left: 9px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+  background: var(--cyan); box-shadow: 0 0 6px var(--cyan);
+}
+.asstlaunch:hover, .asstlaunch:focus-visible, .asstlaunch.on { color: var(--bg); background: var(--cyan); }
+.asstlaunch.on::before { background: var(--bg); box-shadow: none; }
+
+.asst {
+  position: fixed; right: 18px; bottom: 70px; z-index: 31; width: min(380px, calc(100vw - 36px)); max-height: min(560px, calc(100vh - 140px));
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; font: 11px/1.45 var(--mono); letter-spacing: 0.06em; color: var(--text);
+  background: rgba(3, 9, 13, 0.9); border: 1px solid var(--line); box-shadow: var(--glow); backdrop-filter: blur(8px);
+}
+.asst.hidden { display: none; }
+.asst::before, .asst::after { content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--cyan); border-style: solid; }
+.asst::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+.asst::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+
+.asthead { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.astdot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); flex: none; }
+.asst.busy .astdot { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.asst.listening .astdot { background: var(--red); box-shadow: 0 0 8px var(--red); }
+.astitle { color: var(--cyan); letter-spacing: 0.3em; font-size: 10px; }
+.astchip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 9px; letter-spacing: 0.16em; }
+
+.astbtn { border: 1px solid var(--line); padding: 3px 8px; font-size: 9px; letter-spacing: 0.18em; background: rgba(4, 14, 20, 0.6); white-space: nowrap; }
+.astbtn:hover, .astbtn:focus-visible, .astbtn.on { color: var(--bg); background: var(--cyan); }
+.astmic.on { color: var(--bg); background: var(--red); border-color: var(--red); }
+.astwide { width: 100%; padding: 7px 8px; letter-spacing: 0.1em; font-size: 11px; }
+
+.astlog { flex: 1; min-height: 60px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.al { white-space: pre-wrap; overflow-wrap: anywhere; }
+.al.in { animation: astin 0.22s ease-out; }
+.al.you { color: var(--dim); }
+.al.act { color: var(--cyan); letter-spacing: 0.16em; font-size: 10px; text-shadow: var(--glow); }
+.al.say { color: var(--text); letter-spacing: 0.02em; line-height: 1.5; }
+.al.src { color: var(--dim); font-size: 9px; letter-spacing: 0.16em; }
+.al.sys { color: var(--green); font-size: 10px; letter-spacing: 0.18em; }
+.al.err { color: var(--amber); }
+.al.work::after { content: ""; display: inline-block; width: 24px; height: 1px; margin-left: 8px; vertical-align: middle; background: var(--green); animation: astscan 0.9s ease-in-out infinite alternate; }
+
+.astform { display: flex; gap: 6px; }
+.astin { flex: 1; min-width: 0; padding: 6px 8px; font: inherit; color: var(--text); background: rgba(4, 14, 20, 0.7); border: 1px solid var(--line); outline: none; }
+.astin:focus { border-color: var(--cyan); box-shadow: var(--glow); }
+.astin::placeholder { color: var(--dim); }
+.asthint { color: var(--dim); font-size: 8px; letter-spacing: 0.22em; }
+
+.astsetup { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); overflow-y: auto; max-height: 260px; }
+.astsetup.hidden { display: none; }
+.astsec { color: var(--cyan); font-size: 9px; letter-spacing: 0.26em; margin-top: 4px; }
+.astprov { display: flex; flex-wrap: wrap; gap: 6px; }
+.astkey { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.astp { margin: 0; color: var(--dim); font-size: 10px; line-height: 1.45; }
+.astp a { color: var(--cyan); }
+.astnote { color: var(--amber); }
+.astsel { width: 100%; padding: 4px 6px; font: 10px var(--mono); color: var(--text); background: rgba(4, 14, 20, 0.9); border: 1px solid var(--line); }
+
+@keyframes astin { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+@keyframes astscan { from { transform: scaleX(0.2); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .al.in, .al.work::after { animation: none; }
+}
+body.fxlow .asst { backdrop-filter: none; background: rgba(5, 8, 11, 0.96); }
+
+/* The glass look: the console takes the same rounded glass panel as the rest. */
+body.mixed:not(.ops) .asst {
+  border-radius: 16px; padding: 12px 14px; background: rgba(14, 16, 22, 0.9); border-color: var(--g-line);
+  box-shadow: var(--g-hi), var(--g-drop);
+}
+body.mixed:not(.ops) .asst::before, body.mixed:not(.ops) .asst::after { content: none; }
+body.mixed:not(.ops) .asstlaunch { border-radius: 999px; background: var(--g-bg); border-color: var(--g-line); box-shadow: var(--g-drop); }
+body.mixed:not(.ops) :is(.astbtn, .astin, .astsel) { border-radius: 8px; }
+/* The command look: square, hairline, dark, like the other panels. */
+body.ops .asst { background: rgba(5, 8, 11, 0.92); border-color: var(--ops-line-2); box-shadow: var(--g-drop); border-radius: 2px; }
+body.ops .asstlaunch { background: rgba(5, 8, 11, 0.86); border-color: var(--ops-line-2); box-shadow: none; border-radius: 2px; }
+body.ops .asstlaunch:hover, body.ops .asstlaunch:focus-visible, body.ops .asstlaunch.on { background: var(--ops-ink); color: #05080b; border-color: var(--ops-ink); }
+body.mixed:not(.ops) .asstlaunch:hover, body.mixed:not(.ops) .asstlaunch:focus-visible, body.mixed:not(.ops) .asstlaunch.on { background: var(--cyan); color: #05080b; }

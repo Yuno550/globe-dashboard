@@ -2,7 +2,7 @@
 # Prints what the PLATEAU data catalog and one building file look like right now,
 # to check the open city model reader against the real data.
 set -u
-UA="globe-dashboard (+https://github.com/Yuno550/globe-dashboard)"
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 API="https://api.plateauview.mlit.go.jp/datacatalog/citygml"
 mkdir -p /tmp/city
 for pt in "139.7016,35.6580" "135.4959,34.7025" "139.6380,35.4437"; do

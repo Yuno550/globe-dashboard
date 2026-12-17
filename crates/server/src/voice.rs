@@ -1,15 +1,16 @@
 //! Speech to text on this computer (built with `--features voice`).
 //! Parakeet and Moonshine run through ONNX Runtime via the transcribe-rs crate
-//! (MIT). Whisper runs in a separate helper program (globe-whisper, from
+//! (MIT). Whisper runs in a separate helper program (northern-lights-whisper, from
 //! crates/whisper-helper), because whisper.cpp and llama.cpp (the Ask model) both carry
 //! their own copy of ggml and can't be linked into one program. Audio arrives as 16 kHz
 //! mono f32 from the page, is turned into text here (or piped to the helper), and is never saved.
 
 use crate::models;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use transcribe_rs::onnx::moonshine::{MoonshineModel, MoonshineParams, MoonshineVariant};
 use transcribe_rs::onnx::parakeet::{ParakeetModel, ParakeetParams};
 use transcribe_rs::onnx::Quantization;
@@ -42,7 +43,8 @@ pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, St
             whisper(data, samples, lang)
         });
     }
-    let mut slot = LOADED.lock().map_err(|_| "speech model busy")?;
+    let mut slot = crate::util::lock_fresh(&LOADED);
+    crate::idle::used(crate::idle::Model::Voice);
     if slot.as_ref().map(|(i, _)| i != &id).unwrap_or(true) {
         *slot = None;
         *slot = Some((id.clone(), load(data, &id)?));
@@ -50,15 +52,18 @@ pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, St
     let (_, engine) = slot.as_mut().expect("loaded");
     let e = |e: transcribe_rs::TranscribeError| format!("speech model error: {e}");
     let r = match engine {
-        Engine::Parakeet(m) => m.transcribe_with(samples, &ParakeetParams::default()).map_err(e)?,
-        Engine::Moonshine(m) => m.transcribe_with(&for_moonshine(samples), &MoonshineParams::default()).map_err(e)?,
+        Engine::Parakeet(m) => m.transcribe_with(&steady(samples), &ParakeetParams::default()).map_err(e)?,
+        Engine::Moonshine(m) => m.transcribe_with(&steady(samples), &MoonshineParams::default()).map_err(e)?,
     };
     Ok(r.text.trim().to_string())
 }
 
-/// Moonshine garbles short, quiet clips, so give it a little silence on each side and
-/// lift quiet speech to a steady level (at most 8x, so background hiss isn't blown up).
-fn for_moonshine(samples: &[f32]) -> Vec<f32> {
+/// Short clips that start or stop right at the first or last word, or quiet speech,
+/// make both local models miss words (Moonshine garbles them; Parakeet can give back
+/// nothing at all, as it once did in CI for a flat synthetic voice). So both get a
+/// little silence on each side and quiet speech lifted to a steady level (at most 8x,
+/// so background hiss isn't blown up).
+fn steady(samples: &[f32]) -> Vec<f32> {
     let pad = 16_000 / 4; // a quarter second at 16 kHz
     let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     let gain = if peak > 0.0 { (0.9 / peak).clamp(1.0, 8.0) } else { 1.0 };
@@ -69,11 +74,19 @@ fn for_moonshine(samples: &[f32]) -> Vec<f32> {
     out
 }
 
+/// The longest the Whisper helper may take for one clip (30 seconds of audio
+/// takes a few seconds on an ordinary laptop; loading the model is most of it).
+const WHISPER_LIMIT: Duration = Duration::from_secs(120);
+
 /// Where the Whisper helper sits: next to this program.
 fn helper_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
     let dir = exe.parent().ok_or("couldn't find this program's folder")?;
-    Ok(dir.join(format!("globe-whisper{}", std::env::consts::EXE_SUFFIX)))
+    let at = |name: &str| dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    // Folders unpacked before the rename still hold the helper under its old name.
+    let old = at("globe-whisper");
+    let new = at("northern-lights-whisper");
+    Ok(if !new.is_file() && old.is_file() { old } else { new })
 }
 
 /// Only plain language codes go to the helper; anything else means "auto".
@@ -90,7 +103,7 @@ fn whisper_lang(l: &str) -> String {
 fn whisper(data: &Path, samples: &[f32], lang: &str) -> Result<String, String> {
     let helper = helper_path()?;
     if !helper.is_file() {
-        return Err("The Whisper helper (globe-whisper) isn't next to this program. It comes with the full download.".into());
+        return Err("The Whisper helper (northern-lights-whisper) isn't next to this program. It comes with the full download.".into());
     }
     let model = models::dir(data, "whisper").join("ggml-base.bin");
     if !model.is_file() {
@@ -104,12 +117,44 @@ fn whisper(data: &Path, samples: &[f32], lang: &str) -> Result<String, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("couldn't start the Whisper helper: {e}"))?;
+    // Read its output on their own threads while the audio goes in, so neither
+    // side can wait on a full pipe, and stop it if it runs past the time limit.
+    let reader = |r: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut b);
+            }
+            b
+        })
+    };
+    let out_t = reader(child.stdout.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
+    let err_t = reader(child.stderr.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
     let bytes: Vec<u8> = samples.iter().flat_map(|f| f.to_le_bytes()).collect();
-    {
-        let mut stdin = child.stdin.take().ok_or("couldn't talk to the Whisper helper")?;
-        stdin.write_all(&bytes).map_err(|e| format!("couldn't send audio to the Whisper helper: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Err(e) = stdin.write_all(&bytes) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("couldn't send audio to the Whisper helper: {e}"));
+        }
     }
-    let out = child.wait_with_output().map_err(|e| format!("Whisper helper error: {e}"))?;
+    let deadline = Instant::now() + WHISPER_LIMIT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "Whisper took longer than {} seconds, so it was stopped. Try a shorter clip.",
+                    WHISPER_LIMIT.as_secs()
+                ));
+            }
+            Err(e) => return Err(format!("Whisper helper error: {e}")),
+        }
+    };
+    let out = std::process::Output { status, stdout: out_t.join().unwrap_or_default(), stderr: err_t.join().unwrap_or_default() };
     if !out.status.success() {
         // whisper.cpp logs its loading steps first, so the reason is at the end.
         let msg = String::from_utf8_lossy(&out.stderr);
@@ -131,14 +176,14 @@ pub fn unload() {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn moonshine_gets_padding_and_a_steady_level() {
+    fn clips_get_padding_and_a_steady_level() {
         let quiet = vec![0.1f32; 16_000];
-        let out = super::for_moonshine(&quiet);
+        let out = super::steady(&quiet);
         assert_eq!(out.len(), 16_000 + 2 * 4_000);
         assert_eq!(out[0], 0.0);
         assert!((out[4_000] - 0.8).abs() < 1e-6, "quiet speech is lifted, capped at 8x");
         let loud = vec![0.95f32; 100];
-        assert!(super::for_moonshine(&loud).iter().all(|s| s.abs() <= 0.95 + 1e-6));
+        assert!(super::steady(&loud).iter().all(|s| s.abs() <= 0.95 + 1e-6));
     }
 
     use super::whisper_lang;

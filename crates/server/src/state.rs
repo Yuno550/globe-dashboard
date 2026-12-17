@@ -41,8 +41,22 @@ fn take_raw(out: &mut Out) {
 }
 
 impl Store {
+    /// A copy of one feed's slot. Camera feeds hold thousands of cameras, so
+    /// prefer `with` or `read` where a look is enough.
     pub fn get(&self, id: Id) -> Option<Slot> {
         self.slots.read().ok()?.get(&id).cloned()
+    }
+
+    /// Looks at one feed's slot without copying it.
+    pub fn with<R>(&self, id: Id, f: impl FnOnce(&Slot) -> R) -> Option<R> {
+        let m = self.slots.read().ok()?;
+        m.get(&id).map(f)
+    }
+
+    /// Looks at every slot under one lock, without copying them.
+    pub fn read<R>(&self, f: impl FnOnce(&HashMap<Id, Slot>) -> R) -> Option<R> {
+        let m = self.slots.read().ok()?;
+        Some(f(&m))
     }
 
     pub fn set_ok(&self, id: Id, mut out: Out, now: f64, latency_ms: f64, next_at: f64) {
@@ -147,5 +161,8 @@ mod tests {
         st.set_err(Id::News, "down".into(), 1, "closed", 700.0);
         assert_eq!(st.get(Id::News).unwrap().status, "error");
         assert!(st.raw("nope").is_none());
+        assert_eq!(st.with(Id::Quakes, |s| s.out.events.len()), Some(1));
+        assert_eq!(st.with(Id::Ships, |s| s.out.events.len()), None);
+        assert_eq!(st.read(|m| m.len()), Some(2));
     }
 }

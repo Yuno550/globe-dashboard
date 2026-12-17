@@ -1,14 +1,15 @@
 //! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW,
-//! Berlin and Bavaria in Germany, 3DBAG in the Netherlands), served by our own server one 1 km grid
+//! Berlin, Bavaria, Brandenburg and Mecklenburg-Vorpommern in Germany, 3DBAG in the Netherlands), served by our own server one 1 km grid
 //! square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
 
 use crate::cam3::Frame;
 use crate::mesh::BUILDING_STRIDE;
 
 /// Where open models outside Japan have buildings (south, west, north, east):
-/// North Rhine-Westphalia (Geobasis NRW), the Netherlands (3DBAG), Berlin and
-/// Bavaria (four boxes). The server keeps the same list (opencity.rs).
-const OPEN_AREAS: [[f64; 4]; 8] = [
+/// North Rhine-Westphalia (Geobasis NRW), the Netherlands (3DBAG), Berlin,
+/// Bavaria (four boxes), Brandenburg (two) and Mecklenburg-Vorpommern (two).
+/// The server keeps the same list (opencity.rs).
+const OPEN_AREAS: [[f64; 4]; 12] = [
     [50.32, 5.86, 52.54, 9.47],
     [50.75, 3.35, 51.5, 6.23],
     [51.5, 3.35, 53.56, 7.23],
@@ -17,6 +18,10 @@ const OPEN_AREAS: [[f64; 4]; 8] = [
     [48.0, 9.95, 49.0, 13.84],
     [49.0, 8.97, 49.8, 13.0],
     [49.8, 8.97, 50.57, 12.3],
+    [52.6, 11.26, 53.56, 14.5],
+    [51.35, 12.2, 52.6, 14.77],
+    [53.1, 10.58, 53.8, 11.0],
+    [53.1, 11.0, 54.7, 14.43],
 ];
 
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
@@ -116,7 +121,8 @@ pub struct Square {
     /// Which cities the models came from ("渋谷区 2025"); the full credit is in Credits.
     #[allow(dead_code)]
     pub cities: Vec<String>,
-    /// Who made the models: "PLATEAU", "NRW", "3DBAG", "BERLIN", "BAYERN" or several joined by "+".
+    /// Who made the models: "PLATEAU", "NRW", "3DBAG", "BERLIN", "BAYERN", "BRANDENBURG",
+    /// "MV" plus the data's year ("MV2025"), or several joined by "+".
     pub source: String,
     grid: usize,
     bits: Vec<u8>,
@@ -237,6 +243,7 @@ impl Square {
         for b in &self.blds {
             let (lat, lon) = self.lat_lon(b.centre[0] as f64, b.centre[1] as f64);
             let g = ground(lat, lon, b.base) as f32;
+            let kind = roof_kind(b.centre);
             for t in &b.tris {
                 let p = t.map(|i| b.pts[i as usize]);
                 let u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
@@ -247,18 +254,34 @@ impl Square {
                     continue;
                 }
                 let n = [n[0] / len, n[1] / len, n[2] / len];
-                // Walls carry metres along and up, for the window pattern; roofs carry -1.
+                // Walls carry metres along and up, for the window pattern; roofs carry -1
+                // and their pitch and colour (see `roof_code`); the map's own roofs carry 0.
                 let wall = n[2].abs() < 0.6;
                 let along = [-n[1], n[0]];
                 let hl = (along[0] * along[0] + along[1] * along[1]).sqrt().max(1e-6);
+                let roof = roof_code(n[2], kind);
                 for q in p {
-                    let (a, h) = if wall { ((q[0] * along[0] + q[1] * along[1]) / hl, q[2]) } else { (0.0, -1.0) };
+                    let (a, h) = if wall { ((q[0] * along[0] + q[1] * along[1]) / hl, q[2]) } else { (roof, -1.0) };
                     out.extend_from_slice(&[q[0], q[1], q[2] + g, n[0], n[1], n[2], a, h]);
                 }
             }
         }
         out
     }
+}
+
+/// One of three roof colours for a building, picked from where it stands, so
+/// neighbours differ but a building keeps its colour.
+fn roof_kind(centre: [f32; 2]) -> u32 {
+    let (x, y) = ((centre[0] as f64 / 7.0).floor() as i64, (centre[1] as f64 / 7.0).floor() as i64);
+    (x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663)).rem_euclid(3) as u32
+}
+
+/// A model roof's code for the shader: 1 + its pitch (1 minus the up part of its
+/// normal, at most 0.49) + 2 × its colour (0, 1 or 2). The shader reads pitched
+/// roofs as tiles or slate and flat ones as gravel; 0 is a map roof.
+pub fn roof_code(up: f32, kind: u32) -> f32 {
+    1.0 + (1.0 - up.abs()).clamp(0.0, 0.49) + 2.0 * kind.min(2) as f32
 }
 
 #[cfg(test)]
@@ -277,7 +300,18 @@ mod tests {
         assert_eq!(mesh_code(34.7025, 135.4959).as_deref(), Some("52350349"));
         assert!(mesh_code(51.5, -0.12).is_none());
         // Cologne, Amsterdam, Berlin, Munich and Nuremberg get "E" squares, which hold the spot.
-        for (la, lo) in [(50.9413, 6.9583), (52.3731, 4.8922), (52.5163, 13.3777), (48.1374, 11.5755), (49.4521, 11.0767)] {
+        // Potsdam, Cottbus, Rostock and Schwerin too.
+        for (la, lo) in [
+            (50.9413, 6.9583),
+            (52.3731, 4.8922),
+            (52.5163, 13.3777),
+            (48.1374, 11.5755),
+            (49.4521, 11.0767),
+            (52.3906, 13.0645),
+            (51.7563, 14.3329),
+            (54.0887, 12.1405),
+            (53.6355, 11.4012),
+        ] {
             let c = mesh_code(la, lo).unwrap();
             assert!(c.starts_with('E') && c.len() == 11, "{c}");
             let (s, w, dh, dw) = mesh_box(&c).unwrap();
@@ -323,6 +357,22 @@ mod tests {
             }
         }
         b
+    }
+
+    #[test]
+    fn roof_codes_carry_pitch_and_colour() {
+        // Undone the way the shader does: k = floor(r / 2), pitch = r - 2k, r = code - 1.
+        for kind in 0..3 {
+            for up in [1.0f32, 0.9, 0.7, 0.6] {
+                let r = roof_code(up, kind) - 1.0;
+                let k = (r * 0.5).floor();
+                assert_eq!(k as u32, kind);
+                assert!((r - 2.0 * k - (1.0 - up)).abs() < 1e-5, "{up} {kind}");
+            }
+        }
+        assert!(roof_code(1.0, 0) >= 1.0, "model roofs never look like map roofs (0)");
+        let kinds: std::collections::HashSet<u32> = (0..40).map(|i| roof_kind([i as f32 * 9.0, (i * 3) as f32])).collect();
+        assert_eq!(kinds.len(), 3, "neighbours get different colours");
     }
 
     #[test]

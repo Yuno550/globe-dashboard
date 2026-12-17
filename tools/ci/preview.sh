@@ -5,13 +5,13 @@
 # default home (New York) and a few cities. Prints them as one base64 block in
 # the log, so the preview can be put together without the program.
 set -euo pipefail
-B=$PWD/target/release/globe-dashboard
+B=$PWD/target/release/northern-lights
 OUT=/tmp/preview && rm -rf $OUT && mkdir -p $OUT/api/raw $OUT/tex $OUT/tiles
 
 # 1. A live run: it records what the feeds send (RECORD_TO) and saves the Earth
 #    pictures, clouds and 3D tiles.
 mkdir -p /tmp/plive && cp $B /tmp/plive/ && cd /tmp/plive
-OPEN_BROWSER=false FETCH_AHEAD=false RECORD_TO=/tmp/plive/rec.json RECORD_AFTER=90 ./globe-dashboard --no-browser --port 8795 > live.log 2>&1 &
+OPEN_BROWSER=false FETCH_AHEAD=false RECORD_TO=/tmp/plive/rec.json RECORD_AFTER=90 ./northern-lights --no-browser --port 8795 > live.log 2>&1 &
 LIVE=$!
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:8795/api/health >/dev/null && break; sleep 1; done
 for i in $(seq 1 60); do
@@ -78,7 +78,7 @@ CLOUDS=$(ls $OUT/tex | sed -n 's/^clouds-\([0-9]*\)\.png$/\1/p' | paste -sd, -)
 
 # 2. The recording, exactly as the program plays it back (PLAY_FROM).
 cd /tmp/plive
-OPEN_BROWSER=false PLAY_FROM=/tmp/plive/rec.json ./globe-dashboard --no-browser --port 8796 > play.log 2>&1 &
+OPEN_BROWSER=false PLAY_FROM=/tmp/plive/rec.json ./northern-lights --no-browser --port 8796 > play.log 2>&1 &
 PLAY=$!
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:8796/api/health >/dev/null && break; sleep 1; done
 curl -sf http://127.0.0.1:8796/api/globe > $OUT/api/globe.json

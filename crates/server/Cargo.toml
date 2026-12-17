@@ -1,12 +1,12 @@
 [package]
 name = "globe-server"
-description = "Local web server for the globe dashboard: fetches the public feeds and serves the page."
+description = "Local web server for Northern Lights, the live globe: fetches the public feeds and serves the page."
 version.workspace = true
 edition.workspace = true
 publish = false
 
 [[bin]]
-name = "globe-dashboard"
+name = "northern-lights"
 path = "src/main.rs"
 
 [features]
@@ -18,6 +18,10 @@ ask = ["dep:llama-cpp-2", "dep:sysinfo"]
 # Rust port, GPL-3.0-or-later), so a build with this feature is GPL-3.0 as a whole.
 kokoro = ["voice", "dep:espeak-ng"]
 full = ["voice", "ask", "kokoro"]
+
+[build-dependencies]
+# Icon and version details in the Windows program (build.rs); unused on other systems.
+winresource = "0.1"
 
 [dependencies]
 globe_core = { path = "../core", features = ["feeds"] }
@@ -32,6 +36,9 @@ sgp4 = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 netcdf-reader = "0.13"
 sha2 = "0.10"
+# The assistant's ChatGPT sign-in: random numbers and the RS256 check of OpenAI's
+# ID token. Already in the build through rustls; listed so it can be used directly.
+ring = "0.17"
 transcribe-rs = { version = "0.3", optional = true, default-features = false, features = ["onnx"] }
 # transcribe-rs 0.3 is written for ONNX Runtime bindings 2.0.0-rc.12; later release candidates changed the API.
 ort = { version = "=2.0.0-rc.12", optional = true }
@@ -39,3 +46,13 @@ llama-cpp-2 = { version = "0.1.161", optional = true }
 # GPL-3.0-or-later. Only in builds with the "kokoro" feature; English data built in.
 espeak-ng = { version = "0.3", optional = true, default-features = false, features = ["bundled-data-en"] }
 sysinfo = { version = "0.33", optional = true, default-features = false, features = ["system"] }
+
+# The assistant's API keys live only in the computer's own credential store
+# (keyring, MIT or Apache-2.0): Windows Credential Manager, the macOS Keychain,
+# or the Secret Service on Linux (pure Rust D-Bus, no system library needed).
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "3.6", features = ["async-secret-service", "async-io", "crypto-rust"] }

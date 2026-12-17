@@ -33,6 +33,16 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 page.on('pageerror', (e) => errors.push(e.message));
+// Start-up timing lines the app prints (console.debug "timing: ..."), and long tasks.
+const timings = [];
+page.on('console', (m) => { if (/^timing: /.test(m.text())) timings.push(m.text().slice(8)); });
+await page.evaluateOnNewDocument(() => {
+  window.__long = [];
+  window.__prof = true; // the app then adds up where each frame's time goes (prof_report)
+  try {
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true });
+  } catch { /* not offered */ }
+});
 page.on('console', (m) => {
   if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text());
 });
@@ -88,26 +98,60 @@ async function typeSearch(text) {
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
 }
+let freshMs = '';
 async function fresh(path = '/') {
   // A blank page first, so a link that differs only after # still loads fresh.
+  const t0 = Date.now();
   await page.goto('about:blank');
+  const t1 = Date.now();
   await page.goto(base + path, { waitUntil: 'load', timeout: 60000 });
+  const t2 = Date.now();
   await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start');
+  freshMs = `leave ${t1 - t0} ms, load ${t2 - t1} ms, start ${Date.now() - t2} ms`;
   await sleep(800);
 }
 
 // Start as a first-time visitor: load once, wait for the page to settle,
 // then forget everything it saved.
-await page.goto(base + '/', { waitUntil: 'load', timeout: 60000 });
+await page.goto(base + '/?setup=0', { waitUntil: 'load', timeout: 60000 });
+const startT0 = Date.now();
 await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start').catch(() => {});
+const startMs = Date.now() - startT0;
 await sleep(2500);
+// The first visit of a session plays the start-up list of live feeds, then gets out of the way.
+// Under a software GPU the page runs slowly, so give it a few seconds to leave.
+const bootT0 = Date.now();
+await until(() => !document.getElementById('boot'), null, 6000, 'the start-up to end').catch(() => {});
+const firstBoot = await page.evaluate(() => {
+  const b = document.getElementById('boot');
+  return { seen: sessionStorage.getItem('globe.booted'), left: !b, cls: b ? b.className : '', text: b ? (b.textContent || '').replace(/\s+/g, ' ').slice(0, 120) : '' };
+}).catch(() => ({}));
+firstBoot.ms = Date.now() - bootT0;
 await page.evaluate(() => localStorage.clear());
+// The first-run setup is checked on its own near the end; the other checks start past it.
+await page.evaluate(() => localStorage.setItem('globe.setup.v1', JSON.stringify({ done: true })));
 
 await check('Page starts in the mixed look', async () => {
   await fresh();
   await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
   for (const s of ['.mixhead', '.mixtabs', '.mixhero', '.mixdock', 'input.search', '.rail']) if (!(await q(s))) throw new Error('missing ' + s);
+  const t0 = Date.now();
   await shot('start');
+  return `${freshMs}; picture ${Date.now() - t0} ms`;
+});
+
+await check('Start-up sequence ran once and got out of the way', async () => {
+  if (firstBoot.seen !== '1') throw new Error('the start-up did not run on the first visit');
+  if (!firstBoot.left) throw new Error(`the start-up screen was still up 6 s after the page started (waited ${firstBoot.ms} ms; class "${firstBoot.cls}"; says "${firstBoot.text}")`);
+  if (await q('#boot')) throw new Error('the start-up screen came back on a later visit');
+  return `ran on the first visit only; the first start took ${(startMs / 1000).toFixed(1)} s, the start-up left ${(firstBoot.ms / 1000).toFixed(1)} s after`;
+});
+
+await check('Command-center look: frame, edge readout, layer counts, ticker', async () => {
+  for (const s of ['.hud-root.ops', '.opsframe', '.opsbar', '.opsview', '.opsstats', '.opsticker .opsti']) if (!(await q(s))) throw new Error('missing ' + s);
+  const pos = await until(() => { const c = document.querySelector('.opsview .opscell span'); return c && /°[NS]/.test(c.textContent) && c.textContent; }, null, 8000, 'the view position');
+  const tick = await page.evaluate(() => document.querySelector('.opsti').textContent);
+  return `${pos} · ticker: ${tick.slice(0, 60)}`;
 });
 
 await check('First-visit tip shows', async () => {
@@ -133,6 +177,30 @@ await check('Tracking number fills in', async () => {
 await check('Feed status dot', async () => {
   const t = await until(() => { const f = document.querySelector('.mixfeeds'); return f && !f.classList.contains('hidden') && f.textContent; }, null, 20000, 'the feed dot');
   return t;
+});
+
+await check('Start-up and frame timing (for the log)', async () => {
+  const t = await page.evaluate(async () => {
+    let m = null;
+    try { m = await import('/pkg/globe.js'); m.prof_report(); } catch { /* not built in */ }
+    const frames = [];
+    let last = performance.now();
+    await new Promise((done) => {
+      const end = last + 3000;
+      const step = (now) => { frames.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(); };
+      requestAnimationFrame(step);
+    });
+    frames.sort((a, b) => a - b);
+    const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const prof = m ? m.prof_report() : 'no report';
+    // What the page's load event waited for: the slowest files, by when they finished.
+    const nav = performance.getEntriesByType('navigation')[0] || {};
+    const files = performance.getEntriesByType('resource').sort((a, b) => b.responseEnd - a.responseEnd).slice(0, 8)
+      .map((r) => `${r.initiatorType} ${new URL(r.name).pathname.slice(0, 48)} ends ${Math.round(r.responseEnd)} (${Math.round(r.duration)})`);
+    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof, load: Math.round(nav.loadEventStart || 0), dcl: Math.round(nav.domContentLoadedEventEnd || 0), files, glsize: (() => { const g = document.querySelector('canvas.earth'); return g ? `${g.width}x${g.height}` : '?'; })() };
+  });
+  const b = t.boot || {};
+  return `GL picture ${t.glsize}; page load event at ${t.load} ms (DOM ready ${t.dcl} ms, first visit ${startMs} ms to start); last files: ${t.files.join('; ')}; boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
 });
 
 await check('Layer switch turns a layer off and on', async () => {
@@ -174,6 +242,15 @@ await check('Recent searches remember Tokyo', async () => {
   const t = await until(() => { const r = document.querySelector('.mixrecent'); return r && !r.classList.contains('hidden') && r.textContent; }, null, 3000, 'the recent list');
   if (!/Tokyo/.test(t)) throw new Error('list: ' + t);
   await page.evaluate(() => document.querySelector('input.search').blur());
+});
+
+await check('Fly-to shows the ACQUIRING line', async () => {
+  await typeSearch('London');
+  const t = await until(() => { const a = document.querySelector('.acquire'); return a && !a.classList.contains('hidden') && /ACQUIRING|ON TARGET/.test(a.textContent) && a.textContent; }, null, 5000, 'the ACQUIRING line');
+  await sleep(300);
+  await shot('acquire');
+  await until(() => document.querySelector('.acquire')?.classList.contains('hidden'), null, 8000, 'the line to go');
+  return t;
 });
 
 await check('Place search shows results', async () => {
@@ -251,6 +328,31 @@ await check('Sensor looks (keys 2 and 1)', async () => {
   if (!nvg || !back) throw new Error(`nvg ${nvg}, back ${back}`);
 });
 
+await check('Noir and anime looks (keys 6 and 7)', async () => {
+  await key('6');
+  await sleep(400);
+  const noir = await q('.hud-root.mode-noir');
+  await shot('noir');
+  await key('7');
+  await sleep(400);
+  const anime = await q('.hud-root.mode-anime') && !(await q('.hud-root.mode-noir'));
+  await shot('anime');
+  await key('1');
+  await sleep(400);
+  const back = !(await q('.hud-root.mode-anime'));
+  if (!noir || !anime || !back) throw new Error(`noir ${noir}, anime ${anime}, back ${back}`);
+});
+
+await check('Plane and ship sprites are served', async () => {
+  const r = await page.evaluate(async () => Promise.all(['/models/plane-sprites.png', '/models/ship-sprites.png'].map(async (u) => {
+    const res = await fetch(u);
+    const b = await res.blob();
+    return `${res.status} ${b.type} ${b.size}`;
+  })));
+  if (!r.every((x) => /^200 image\/png \d+/.test(x))) throw new Error(r.join(' | '));
+  return r.join(' · ');
+});
+
 await check('Layers and Info panels', async () => {
   await key('i');
   await sleep(400);
@@ -311,6 +413,22 @@ await check('Replay tab', async () => {
   const chip = await page.evaluate(() => { const c = document.querySelector('.chip.replay'); return c && !c.classList.contains('hidden') ? c.textContent : ''; });
   await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /live/i.test(b.textContent))?.click());
   return chip ? chip : 'no replay chip (the recording has little history)';
+});
+
+await check('R leaves a 3D close-up opened from a link', async () => {
+  await fresh('/#v=40.706,-74.011,8000.00,0,30.0,70.0');
+  const num = (z) => parseFloat(String(z || '').replace(/[^0-9.]/g, ''));
+  const z0 = await until(() => {
+    for (const c of document.querySelectorAll('.tcell')) if (c.querySelector('.tk')?.textContent.trim().toUpperCase() === 'ZOOM') return c.querySelector('.tv')?.textContent.trim();
+    return null;
+  }, null, 15000, 'the zoom readout');
+  await sleep(2500);
+  await key('r');
+  const t0 = Date.now();
+  let z = await tele('ZOOM');
+  while (num(z) > 3 && Date.now() - t0 < 15000) { await sleep(500); z = await tele('ZOOM'); }
+  if (!(num(z) <= 3)) throw new Error(`zoom ${z0} → ${z} after R`);
+  return `${z0} → ${z} in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
 });
 
 await check('Inspect a plane from a link', async () => {
@@ -382,8 +500,62 @@ await check('Measure distance (X and two clicks)', async () => {
 await check('Follow a random plane (G)', async () => {
   if (!(data.planes || []).length) return 'the recording has no planes to follow';
   await key('g');
-  await noteSays(/TRACKING/, 'the tracking note');
+  await noteSays(/LOCKED ON/, 'the lock-on note');
+  await sleep(1500);
+  await shot('lock');
+  // F lets go of the lock, and F again locks back on.
+  await key('f');
+  await noteSays(/LOCK RELEASED/, 'the release note');
+  await key('f');
+  await noteSays(/LOCKED ON/, 'the lock-on note again');
   await key('Escape');
+});
+
+await check('Radar scope beside a locked plane', async () => {
+  if (!(data.planes || []).length) return 'the recording has no planes to follow';
+  await key('g');
+  await noteSays(/LOCKED ON/, 'the lock-on note');
+  await until(() => { const e = document.querySelector('.gevradar'); return e && !e.classList.contains('hidden') && e.width > 10; }, null, 6000, 'the radar scope');
+  await sleep(800);
+  await shot('radar');
+  await key('f');
+  await noteSays(/LOCK RELEASED/, 'the release note');
+  await until(() => document.querySelector('.gevradar.hidden'), null, 6000, 'the radar to go when the lock ends');
+});
+
+await check('Cursor point, frame rate (`) and copy (P)', async () => {
+  await until(() => document.querySelector('.gevcursor'), null, 8000, 'the cursor cell');
+  await page.mouse.move(Math.round(page.viewport().width / 2), Math.round(page.viewport().height / 2));
+  const pt = await until(() => { const v = document.querySelector('.gevcursor span')?.textContent || ''; return /^-?\d+\.\d{5}, -?\d+\.\d{5}$/.test(v) && v; }, null, 6000, 'a point under the pointer');
+  await key('`');
+  const fps = await until(() => { const e = document.querySelector('.gevfps'); return e && !e.classList.contains('hidden') && /FPS/.test(e.textContent) && e.textContent; }, null, 4000, 'the frame rate');
+  await key('`');
+  if (!(await q('.gevfps.hidden'))) throw new Error('the frame rate did not go away');
+  await key('p');
+  await noteSays(/COPIED|\d+\.\d{5}/, 'the copy note');
+  return `${pt} · ${fps}`;
+});
+
+async function shiftN() {
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('N');
+  await page.keyboard.up('Shift');
+  await sleep(300);
+}
+
+await check('Orbit (O) and north lock (Shift+N)', async () => {
+  await key('o');
+  await noteSays(/ORBIT ON|ORBIT IS OFF WHILE REDUCE MOTION/, 'the orbit note');
+  const orbit = await shown('.gevchip:not(.hidden)');
+  await key('o');
+  await noteSays(/ORBIT OFF|ORBIT IS OFF WHILE REDUCE MOTION/, 'the orbit-off note');
+  await shiftN();
+  await noteSays(/NORTH LOCK ON/, 'the north lock note');
+  await shiftN();
+  await noteSays(/NORTH LOCK OFF/, 'the north lock off note');
+  if (await shown('.gevchip:not(.hidden)')) throw new Error('a camera chip stayed up');
+  return `orbit chip ${orbit ? 'shown' : 'not shown'}`;
 });
 
 await check('Wall mode (W) and back', async () => {
@@ -391,6 +563,27 @@ await check('Wall mode (W) and back', async () => {
   if (!(await q('.hud-root.wall.clean'))) throw new Error('wall mode did not start');
   await key('w');
   if (await q('.hud-root.wall') || await q('.hud-root.clean')) throw new Error('wall mode did not stop');
+});
+
+await check('Sound switch (off by default)', async () => {
+  const b = '[data-key="mute"]';
+  const t0 = await page.evaluate((s) => document.querySelector(s)?.textContent, b);
+  if (!/SOUND OFF/.test(t0 || '')) throw new Error('sound starts as ' + t0);
+  await click(b);
+  const t1 = await page.evaluate((s) => document.querySelector(s)?.textContent, b);
+  await click(b);
+  const t2 = await page.evaluate((s) => document.querySelector(s)?.textContent, b);
+  if (!/SOUND ON/.test(t1) || !/SOUND OFF/.test(t2)) throw new Error(`${t0} → ${t1} → ${t2}`);
+  return `${t0} → ${t1} → ${t2}`;
+});
+
+await check('Reduce effects switch', async () => {
+  const btn = () => page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /reduce effects/i.test(b.textContent))?.click());
+  await btn();
+  const on = await page.evaluate(() => document.body.classList.contains('fxlow'));
+  await btn();
+  const off = !(await page.evaluate(() => document.body.classList.contains('fxlow')));
+  if (!on || !off) throw new Error(`on ${on}, off ${off}`);
 });
 
 await check('Saved file download works', async () => {
@@ -403,8 +596,125 @@ await check('Classic look switch and back', async () => {
   await until(() => document.querySelector('.hud-root.calm') && !document.querySelector('.hud-root.mix'), null, 20000, 'the classic look');
   await sleep(600);
   await shot('classic');
+  const onRail = await page.evaluate(() => {
+    const r = document.querySelector('.rail')?.getBoundingClientRect();
+    if (!r) return '';
+    return [...document.querySelectorAll('.toasts > *')].filter((e) => {
+      const b = e.getBoundingClientRect();
+      return e.getClientRects().length && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+    }).length;
+  });
+  if (onRail) throw new Error(`${onRail} alert(s) under the zoom rail in the classic look`);
   await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /new look/i.test(b.textContent))?.click());
   await until(() => document.querySelector('.hud-root.mix'), null, 20000, 'the new look again');
+});
+
+await check('Glass look switch and back', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /glass look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.mix') && !document.querySelector('.hud-root.ops'), null, 20000, 'the glass look');
+  await sleep(600);
+  await shot('glass');
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /command look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the command look again');
+});
+
+await check('First-run setup opens on a first visit, Skip closes it for good', async () => {
+  await page.evaluate(() => localStorage.removeItem('globe.setup.v1'));
+  await fresh();
+  await until(() => document.querySelector('.gsetup .gsbox'), null, 15000, 'the setup to open');
+  const t = await page.evaluate(() => [document.querySelector('.gstitle').textContent, document.querySelectorAll('.gsdots i').length]);
+  if (t[0] !== 'HOME BASE' || t[1] !== 4) throw new Error('opened as ' + t.join(' / '));
+  await shot('setup');
+  await click('.gsskip');
+  await until(() => !document.querySelector('.gsetup'), null, 5000, 'the setup to close');
+  const done = await page.evaluate(() => JSON.parse(localStorage.getItem('globe.setup.v1') || '{}').done);
+  if (!done) throw new Error('skipping did not remember');
+  await fresh();
+  await sleep(1500);
+  if (await q('.gsetup')) throw new Error('the setup came back after it was skipped');
+  await fresh('/?setup=0');
+  return 'opened once, then stayed closed';
+});
+
+await check('Setup: home by search, layers, look and sound, extras, then forget', async () => {
+  const before = await page.evaluate(async () => (await (await fetch('/api/settings')).json()));
+  if (!before.server) throw new Error('/api/settings did not answer');
+  // Opened from the menu, the way a person would later.
+  await page.evaluate(() => document.querySelector('.setupbtn').click());
+  await until(() => document.querySelector('.gsetup .gsinput'), null, 8000, 'the setup from the menu');
+  await page.type('.gsinput', 'Tokyo');
+  await until(() => document.querySelector('.gsresult'), null, 5000, 'place results');
+  await click('.gsresult');
+  await until(() => /HOME SAVED/.test(document.querySelector('.gsstatus')?.textContent || ''), null, 8000, 'the home to save');
+  const s = await page.evaluate(async () => (await (await fetch('/api/settings')).json()));
+  if (!/Tokyo/i.test(s.home.name) || Math.abs(s.home.lat - 35.7) > 1 || !s.saved) throw new Error('saved ' + JSON.stringify(s.home));
+  const g = await page.evaluate(async () => (await (await fetch('/api/globe')).json()).home);
+  if (Math.abs(g.lat - s.home.lat) > 0.01) throw new Error('the globe still has home at ' + g.lat);
+  await shot('setup-home');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => document.querySelector('.gschip[data-layer]'), null, 5000, 'the layer switches');
+  const k = await page.evaluate(() => document.querySelector('.gschip[data-layer]').getAttribute('data-layer'));
+  const rowOn = () => page.evaluate((k) => document.querySelector(`.lrow[data-key="${k}"]`).classList.contains('on'), k);
+  const was = await rowOn();
+  await click(`.gschip[data-layer="${k}"]`);
+  if ((await rowOn()) === was) throw new Error('the switch for ' + k + ' did not change the layer');
+  await click(`.gschip[data-layer="${k}"]`);
+  if ((await rowOn()) !== was) throw new Error('the switch for ' + k + ' did not change back');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => document.querySelectorAll('.gsopt').length >= 4, null, 5000, 'the look options');
+  const sound = () => page.evaluate(() => document.querySelector('[data-key="mute"]').textContent);
+  await page.evaluate(() => [...document.querySelectorAll('.gsopt')].find((o) => /SOUND/.test(o.textContent)).querySelector('[data-val="on"]').click());
+  if (!/SOUND ON/.test(await sound())) throw new Error('sound did not turn on');
+  await page.evaluate(() => [...document.querySelectorAll('.gsopt')].find((o) => /SOUND/.test(o.textContent)).querySelector('[data-val="off"]').click());
+  if (!/SOUND OFF/.test(await sound())) throw new Error('sound did not turn off');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => document.querySelector('.gstitle')?.textContent === 'EXTRAS', null, 5000, 'the extras step');
+  if (!(await page.evaluate(() => [...document.querySelectorAll('.gsetup button')].some((b) => /VOICE & ASSISTANT/.test(b.textContent))))) throw new Error('no button to the voice and assistant settings');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => !document.querySelector('.gsetup'), null, 5000, 'the setup to finish');
+  // Forget: settings.env goes, and the home goes back to the start.
+  const r = await page.evaluate(async () => (await (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'globe' }, body: '{"reset":true}' })).json()));
+  if (r.saved) throw new Error('settings.env is still there');
+  const g2 = await page.evaluate(async () => (await (await fetch('/api/globe')).json()).home);
+  if (Math.abs(g2.lat - home.lat) > 0.01) throw new Error('home did not go back: ' + g2.lat);
+  const refused = await page.evaluate(async () => (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lat":1,"lon":1}' })).status);
+  if (refused !== 403) throw new Error('a save without the page header answered ' + refused);
+  return `home ${s.home.name}, layer ${k}, sound, extras; forgot it again`;
+});
+
+// Not a pass or fail on its own: where the time goes when the page starts, for the log.
+// What a floating part (the assistant console or its button) covers of the page's own parts.
+const covers = (sel) => page.evaluate((own) => {
+  const box = document.querySelector(own);
+  if (!box || box.classList.contains('hidden') || !box.getClientRects().length) return own + ' is not shown';
+  const a = box.getBoundingClientRect();
+  const out = [];
+  for (const sel of ['.mixhead > *', '.mixhero', '.mixdock > *', '.mixcredit', '.hud.tl > *', '.panel:not(.shut)', '.card', '.rail', '.toasts > *', '.timebar', '.gevradar', '.status', '.asstlaunch', '.asst']) {
+    for (const e of document.querySelectorAll(sel)) {
+      if (e === box || e.classList.contains('hidden') || !e.getClientRects().length) continue;
+      const st = getComputedStyle(e);
+      if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) < 0.05) continue;
+      const b = e.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) out.push(`${sel} (${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}x${Math.round(b.height)})`);
+    }
+  }
+  return out.length ? `${own} (${Math.round(a.left)},${Math.round(a.top)} ${Math.round(a.width)}x${Math.round(a.height)}) covers ${out.join(', ')}` : '';
+}, sel);
+
+await check('Assistant console keeps clear of the card, rail and alerts', async () => {
+  const link = plane ? `/${at(plane)}&inspect=plane:${plane.id}` : '/';
+  await fresh(link);
+  if (plane) await until(() => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden'); }, null, 15000, 'the card');
+  await until(() => document.querySelector('.asstlaunch'), null, 10000, 'the ASSIST button');
+  await click('.asstlaunch');
+  await until(() => { const b = document.querySelector('.asst'); return b && !b.classList.contains('hidden'); }, null, 5000, 'the console');
+  await sleep(1500);
+  await shot('assist');
+  const bad = await covers('.asst');
+  await click('.asstlaunch');
+  if (bad) throw new Error(bad);
+  return plane ? 'with the card for ' + (plane.cs || plane.id) + ' open' : 'no plane to open a card for';
 });
 
 await check('Phone size fits the screen', async () => {
@@ -415,6 +725,67 @@ await check('Phone size fits the screen', async () => {
   await shot('phone');
   const w = await page.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) throw new Error('page is ' + w + ' px wide');
+  // The status chips sit under the tabs, not behind them.
+  const clash = await page.evaluate(() => {
+    const t = document.querySelector('.mixtabs')?.getBoundingClientRect();
+    const c = document.querySelector('.mixhero .chips')?.getBoundingClientRect();
+    return t && c && c.height > 0 && c.top < t.bottom - 1 && c.bottom > t.top ? `chips ${Math.round(c.top)}-${Math.round(c.bottom)} px, tabs ${Math.round(t.top)}-${Math.round(t.bottom)} px` : '';
+  });
+  if (clash) throw new Error('status chips overlap the tabs: ' + clash);
+});
+
+await check('Assistant console on a phone keeps clear', async () => {
+  await click('.asstlaunch');
+  await until(() => { const b = document.querySelector('.asst'); return b && !b.classList.contains('hidden'); }, null, 5000, 'the console');
+  await sleep(1500);
+  await shot('assist-phone');
+  const bad = [await covers('.asst'), await covers('.asstlaunch')].filter(Boolean).join('; ');
+  await click('.asstlaunch');
+  if (bad) throw new Error(bad);
+});
+
+// The classic look's top row: brand, status chips, search, clock and buttons, side by side
+// or stacked, never one on another, on a phone and on a small laptop.
+const topClash = () => page.evaluate(() => {
+  const vis = (e) => e && !e.classList.contains('hidden') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const parts = [];
+  const add = (sel) => document.querySelectorAll(sel).forEach((e) => { if (vis(e)) parts.push([sel, e]); });
+  ['.tl .brand', '.tl .chips > *', '.tc .search', '.tr .clock', '.tr .btnrow > *', '.chip.replay', '.panel:not(.shut)', '.rail', '.timebar', '.asstlaunch'].forEach(add);
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      const [sa, a] = parts[i];
+      const [sb, b] = parts[j];
+      if (a.contains(b) || b.contains(a)) continue;
+      const r = a.getBoundingClientRect();
+      const q = b.getBoundingClientRect();
+      if (r.width < 1 || q.width < 1) continue;
+      if (r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1) out.push(`${sa} "${(a.textContent || '').trim().slice(0, 16)}" on ${sb} "${(b.textContent || '').trim().slice(0, 16)}"`);
+    }
+  }
+  for (const [sel, e] of parts) {
+    // A row that scrolls sideways (the status chips on a phone) may hold more than shows.
+    if (e.parentElement && /auto|scroll/.test(getComputedStyle(e.parentElement).overflowX)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width > 0 && (r.left < -1 || r.right > innerWidth + 1)) out.push(`${sel} runs off the screen (${Math.round(r.left)} to ${Math.round(r.right)} px)`);
+  }
+  return out.slice(0, 6).join('; ');
+});
+
+await check('Classic look on a phone and a small laptop: top row parts apart', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /classic look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.calm') && !document.querySelector('.hud-root.mix'), null, 30000, 'the classic look');
+  await sleep(1500);
+  await shot('classic-phone');
+  const phone = await topClash();
+  await page.setViewport({ width: 1024, height: 700 });
+  await sleep(1200);
+  await shot('classic-1024');
+  const small = await topClash();
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /new look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.mix'), null, 30000, 'the new look again');
+  const bad = [phone && 'phone: ' + phone, small && '1024 px: ' + small].filter(Boolean).join(' | ');
+  if (bad) throw new Error(bad);
 });
 
 await check('No script errors on the page', async () => {

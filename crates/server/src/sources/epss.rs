@@ -46,7 +46,7 @@ pub fn words(tag: &str) -> Option<String> {
 }
 
 pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
-    let cves = store.get(Id::Kev).map(|s| kev::cves(&s.out.side)).unwrap_or_default();
+    let cves = store.with(Id::Kev, |s| kev::cves(&s.out.side)).unwrap_or_default();
     if cves.is_empty() {
         return Ok(Out { note: "Waiting for the KEV list".into(), ..Default::default() });
     }
