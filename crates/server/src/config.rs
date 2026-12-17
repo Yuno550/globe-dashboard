@@ -99,6 +99,8 @@ pub struct Config {
     /// Optional NVD key from nvd.nist.gov; raises its rate limit.
     pub nvd_key: String,
     pub open_browser: bool,
+    /// Check GitHub Releases for a newer version once a day (AUTO_UPDATE, on by default).
+    pub auto_update: bool,
     /// Serve page files from this folder instead of the copies inside the
     /// program (for working on the page). Empty means the built-in copies.
     pub web_dir: Option<PathBuf>,
@@ -288,6 +290,7 @@ impl Config {
             cameras_extra: flag("CAMERAS_EXTRA", false),
             nyc_cameras: flag("NYC_DOT_CAMERAS", false),
             open_browser: flag("OPEN_BROWSER", true) && !no_browser,
+            auto_update: flag("AUTO_UPDATE", true),
             web_dir: Some(get("WEB_DIR", "")).filter(|d| !d.is_empty()).map(PathBuf::from),
             data_dir: app_dir().join("data"),
         }

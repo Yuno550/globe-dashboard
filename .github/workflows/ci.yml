@@ -172,6 +172,13 @@ jobs:
           curl -sf -X POST -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"count_near","arguments":{"lat":40.7,"lon":-74,"km":300,"what":"planes"}}}' http://127.0.0.1:8790/mcp | tee mcp.json
           grep -q '\\"count\\"' mcp.json
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: https://evil.example' -d '{}' http://127.0.0.1:8790/mcp)" = 403
+          # Update check (update.rs): never while playing a recording; nothing installs without the page asking.
+          curl -sf http://127.0.0.1:8790/api/update/status | tee upd.json; echo
+          python3 -c 'import json; d=json.load(open("upd.json")); assert d["playing"] is True and d["enabled"] is False and d["update"] is False, d; assert d["download"]["state"] == "idle"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8790/api/update/install)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8790/api/update/download)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' http://127.0.0.1:8790/api/update/download)" = 501
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' -H 'origin: https://evil.example' 'http://127.0.0.1:8790/api/update/setting?on=false')" = 403
           kill %1
       - name: Token lock test
         env:
@@ -408,6 +415,8 @@ jobs:
         run: bash tools/ci/probe-maps.sh
       - name: What the new world feeds send now
         run: bash tools/ci/probe-feeds.sh
+      - name: What GitHub Releases says now (the app's update check)
+        run: bash tools/release/probe-latest.sh
 
   windows:
     name: Windows build
@@ -464,6 +473,21 @@ jobs:
         with:
           name: globe-dashboard-windows
           path: dist/globe-dashboard
+          retention-days: 14
+      # A per-user installer (no administrator rights) with a Start-menu shortcut,
+      # the app icon and an uninstall entry, made with Inno Setup. The folder above
+      # stays as the portable download.
+      - name: Installer (per user, Inno Setup)
+        shell: pwsh
+        run: ./tools/release/build-installer.ps1 -Flavor basic -Source dist/globe-dashboard -Out dist/installer
+      - name: Install, start and uninstall it
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./tools/release/test-installer.ps1 -Installer (Get-ChildItem dist/installer/*-setup.exe | Select-Object -First 1).FullName -Flavor basic
+      - uses: actions/upload-artifact@v4
+        with:
+          name: globe-dashboard-windows-installer
+          path: dist/installer/*-setup.exe
           retention-days: 14
 
   # A static, clickable preview: the real page with a recording of the live feeds
@@ -641,4 +665,16 @@ jobs:
         with:
           name: globe-dashboard-windows-full
           path: dist/globe-dashboard-full
+          retention-days: 14
+      - name: Installer (per user, Inno Setup)
+        shell: pwsh
+        run: ./tools/release/build-installer.ps1 -Flavor full -Source dist/globe-dashboard-full -Out dist/installer
+      - name: Install, start and uninstall it
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./tools/release/test-installer.ps1 -Installer (Get-ChildItem dist/installer/*-setup.exe | Select-Object -First 1).FullName -Flavor full
+      - uses: actions/upload-artifact@v4
+        with:
+          name: globe-dashboard-windows-full-installer
+          path: dist/installer/*-setup.exe
           retention-days: 14

@@ -1,0 +1,23 @@
+/* Update note and the UPDATES part of the menu (web/update.js). */
+.updmenu { display: grid; gap: 6px; margin-bottom: 6px; }
+.updmenu .updswitch { text-align: left; }
+.updmenu .updswitch:disabled { opacity: 0.55; cursor: default; }
+.updline { font-size: 10px; color: var(--dim); line-height: 1.45; }
+.updnote {
+  position: fixed; right: 16px; bottom: 56px; z-index: 30; width: min(380px, calc(100vw - 32px));
+  max-height: min(60vh, 460px); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  background: rgba(4, 14, 20, 0.95); border: 1px solid var(--cyan); box-shadow: var(--glow); color: var(--text);
+}
+.updnote::before { content: ""; position: absolute; top: -1px; left: -1px; width: 10px; height: 10px; border: solid var(--cyan); border-width: 2px 0 0 2px; }
+.updhead { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.updtag { font-size: 10px; letter-spacing: 0.26em; color: var(--green); }
+.updver { font-size: 11px; color: var(--dim); }
+.updname { font-size: 12px; letter-spacing: 0.08em; }
+.updnotes {
+  margin: 0; padding: 8px; flex: 1 1 auto; min-height: 40px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font: 11px/1.45 var(--mono); color: var(--text); background: rgba(54, 220, 255, 0.05); border: 1px solid var(--line);
+}
+.updmsg { font-size: 11px; color: var(--dim); line-height: 1.45; }
+.updrow { display: flex; gap: 6px; flex-wrap: wrap; }
+.updrow .btn:disabled { opacity: 0.55; cursor: default; }
+@media (max-width: 520px) { .updnote { right: 8px; left: 8px; width: auto; bottom: 64px; } }
