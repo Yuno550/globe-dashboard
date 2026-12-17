@@ -362,7 +362,7 @@ export function mix() {
     ["H", "Hide or show the controls"], ["D", "3D city view here"], ["C", "Ride along with a picked plane"],
     ["F", "Lock on: the camera follows what you picked (F again lets go)"], ["B", "What's nearby"], ["N", "Point north"], ["T", "Tilt"],
     ["R", "Reset the view"], ["G", "Follow a random plane"], ["X", "Measure distance (click two places)"],
-    ["W", "Wall mode: full screen tour"], ["Q", "Quiet alerts"], ["1 to 5", "Sensor looks"], ["Arrows", "Move"],
+    ["W", "Wall mode: full screen tour"], ["Q", "Quiet alerts"], ["1 to 7", "Sensor looks"], ["O", "Orbit the view slowly"], ["Shift+N", "North lock"], ["P", "Copy the point under the pointer"], ["`", "Frame rate"], ["Arrows", "Move"],
     [", and .", "Turn"], ["Page Up / Down", "Tilt more or less"], ["+ and −", "Zoom"], ["Esc", "Close or stop"],
   ];
   const sheet = mk("div", "modal hidden mixkeys");

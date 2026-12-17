@@ -18,6 +18,9 @@ os.makedirs(files)
 # The stylesheets and every page script (boot.js imports the rest).
 for f in sorted(x for x in os.listdir(web) if x.endswith((".js", ".css"))):
     shutil.copy(os.path.join(web, f), files)
+os.makedirs(os.path.join(files, "models"), exist_ok=True)
+for f in ["plane-sprites.png", "ship-sprites.png"]:
+    shutil.copy(os.path.join(web, "models", f), os.path.join(files, "models", f))
 shutil.copytree(os.path.join(bundle, "pkg"), os.path.join(files, "pkg"))
 shutil.copytree(os.path.join(web, "data"), os.path.join(files, "data"))
 os.makedirs(os.path.join(files, "tex"))

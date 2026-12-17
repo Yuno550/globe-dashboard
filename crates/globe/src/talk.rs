@@ -78,7 +78,7 @@ impl Talk {
                         zoom: n[2],
                         hdg: n[3],
                         tilt: n[4],
-                        mode: p[6].parse().unwrap_or(0).min(4),
+                        mode: p[6].parse().unwrap_or(0).min(crate::ui::MODES.len() - 1),
                     });
                 }
             }
