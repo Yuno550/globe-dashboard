@@ -15,7 +15,6 @@ pub enum Provider {
 }
 
 impl Provider {
-
     pub fn id(self) -> &'static str {
         match self {
             Provider::Local => "local",
