@@ -18,6 +18,7 @@ mod kokoro;
 mod mcp;
 mod models;
 mod opencity;
+mod opentiles;
 mod registry;
 mod sample;
 mod sources;

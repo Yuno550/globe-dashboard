@@ -534,6 +534,8 @@ impl Ground {
             .map(|s| match *s {
                 "NRW" => "GEOBASIS NRW (DL-DE/ZERO-2-0)",
                 "3DBAG" => "3DBAG, TU DELFT AND 3DGI (CC BY 4.0)",
+                "BERLIN" => "GEOPORTAL BERLIN (DL-DE/ZERO-2-0)",
+                "BAYERN" => "BAYERISCHE VERMESSUNGSVERWALTUNG, WWW.GEODATEN.BAYERN.DE (CC BY 4.0)",
                 _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
             })
             .collect();

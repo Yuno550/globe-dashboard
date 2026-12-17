@@ -7,6 +7,9 @@
 //! - The Netherlands: 3DBAG (LoD2.2 buildings for the whole country) from its
 //!   OGC API, under CC BY 4.0.
 //!
+//! - Berlin (Geoportal Berlin, dl-de/zero-2-0) and Bavaria (Bayerische
+//!   Vermessungsverwaltung, CC BY 4.0): LoD2 CityGML tiles in UTM; see opentiles.rs.
+//!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
 
@@ -18,6 +21,8 @@ use serde_json::Value;
 pub enum Provider {
     Nrw,
     Bag,
+    Berlin,
+    Bavaria,
 }
 
 pub struct ProviderInfo {
@@ -56,6 +61,29 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://api.3dbag.nl/collections/pand",
         // Two boxes, so Cologne and Aachen (east of Dutch Limburg) stay out.
         area: &[[50.75, 3.35, 51.5, 6.23], [51.5, 3.35, 53.56, 7.23]],
+    },
+    ProviderInfo {
+        provider: Provider::Berlin,
+        key: "citymodels-berlin",
+        label: "3D city models (Geoportal Berlin, Germany)",
+        source: "BERLIN",
+        credit: "3D-Gebäudemodelle LoD2: Geoportal Berlin, Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen, Datenlizenz Deutschland – Zero – Version 2.0 (dl-de/zero-2-0). Converted into simple 3D meshes by this app.",
+        license: "Datenlizenz Deutschland – Zero – Version 2.0 (dl-de/zero-2-0)",
+        license_url: "https://www.govdata.de/dl-de/zero-2-0",
+        url: "https://gdi.berlin.de/data/a_lod2/atom/0.atom",
+        area: &[[52.33, 13.08, 52.68, 13.77]],
+    },
+    ProviderInfo {
+        provider: Provider::Bavaria,
+        key: "citymodels-bavaria",
+        label: "3D city models (Bayerische Vermessungsverwaltung, Germany)",
+        source: "BAYERN",
+        credit: "3D-Gebäudemodelle (LoD2): Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0. Converted into simple 3D meshes by this app (data changed).",
+        license: "CC BY 4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+        url: "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2",
+        // Bavaria in four boxes; tiles that don't exist (outside the state) are simply missing.
+        area: &[[47.27, 9.53, 48.0, 13.1], [48.0, 9.95, 49.0, 13.84], [49.0, 8.97, 49.8, 13.0], [49.8, 8.97, 50.57, 12.3]],
     },
 ];
 
@@ -311,11 +339,38 @@ mod tests {
         let a = square_code(52.3731, 4.8922).expect("Amsterdam Dam Square");
         assert_eq!(providers_for(&a), vec![Provider::Bag]);
         assert!(square_code(48.8566, 2.3522).is_none(), "no open provider in Paris yet");
+        let berlin = square_code(52.5163, 13.3777).expect("Brandenburg Gate");
+        assert_eq!(providers_for(&berlin), vec![Provider::Berlin]);
+        let munich = square_code(48.1374, 11.5755).expect("Marienplatz");
+        assert_eq!(providers_for(&munich), vec![Provider::Bavaria]);
+        assert_eq!(providers_for(&square_code(49.4521, 11.0767).expect("Nuremberg")), vec![Provider::Bavaria]);
+        assert!(square_code(48.2082, 16.3738).is_none(), "Vienna is outside Bavaria");
+        assert!(square_code(53.5511, 9.9937).is_none(), "Hamburg has no provider yet");
         assert!(square_code(40.7, -74.0).is_none());
         assert!(square_box("E1234").is_none() && square_box("53393586").is_none() && square_box("E99999999999").is_none());
         // Near the border both providers are asked.
         let b = square_code(51.84, 6.0).unwrap();
         assert_eq!(providers_for(&b).len(), 2);
+    }
+
+    #[test]
+    fn page_keeps_the_same_areas() {
+        // The page decides which squares to ask for from its own copy of these boxes.
+        let page = include_str!("../../globe/src/city.rs");
+        let start = page.find("const OPEN_AREAS").expect("the page's list");
+        let body = &page[start..start + page[start..].find("];").expect("its end")];
+        let body = &body[body.find('=').expect("a value")..];
+        let nums: Vec<f64> = body
+            .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+            .filter(|x| !x.is_empty() && *x != "-")
+            .map(|x| x.parse().unwrap())
+            .collect();
+        let page_boxes: Vec<&[f64]> = nums.chunks(4).collect();
+        let ours: Vec<[f64; 4]> = PROVIDERS.iter().flat_map(|p| p.area.iter().copied()).collect();
+        assert_eq!(page_boxes.len(), ours.len(), "{page_boxes:?}");
+        for a in &ours {
+            assert!(page_boxes.iter().any(|b| b == a), "the page lacks {a:?}");
+        }
     }
 
     #[test]
