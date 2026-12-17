@@ -8,7 +8,11 @@
 //! the city made them, LoD1 blocks elsewhere) into a small binary mesh, and keeps
 //! that on disk. Everywhere else the view keeps the OpenStreetMap buildings.
 //!
-//! The page asks /city/<mesh code>; the answer is a "GCM1" mesh or 204 when no
+//! Outside Japan the same squares come from other open models: Geobasis NRW
+//! (Germany) and 3DBAG (the Netherlands), read through their own APIs; see
+//! opencity.rs.
+//!
+//! The page asks /city/<square code>; the answer is a "GCM1" mesh or 204 when no
 //! open model covers that square.
 
 use std::collections::{HashMap, HashSet};
@@ -17,6 +21,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use tokio::sync::Semaphore;
+
+use crate::opencity::{self, Provider};
 
 /// The catalog of PLATEAU's published CityGML files.
 pub const CATALOG: &str = "https://api.plateauview.mlit.go.jp/datacatalog/citygml";
@@ -45,6 +51,8 @@ pub struct CityModels {
     busy: Mutex<HashSet<String>>,
     /// When a square last loaded, and the last problem (for Feed Health).
     last: Mutex<(f64, String)>,
+    /// The same for each provider outside Japan, by key.
+    last_open: Mutex<HashMap<&'static str, (f64, String)>>,
     pub on: bool,
 }
 
@@ -62,6 +70,12 @@ pub fn mesh_box(code: &str) -> Option<(f64, f64, f64, f64)> {
     let lat = p / 1.5 + q * 5.0 / 60.0 + r * 0.5 / 60.0;
     let lon = 100.0 + u + v * 7.5 / 60.0 + w * 0.75 / 60.0;
     Some((lat, lon, 0.5 / 60.0, 0.75 / 60.0))
+}
+
+/// The south-west corner and size of any square this app serves: a JIS third
+/// mesh in Japan, an "E" square where another open model provider has buildings.
+pub fn square_box(code: &str) -> Option<(f64, f64, f64, f64)> {
+    mesh_box(code).or_else(|| opencity::square_box(code))
 }
 
 /// The 8-digit mesh code holding a spot.
@@ -96,6 +110,7 @@ impl CityModels {
             gate: Semaphore::new(2),
             busy: Mutex::new(HashSet::new()),
             last: Mutex::new((0.0, String::new())),
+            last_open: Mutex::new(HashMap::new()),
             on,
         }
     }
@@ -110,6 +125,9 @@ impl CityModels {
     /// The converted square, or None when no open model covers it.
     pub async fn get(&self, code: &str) -> Result<Option<Vec<u8>>, String> {
         let r = self.load(code).await;
+        if code.starts_with('E') {
+            return r;
+        }
         if let Ok(mut l) = self.last.lock() {
             match &r {
                 Ok(_) => *l = (crate::util::now_ms(), String::new()),
@@ -149,11 +167,58 @@ impl CityModels {
         }
     }
 
+    /// Feed Health for the providers outside Japan.
+    pub fn open_statuses(&self) -> Vec<(&'static str, globe_core::model::SourceStatus)> {
+        let last = self.last_open.lock().map(|l| l.clone()).unwrap_or_default();
+        opencity::PROVIDERS
+            .iter()
+            .map(|p| {
+                let (at, err) = last.get(p.key).cloned().unwrap_or_default();
+                let (status, note) = if !self.on {
+                    ("off".to_string(), "Switched off (CITY_MODELS=false). The map's own buildings are used everywhere.".to_string())
+                } else if !err.is_empty() {
+                    ("stale".to_string(), format!("Last problem: {err}. Squares saved on this computer still show."))
+                } else {
+                    (
+                        "ok".to_string(),
+                        "Real building shapes, fetched one 1 km square at a time when you zoom in close, and saved on this computer."
+                            .to_string(),
+                    )
+                };
+                (
+                    p.key,
+                    globe_core::model::SourceStatus {
+                        label: p.label.into(),
+                        status,
+                        updated_at: at,
+                        note,
+                        group: "Map".into(),
+                        license: p.license.into(),
+                        license_url: p.license_url.into(),
+                        url: p.url.into(),
+                        backup: "Squares saved on this computer".into(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn note_open(&self, key: &'static str, r: &Result<(), String>) {
+        if let Ok(mut l) = self.last_open.lock() {
+            let e = l.entry(key).or_default();
+            match r {
+                Ok(()) => *e = (crate::util::now_ms(), String::new()),
+                Err(err) => e.1 = err.clone(),
+            }
+        }
+    }
+
     async fn load(&self, code: &str) -> Result<Option<Vec<u8>>, String> {
         if !self.on {
             return Ok(None);
         }
-        if mesh_box(code).is_none() {
+        if square_box(code).is_none() {
             return Err("not a grid square code".into());
         }
         if let Ok(b) = tokio::fs::read(self.path(code)).await {
@@ -179,6 +244,10 @@ impl CityModels {
             return Ok(None);
         }
         let _permit = self.gate.acquire().await.map_err(|_| "busy")?;
+        if code.starts_with('E') {
+            let out = self.load_open(code).await?;
+            return Ok(self.save(code, out).await);
+        }
         let files = self.catalog(code).await?;
         let _ = tokio::fs::create_dir_all(&self.dir).await;
         if files.is_empty() {
@@ -200,16 +269,197 @@ impl CityModels {
         })
         .await
         .map_err(|_| "the conversion stopped")?;
+        Ok(self.save(code, out).await)
+    }
+
+    /// Keeps a converted square on disk, or notes that none exists there.
+    async fn save(&self, code: &str, out: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        let _ = tokio::fs::create_dir_all(&self.dir).await;
         let Some(out) = out else {
             let _ = tokio::fs::write(self.none_path(code), b"").await;
-            return Ok(None);
+            return None;
         };
         let tmp = self.dir.join(format!("{code}.part"));
         if tokio::fs::write(&tmp, &out).await.is_ok() {
             let _ = tokio::fs::rename(&tmp, self.path(code)).await;
         }
         self.prune();
-        Ok(Some(out))
+        Some(out)
+    }
+
+    /// An "E" square from every provider that covers it. A provider that fails
+    /// fails the square (so it is tried again later), unless another one had buildings.
+    async fn load_open(&self, code: &str) -> Result<Option<Vec<u8>>, String> {
+        let (s, w, dh, dw) = square_box(code).ok_or("not a grid square code")?;
+        let mut all: HashMap<String, Building> = HashMap::new();
+        let mut used: Vec<&'static opencity::ProviderInfo> = Vec::new();
+        let mut errs = Vec::new();
+        for p in opencity::providers_for(code) {
+            let info = opencity::info(p);
+            let r = match p {
+                Provider::Nrw => self.fetch_nrw(s, w, dh, dw).await,
+                Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
+            };
+            self.note_open(info.key, &r.as_ref().map(|_| ()).map_err(Clone::clone));
+            match r {
+                Ok(b) => {
+                    let before = all.len();
+                    for (id, bl) in b {
+                        if opencity::centred_in(&bl, s, w, dh, dw) {
+                            all.insert(format!("{}:{id}", info.source), bl);
+                        }
+                    }
+                    if all.len() > before {
+                        used.push(info);
+                    }
+                }
+                Err(e) => errs.push(format!("{}: {e}", info.source)),
+            }
+        }
+        if all.is_empty() && !errs.is_empty() {
+            return Err(errs.join("; "));
+        }
+        if all.is_empty() {
+            return Ok(None);
+        }
+        let meta = serde_json::json!({
+            "source": used.iter().map(|p| p.source).collect::<Vec<_>>().join("+"),
+            "credit": used.iter().map(|p| p.credit).collect::<Vec<_>>().join(" "),
+            "license": used.iter().map(|p| p.license).collect::<Vec<_>>().join("; "),
+            "license_url": used.first().map(|p| p.license_url).unwrap_or(""),
+            "cities": [],
+        });
+        let code2 = code.to_string();
+        let list: Vec<Building> = all.into_values().collect();
+        tokio::task::spawn_blocking(move || encode_with(&code2, &list, &meta)).await.map_err(|_| String::from("the conversion stopped"))
+    }
+
+    /// One JSON answer from an open model API, size-capped.
+    async fn get_json(&self, url: &str, accept: &str, who: &str) -> Result<serde_json::Value, String> {
+        let client = self.client.as_ref().ok_or("no web client")?;
+        let mut res = client.get(url).header("Accept", accept).send().await.map_err(|_| format!("couldn't reach {who}"))?;
+        if !res.status().is_success() {
+            return Err(format!("{who} answered {}", res.status().as_u16()));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(|_| format!("{who} broke off"))? {
+            body.extend_from_slice(&chunk);
+            if body.len() > 64 * 1024 * 1024 {
+                return Err(format!("{who} sent too much"));
+            }
+        }
+        match serde_json::from_slice(&body) {
+            Ok(v) => Ok(v),
+            // Some city servers write a missing number as NaN, which JSON doesn't allow.
+            Err(first) => serde_json::from_slice(&nan_to_null(&body))
+                .map_err(|_| format!("{who} sent JSON this app couldn't read ({first}, {} bytes)", body.len())),
+        }
+    }
+
+    /// One NRW page, tried twice: its server sometimes cuts a long answer short.
+    async fn nrw_page(&self, url: &str) -> Result<(Vec<(String, Building)>, usize), String> {
+        let mut last = String::new();
+        for _ in 0..2 {
+            match self.get_json(url, "application/city+json, application/json", "Geobasis NRW").await {
+                Ok(v) => return Ok(opencity::parse_nrw(&v)),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    /// A run of NRW buildings by position. Some buildings make the server stop
+    /// mid-answer every time, so a run that keeps breaking is split in halves
+    /// until the one building at fault is found and skipped.
+    async fn nrw_range(
+        &self,
+        s: f64,
+        w: f64,
+        dh: f64,
+        dw: f64,
+        offset: usize,
+        limit: usize,
+    ) -> Result<(Vec<(String, Building)>, usize), String> {
+        let (mut out, mut tops, mut asks) = (Vec::new(), 0, 0);
+        let mut todo = vec![(offset, limit)];
+        while let Some((o, l)) = todo.pop() {
+            asks += 1;
+            if asks > 80 {
+                return Err("Geobasis NRW kept breaking off".into());
+            }
+            match self.nrw_page(&opencity::nrw_url(s, w, s + dh, w + dw, l, o)).await {
+                Ok((bl, t)) => {
+                    out.extend(bl);
+                    tops += t;
+                }
+                // Cut short (unreadable): split it. Anything else (unreachable, refused) is a real error.
+                Err(e) if e.contains("couldn't read") || e.contains("broke off") => {
+                    if l > 1 {
+                        todo.push((o + l / 2, l - l / 2));
+                        todo.push((o, l / 2));
+                    } else {
+                        tops += 1;
+                    }
+                }
+                // Asking past the last building is refused with 400: nothing there.
+                Err(e) if e.ends_with("answered 400") => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok((out, tops))
+    }
+
+    async fn fetch_nrw(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        const LIMIT: usize = 250;
+        let mut out = Vec::new();
+        // Three runs at a time; the last run is the first one that comes back short.
+        for batch in 0..16 {
+            let o = batch * 3 * LIMIT;
+            let (a, b, c) = tokio::join!(
+                self.nrw_range(s, w, dh, dw, o, LIMIT),
+                self.nrw_range(s, w, dh, dw, o + LIMIT, LIMIT),
+                self.nrw_range(s, w, dh, dw, o + 2 * LIMIT, LIMIT)
+            );
+            let mut short = false;
+            for r in [a, b, c] {
+                let (bl, tops) = r?;
+                short |= tops < LIMIT;
+                out.extend(bl);
+            }
+            if short {
+                return Ok(out);
+            }
+        }
+        Ok(out)
+    }
+
+    /// One piece of a square at 3DBAG, page after page.
+    async fn bag_chain(&self, first: String) -> Result<Vec<(String, Building)>, String> {
+        let mut out = Vec::new();
+        let mut url = Some(first);
+        for _ in 0..80 {
+            let Some(u) = url.take() else { break };
+            let v = self.get_json(&u, "application/json", "3DBAG").await?;
+            let (bl, next) = opencity::parse_bag(&v);
+            out.extend(bl);
+            url = next;
+        }
+        Ok(out)
+    }
+
+    async fn fetch_bag(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        let u = opencity::bag_urls(s, w, dh, dw);
+        let (a, b, c, d) = tokio::join!(
+            self.bag_chain(u[0].clone()),
+            self.bag_chain(u[1].clone()),
+            self.bag_chain(u[2].clone()),
+            self.bag_chain(u[3].clone())
+        );
+        let mut out = Vec::new();
+        for r in [a, b, c, d] {
+            out.extend(r?);
+        }
+        Ok(out)
     }
 
     async fn catalog(&self, code: &str) -> Result<Vec<FileRef>, String> {
@@ -454,6 +704,39 @@ fn newell(r: &[V3]) -> V3 {
         n[2] += (a[0] - b[0]) * (a[1] + b[1]);
     }
     n
+}
+
+/// The bare words NaN, Infinity and -Infinity outside strings, turned into null.
+fn nan_to_null(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len());
+    let (mut i, mut in_str, mut esc) = (0, false, false);
+    while i < b.len() {
+        let c = b[i];
+        if in_str {
+            out.push(c);
+            if esc {
+                esc = false;
+            } else if c == b'\\' {
+                esc = true;
+            } else if c == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'"' {
+            in_str = true;
+        }
+        let word = [&b"-Infinity"[..], b"Infinity", b"NaN"].into_iter().find(|w| b[i..].starts_with(w));
+        if let Some(w) = word {
+            out.extend_from_slice(b"null");
+            i += w.len();
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn area2(p: &[[f64; 2]]) -> f64 {
@@ -711,7 +994,19 @@ fn weld(pts: &[[f32; 3]], tris: &[[u32; 3]]) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
 /// f32 centre east, north, f32 base height, u32 points, u32 triangles,
 /// points as f32 triples and triangles as u32 triples.
 pub fn encode(code: &str, buildings: &[Building], cities: &[CityInfo]) -> Option<Vec<u8>> {
-    let (s, w, dh, dw) = mesh_box(code)?;
+    let json = serde_json::json!({
+        "source": "PLATEAU",
+        "credit": CREDIT,
+        "license": LICENSE,
+        "license_url": LICENSE_URL,
+        "cities": cities.iter().map(|c| serde_json::json!({"code": c.code, "name": c.name, "year": c.year})).collect::<Vec<_>>(),
+    });
+    encode_with(code, buildings, &json)
+}
+
+/// The same, with the square's source and credit given as JSON.
+pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value) -> Option<Vec<u8>> {
+    let (s, w, dh, dw) = square_box(code)?;
     let (lat0, lon0) = (s + dh / 2.0, w + dw / 2.0);
     // Next to a city line both cities' files can carry the same building: keep it once.
     let mut placed: HashSet<[i64; 3]> = HashSet::new();
@@ -753,14 +1048,7 @@ pub fn encode(code: &str, buildings: &[Building], cities: &[CityInfo]) -> Option
             }
         }
     }
-    let json = serde_json::json!({
-        "source": "PLATEAU",
-        "credit": CREDIT,
-        "license": LICENSE,
-        "license_url": LICENSE_URL,
-        "cities": cities.iter().map(|c| serde_json::json!({"code": c.code, "name": c.name, "year": c.year})).collect::<Vec<_>>(),
-    })
-    .to_string();
+    let json = meta.to_string();
     let mut out = Vec::new();
     out.extend_from_slice(b"GCM1");
     for f in [s, w, dh, dw, lat0, lon0] {
@@ -794,6 +1082,14 @@ pub fn encode(code: &str, buildings: &[Building], cities: &[CityInfo]) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nan_becomes_null_outside_strings() {
+        let b = br#"{"a":NaN,"b":[1,-Infinity],"c":"NaN \" Infinity"}"#;
+        let v: serde_json::Value = serde_json::from_slice(&nan_to_null(b)).unwrap();
+        assert!(v["a"].is_null() && v["b"][1].is_null());
+        assert_eq!(v["c"], "NaN \" Infinity");
+    }
 
     #[test]
     fn mesh_codes_round_trip() {

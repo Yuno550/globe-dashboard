@@ -1,0 +1,379 @@
+//! Open 3D building models outside Japan, read through the providers' own
+//! public APIs as CityJSON and turned into the same "GCM1" squares as PLATEAU.
+//!
+//! - North Rhine-Westphalia, Germany (Cologne, Düsseldorf, Dortmund, Essen, Bonn
+//!   and the rest of the state): LoD2 buildings from Geobasis NRW's OGC API,
+//!   under Datenlizenz Deutschland – Zero – Version 2.0.
+//! - The Netherlands: 3DBAG (LoD2.2 buildings for the whole country) from its
+//!   OGC API, under CC BY 4.0.
+//!
+//! These squares use their own grid, the same size as a JIS third mesh
+//! (30" of latitude by 45" of longitude), named "E" plus ten digits.
+
+use crate::citymodels::Building;
+use serde_json::Value;
+
+/// One open model provider outside Japan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    Nrw,
+    Bag,
+}
+
+pub struct ProviderInfo {
+    pub provider: Provider,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub source: &'static str,
+    pub credit: &'static str,
+    pub license: &'static str,
+    pub license_url: &'static str,
+    pub url: &'static str,
+    /// Boxes (south, west, north, east in degrees) where the provider has buildings.
+    pub area: &'static [[f64; 4]],
+}
+
+pub const PROVIDERS: &[ProviderInfo] = &[
+    ProviderInfo {
+        provider: Provider::Nrw,
+        key: "citymodels-nrw",
+        label: "3D city models (Geobasis NRW, Germany)",
+        source: "NRW",
+        credit: "3D-Gebäudemodelle LoD2: Bezirksregierung Köln, Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0 (dl-de/zero-2-0). Converted into simple 3D meshes by this app.",
+        license: "Datenlizenz Deutschland – Zero – Version 2.0 (dl-de/zero-2-0)",
+        license_url: "https://www.govdata.de/dl-de/zero-2-0",
+        url: "https://ogc-api.nrw.de/3dg/v1/collections/building",
+        area: &[[50.32, 5.86, 52.54, 9.47]],
+    },
+    ProviderInfo {
+        provider: Provider::Bag,
+        key: "citymodels-nl",
+        label: "3D city models (3DBAG, Netherlands)",
+        source: "3DBAG",
+        credit: "3DBAG by 3DGI and the 3D geoinformation research group, TU Delft (CC BY 4.0), built from the Dutch BAG and AHN. Converted into simple 3D meshes by this app.",
+        license: "CC BY 4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+        url: "https://api.3dbag.nl/collections/pand",
+        // Two boxes, so Cologne and Aachen (east of Dutch Limburg) stay out.
+        area: &[[50.75, 3.35, 51.5, 6.23], [51.5, 3.35, 53.56, 7.23]],
+    },
+];
+
+pub fn info(p: Provider) -> &'static ProviderInfo {
+    PROVIDERS.iter().find(|i| i.provider == p).expect("a provider")
+}
+
+const DLAT: f64 = 1.0 / 120.0;
+const DLON: f64 = 1.0 / 80.0;
+
+/// The south-west corner and size, in degrees, of an "E" square.
+pub fn square_box(code: &str) -> Option<(f64, f64, f64, f64)> {
+    let d = code.strip_prefix('E')?;
+    if d.len() != 10 || !d.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let la: u32 = d[..5].parse().ok()?;
+    let lo: u32 = d[5..].parse().ok()?;
+    if la >= 180 * 120 || lo >= 360 * 80 {
+        return None;
+    }
+    Some((la as f64 * DLAT - 90.0, lo as f64 * DLON - 180.0, DLAT, DLON))
+}
+
+/// The "E" square holding a spot, when an open model provider covers that area.
+pub fn square_code(lat: f64, lon: f64) -> Option<String> {
+    if !(-90.0..90.0).contains(&lat) || !(-180.0..180.0).contains(&lon) {
+        return None;
+    }
+    if !PROVIDERS.iter().any(|p| p.area.iter().any(|a| inside(*a, lat, lon))) {
+        return None;
+    }
+    let la = ((lat + 90.0) / DLAT).floor() as u32;
+    let lo = ((lon + 180.0) / DLON).floor() as u32;
+    Some(format!("E{la:05}{lo:05}"))
+}
+
+fn inside(a: [f64; 4], lat: f64, lon: f64) -> bool {
+    lat >= a[0] && lat <= a[2] && lon >= a[1] && lon <= a[3]
+}
+
+/// The providers whose area touches a square.
+pub fn providers_for(code: &str) -> Vec<Provider> {
+    let Some((s, w, dh, dw)) = square_box(code) else { return vec![] };
+    PROVIDERS
+        .iter()
+        .filter(|p| p.area.iter().any(|a| s <= a[2] && s + dh >= a[0] && w <= a[3] && w + dw >= a[1]))
+        .map(|p| p.provider)
+        .collect()
+}
+
+/// Dutch RD New (EPSG:28992) metres to WGS84 latitude and longitude. The
+/// Schreutelkamp and Strang van Hees approximation, within a metre of the
+/// full transformation over the Netherlands (checked in CI against PROJ).
+pub fn rd_to_wgs84(x: f64, y: f64) -> (f64, f64) {
+    let dx = (x - 155_000.0) * 1e-5;
+    let dy = (y - 463_000.0) * 1e-5;
+    let n = 3235.65389 * dy
+        - 32.58297 * dx.powi(2)
+        - 0.2475 * dy.powi(2)
+        - 0.84978 * dx.powi(2) * dy
+        - 0.0655 * dy.powi(3)
+        - 0.01709 * dx.powi(2) * dy.powi(2)
+        - 0.00738 * dx
+        + 0.0053 * dx.powi(4)
+        - 0.00039 * dx.powi(2) * dy.powi(3)
+        + 0.00033 * dx.powi(4) * dy
+        - 0.00012 * dx * dy;
+    let e = 5260.52916 * dx + 105.94684 * dx * dy + 2.45656 * dx * dy.powi(2) - 0.81885 * dx.powi(3) + 0.05594 * dx * dy.powi(3)
+        - 0.05607 * dx.powi(3) * dy
+        + 0.01199 * dy
+        - 0.00256 * dx.powi(3) * dy.powi(2)
+        + 0.00128 * dx * dy.powi(4)
+        + 0.00022 * dy.powi(2)
+        - 0.00022 * dx.powi(2)
+        + 0.00026 * dx.powi(5);
+    (52.155_174_40 + n / 3600.0, 5.387_206_21 + e / 3600.0)
+}
+
+/// WGS84 latitude and longitude to Dutch RD New metres (the same approximation, inverted).
+pub fn wgs84_to_rd(lat: f64, lon: f64) -> (f64, f64) {
+    let f = 0.36 * (lat - 52.155_174_40);
+    let l = 0.36 * (lon - 5.387_206_21);
+    let x = 190_094.945 * l
+        - 11_832.228 * f * l
+        - 114.221 * f.powi(2) * l
+        - 32.391 * l.powi(3)
+        - 0.705 * f
+        - 2.340 * f.powi(3) * l
+        - 0.608 * f * l.powi(3)
+        - 0.008 * l.powi(2)
+        + 0.148 * f.powi(2) * l.powi(3);
+    let y = 309_056.544 * f + 3638.893 * l.powi(2) + 73.077 * f.powi(2) - 157.984 * f * l.powi(2) + 59.788 * f.powi(3) + 0.433 * l
+        - 6.439 * f.powi(2) * l.powi(2)
+        - 0.032 * f * l
+        + 0.092 * l.powi(4)
+        - 0.054 * f * l.powi(4);
+    (155_000.0 + x, 463_000.0 + y)
+}
+
+/// Every surface (a list of rings of vertex numbers) in a CityJSON geometry,
+/// whatever its type: MultiSurface, Solid, MultiSolid and the composites.
+fn surfaces(v: &Value, out: &mut Vec<Vec<Vec<usize>>>, depth: usize) {
+    let Some(a) = v.as_array() else { return };
+    let is_surface = a.first().and_then(Value::as_array).is_some_and(|r| r.first().is_some_and(Value::is_number));
+    if is_surface {
+        let rings: Vec<Vec<usize>> =
+            a.iter().filter_map(|r| r.as_array().map(|r| r.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).collect())).collect();
+        out.push(rings);
+    } else if depth < 4 {
+        for c in a {
+            surfaces(c, out, depth + 1);
+        }
+    }
+}
+
+fn lod(g: &Value) -> f64 {
+    match g.get("lod") {
+        Some(Value::String(s)) => s.parse().unwrap_or(0.0),
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+/// The buildings in one CityJSON document or feature: every city object's
+/// most detailed geometry up to LoD 2.2 (footprints alone are skipped).
+/// `to_lat_lon` turns a real-world vertex into latitude, longitude and height.
+pub fn buildings(
+    objects: &Value,
+    vertices: &Value,
+    transform: &Value,
+    to_lat_lon: impl Fn(f64, f64, f64) -> (f64, f64, f64),
+) -> Vec<(String, Building)> {
+    let (Some(objs), Some(verts)) = (objects.as_object(), vertices.as_array()) else { return vec![] };
+    let num = |v: Option<&Value>, i: usize, d: f64| v.and_then(|a| a.get(i)).and_then(Value::as_f64).unwrap_or(d);
+    let (sc, tr) = (transform.get("scale"), transform.get("translate"));
+    let real: Vec<Option<(f64, f64, f64)>> = verts
+        .iter()
+        .map(|p| {
+            let p = p.as_array()?;
+            let c = |i: usize| p.get(i).and_then(Value::as_f64).map(|x| x * num(sc, i, 1.0) + num(tr, i, 0.0));
+            let (la, lo, h) = to_lat_lon(c(0)?, c(1)?, c(2)?);
+            (la.is_finite() && lo.is_finite() && h.is_finite()).then_some((la, lo, h))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (id, o) in objs {
+        let Some(geoms) = o.get("geometry").and_then(Value::as_array) else { continue };
+        let Some(g) = geoms.iter().filter(|g| (1.0..=2.25).contains(&lod(g))).max_by(|a, b| lod(a).total_cmp(&lod(b))) else { continue };
+        let mut surf = Vec::new();
+        if let Some(b) = g.get("boundaries") {
+            surfaces(b, &mut surf, 0);
+        }
+        let mut polys = Vec::new();
+        for s in surf {
+            let rings: Option<Vec<Vec<[f64; 3]>>> = s
+                .iter()
+                .map(|r| r.iter().map(|&i| real.get(i).copied().flatten().map(|(a, b, c)| [a, b, c])).collect::<Option<Vec<_>>>())
+                .collect();
+            if let Some(rings) = rings {
+                if rings.first().is_some_and(|r| r.len() >= 3) {
+                    polys.push(rings.into_iter().filter(|r| r.len() >= 3).collect());
+                }
+            }
+        }
+        if !polys.is_empty() {
+            out.push((id.chars().take(80).collect(), Building { polys }));
+        }
+    }
+    out
+}
+
+/// True when the building's middle lies in the square, so a building on a
+/// square's edge is drawn by one square only.
+pub fn centred_in(b: &Building, s: f64, w: f64, dh: f64, dw: f64) -> bool {
+    let (mut la, mut lo, mut n) = (0.0, 0.0, 0.0);
+    for p in b.polys.iter().flatten().flatten() {
+        la += p[0];
+        lo += p[1];
+        n += 1.0;
+    }
+    if n == 0.0 {
+        return false;
+    }
+    let (la, lo) = (la / n, lo / n);
+    la >= s && la < s + dh && lo >= w && lo < w + dw
+}
+
+/// NRW's answer (one CityJSON document in WGS84 longitude, latitude, height):
+/// its buildings and how many top-level buildings the page held.
+pub fn parse_nrw(v: &Value) -> (Vec<(String, Building)>, usize) {
+    let objects = v.get("CityObjects").cloned().unwrap_or(Value::Null);
+    let tops =
+        objects.as_object().map(|o| o.values().filter(|x| x.get("type").and_then(Value::as_str) == Some("Building")).count()).unwrap_or(0);
+    let t = v.get("transform").cloned().unwrap_or(Value::Null);
+    let b = buildings(&objects, v.get("vertices").unwrap_or(&Value::Null), &t, |lon, lat, h| (lat, lon, h));
+    (b, tops)
+}
+
+/// One page from 3DBAG's API: its buildings (in RD New and NAP heights) and the next page's address.
+pub fn parse_bag(v: &Value) -> (Vec<(String, Building)>, Option<String>) {
+    let t = v.pointer("/metadata/transform").cloned().unwrap_or(Value::Null);
+    let mut out = Vec::new();
+    for f in v.get("features").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+        let objs = f.get("CityObjects").cloned().unwrap_or(Value::Null);
+        out.extend(buildings(&objs, f.get("vertices").unwrap_or(&Value::Null), &t, |x, y, z| {
+            let (la, lo) = rd_to_wgs84(x, y);
+            (la, lo, z)
+        }));
+    }
+    let next = v
+        .get("links")
+        .and_then(Value::as_array)
+        .and_then(|l| l.iter().find(|x| x.get("rel").and_then(Value::as_str) == Some("next")))
+        .and_then(|x| x.get("href").and_then(Value::as_str))
+        .filter(|h| h.starts_with(BAG_ITEMS) && !h.contains('@') && !h.contains('#'))
+        .map(str::to_string);
+    (out, next)
+}
+
+pub const NRW_ITEMS: &str = "https://ogc-api.nrw.de/3dg/v1/collections/building/items?";
+pub const BAG_ITEMS: &str = "https://api.3dbag.nl/collections/pand/items?";
+
+/// The first page address for a piece of a square at NRW.
+pub fn nrw_url(s: f64, w: f64, n: f64, e: f64, limit: usize, offset: usize) -> String {
+    format!("{NRW_ITEMS}f=cityjson&bbox={w:.6},{s:.6},{e:.6},{n:.6}&limit={limit}&offset={offset}")
+}
+
+/// The first page addresses for a square at 3DBAG: the square's RD box in 2 by 2 pieces, fetched side by side.
+pub fn bag_urls(s: f64, w: f64, dh: f64, dw: f64) -> Vec<String> {
+    let corners = [(s, w), (s, w + dw), (s + dh, w), (s + dh, w + dw)].map(|(a, b)| wgs84_to_rd(a, b));
+    let x0 = corners.iter().map(|c| c.0).fold(f64::MAX, f64::min).floor();
+    let x1 = corners.iter().map(|c| c.0).fold(f64::MIN, f64::max).ceil();
+    let y0 = corners.iter().map(|c| c.1).fold(f64::MAX, f64::min).floor();
+    let y1 = corners.iter().map(|c| c.1).fold(f64::MIN, f64::max).ceil();
+    let (xm, ym) = (((x0 + x1) / 2.0).round(), ((y0 + y1) / 2.0).round());
+    [(x0, y0, xm, ym), (xm, y0, x1, ym), (x0, ym, xm, y1), (xm, ym, x1, y1)]
+        .iter()
+        .map(|(a, b, c, d)| format!("{BAG_ITEMS}bbox={a},{b},{c},{d}&limit=100"))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn squares_cover_cologne_and_amsterdam_only() {
+        let c = square_code(50.9413, 6.9583).expect("Cologne Cathedral");
+        let (s, w, dh, dw) = square_box(&c).unwrap();
+        assert!(s <= 50.9413 && 50.9413 < s + dh && w <= 6.9583 && 6.9583 < w + dw, "{c}");
+        assert_eq!(providers_for(&c), vec![Provider::Nrw]);
+        let a = square_code(52.3731, 4.8922).expect("Amsterdam Dam Square");
+        assert_eq!(providers_for(&a), vec![Provider::Bag]);
+        assert!(square_code(48.8566, 2.3522).is_none(), "no open provider in Paris yet");
+        assert!(square_code(40.7, -74.0).is_none());
+        assert!(square_box("E1234").is_none() && square_box("53393586").is_none() && square_box("E99999999999").is_none());
+        // Near the border both providers are asked.
+        let b = square_code(51.84, 6.0).unwrap();
+        assert_eq!(providers_for(&b).len(), 2);
+    }
+
+    #[test]
+    fn rd_conversion_hits_known_places() {
+        // Amersfoort's old tower is the origin of RD; PROJ gives 52.3698262, 4.8879708 for 121000, 487000.
+        let (la, lo) = rd_to_wgs84(155_000.0, 463_000.0);
+        assert!((la - 52.155_17).abs() < 1e-4 && (lo - 5.387_21).abs() < 1e-4);
+        let (la, lo) = rd_to_wgs84(121_000.0, 487_000.0);
+        assert!((la - 52.369_826).abs() < 2e-5 && (lo - 4.887_971).abs() < 3e-5, "{la} {lo}");
+        let (x, y) = wgs84_to_rd(la, lo);
+        assert!((x - 121_000.0).abs() < 1.0 && (y - 487_000.0).abs() < 1.0, "{x} {y}");
+    }
+
+    #[test]
+    fn cityjson_solids_become_buildings() {
+        let v = serde_json::json!({
+            "type": "CityJSON", "version": "1.1",
+            "transform": {"scale": [1e-7, 1e-7, 0.001], "translate": [6.95, 50.94, 50.0]},
+            "CityObjects": {
+                "b1": {"type": "Building", "children": ["p1"], "geometry": []},
+                "p1": {"type": "BuildingPart", "parents": ["b1"], "geometry": [
+                    {"type": "MultiSurface", "lod": "0", "boundaries": [[[0, 1, 2, 3]]]},
+                    {"type": "Solid", "lod": "2", "boundaries": [[[[0, 1, 2, 3]], [[4, 5, 6, 7]], [[0, 1, 5, 4]]]]}
+                ]}
+            },
+            "vertices": [[0,0,0],[1000,0,0],[1000,1000,0],[0,1000,0],[0,0,10000],[1000,0,10000],[1000,1000,10000],[0,1000,10000]]
+        });
+        let (b, tops) = parse_nrw(&v);
+        assert_eq!(tops, 1);
+        assert_eq!(b.len(), 1, "only the part with a shape");
+        assert_eq!(b[0].1.polys.len(), 3, "LoD2 solid wins over the footprint");
+        let p = b[0].1.polys[1][0][0];
+        assert!((p[0] - 50.94).abs() < 1e-9 && (p[1] - 6.95).abs() < 1e-9 && (p[2] - 60.0).abs() < 1e-9, "{p:?}");
+        assert!(centred_in(&b[0].1, 50.93, 6.94, 0.1, 0.1));
+        assert!(!centred_in(&b[0].1, 50.95, 6.94, 0.1, 0.1));
+    }
+
+    #[test]
+    fn bag_pages_follow_only_3dbag_links() {
+        let v = serde_json::json!({
+            "type": "FeatureCollection",
+            "metadata": {"transform": {"scale": [0.001, 0.001, 0.001], "translate": [121000.0, 487000.0, 0.0]}},
+            "features": [{"type": "CityJSONFeature", "id": "NL.1", "CityObjects": {
+                "NL.1-0": {"type": "BuildingPart", "geometry": [
+                    {"type": "Solid", "lod": "1.2", "boundaries": [[[[0, 1, 2]]]]},
+                    {"type": "Solid", "lod": "2.2", "boundaries": [[[[0, 1, 2]], [[0, 2, 1]]]]}
+                ]}}, "vertices": [[0, 0, 5000], [10000, 0, 5000], [0, 10000, 5000]]}],
+            "links": [{"rel": "next", "href": "https://api.3dbag.nl/collections/pand/items?bbox=1,2,3,4&offset=101&limit=100"}]
+        });
+        let (b, next) = parse_bag(&v);
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].1.polys.len(), 2, "LoD 2.2 chosen");
+        let p = b[0].1.polys[0][0][0];
+        assert!((p[0] - 52.369_83).abs() < 1e-4 && (p[1] - 4.887_97).abs() < 1e-4 && (p[2] - 5.0).abs() < 1e-9, "{p:?}");
+        assert!(next.unwrap().starts_with(BAG_ITEMS));
+        let bad = serde_json::json!({"features": [], "links": [{"rel": "next", "href": "https://evil.example.com/?x"}]});
+        assert!(parse_bag(&bad).1.is_none());
+        assert_eq!(bag_urls(52.37, 4.89, DLAT, DLON).len(), 4);
+        assert!(nrw_url(50.9, 6.9, 51.0, 7.0, 250, 0).starts_with(NRW_ITEMS));
+    }
+}

@@ -1,12 +1,28 @@
-//! Real building shapes from open city models (Japan's PLATEAU), served by our
-//! own server one 1 km grid square at a time as "GCM1" meshes. Plain maths, so
-//! it is tested without a browser.
+//! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW in
+//! Germany, 3DBAG in the Netherlands), served by our own server one 1 km grid
+//! square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
 
 use crate::cam3::Frame;
 use crate::mesh::BUILDING_STRIDE;
 
-/// The south-west corner and size, in degrees, of a JIS third mesh (8 digits).
+/// Where open models outside Japan have buildings (south, west, north, east):
+/// North Rhine-Westphalia (Geobasis NRW) and the Netherlands (3DBAG). The server
+/// keeps the same list.
+const OPEN_AREAS: [[f64; 4]; 3] = [[50.32, 5.86, 52.54, 9.47], [50.75, 3.35, 51.5, 6.23], [51.5, 3.35, 53.56, 7.23]];
+
+/// The south-west corner and size, in degrees, of a square: a JIS third mesh
+/// (8 digits) in Japan, or an "E" square (E plus 10 digits, the same size) elsewhere.
 pub fn mesh_box(code: &str) -> Option<(f64, f64, f64, f64)> {
+    if let Some(d) = code.strip_prefix('E') {
+        if d.len() != 10 || !d.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let (la, lo): (u32, u32) = (d[..5].parse().ok()?, d[5..].parse().ok()?);
+        if la >= 180 * 120 || lo >= 360 * 80 {
+            return None;
+        }
+        return Some((la as f64 / 120.0 - 90.0, lo as f64 / 80.0 - 180.0, 1.0 / 120.0, 1.0 / 80.0));
+    }
     if code.len() != 8 || !code.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -19,8 +35,13 @@ pub fn mesh_box(code: &str) -> Option<(f64, f64, f64, f64)> {
     Some((p / 1.5 + q * 5.0 / 60.0 + r * 0.5 / 60.0, 100.0 + u + v * 7.5 / 60.0 + w * 0.75 / 60.0, 0.5 / 60.0, 0.75 / 60.0))
 }
 
-/// The grid square holding a spot; only around Japan, where these squares are used.
+/// The grid square holding a spot; only where an open city model exists.
 pub fn mesh_code(lat: f64, lon: f64) -> Option<String> {
+    if OPEN_AREAS.iter().any(|a| lat >= a[0] && lat <= a[2] && lon >= a[1] && lon <= a[3]) {
+        let la = ((lat + 90.0) * 120.0).floor() as u32;
+        let lo = ((lon + 180.0) * 80.0).floor() as u32;
+        return Some(format!("E{la:05}{lo:05}"));
+    }
     if !(20.0..=46.0).contains(&lat) || !(122.0..=154.0).contains(&lon) {
         return None;
     }
@@ -86,6 +107,8 @@ pub struct Square {
     /// Which cities the models came from ("渋谷区 2025"); the full credit is in Credits.
     #[allow(dead_code)]
     pub cities: Vec<String>,
+    /// Who made the models: "PLATEAU", "NRW", "3DBAG" or several joined by "+".
+    pub source: String,
     grid: usize,
     bits: Vec<u8>,
     pub blds: Vec<Bld>,
@@ -142,6 +165,7 @@ pub fn decode(b: &[u8]) -> Option<Square> {
                 .collect()
         })
         .unwrap_or_default();
+    let source: String = json.get("source").and_then(|x| x.as_str()).unwrap_or("PLATEAU").chars().take(40).collect();
     let grid = r.u16()? as usize;
     let bits = r.take((grid * grid).div_ceil(8))?.to_vec();
     let n = r.u32()? as usize;
@@ -166,7 +190,7 @@ pub fn decode(b: &[u8]) -> Option<Square> {
         }
         blds.push(Bld { centre: [cx, cy], base, pts, tris });
     }
-    Some(Square { south, west, dlat, dlon, lat0, lon0, cities, grid, bits, blds })
+    Some(Square { south, west, dlat, dlon, lat0, lon0, cities, source, grid, bits, blds })
 }
 
 impl Square {
@@ -243,6 +267,15 @@ mod tests {
         assert_eq!(mesh_code(35.6580, 139.7016).as_deref(), Some("53393586"));
         assert_eq!(mesh_code(34.7025, 135.4959).as_deref(), Some("52350349"));
         assert!(mesh_code(51.5, -0.12).is_none());
+        // Cologne and Amsterdam get "E" squares, which hold the spot.
+        for (la, lo) in [(50.9413, 6.9583), (52.3731, 4.8922)] {
+            let c = mesh_code(la, lo).unwrap();
+            assert!(c.starts_with('E') && c.len() == 11, "{c}");
+            let (s, w, dh, dw) = mesh_box(&c).unwrap();
+            assert!(s <= la && la < s + dh && w <= lo && lo < w + dw, "{c}");
+        }
+        assert!(mesh_code(48.8566, 2.3522).is_none());
+        assert!(mesh_box("E123").is_none() && mesh_box("E1234567890x").is_none());
         let near = squares_near(35.6580, 139.7016, 600.0);
         assert_eq!(near[0], "53393586", "the square under the spot comes first");
         assert!(near.len() >= 2 && near.len() <= 9, "{near:?}");

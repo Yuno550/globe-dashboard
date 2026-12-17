@@ -153,7 +153,7 @@ jobs:
           node tools/ci/feature_test.mjs http://127.0.0.1:8794
           kill %1 || true
       - name: Live feeds check
-        timeout-minutes: 14
+        timeout-minutes: 20
         env:
           OPEN_BROWSER: "false"
           # Opt-in feeds are switched on here only to check that their addresses work.
@@ -257,7 +257,13 @@ jobs:
           cmp city.bin city2.bin && echo "same bytes"
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
-          curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id']=='citymodels'])"
+          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Paris (none)"
+          for c in E1691214956 E1708414791; do
+            r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
+            python3 tools/ci/city_summary.py sq.bin
+          done
+          echo "Paris square: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1666214588)"
+          curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id'].startswith('citymodels')])"
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6590,139.7010,22000.00,0,30.0,76.0" shots/live-3d-shibuya-low.png 60 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=51.5007,-0.1246,1500.00,0,320.0,60.0" shots/live-3d-london.png 90 || true

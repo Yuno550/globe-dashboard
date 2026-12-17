@@ -38,6 +38,8 @@ nsw|https://data.livetraffic.com/cameras/traffic-cam.json
 calgary|https://data.calgary.ca/resource/k7p9-kppz.json?$limit=3
 wsdot|https://data.wsdot.wa.gov/travelcenter/Cameras.json
 toronto|https://opendata.toronto.ca/transportation/tmc/rescucameraimages/Data/tmcearthcameras.json
+dgt-spain|https://nap.dgt.es/datex2/v3/dgt/DevicePublication/camaras_datex2_v37.xml
+singapore|https://api.data.gov.sg/v1/transport/traffic-images
 hk|https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml
 iceland|https://gagnaveita.vegagerdin.is/api/vefmyndavelar2014_1
 catalonia|https://www.gencat.cat/transit/opendata/cameres.xml

@@ -61,6 +61,20 @@ models download inside the app only when you press their button.
 - Nepal flood scene: skipped, as asked.
 - The Node v1 globe: kept as is, separate, in `globe-dashboard/` of the project files.
   The World Dashboard was not touched.
+- More countries (Dec 17). Added: Spain's DGT cameras (about 2,000, Creative Commons
+  Attribution), Singapore's LTA cameras (Singapore Open Data Licence; the list had 8 cameras
+  when checked), and real buildings for North Rhine-Westphalia (dl-de/zero-2-0) and the
+  Netherlands (3DBAG, CC BY 4.0). Left out:
+  - Madrid city cameras: the list is open, but the pictures refuse outside requests (403).
+  - Québec (Québec 511): CC BY 4.0 list, but it only links a web page behind a bot check,
+    with no still picture.
+  - New Zealand (NZTA): terms limit use to non-commercial.
+  - Queensland, Sweden (Trafikverket), Ontario 511, Alberta 511: need a key, or the
+    license couldn't be confirmed.
+  - Taiwan, Estonia and Germany's Autobahn API: no license confirmed from an official page.
+  - Catalonia: pictures only over plain http.
+  - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
+    Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
 
 ## Opt-in plugins (off by default)
 
