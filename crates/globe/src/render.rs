@@ -21,6 +21,47 @@ pub struct Painter<'a> {
     pub tags: std::cell::RefCell<Vec<[f64; 4]>>,
 }
 
+/// How a reticle holds its item: under the pointer, picked, or locked on
+/// (the camera follows it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hold {
+    Hover,
+    Picked,
+    Locked,
+}
+
+/// One reticle to draw: where, how big, its colour and its readout lines.
+pub struct Reticle<'a> {
+    pub x: f64,
+    pub y: f64,
+    pub size: f64,
+    pub color: &'a str,
+    pub hold: Hold,
+    pub title: &'a str,
+    pub rows: &'a [String],
+    /// The small line at the bottom: who published the data.
+    pub foot: &'a str,
+}
+
+/// Overshoots a little and settles, so a box seems to snap into place.
+pub fn ease_out_back(k: f64) -> f64 {
+    let (c1, c3) = (1.2, 2.2);
+    1.0 + c3 * (k - 1.0).powi(3) + c1 * (k - 1.0).powi(2)
+}
+
+/// Cuts text to fit a width, with an ellipsis.
+fn clip(c: &Ctx, text: &str, max: f64) -> String {
+    let width = |t: &str| c.measure_text(t).map(|m| m.width()).unwrap_or(0.0);
+    if width(text) <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.to_string();
+    while !out.is_empty() && width(&format!("{out}…")) > max {
+        out.pop();
+    }
+    format!("{out}…")
+}
+
 fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
@@ -526,6 +567,159 @@ impl Painter<'_> {
             c.line_to(x + sx * k, y);
             c.stroke();
         }
+    }
+
+    /// A targeting reticle that snaps onto a plane, ship, satellite, train,
+    /// storm or quake: corner brackets that close in, and for a picked or
+    /// locked item a small readout of what its public feed says.
+    /// `snap` runs 0 to 1 over the first moments; `calm` drops the motion.
+    pub fn reticle_on(&self, r: &Reticle<'_>, snap: f64, calm: bool) {
+        let c = self.ctx;
+        let (x, y) = (r.x, r.y);
+        let k = if calm { 1.0 } else { ease_out_back(snap.clamp(0.0, 1.0)) };
+        let fade = if calm { 1.0 } else { snap.clamp(0.0, 1.0).sqrt() };
+        let s = r.size * (1.0 + 2.4 * (1.0 - k)).max(0.6);
+        let col = r.color;
+        c.save();
+        c.set_global_alpha(0.35 + 0.65 * fade);
+        // While it snaps on, two faint lines cross the screen at the target.
+        if !calm && snap < 1.0 && r.hold != Hold::Hover {
+            c.set_global_alpha(0.32 * (1.0 - snap));
+            c.set_stroke_style_str(col);
+            c.set_line_width(1.0);
+            c.begin_path();
+            c.move_to(0.0, y);
+            c.line_to(self.view.w, y);
+            c.move_to(x, 0.0);
+            c.line_to(x, self.view.h);
+            c.stroke();
+            c.set_global_alpha(0.35 + 0.65 * fade);
+        }
+        let (lw, arm) = match r.hold {
+            Hold::Hover => (1.0, 0.38),
+            Hold::Picked => (1.5, 0.42),
+            Hold::Locked => (2.0, 0.5),
+        };
+        c.set_stroke_style_str(col);
+        c.set_line_width(lw);
+        let a = s * arm;
+        for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            c.begin_path();
+            c.move_to(x + sx * s, y + sy * (s - a));
+            c.line_to(x + sx * s, y + sy * s);
+            c.line_to(x + sx * (s - a), y + sy * s);
+            c.stroke();
+        }
+        if r.hold != Hold::Hover {
+            // A small centre mark.
+            c.set_line_width(1.0);
+            c.begin_path();
+            c.move_to(x - 3.0, y);
+            c.line_to(x + 3.0, y);
+            c.move_to(x, y - 3.0);
+            c.line_to(x, y + 3.0);
+            c.stroke();
+        }
+        if r.hold == Hold::Locked {
+            // Four ticks turning slowly round the box, and the LOCK tab on top.
+            let turn = if calm { 0.0 } else { self.t / 1000.0 * 0.9 };
+            let rr = s * std::f64::consts::SQRT_2 + 6.0;
+            for i in 0..4 {
+                let ang = turn + i as f64 * std::f64::consts::FRAC_PI_2 + std::f64::consts::FRAC_PI_4;
+                c.begin_path();
+                c.move_to(x + ang.cos() * rr, y + ang.sin() * rr);
+                c.line_to(x + ang.cos() * (rr + 7.0), y + ang.sin() * (rr + 7.0));
+                c.stroke();
+            }
+            self.font(8.5, "700");
+            let tab = "LOCK";
+            let tw = c.measure_text(tab).map(|m| m.width()).unwrap_or(24.0) + 8.0;
+            c.set_fill_style_str(col);
+            c.fill_rect(x - tw / 2.0, y - s - 14.0, tw, 11.0);
+            c.set_fill_style_str("#05080b");
+            c.set_text_align("center");
+            c.set_text_baseline("middle");
+            c.fill_text(tab, x, y - s - 8.5).ok();
+        }
+        c.restore();
+        if r.title.is_empty() {
+            return;
+        }
+        // The readout. A hover shows its name only.
+        let rows: &[String] = if r.hold == Hold::Hover { &[] } else { r.rows };
+        self.font(10.5, "700");
+        let mut w = c.measure_text(r.title).map(|m| m.width()).unwrap_or(80.0);
+        self.font(9.5, "400");
+        for row in rows {
+            w = w.max(c.measure_text(row).map(|m| m.width()).unwrap_or(60.0));
+        }
+        if !rows.is_empty() && !r.foot.is_empty() {
+            self.font(8.5, "400");
+            w = w.max(c.measure_text(r.foot).map(|m| m.width()).unwrap_or(60.0));
+        }
+        let w = w.min(260.0) + 14.0;
+        let head = 17.0;
+        let line = 13.0;
+        let foot = if rows.is_empty() || r.foot.is_empty() { 0.0 } else { 13.0 };
+        let h = head + rows.len() as f64 * line + foot + if rows.is_empty() { 0.0 } else { 6.0 };
+        let gap = 14.0;
+        let tries = [
+            (x + s + gap, y - s - 4.0, 1.0),
+            (x - s - gap - w, y - s - 4.0, -1.0),
+            (x + s + gap, y + s - h + 4.0, 1.0),
+            (x - s - gap - w, y + s - h + 4.0, -1.0),
+        ];
+        let fits = |bx: f64, by: f64| bx >= 4.0 && by >= 4.0 && bx + w <= self.view.w - 4.0 && by + h <= self.view.h - 4.0;
+        let spot = {
+            let taken = self.tags.borrow();
+            tries
+                .iter()
+                .copied()
+                .find(|&(bx, by, _)| fits(bx, by) && !taken.iter().any(|&t| overlaps(t, [bx - 2.0, by - 2.0, w + 4.0, h + 4.0])))
+                .or_else(|| tries.iter().copied().find(|&(bx, by, _)| fits(bx, by)))
+        };
+        let Some((bx, by, side)) = spot else { return };
+        self.tags.borrow_mut().push([bx - 2.0, by - 2.0, w + 4.0, h + 4.0]);
+        self.tags.borrow_mut().push([x - s - 8.0, y - s - 16.0, 2.0 * s + 16.0, 2.0 * s + 24.0]);
+        c.save();
+        c.set_global_alpha(fade);
+        // Leader from the box corner to the readout.
+        let (ax, ay) = (x + side * s, y - s);
+        let lx = if side > 0.0 { bx } else { bx + w };
+        c.set_stroke_style_str(col);
+        c.set_line_width(1.0);
+        c.begin_path();
+        c.move_to(ax, ay);
+        c.line_to(lx - side * 6.0, by + head / 2.0);
+        c.line_to(lx, by + head / 2.0);
+        c.stroke();
+        // Header: the name on a solid bar; rows under it on dark glass.
+        c.set_fill_style_str("rgba(3,6,10,0.84)");
+        c.fill_rect(bx, by, w, h);
+        c.set_fill_style_str(col);
+        c.fill_rect(bx, by, w, head);
+        if !rows.is_empty() {
+            c.set_stroke_style_str(col);
+            c.set_global_alpha(fade * 0.55);
+            c.stroke_rect(bx + 0.5, by + 0.5, w - 1.0, h - 1.0);
+            c.set_global_alpha(fade);
+        }
+        c.set_text_align("left");
+        c.set_text_baseline("middle");
+        self.font(10.5, "700");
+        c.set_fill_style_str("#05080b");
+        c.fill_text(&clip(c, r.title, w - 12.0), bx + 6.0, by + head / 2.0 + 0.5).ok();
+        self.font(9.5, "400");
+        for (i, row) in rows.iter().enumerate() {
+            c.set_fill_style_str("rgba(236,242,246,0.92)");
+            c.fill_text(&clip(c, row, w - 12.0), bx + 6.0, by + head + 3.0 + line * (i as f64 + 0.5)).ok();
+        }
+        if foot > 0.0 {
+            self.font(8.5, "400");
+            c.set_fill_style_str("rgba(236,242,246,0.5)");
+            c.fill_text(&clip(c, r.foot, w - 12.0), bx + 6.0, by + h - 9.0).ok();
+        }
+        c.restore();
     }
 
     /// Faint scanlines for the CRT look.

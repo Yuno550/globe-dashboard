@@ -154,6 +154,8 @@ pub struct Ui {
     pub time_range: HtmlInputElement,
     pub file_input: HtmlInputElement,
     pub replay_chip: HtmlElement,
+    /// "ACQUIRING ▸ TOKYO" while the camera flies, then "ON TARGET".
+    pub acquire: HtmlElement,
 }
 
 impl Ui {
@@ -218,7 +220,7 @@ impl Ui {
             ("near", "NEARBY"),
             ("quiet", "QUIET"),
             ("spin", "SPIN"),
-            ("mute", "MUTED"),
+            ("mute", "SOUND OFF"),
             ("health", "HEALTH"),
         ] {
             let b = el("button", "btn", text);
@@ -352,6 +354,9 @@ impl Ui {
         let replay_chip = el("button", "chip replay hidden", "");
         replay_chip.set_attribute("data-key", "replay-stop").ok();
         add(root, &replay_chip);
+        let acquire = el("div", "acquire hidden", "");
+        acquire.set_attribute("aria-hidden", "true").ok();
+        add(root, &acquire);
 
         Ui {
             root: root.clone(),
@@ -385,6 +390,7 @@ impl Ui {
             time_range,
             file_input,
             replay_chip,
+            acquire,
         }
     }
 
@@ -791,7 +797,7 @@ impl Ui {
     fn track_buttons(&self, key: &str, tracking: bool, lat: f64, lon: f64, label: &str) {
         let row = el("div", "cacts", "");
         if !key.is_empty() {
-            let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "TRACKING ✓" } else { "TRACK" });
+            let t = el("button", if tracking { "btn small on" } else { "btn small" }, if tracking { "LOCKED ✓" } else { "LOCK ON · F" });
             t.set_attribute("data-track", key).ok();
             add(&row, &t);
         }

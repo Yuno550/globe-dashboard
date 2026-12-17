@@ -158,6 +158,7 @@ impl App {
         match cmd {
             Command::FlyTo(place) => match self.find_place(&place) {
                 Some((lat, lon, zoom, name)) => {
+                    self.aim(&name);
                     self.fly_to(lat, lon, zoom);
                     self.answer(&format!("Flying to {name}."), "", spoken);
                 }
@@ -387,6 +388,7 @@ impl App {
                     .cloned()
                     .or_else(|| search::find(&q, &self.countries, &self.states, &self.cities, 1).into_iter().next())
                 {
+                    self.aim(&h.name);
                     self.fly_to(h.lat, h.lon, h.zoom);
                     self.ui.hide_answer();
                 } else if self.talk.ask_on {

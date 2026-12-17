@@ -101,6 +101,12 @@ async function fresh(path = '/') {
 await page.goto(base + '/', { waitUntil: 'load', timeout: 60000 });
 await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start').catch(() => {});
 await sleep(2500);
+// The first visit of a session plays the start-up list of live feeds, then gets out of the way.
+// Under a software GPU the page runs slowly, so give it a few seconds to leave.
+const bootT0 = Date.now();
+await until(() => !document.getElementById('boot'), null, 6000, 'the start-up to end').catch(() => {});
+const firstBoot = await page.evaluate(() => ({ seen: sessionStorage.getItem('globe.booted'), left: !document.getElementById('boot') })).catch(() => ({}));
+firstBoot.ms = Date.now() - bootT0;
 await page.evaluate(() => localStorage.clear());
 
 await check('Page starts in the mixed look', async () => {
@@ -108,6 +114,20 @@ await check('Page starts in the mixed look', async () => {
   await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
   for (const s of ['.mixhead', '.mixtabs', '.mixhero', '.mixdock', 'input.search', '.rail']) if (!(await q(s))) throw new Error('missing ' + s);
   await shot('start');
+});
+
+await check('Start-up sequence ran once and got out of the way', async () => {
+  if (firstBoot.seen !== '1') throw new Error('the start-up did not run on the first visit');
+  if (!firstBoot.left) throw new Error('the start-up screen was still up 6 s after the page started');
+  if (await q('#boot')) throw new Error('the start-up screen came back on a later visit');
+  return 'ran on the first visit only';
+});
+
+await check('Command-center look: frame, edge readout, layer counts, ticker', async () => {
+  for (const s of ['.hud-root.ops', '.opsframe', '.opsbar', '.opsview', '.opsstats', '.opsticker .opsti']) if (!(await q(s))) throw new Error('missing ' + s);
+  const pos = await until(() => { const c = document.querySelector('.opsview .opscell span'); return c && /°[NS]/.test(c.textContent) && c.textContent; }, null, 8000, 'the view position');
+  const tick = await page.evaluate(() => document.querySelector('.opsti').textContent);
+  return `${pos} · ticker: ${tick.slice(0, 60)}`;
 });
 
 await check('First-visit tip shows', async () => {
@@ -174,6 +194,15 @@ await check('Recent searches remember Tokyo', async () => {
   const t = await until(() => { const r = document.querySelector('.mixrecent'); return r && !r.classList.contains('hidden') && r.textContent; }, null, 3000, 'the recent list');
   if (!/Tokyo/.test(t)) throw new Error('list: ' + t);
   await page.evaluate(() => document.querySelector('input.search').blur());
+});
+
+await check('Fly-to shows the ACQUIRING line', async () => {
+  await typeSearch('London');
+  const t = await until(() => { const a = document.querySelector('.acquire'); return a && !a.classList.contains('hidden') && /ACQUIRING|ON TARGET/.test(a.textContent) && a.textContent; }, null, 5000, 'the ACQUIRING line');
+  await sleep(300);
+  await shot('acquire');
+  await until(() => document.querySelector('.acquire')?.classList.contains('hidden'), null, 8000, 'the line to go');
+  return t;
 });
 
 await check('Place search shows results', async () => {
@@ -382,7 +411,14 @@ await check('Measure distance (X and two clicks)', async () => {
 await check('Follow a random plane (G)', async () => {
   if (!(data.planes || []).length) return 'the recording has no planes to follow';
   await key('g');
-  await noteSays(/TRACKING/, 'the tracking note');
+  await noteSays(/LOCKED ON/, 'the lock-on note');
+  await sleep(1500);
+  await shot('lock');
+  // F lets go of the lock, and F again locks back on.
+  await key('f');
+  await noteSays(/LOCK RELEASED/, 'the release note');
+  await key('f');
+  await noteSays(/LOCKED ON/, 'the lock-on note again');
   await key('Escape');
 });
 
@@ -391,6 +427,27 @@ await check('Wall mode (W) and back', async () => {
   if (!(await q('.hud-root.wall.clean'))) throw new Error('wall mode did not start');
   await key('w');
   if (await q('.hud-root.wall') || await q('.hud-root.clean')) throw new Error('wall mode did not stop');
+});
+
+await check('Sound switch (off by default)', async () => {
+  const b = '[data-key="mute"]';
+  const t0 = await page.evaluate((s) => document.querySelector(s)?.textContent, b);
+  if (!/SOUND OFF/.test(t0 || '')) throw new Error('sound starts as ' + t0);
+  await click(b);
+  const t1 = await page.evaluate((s) => document.querySelector(s)?.textContent, b);
+  await click(b);
+  const t2 = await page.evaluate((s) => document.querySelector(s)?.textContent, b);
+  if (!/SOUND ON/.test(t1) || !/SOUND OFF/.test(t2)) throw new Error(`${t0} → ${t1} → ${t2}`);
+  return `${t0} → ${t1} → ${t2}`;
+});
+
+await check('Reduce effects switch', async () => {
+  const btn = () => page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /reduce effects/i.test(b.textContent))?.click());
+  await btn();
+  const on = await page.evaluate(() => document.body.classList.contains('fxlow'));
+  await btn();
+  const off = !(await page.evaluate(() => document.body.classList.contains('fxlow')));
+  if (!on || !off) throw new Error(`on ${on}, off ${off}`);
 });
 
 await check('Saved file download works', async () => {
@@ -405,6 +462,15 @@ await check('Classic look switch and back', async () => {
   await shot('classic');
   await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /new look/i.test(b.textContent))?.click());
   await until(() => document.querySelector('.hud-root.mix'), null, 20000, 'the new look again');
+});
+
+await check('Glass look switch and back', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /glass look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.mix') && !document.querySelector('.hud-root.ops'), null, 20000, 'the glass look');
+  await sleep(600);
+  await shot('glass');
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /command look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the command look again');
 });
 
 await check('Phone size fits the screen', async () => {

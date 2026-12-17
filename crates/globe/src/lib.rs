@@ -44,9 +44,14 @@ struct Fly {
     to: [f64; 5],
     t0: f64,
     dur: f64,
+    /// How far (in log zoom) the camera pulls back mid-flight on a long jump.
+    hop: f64,
+    /// What the "ACQUIRING" line names; empty for small moves.
+    label: String,
 }
 
 /// What a click landed on.
+#[derive(Clone, Debug, PartialEq)]
 enum Pick {
     Event(String),
     Sat(u64),
@@ -54,6 +59,34 @@ enum Pick {
     Ship(String),
     /// "radio:ID", "poi:ID" or "vehicle:ID": shown on a card, not tracked.
     Misc(String),
+}
+
+/// Reticle colours: white for locked and plain things, amber for picked
+/// craft, red for bad events.
+const RET_WHITE: &str = "#eef3f6";
+const RET_AMBER: &str = "#ffbf3c";
+const RET_RED: &str = "#ff4d5e";
+
+/// A reticle's place on screen and its readout.
+struct RetInfo {
+    x: f64,
+    y: f64,
+    size: f64,
+    color: &'static str,
+    title: String,
+    rows: Vec<String>,
+    foot: String,
+}
+
+/// "plane:abc", "sat:25544": tells the reticle when what it holds changed.
+fn pick_key(p: &Pick) -> String {
+    match p {
+        Pick::Event(id) => format!("event:{id}"),
+        Pick::Sat(id) => format!("sat:{id}"),
+        Pick::Plane(id) => format!("plane:{id}"),
+        Pick::Ship(id) => format!("ship:{id}"),
+        Pick::Misc(k) => k.clone(),
+    }
 }
 
 /// A public road camera from /api/cameras. Its picture comes from /cam/<id>.
@@ -204,6 +237,21 @@ struct App {
     /// Public road cameras, their feeds, and when the open card's picture last changed.
     cams: CamList,
     cam_pic_at: f64,
+    /// What the pointer is over, for the hover reticle.
+    hover: Option<Pick>,
+    /// When the picked or locked reticle, and the hover one, last changed (for the snap-on).
+    snap: (String, f64),
+    hover_snap: (String, f64),
+    /// "Reduce effects" in the menu, and the OS asking for less motion.
+    fx_low: bool,
+    calm_motion: bool,
+    /// The name the next camera flight shows on its ACQUIRING line.
+    fly_label: String,
+    /// The ACQUIRING / ON TARGET line: what it says and when it goes.
+    acquire_text: String,
+    acquire_until: f64,
+    /// The command-center look (ops.js) is on.
+    ops: bool,
 }
 
 /// The page's clock. While the program plays a recording (PLAY_FROM), boot.js
@@ -258,6 +306,23 @@ fn ease(k: f64) -> f64 {
     } else {
         1.0 - (-2.0 * k + 2.0).powi(3) / 2.0
     }
+}
+
+/// How long a camera flight takes, and how far (in log zoom) it pulls back on
+/// the way. Long jumps rise and come back down; short ones just glide. With
+/// less motion asked for, every flight is short and flat.
+fn flight_plan(from: [f64; 5], to: [f64; 5], calm: bool) -> (f64, f64) {
+    if calm {
+        return (350.0, 0.0);
+    }
+    let deg = distance_km(from[0], from[1], to[0], to[1]) / 111.195;
+    let zr = (to[2].max(0.01) / from[2].max(0.01)).ln().abs();
+    // Pull back so both ends would fit on screen, but never past the whole globe.
+    let fit = (120.0 / deg.max(1.0)).clamp(0.9, 8.0);
+    let low = from[2].min(to[2]);
+    let hop = if deg > 8.0 && low > fit { (low / fit).ln() } else { 0.0 };
+    let dur = 900.0 + 1300.0 * (deg / 180.0).sqrt() + 160.0 * zr.min(6.0) + 350.0 * hop.min(3.0);
+    (dur.clamp(700.0, 3200.0), hop)
 }
 
 /// "#v=40.68,-73.84,2.0,1,30,45&track=plane:a1b2c3&near=250" -> view, sensor, heading, tilt,
@@ -417,9 +482,20 @@ impl App {
             to
         };
         let to = [lat, short_way(v.lon, lon), zoom, short_way(v.hdg, hdg), tilt];
-        self.fly = Some(Fly { from: [v.lat, v.lon, v.zoom, v.hdg, v.tilt], to, t0: now(), dur: 1400.0 });
+        let from = [v.lat, v.lon, v.zoom, v.hdg, v.tilt];
+        let (dur, hop) = flight_plan(from, to, self.calm_motion);
+        let mut label = std::mem::take(&mut self.fly_label);
+        if label.is_empty() && distance_km(v.lat, v.lon, lat, lon) > 60.0 {
+            label = globe_core::geo::format_lat_lon(lat, lon);
+        }
+        self.fly = Some(Fly { from, to, t0: now(), dur, hop, label });
         self.last_input = now();
         self.hash_dirty = true;
+    }
+
+    /// Names the next camera flight on the ACQUIRING line.
+    fn aim(&mut self, label: &str) {
+        self.fly_label = short(label, 32).to_uppercase();
     }
 
     fn select(&mut self, id: &str, fly: bool) {
@@ -438,6 +514,7 @@ impl App {
         self.save_tuning();
         if fly {
             let z = self.view.zoom.max(2.2);
+            self.aim(&e.title);
             self.fly_to(e.lat, e.lon, z);
         }
     }
@@ -571,11 +648,13 @@ impl App {
                 Target::Event(_) => self.view.zoom.max(5.0),
                 Target::Ship(_) => self.view.zoom.max(7.0),
             };
+            let name = self.target_name();
+            self.aim(&format!("LOCK · {name}"));
             self.fly_to(lat, lon, z);
         }
         self.refresh_card();
         let name = self.target_name();
-        self.note(&format!("TRACKING {}", name.to_uppercase()));
+        self.note(&format!("LOCKED ON · {} · CAMERA FOLLOWS", name.to_uppercase()));
         self.hash_dirty = true;
     }
 
@@ -626,7 +705,7 @@ impl App {
         if self.target.take().is_some() {
             self.follow = false;
             self.refresh_card();
-            self.note("TRACKING OFF");
+            self.note("LOCK RELEASED");
             self.hash_dirty = true;
         }
         ui::set_class(&self.ui.track_chip, "hidden", true);
@@ -713,6 +792,7 @@ impl App {
         if fly {
             let (lat, lon) = self.plane_pos(&pl, now());
             let z = self.view.zoom.max(5.0);
+            self.aim(if pl.cs.is_empty() { &pl.id } else { &pl.cs });
             self.fly_to(lat, lon, z);
         }
     }
@@ -764,6 +844,7 @@ impl App {
         if fly {
             let (lat, lon) = layers::ship_pos(&sh, now());
             let z = self.view.zoom.max(6.0);
+            self.aim(&ship_name(&sh));
             self.fly_to(lat, lon, z);
         }
     }
@@ -1165,7 +1246,7 @@ impl App {
     fn set_muted(&mut self, m: bool) {
         self.muted = m;
         if let Some(b) = self.ui.button("mute") {
-            b.set_text_content(Some(if m { "MUTED" } else { "SOUND ON" }));
+            b.set_text_content(Some(if m { "SOUND OFF" } else { "SOUND ON" }));
             ui::set_class(b, "on", !m);
         }
         storage_set("gd_muted", if m { "1" } else { "0" });
@@ -1174,31 +1255,21 @@ impl App {
             if self.audio.is_none() {
                 self.audio = web_sys::AudioContext::new().ok();
             }
-            self.beep(660.0);
+            self.chirp(&[(784.0, 0.0), (1175.0, 0.08)], 0.04);
         }
     }
 
-    /// A short, quiet tone for a big new alert.
-    fn beep(&self, hz: f32) {
-        if self.muted {
-            return;
+    /// The ACQUIRING line while the camera flies somewhere, then ON TARGET.
+    fn show_acquire(&mut self, text: &str, k: f64, until: f64) {
+        let el = &self.ui.acquire;
+        if text != self.acquire_text {
+            el.set_text_content(Some(text));
+            ui::set_class(el, "done", text.starts_with("ON TARGET"));
+            ui::set_class(el, "hidden", false);
+            self.acquire_text = text.to_string();
         }
-        let Some(ac) = &self.audio else { return };
-        let (Ok(osc), Ok(gain)) = (ac.create_oscillator(), ac.create_gain()) else { return };
-        osc.frequency().set_value(hz);
-        let t = ac.current_time();
-        gain.gain().set_value(0.0);
-        gain.gain().linear_ramp_to_value_at_time(0.06, t + 0.02).ok();
-        gain.gain().linear_ramp_to_value_at_time(0.0, t + 0.22).ok();
-        let node: &web_sys::AudioNode = osc.as_ref();
-        if node.connect_with_audio_node(gain.as_ref()).is_err() {
-            return;
-        }
-        let g: &web_sys::AudioNode = gain.as_ref();
-        g.connect_with_audio_node(ac.destination().as_ref()).ok();
-        let src: &web_sys::AudioScheduledSourceNode = osc.as_ref();
-        src.start().ok();
-        src.stop_with_when(t + 0.25).ok();
+        el.style().set_property("--k", &format!("{:.3}", k.clamp(0.0, 1.0))).ok();
+        self.acquire_until = until;
     }
 
     fn note(&mut self, text: &str) {
@@ -1212,8 +1283,11 @@ impl App {
 
     fn push_toast(&mut self, id: &str) {
         let Some(e) = self.event(id).cloned() else { return };
-        if e.level >= 2 {
-            self.beep(if e.level >= 3 { 880.0 } else { 660.0 });
+        // A big new event: two falling tones; a heads-up: one.
+        if e.level >= 3 {
+            self.chirp(&[(740.0, 0.0), (494.0, 0.16)], 0.06);
+        } else if e.level >= 2 {
+            self.chirp(&[(660.0, 0.0)], 0.04);
         }
         let t = self.ui.toast(&e, now());
         self.toasts.push((t, now() + TOAST_MS));
@@ -1240,6 +1314,7 @@ impl App {
         self.close_near();
         ui::set_class(&self.ui.drawer, "hidden", true);
         self.set_mode(0);
+        self.aim("WHOLE EARTH");
         self.fly_full(lat, lon, 1.0, 0.0, 0.0);
         self.spin = true;
         if let Some(b) = self.ui.button("spin") {
@@ -1660,11 +1735,19 @@ impl App {
             let k = ((clock - f.t0) / f.dur).clamp(0.0, 1.0);
             let e = ease(k);
             let lerp = |i: usize| f.from[i] + (f.to[i] - f.from[i]) * e;
-            let zoom = (f.from[2].ln() + (f.to[2].ln() - f.from[2].ln()) * e).exp();
+            let zoom = (f.from[2].ln() + (f.to[2].ln() - f.from[2].ln()) * e - f.hop * (std::f64::consts::PI * e).sin()).exp();
             let (la, lo, h, ti) = (lerp(0), lerp(1), lerp(3), lerp(4));
             let done = k >= 1.0;
+            let label = f.label.clone();
             self.view.set(la, lo, zoom);
             self.view.orient(h, ti);
+            if !label.is_empty() {
+                if done {
+                    self.show_acquire(&format!("ON TARGET ▸ {label}"), 1.0, clock + 1300.0);
+                } else {
+                    self.show_acquire(&format!("ACQUIRING ▸ {label}"), k, clock + 600.0);
+                }
+            }
             if done {
                 self.fly = None;
             }
@@ -1783,6 +1866,7 @@ impl App {
             self.load3d_text = line;
         }
 
+        let rets = self.update_reticles(clock);
         let p = render::Painter { ctx: &self.ctx, view: &self.view, t: clock, tags: Default::default() };
         p.clear(dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
@@ -1939,55 +2023,34 @@ impl App {
             p.events(&evs, if boxes { None } else { self.selected.as_deref() });
             p.home(d.home.lat, d.home.lon);
 
-            if let Some((la, lo)) = self.target_pos(clock) {
-                let (x, y, z) = self.view.project(to_vec(la, lo));
-                if z > 0.0 {
-                    let l2 = match &self.target {
-                        Some(Target::Plane(id)) => self
-                            .plane(id)
-                            .map(|pl| format!("{} · {} · {:03.0}°", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms), pl.hdg))
-                            .unwrap_or_default(),
-                        Some(Target::Sat(id)) => {
-                            d.sats.iter().find(|s| s.id == *id).map(|s| format!("{} UP", fmt::dist(s.alt_km, miles))).unwrap_or_default()
+            // Reticles: the locked target, the picked item and the one under the pointer.
+            let calm = self.fx_low || self.calm_motion;
+            for (pk, hold, at) in &rets {
+                if let Some(r) = self.reticle_info(pk, clock) {
+                    let (color, rows): (&str, Vec<String>) = match hold {
+                        render::Hold::Locked => {
+                            let mut rows = r.rows.clone();
+                            rows.push("F · RELEASE LOCK".to_string());
+                            (RET_WHITE, rows)
                         }
-                        Some(Target::Ship(id)) => self
-                            .ship(id)
-                            .map(|s| format!("{} · {:.1} KT · {:03.0}°", s.kind.to_uppercase(), s.sog, s.cog))
-                            .unwrap_or_default(),
-                        _ => globe_core::geo::format_lat_lon(la, lo),
+                        render::Hold::Picked => {
+                            let mut rows = r.rows.clone();
+                            if !matches!(pk, Pick::Misc(_)) {
+                                rows.push("F · LOCK ON".to_string());
+                            }
+                            (r.color, rows)
+                        }
+                        render::Hold::Hover => ("rgba(238,243,246,0.8)", vec![]),
                     };
-                    p.tag_box(x, y, 16.0, "#ffffff", &format!("TRK · {}", short(&self.target_name(), 22).to_uppercase()), &l2, true);
+                    let snap = ((clock - at) / 320.0).clamp(0.0, 1.0);
+                    let ret =
+                        render::Reticle { x: r.x, y: r.y, size: r.size, color, hold: *hold, title: &r.title, rows: &rows, foot: &r.foot };
+                    p.reticle_on(&ret, snap, calm);
                 }
             }
             // Detection boxes: big events, nearby planes up close, the selected item and the lock-on.
             if boxes {
                 let on_screen = |x: f64, y: f64, z: f64| z > 0.0 && x > 0.0 && y > 0.0 && x < self.view.w && y < self.view.h;
-                // The selected item.
-                let sel: Option<(f64, f64, String, String)> = if let Some(id) = &self.selected {
-                    self.event(id).map(|e| (e.lat, e.lon, e.kind.to_uppercase(), short(&e.title, 26)))
-                } else if let Some(id) = &self.sel_plane {
-                    plane_pts.iter().find(|p| &p.3.id == id).map(|&(la, lo, _, pl)| {
-                        (
-                            la,
-                            lo,
-                            format!("SEL · {}", if pl.cs.is_empty() { pl.id.to_uppercase() } else { pl.cs.clone() }),
-                            format!("{} · {}", flight_level(pl.alt_m, miles), fmt::knots(pl.speed_ms)),
-                        )
-                    })
-                } else if let Some(id) = self.sel_sat {
-                    sat_now.iter().find(|s| s.0 == id).map(|s| (s.2, s.3, "SEL · SAT".to_string(), s.1.clone()))
-                } else if let Some(sh) = self.sel_ship.as_deref().and_then(|id| d.ships.iter().find(|x| x.id == id)) {
-                    let (la, lo) = layers::ship_pos(sh, clock);
-                    Some((la, lo, format!("SEL · {}", ship_name(sh)), format!("{} · {:.1} KT", sh.kind.to_uppercase(), sh.sog)))
-                } else {
-                    None
-                };
-                if let Some((la, lo, l1, l2)) = sel {
-                    let (x, y, z) = self.view.project(to_vec(la, lo));
-                    if z > 0.0 && self.target.is_none() {
-                        p.tag_box(x, y, 14.0, render::CYAN, &l1, &l2, false);
-                    }
-                }
                 let mut big: Vec<&&Event> = evs.iter().filter(|e| e.level >= 2 && e.kind != "weather").collect();
                 big.sort_by_key(|e| std::cmp::Reverse(e.level));
                 let mut n = 0;
@@ -2037,11 +2100,18 @@ impl App {
             let mixed = ui::doc().body().is_some_and(|b| b.class_list().contains("mixed"));
             p.reticle(if mixed { "" } else { CAPTION });
         }
-        p.frame();
-        if self.mode == 3 {
+        // The command-center look draws its own frame round the page.
+        if !self.ops {
+            p.frame();
+        }
+        if self.mode == 3 && !self.fx_low {
             p.scanlines();
         }
 
+        if !self.acquire_text.is_empty() && clock > self.acquire_until {
+            ui::set_class(&self.ui.acquire, "hidden", true);
+            self.acquire_text.clear();
+        }
         // Expire alert cards.
         let mut i = 0;
         while i < self.toasts.len() {
@@ -2064,6 +2134,7 @@ impl App {
             self.last_hud = clock;
             self.hud(clock);
             self.hud_boxes = hud_boxes(&self.ui.root);
+            self.ops = ui::doc().body().is_some_and(|b| b.class_list().contains("ops"));
         }
     }
 
@@ -2090,7 +2161,7 @@ impl App {
         ui::set_class(&u.track_chip, "hidden", self.target.is_none());
         if self.target.is_some() {
             let name = self.target_name().to_uppercase();
-            let text = if self.follow { format!("◎ TRACKING {name} · STOP") } else { format!("◎ {name} · FOLLOW") };
+            let text = if self.follow { format!("◎ LOCKED · {name} · RELEASE") } else { format!("◎ {name} · RELOCK") };
             u.track_chip.set_text_content(Some(&text));
             ui::set_class(&u.track_chip, "free", !self.follow);
         }
@@ -2121,6 +2192,199 @@ impl App {
             updated,
             mode
         )));
+    }
+
+    /// Which reticles to draw this frame, each with when it snapped on. A new
+    /// pick or a new lock snaps on again, with a blip when sound is on.
+    fn update_reticles(&mut self, clock: f64) -> Vec<(Pick, render::Hold, f64)> {
+        let locked = if self.follow { self.target_pick() } else { None };
+        let picked = self.picked().or_else(|| self.target_pick());
+        let main = locked.clone().or(picked.clone());
+        let key = main.as_ref().map(|m| format!("{}|{}", pick_key(m), locked.is_some())).unwrap_or_default();
+        if key != self.snap.0 {
+            if !key.is_empty() {
+                if locked.is_some() {
+                    self.chirp(&[(988.0, 0.0), (1480.0, 0.07)], 0.05);
+                } else {
+                    self.chirp(&[(1320.0, 0.0)], 0.03);
+                }
+            }
+            self.snap = (key, clock);
+        }
+        let mut out = Vec::new();
+        if let Some(l) = &locked {
+            out.push((l.clone(), render::Hold::Locked, self.snap.1));
+        }
+        if let Some(pk) = picked.filter(|pk| Some(pk) != locked.as_ref()) {
+            let hold = if locked.is_some() { render::Hold::Hover } else { render::Hold::Picked };
+            out.push((pk, hold, self.snap.1));
+        }
+        let hover = self.hover.clone().filter(|h| !out.iter().any(|(p, _, _)| p == h));
+        let hkey = hover.as_ref().map(pick_key).unwrap_or_default();
+        if hkey != self.hover_snap.0 {
+            self.hover_snap = (hkey, clock);
+        }
+        if let Some(h) = hover {
+            out.push((h, render::Hold::Hover, self.hover_snap.1));
+        }
+        out
+    }
+
+    /// A few short soft tones (sound is off until turned on in the menu).
+    /// `notes` are (pitch, start offset in seconds).
+    fn chirp(&self, notes: &[(f32, f64)], vol: f32) {
+        if self.muted {
+            return;
+        }
+        let Some(ac) = &self.audio else { return };
+        let t = ac.current_time();
+        for &(hz, at) in notes {
+            let (Ok(osc), Ok(gain)) = (ac.create_oscillator(), ac.create_gain()) else { return };
+            osc.frequency().set_value(hz);
+            let t0 = t + at;
+            gain.gain().set_value(0.0);
+            gain.gain().set_value_at_time(0.0, t0).ok();
+            gain.gain().linear_ramp_to_value_at_time(vol, t0 + 0.012).ok();
+            gain.gain().exponential_ramp_to_value_at_time(0.0001, t0 + 0.14).ok();
+            let node: &web_sys::AudioNode = osc.as_ref();
+            if node.connect_with_audio_node(gain.as_ref()).is_err() {
+                return;
+            }
+            let g: &web_sys::AudioNode = gain.as_ref();
+            g.connect_with_audio_node(ac.destination().as_ref()).ok();
+            let src: &web_sys::AudioScheduledSourceNode = osc.as_ref();
+            src.start_with_when(t0).ok();
+            src.stop_with_when(t0 + 0.16).ok();
+        }
+    }
+
+    /// What the open card is about, as a pick (for its reticle).
+    fn picked(&self) -> Option<Pick> {
+        if let Some(id) = &self.selected {
+            return Some(Pick::Event(id.clone()));
+        }
+        if let Some(id) = &self.sel_plane {
+            return Some(Pick::Plane(id.clone()));
+        }
+        if let Some(id) = self.sel_sat {
+            return Some(Pick::Sat(id));
+        }
+        if let Some(id) = &self.sel_ship {
+            return Some(Pick::Ship(id.clone()));
+        }
+        self.sel_misc.as_ref().filter(|k| k.starts_with("vehicle:") || k.starts_with("cam:")).map(|k| Pick::Misc(k.clone()))
+    }
+
+    /// The tracked target, as a pick.
+    fn target_pick(&self) -> Option<Pick> {
+        Some(match self.target.as_ref()? {
+            Target::Plane(id) => Pick::Plane(id.clone()),
+            Target::Sat(id) => Pick::Sat(*id),
+            Target::Ship(id) => Pick::Ship(id.clone()),
+            Target::Event(id) => Pick::Event(id.clone()),
+        })
+    }
+
+    /// Where a plane, ship, satellite, train, camera or pin is on screen now,
+    /// and the readout its reticle shows: only what its public feed publishes.
+    fn reticle_info(&self, pk: &Pick, t: f64) -> Option<RetInfo> {
+        let d = self.data.as_ref()?;
+        let miles = d.home.miles;
+        let src = |s: &str| if s.is_empty() { String::new() } else { format!("SRC · {}", s.to_uppercase()) };
+        let (la, lo, alt, size, color, title, rows, foot) = match pk {
+            Pick::Plane(id) => {
+                let pl = self.plane(id)?;
+                let (la, lo) = self.plane_pos(pl, t);
+                let mut rows = vec![
+                    format!("ALT  {}", flight_level(pl.alt_m, miles)),
+                    format!("SPD  {} · HDG {:03.0}°", fmt::knots(pl.speed_ms), pl.hdg),
+                ];
+                if let Some(m) = globe_core::model::squawk_meaning(&pl.sqk) {
+                    rows.push(format!("SQK  {} · {}", pl.sqk, m.to_uppercase()));
+                }
+                if !pl.country.is_empty() {
+                    rows.push(format!("REG  {}", short(&pl.country, 24).to_uppercase()));
+                }
+                let title = if pl.cs.is_empty() { pl.id.to_uppercase() } else { pl.cs.clone() };
+                (la, lo, pl.alt_m.max(0.0), 13.0, RET_AMBER, title, rows, src(&d.planes_source))
+            }
+            Pick::Ship(id) => {
+                let sh = self.ship(id)?;
+                let (la, lo) = layers::ship_pos(sh, t);
+                let mut rows = vec![sh.kind.to_uppercase(), format!("SOG  {:.1} KT · COG {:03.0}°", sh.sog, sh.cog)];
+                if !sh.dest.is_empty() {
+                    rows.push(format!("DEST {}", short(&sh.dest, 22).to_uppercase()));
+                }
+                (la, lo, 0.0, 12.0, RET_AMBER, ship_name(sh), rows, src(&sh.source))
+            }
+            Pick::Sat(id) => {
+                let sat = d.sats.iter().find(|s| s.id == *id)?;
+                let (la, lo) = motion::along_track(&sat.track, t)?;
+                let rows = vec![
+                    format!("ALT  {}", fmt::dist(sat.alt_km, miles)),
+                    format!("HDG  {:03.0}° · {}", sat_heading(sat, t), layers::sat_type(&sat.group).to_uppercase()),
+                ];
+                (la, lo, 0.0, 11.0, RET_WHITE, sat.name.clone(), rows, src(&sat.source))
+            }
+            Pick::Event(id) => {
+                let e = self.event(id)?;
+                let mut rows = vec![format!("{} · {}", e.kind.to_uppercase(), fmt::level_word(e.level))];
+                if let Some(v) = e.value {
+                    rows.push(format!("VAL  {v:.1} {}", e.unit.to_uppercase()).trim_end().to_string());
+                }
+                if !e.place.is_empty() {
+                    rows.push(short(&e.place, 30).to_uppercase());
+                }
+                rows.push(format!("T    {}", fmt::ago(t, e.t).to_uppercase()));
+                let color = match e.mood.as_str() {
+                    "bad" => RET_RED,
+                    "weather" => RET_AMBER,
+                    _ => RET_WHITE,
+                };
+                (e.lat, e.lon, 0.0, 10.0 + e.level as f64 * 2.0, color, short(&e.title, 34).to_uppercase(), rows, src(&e.source))
+            }
+            Pick::Misc(key) => {
+                if let Some(id) = key.strip_prefix("vehicle:") {
+                    let v = d.vehicles.iter().find(|v| v.id == id)?;
+                    let (what, who) = vehicle_source(&v.system);
+                    let mut rows = vec![what.to_string()];
+                    if !v.status.is_empty() {
+                        rows.push(short(&v.status, 26).to_uppercase());
+                    }
+                    let title = format!("{} {}", v.route, v.label).trim().to_uppercase();
+                    (v.lat, v.lon, 0.0, 9.0, RET_AMBER, title, rows, src(who))
+                } else if let Some(id) = key.strip_prefix("cam:") {
+                    let c = self.cams.cams.iter().find(|c| c.0 == id)?;
+                    let rows = vec!["ROAD CAMERA · STILL PICTURE".to_string(), globe_core::geo::format_lat_lon(c.2, c.3)];
+                    (c.2, c.3, 0.0, 9.0, RET_WHITE, short(&c.1, 32).to_uppercase(), rows, String::new())
+                } else {
+                    return None;
+                }
+            }
+        };
+        let (x, y, z) = if alt > 0.0 { self.view.project_alt(to_vec(la, lo), alt) } else { self.view.project(to_vec(la, lo)) };
+        (z > 0.0).then_some(RetInfo { x, y, size, color, title, rows, foot })
+    }
+
+    /// Lock on to what is picked, so the camera follows it; or let go if it is
+    /// already locked. F, or the LOCK line under the reticle.
+    fn lock_toggle(&mut self) {
+        let picked = self.picked();
+        if self.follow && self.target.is_some() && (picked.is_none() || picked == self.target_pick()) {
+            self.untrack();
+            return;
+        }
+        let tg = match picked {
+            Some(Pick::Plane(id)) => Some(Target::Plane(id)),
+            Some(Pick::Ship(id)) => Some(Target::Ship(id)),
+            Some(Pick::Sat(id)) => Some(Target::Sat(id)),
+            Some(Pick::Event(id)) => Some(Target::Event(id)),
+            _ => self.target.clone(),
+        };
+        match tg {
+            Some(tg) => self.track(tg),
+            None => self.note("PICK A PLANE, SHIP, SATELLITE OR PIN FIRST, THEN PRESS F TO LOCK ON"),
+        }
     }
 
     /// The pin, satellite or plane under a screen point, if any.
@@ -2191,7 +2455,7 @@ impl App {
 /// Where the panels, corners, cards and alerts sit on screen right now.
 fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
-    let Ok(list) = root.query_selector_all(".panel, .hud > *, .status, .card:not(.hidden), .toast") else { return out };
+    let Ok(list) = root.query_selector_all(".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar") else { return out };
     for i in 0..list.length() {
         if let Some(el) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
             let r = el.get_bounding_client_rect();
@@ -2378,6 +2642,7 @@ fn wire(app: &Rc<RefCell<App>>) {
         let mut s = a.borrow_mut();
         s.drag = Some((e.client_x() as f64, e.client_y() as f64));
         s.moved = false;
+        s.hover = None;
         // Right button, or Shift with the left, turns and tilts instead of moving.
         s.rotating = e.button() == 2 || e.shift_key();
         if let Ok(t) = e.target().unwrap().dyn_into::<Element>() {
@@ -2409,14 +2674,22 @@ fn wire(app: &Rc<RefCell<App>>) {
             s.drag = Some((x, y));
             s.input();
         } else {
-            let over = s.pick(x, y).is_some();
+            s.hover = s.pick(x, y);
+            let over = s.hover.is_some();
             ui::set_class(&s.ui.root, "pointing", over);
         }
+    });
+    let a = app.clone();
+    listen::<web_sys::PointerEvent>(ct, "pointerleave", move |_| {
+        a.borrow_mut().hover = None;
     });
     let a = app.clone();
     listen::<web_sys::PointerEvent>(ct, "pointerup", move |e| {
         let mut s = a.borrow_mut();
         s.drag = None;
+        if !s.muted && s.audio.is_none() {
+            s.audio = web_sys::AudioContext::new().ok();
+        }
         if !s.moved && !s.rotating && !s.measure_click(e.client_x() as f64, e.client_y() as f64) {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
                 Some(Pick::Event(id)) => s.select(&id, false),
@@ -2594,6 +2867,8 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.data.as_ref().and_then(|d| d.sats.iter().find(|x| x.id == id)).and_then(|x| motion::along_track(&x.track, now()));
                 if let Some((la, lo)) = at {
                     let z = s.view.zoom.max(2.5);
+                    let name = s.data.as_ref().and_then(|d| d.sats.iter().find(|x| x.id == id)).map(|x| x.name.clone()).unwrap_or_default();
+                    s.aim(&name);
                     s.fly_to(la, lo, z);
                 }
             }
@@ -2605,6 +2880,7 @@ fn wire(app: &Rc<RefCell<App>>) {
         }
         if let Some(i) = find_attr(ev, "data-i") {
             if let Some(h) = i.parse::<usize>().ok().and_then(|i| s.hits.get(i).cloned()) {
+                s.aim(&h.name);
                 s.fly_to(h.lat, h.lon, h.zoom);
                 s.ui.search.set_value("");
                 ui::clear(&s.ui.results);
@@ -2852,11 +3128,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 let km = s.near_km;
                 s.open_near(lat, lon, "View centre", km);
             }
-            "f" | "F" => {
-                if let Some(tg) = s.target.clone() {
-                    s.track(tg);
-                }
-            }
+            "f" | "F" => s.lock_toggle(),
             "+" | "=" => s.view.set(lat, lon, z * 1.3),
             "-" | "_" => s.view.set(lat, lon, z / 1.3),
             _ => return,
@@ -2960,7 +3232,7 @@ pub fn start() -> Result<(), JsValue> {
         last_hud: 0.0,
         drag: None,
         moved: false,
-        // Sound starts off; the MUTED button turns it on.
+        // Sound starts off; the SOUND button in the menu turns it on.
         muted: storage_get("gd_muted").as_deref() != Some("0"),
         audio: None,
         hash_dirty: false,
@@ -2986,6 +3258,15 @@ pub fn start() -> Result<(), JsValue> {
         measure: None,
         cams: CamList::default(),
         cam_pic_at: 0.0,
+        hover: None,
+        snap: (String::new(), 0.0),
+        hover_snap: (String::new(), 0.0),
+        fx_low: false,
+        calm_motion: false,
+        fly_label: String::new(),
+        acquire_text: String::new(),
+        acquire_until: 0.0,
+        ops: false,
         talk: talk::Talk::load(),
     }));
     {
@@ -3004,7 +3285,7 @@ pub fn start() -> Result<(), JsValue> {
         }
         let muted = a.muted;
         if let Some(b) = a.ui.button("mute") {
-            b.set_text_content(Some(if muted { "MUTED" } else { "SOUND ON" }));
+            b.set_text_content(Some(if muted { "SOUND OFF" } else { "SOUND ON" }));
             ui::set_class(b, "on", !muted);
         }
     }
@@ -3034,6 +3315,47 @@ pub fn start() -> Result<(), JsValue> {
     }));
     window().request_animation_frame(g.borrow().as_ref().unwrap().as_ref().unchecked_ref())?;
     Ok(())
+}
+
+/// Runs a closure on the app, if it has started and is not busy.
+fn with_app(f: impl FnOnce(&mut App)) {
+    APP.with(|s| {
+        if let Some(a) = s.borrow().as_ref() {
+            if let Ok(mut a) = a.try_borrow_mut() {
+                f(&mut a);
+            }
+        }
+    });
+}
+
+/// The opening move after the start-up screen: the Earth turns in from the
+/// side and settles where the view starts. Skipped for a shared view, and
+/// when less motion is asked for.
+#[wasm_bindgen]
+pub fn intro() {
+    with_app(|a| {
+        if a.calm_motion || a.fx_low || a.fly.is_some() || a.target.is_some() || a.pending_track.is_some() {
+            return;
+        }
+        let v = &a.view;
+        let (lat, lon, z, h, t) = (v.lat, v.lon, v.zoom, v.hdg, v.tilt);
+        a.view.set(lat - 8.0, wrap_lon(lon - 70.0), view::MIN_ZOOM);
+        a.fly_full(lat, lon, z, h, t);
+        if let Some(f) = a.fly.as_mut() {
+            f.dur = 2400.0;
+            f.label.clear();
+        }
+    });
+}
+
+/// "Reduce effects" from the menu (`low`), and the OS asking for less
+/// motion (`calm`): no snap-on, no turning ticks, short flat camera moves.
+#[wasm_bindgen]
+pub fn set_effects(low: bool, calm: bool) {
+    with_app(|a| {
+        a.fx_low = low;
+        a.calm_motion = calm;
+    });
 }
 
 /// The line under a close-up while its map pieces arrive: empty once most are in.
@@ -3071,7 +3393,28 @@ mod tests {
         assert!(made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"sample-q1","sample":true}]}}"#));
         assert!(!made_up(r#"{"format":"globe-dashboard-replay","data":{"events":[{"id":"usgs-1"}]}}"#));
     }
-    use super::{live_words, load3d_line, made_up, plane_flags};
+    use super::{flight_plan, live_words, load3d_line, made_up, pick_key, plane_flags, Pick};
+
+    #[test]
+    fn camera_flights_rise_on_long_jumps_and_stay_short_when_calm() {
+        // New York to Tokyo, both close up: a long flight that pulls back on the way.
+        let (dur, hop) = flight_plan([40.7, -74.0, 7.0, 0.0, 0.0], [35.7, 139.7, 7.0, 0.0, 0.0], false);
+        assert!(hop > 1.0, "pulls back: {hop}");
+        assert!((2000.0..=3200.0).contains(&dur), "takes a moment: {dur}");
+        // A short hop across town: a glide, no pull-back.
+        let (dur, hop) = flight_plan([40.7, -74.0, 7.0, 0.0, 0.0], [40.8, -73.9, 7.0, 0.0, 0.0], false);
+        assert_eq!(hop, 0.0);
+        assert!(dur < 1200.0, "{dur}");
+        // Less motion asked for: short and flat.
+        assert_eq!(flight_plan([40.7, -74.0, 7.0, 0.0, 0.0], [35.7, 139.7, 7.0, 0.0, 0.0], true), (350.0, 0.0));
+    }
+
+    #[test]
+    fn reticle_keys_tell_picks_apart() {
+        assert_eq!(pick_key(&Pick::Plane("a1b2c3".into())), "plane:a1b2c3");
+        assert_eq!(pick_key(&Pick::Sat(25544)), "sat:25544");
+        assert_ne!(pick_key(&Pick::Ship("1".into())), pick_key(&Pick::Event("1".into())));
+    }
     use globe_core::model::{GlobeData, Plane, SourceStatus};
 
     #[test]
