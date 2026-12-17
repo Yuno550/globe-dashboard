@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use tokio::sync::Semaphore;
 
+use crate::footprints;
 use crate::opencity::{self, Provider};
 use crate::opentiles;
 
@@ -306,6 +307,7 @@ impl CityModels {
             let r = match p {
                 Provider::Nrw => self.fetch_nrw(s, w, dh, dw).await,
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
+                Provider::Nyc | Provider::Sf => self.fetch_footprints(p, s, w, dh, dw).await,
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -340,6 +342,12 @@ impl CityModels {
         let (mut tags, mut credits) = (Vec::new(), Vec::new());
         for p in &used {
             match (p.provider, mv_year) {
+                // NYC asks for the source, version and changes to be named: the version is the day it was fetched ("NYC2026-12-17").
+                (Provider::Nyc, _) => {
+                    let day = ymd(crate::util::now_ms());
+                    tags.push(format!("{}{day}", p.source));
+                    credits.push(p.credit.replace("(fetch date)", &format!("on {day}")));
+                }
                 (Provider::Mv, Some(y)) => {
                     tags.push(format!("{}{y}", p.source));
                     credits.push(p.credit.replace("(year of the data delivery)", &y.to_string()));
@@ -486,6 +494,25 @@ impl CityModels {
         let mut out = Vec::new();
         for r in [a, b, c, d] {
             out.extend(r?);
+        }
+        Ok(out)
+    }
+
+    /// The footprints (New York, San Francisco) in a box a little bigger than the
+    /// square, page after page, so a building on the square's edge is whole.
+    async fn fetch_footprints(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        const PAD: f64 = 0.002;
+        let who = if p == Provider::Nyc { "NYC Open Data" } else { "DataSF" };
+        let mut out = Vec::new();
+        for page in 0..20 {
+            let url = footprints::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, page * footprints::PAGE).ok_or("no address")?;
+            let v = self.get_json(&url, "application/geo+json, application/json", who).await?;
+            let (b, n) =
+                tokio::task::spawn_blocking(move || footprints::parse(p, &v)).await.map_err(|_| String::from("the conversion stopped"))?;
+            out.extend(b);
+            if n < footprints::PAGE {
+                break;
+            }
         }
         Ok(out)
     }
@@ -730,6 +757,20 @@ async fn get_range(client: &reqwest::Client, url: &str, a: usize, b: usize) -> R
 }
 
 /// Text from bytes without a second copy when they are valid UTF-8 (a Munich tile is 160 MB).
+/// A time in milliseconds since 1970 as a UTC date, "2026-12-17".
+pub fn ymd(ms: f64) -> String {
+    let z = (ms / 86_400_000.0).floor() as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 fn utf8(b: Vec<u8>) -> String {
     String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
@@ -1314,6 +1355,13 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_from_milliseconds() {
+        assert_eq!(ymd(0.0), "1970-01-01");
+        assert_eq!(ymd(951_782_400_000.0), "2000-02-29");
+        assert_eq!(ymd(1_797_532_053_000.0), "2026-12-17");
+    }
 
     #[test]
     fn nan_becomes_null_outside_strings() {

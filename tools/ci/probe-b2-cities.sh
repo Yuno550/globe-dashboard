@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Checks the open building sources added in round 5 (cities builder) as they are
+# served right now, one real 1 km square each, with the same addresses the app
+# asks for (crates/server/src/footprints.rs):
+# - New York City: NYC Open Data "BUILDING" footprints (5zhs-2jue), Midtown by
+#   the Empire State Building. Prints how many footprints, how many carry a roof
+#   height and a ground elevation, and the tallest.
+# - San Francisco: DataSF "Building Footprints" (ynuv-fyni), the Financial
+#   District. Same counts for gnd_min_m and hgt_median_m, and the license the
+#   dataset's own metadata states.
+# Exits non-zero when a square can't be fetched or holds no buildings with heights.
+set -u
+UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
+D=$(mktemp -d)
+fail=0
+
+socrata() {
+  # $1 label, $2 url, $3 height field, $4 ground field
+  curl -sS -m 120 -A "$UA" -o "$D/a.json" -w "$1: status %{http_code} bytes %{size_download} type %{content_type} time %{time_total}s\n" "$2" || { fail=1; return; }
+  python3 - "$D/a.json" "$1" "$3" "$4" <<'PY' || fail=1
+import json, sys
+path, label, hk, gk = sys.argv[1:5]
+try:
+    v = json.load(open(path))
+except Exception as e:
+    print(f'{label}: not JSON ({e}):', open(path, 'rb').read(300))
+    sys.exit(1)
+feats = v.get('features') or []
+def num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+hs = [num(f.get('properties', {}).get(hk)) for f in feats]
+gs = [num(f.get('properties', {}).get(gk)) for f in feats]
+types = sorted({(f.get('geometry') or {}).get('type') for f in feats} - {None})
+with_h = [h for h in hs if h and h > 0]
+print(f'  {len(feats)} footprints, {len(with_h)} with {hk} > 0, {sum(g is not None for g in gs)} with {gk}; geometry {types}')
+if with_h:
+    print(f'  tallest {max(with_h)} ({hk}), median {sorted(with_h)[len(with_h)//2]}')
+if feats:
+    print('  first properties:', json.dumps(feats[0].get('properties'))[:300])
+sys.exit(0 if with_h else 1)
+PY
+}
+
+meta() {
+  # $1 label, $2 url of the dataset's metadata
+  curl -sS -m 60 -A "$UA" -o "$D/m.json" "$2" || return
+  python3 - "$D/m.json" "$1" <<'PY'
+import json, sys, datetime
+v = json.load(open(sys.argv[1]))
+lic = v.get('license') or {}
+ts = v.get('rowsUpdatedAt')
+when = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).date() if ts else None
+print(f"  {sys.argv[2]} metadata: name={v.get('name')!r} attribution={v.get('attribution')!r} license={lic.get('name')!r} {lic.get('termsLink')!r} rows updated {when}")
+PY
+}
+
+# The same pages the app asks for: the square's box plus 0.002 degrees on each side, 5000 rows a page.
+NYC='https://data.cityofnewyork.us/resource/5zhs-2jue.geojson?$select=the_geom,doitt_id,height_roof,ground_elevation,feature_code&$where=within_box(the_geom,40.752000,-73.989500,40.739667,-73.972000)&$order=doitt_id&$limit=5000&$offset=0'
+socrata "New York City (Midtown square)" "$NYC" height_roof ground_elevation
+meta "NYC" "https://data.cityofnewyork.us/api/views/5zhs-2jue.json"
+
+SF='https://data.sf.gov/resource/ynuv-fyni.geojson?$select=shape,sf16_bldgid,gnd_min_m,hgt_median_m&$where=within_box(shape,37.802000,-122.411500,37.789667,-122.396500)&$order=sf16_bldgid&$limit=5000&$offset=0'
+socrata "San Francisco (Financial District square)" "$SF" hgt_median_m gnd_min_m
+meta "SF" "https://data.sf.gov/api/views/ynuv-fyni.json"
+
+rm -rf "$D"
+if [ "$fail" -ne 0 ]; then
+  echo "probe-b2-cities: FAILED"
+  exit 1
+fi
+echo "probe-b2-cities: ok"

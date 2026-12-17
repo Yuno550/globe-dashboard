@@ -12,6 +12,7 @@ mod citymodels;
 mod config;
 mod dossier;
 mod embed;
+mod footprints;
 mod gibs;
 mod history;
 mod http;

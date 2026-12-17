@@ -666,6 +666,14 @@ impl Ground {
                     "BRANDENBURG" => "© GEOBASIS-DE/LGB, DL-DE/BY-2-0 (DATEN GEÄNDERT)",
                     // M-V's credit carries the year of its data ("MV2025").
                     m if m.starts_with("MV") => return format!("© GEOBASIS-DE/M-V {} (CC BY 4.0)", &m[2..]).replace("  ", " "),
+                    // New York's carries the day it was fetched ("NYC2026-12-17"), its version.
+                    m if m.starts_with("NYC") => {
+                        return match &m[3..] {
+                            "" => "NYC OPEN DATA, BUILDING FOOTPRINTS BY NYC OTI, STOOD UP AS BLOCKS".to_string(),
+                            day => format!("NYC OPEN DATA, BUILDING FOOTPRINTS BY NYC OTI, VERSION {day}, STOOD UP AS BLOCKS"),
+                        }
+                    }
+                    "SF" => "DATASF, CITY AND COUNTY OF SAN FRANCISCO (PDDL 1.0)",
                     _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
                 }
                 .to_string()
