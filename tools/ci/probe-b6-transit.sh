@@ -33,11 +33,23 @@ def fields(b):
         else: raise ValueError("wire type %d" % w)
         yield f, v
 head = raw[:200].decode("utf-8", "replace").lstrip().lower()
+if head.startswith("{"):
+    print("JSON answer:", raw[:700].decode("utf-8", "replace"))
 assert not head.startswith("<") and not head.startswith("{"), "a web page or JSON, not protobuf: " + head[:120]
 assert len(raw) < 24 * 1024 * 1024, "over the app size cap"
 ents = [v for f, v in fields(raw) if f == 2]
 vps = [v for e in ents for f, v in fields(e) if f == 4]
 print("entities:", len(ents), "vehicles:", len(vps), "bytes:", len(raw))
+import time
+for f, v in fields(raw):
+    if f == 1:
+        hts = [x for ff, x in fields(v) if ff == 3]
+        print("header timestamp:", hts, "now:", int(time.time()), "version:", [x for ff, x in fields(v) if ff == 1])
+ts = []
+for vp in vps:
+    ts += [v for f, v in fields(vp) if f == 5]
+if ts:
+    print("vehicle times: oldest", min(ts), "newest", max(ts), "now", int(time.time()))
 for vp in vps[:2]:
     d = {}
     for f, v in fields(vp):
@@ -58,7 +70,7 @@ probe() { # name tz url [extra curl args]
   local name=$1 tz=$2 url=$3
   shift 3
   local out="$dir/$name" code
-  code=$(curl -sS -L --compressed -m 60 -A "$UA" -H "Accept: application/x-protobuf, application/octet-stream" "$@" \
+  code=$(curl -sS -L --compressed -m 60 -A "$UA" -H "Accept: application/x-protobuf, application/octet-stream, */*" "$@" \
     -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$url" 2>"$out.err")
   echo "===== $name $url -> $code $(head -c 200 "$out.err")"
   case "${code%% *}" in
@@ -78,6 +90,7 @@ probe halifax America/Halifax "https://gtfs.halifax.ca/realtime/Vehicle/VehicleP
 
 echo "##### For the record only (not used by the app)"
 probe adelaide-v2 Australia/Adelaide "https://gtfs.adelaidemetro.com.au/v2/realtime/vehicle_positions" || true
+probe adelaide-pb Australia/Adelaide "https://gtfs.adelaidemetro.com.au/v1/realtime/vehicle_positions?format=protobuf" || true
 probe edmonton America/Edmonton "https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePositions.pb" || true
 
 echo "##### NDOV best-effort KV6 stream (CC0, ZeroMQ over TCP), 25 s"
