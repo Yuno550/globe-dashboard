@@ -241,6 +241,34 @@ models download inside the app only when you press their button.
     MarineCadastre is historic only. Digitraffic (already on) covers the Baltic. Kystverket's open
     TCP stream still gave no answer from GitHub's servers on 2026-12-17, so `SHIPS_NORWAY` stays
     opt-in.
+- Round 6, live transit (b6-transit). Added, on: GTFS-realtime vehicle positions with no key
+  from HSL (Helsinki region, CC BY 4.0), Adelaide Metro (CC BY 4.0 on data.sa.gov.au; the
+  answer is the protobuf written out as base64 text, which the app decodes), Calgary Transit
+  (Open Calgary, Open Government Licence – City of Calgary; some vehicles in the file carry
+  months-old times and are left off by the 15-minute rule) and Halifax Transit (Open Government
+  Licence – Halifax; its server answers 406 unless the request also accepts `*/*`), all in
+  sources/transit_world.rs behind `TRANSIT_WORLD`. And every Dutch bus, tram and metro from the
+  NDOV loket best-effort KV6 stream (CC0, see the `NL_TRANSIT` note below) in sources/ndov.rs
+  behind `TRANSIT_NDOV`: a small ZeroMQ 3.0 subscriber (NULL security, SUB socket, one topic per
+  operator group as GOVI lists them), gzip-packed KV6 XML, RD New metres turned into degrees
+  with the published polynomial, Dutch local times read as CET/CEST. Each fetch holds one
+  connection for 30 s, at most every 90 s while the page is open (GOVI: fair use, one
+  connection per stream); the server keeps each vehicle's last position for 15 minutes and its
+  heading from its last move. The stream answers from GitHub's servers (about 190 KV6 messages
+  and 1,000 positions in 25 s late at night). `NDOV_OPTIN` in sources/mod.rs turns it into an
+  opt-in with one change. With `NL_TRANSIT` (OVapi) also on, Dutch vehicles show twice.
+  `tools/ci/probe-b6-transit.sh` checks all five live. Left out:
+  - Grand River Transit (Waterloo Region, open licence): its vehicle feed answered with the same
+    48 buses at the same places twice, a header time from February 2026 and no vehicle times, so
+    it looks frozen.
+  - Edmonton (ETS): the feed works over https, but no official page was found that ties it to
+    the City's Open Data Terms of Use (only the Mobility Database links them).
+  - MiWay (Mississauga), Saskatoon Transit and Föli (Turku): keyless, but no license named on
+    their pages. BC Transit, RTD Denver and the MBTA: their own developer terms (checked the
+    MBTA again: still the MassDOT Developers License Agreement, so `BOSTON_BUSES` stays opt-in).
+  - Need a key or account: Digitransit's other APIs, Transport Canberra (MuleSoft account),
+    TransLink Vancouver, STM Montréal, STO Gatineau, Transport for NSW, PTV Victoria, TFI
+    Ireland, SPTrans, Trafiklab, Rejseplanen, opentransportdata.swiss, Golemio Prague.
 
 ## First-run setup (round 2)
 
@@ -289,7 +317,8 @@ licenses the spec allows (non-commercial, account-based or no license stated).
   messages, fair use: one connection per stream). OVapi's own GTFS-realtime copy still names
   no license, so it stays opt-in. Reading the CC0 stream directly would need a ZeroMQ reader and
   a check that the port answers from outside the Netherlands; `tools/ci/probe-b4-optin.sh`
-  tries the port.
+  tries the port. Round 6 reads that stream directly (`TRANSIT_NDOV`, on: GOVI's page that
+  gives the stream says ND-OV data is available under CC0), so OVapi's copy stays opt-in.
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
 Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS

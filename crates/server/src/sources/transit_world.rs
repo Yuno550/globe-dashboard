@@ -91,13 +91,54 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
     if crate::http::looks_like_html(&b) {
         return Err("the agency sent a web page instead of the feed".into());
     }
+    // A GTFS-realtime message starts with its header (field 1, 0x0a); Adelaide Metro
+    // sends the same bytes written out as base64 text.
+    let b = if b.first() == Some(&0x0a) { b } else { from_base64(&b).ok_or("the agency sent something other than GTFS-realtime")? };
     let vehicles = vehicles(read(&b), f.prefix, f.system, now_ms());
     Ok(Out { note: format!("{} {}", vehicles.len(), f.what), vehicles, ..Default::default() })
+}
+
+/// Standard base64 (spaces and surrounding quotes ignored), or None if it isn't base64.
+pub fn from_base64(b: &[u8]) -> Option<Vec<u8>> {
+    let t: Vec<u8> = b.iter().copied().filter(|c| !c.is_ascii_whitespace() && *c != b'"').collect();
+    if t.len() < 4 || !t.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=')) {
+        return None;
+    }
+    let val = |c: u8| -> u32 {
+        match c {
+            b'A'..=b'Z' => u32::from(c - b'A'),
+            b'a'..=b'z' => u32::from(c - b'a') + 26,
+            b'0'..=b'9' => u32::from(c - b'0') + 52,
+            b'+' => 62,
+            _ => 63,
+        }
+    };
+    let mut out = Vec::with_capacity(t.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for &c in t.iter().take_while(|c| **c != b'=') {
+        acc = (acc << 6) | val(c);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_base64() {
+        // The first characters of Adelaide Metro's vehicle positions answer (17 Dec 2026).
+        assert_eq!(from_base64(b"Cg0KAzEuMBAA").unwrap(), [0x0a, 0x0d, 0x0a, 0x03, b'1', b'.', b'0', 0x10, 0x00]);
+        assert_eq!(from_base64(b"\"aGk=\"\n").unwrap(), b"hi");
+        assert!(from_base64(&[0x0a, 0x0d, 0x0a, 0x03]).is_none());
+        assert!(from_base64(b"<html>").is_none());
+    }
 
     #[test]
     fn feeds_are_complete() {

@@ -74,7 +74,8 @@ A recording holds only what the feeds sent at that moment.
   Austria (GeoSphere Austria) and Spain (AEMET).
 - Aurora forecast and Kp (NOAA SWPC), ocean buoys (NOAA NDBC), volcano alerts (USGS, GeoNet),
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
-  and live buses, trains and ferries in South East Queensland (Translink) and Norway (Entur).
+  and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
+  region (HSL), Adelaide (Adelaide Metro), Calgary, Halifax and the Netherlands (NDOV, CC0).
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.

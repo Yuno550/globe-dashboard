@@ -33,6 +33,10 @@ def fields(b):
         yield f, v
 head = raw[:200].decode("utf-8", "replace").lstrip().lower()
 print("first bytes:", raw[:48].hex(), repr(raw[:80]))
+import re, base64
+if raw[:1] != b"\x0a" and re.fullmatch(rb"[A-Za-z0-9+/=\s\"]+", raw[:4000]):
+    raw = base64.b64decode(raw.strip().strip(b"\""))
+    print("base64 text, decoded to", len(raw), "bytes")
 if head.startswith("{"):
     print("JSON answer:", raw[:700].decode("utf-8", "replace"))
 assert not head.startswith("<") and not head.startswith("{"), "a web page or JSON, not protobuf: " + head[:120]
