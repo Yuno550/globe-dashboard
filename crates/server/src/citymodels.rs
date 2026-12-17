@@ -348,7 +348,12 @@ impl CityModels {
                 return Err(format!("{who} sent too much"));
             }
         }
-        crate::http::parse_json(&body, who).map_err(|e| format!("{e} ({} bytes)", body.len()))
+        match serde_json::from_slice(&body) {
+            Ok(v) => Ok(v),
+            // Some city servers write a missing number as NaN, which JSON doesn't allow.
+            Err(first) => serde_json::from_slice(&nan_to_null(&body))
+                .map_err(|_| format!("{who} sent JSON this app couldn't read ({first}, {} bytes)", body.len())),
+        }
     }
 
     /// One NRW page, tried three times: its server sometimes cuts a long answer short.
@@ -654,6 +659,39 @@ fn newell(r: &[V3]) -> V3 {
         n[2] += (a[0] - b[0]) * (a[1] + b[1]);
     }
     n
+}
+
+/// The bare words NaN, Infinity and -Infinity outside strings, turned into null.
+fn nan_to_null(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len());
+    let (mut i, mut in_str, mut esc) = (0, false, false);
+    while i < b.len() {
+        let c = b[i];
+        if in_str {
+            out.push(c);
+            if esc {
+                esc = false;
+            } else if c == b'\\' {
+                esc = true;
+            } else if c == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'"' {
+            in_str = true;
+        }
+        let word = [&b"-Infinity"[..], b"Infinity", b"NaN"].into_iter().find(|w| b[i..].starts_with(w));
+        if let Some(w) = word {
+            out.extend_from_slice(b"null");
+            i += w.len();
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn area2(p: &[[f64; 2]]) -> f64 {
@@ -999,6 +1037,14 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nan_becomes_null_outside_strings() {
+        let b = br#"{"a":NaN,"b":[1,-Infinity],"c":"NaN \" Infinity"}"#;
+        let v: serde_json::Value = serde_json::from_slice(&nan_to_null(b)).unwrap();
+        assert!(v["a"].is_null() && v["b"][1].is_null());
+        assert_eq!(v["c"], "NaN \" Infinity");
+    }
 
     #[test]
     fn mesh_codes_round_trip() {

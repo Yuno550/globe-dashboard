@@ -71,7 +71,7 @@ for enc in gzip plain; do
     python3 -c "import json,sys
 b=open('/tmp/city/p-$enc-$off.json','rb').read()
 try:
-  d=json.loads(b); print('  $enc $off ok', len(d.get('CityObjects',{})), 'objects')
+  d=json.loads(b); print('  $enc $off ok', len(d.get('CityObjects',{})), 'objects', 'NaN words:', b.count(b'NaN'), 'Infinity words:', b.count(b'Infinity'))
 except Exception as e: print('  $enc $off BROKEN', len(b), repr(b[-80:]), e)"
   done
 done
