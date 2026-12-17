@@ -618,6 +618,19 @@ jobs:
           curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
           grep -qi paris answer.json
           kill %1
+      # Performance (tools/perf): memory with the local models loaded, and after they are let go.
+      - name: Performance with the local models (speech, read aloud, Ask)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: |
+          python3 tools/perf/models_perf.py --dir /tmp/full --out perf-full
+          python3 tools/perf/report.py perf-full --label "Linux full build"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: perf-linux-full
+          path: perf-full/*.json
+          retention-days: 14
 
   full-windows:
     name: Full build (voice + ask, Windows)
@@ -684,4 +697,144 @@ jobs:
         with:
           name: globe-dashboard-windows-full-installer
           path: dist/installer/*-setup.exe
+          retention-days: 14
+      # Performance (tools/perf): the full build on Windows with its local models. Speech on
+      # Windows is new in CI, so a failure here is reported without failing the build.
+      - name: Performance with the local models (speech, read aloud, Ask)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          python tools/perf/models_perf.py --dir "$(cygpath -w /tmp/winfull)" --out perf-full
+          python tools/perf/report.py perf-full --label "Windows full build"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: perf-windows-full
+          path: perf-full/*.json
+          retention-days: 14
+
+  # Performance (tools/perf): how much memory and CPU the program and the page take.
+  # Runs the program live for a few minutes with the default feeds, then with every
+  # opt-in feed on, then plays a recording of that back; opens the page in headless
+  # Chrome at the start view, over busy Europe and in a 3D city. Prints tables and
+  # saves perf.json. Fails only if something crashes, never on the numbers.
+  perf-linux:
+    name: Performance (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: perf
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p globe-server
+          (cd tools/perf && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+      - name: "Server: live, default feeds"
+        timeout-minutes: 15
+        run: python3 tools/perf/server_perf.py --exe target/release/globe-dashboard --name live-default --minutes ${PERF_MINUTES:-6} --port 8795 --out perf-out --record perf-out/rec.json
+      - name: "Server: live, every opt-in feed on"
+        timeout-minutes: 15
+        run: |
+          python3 tools/perf/server_perf.py --exe target/release/globe-dashboard --name live-all --minutes ${PERF_MINUTES:-6} --port 8795 --out perf-out --record perf-out/rec-all.json \
+            --env OPENSKY=true --env SHIPS_NORWAY=true --env NL_TRANSIT=true --env NYC_SUBWAY=true --env BOSTON_BUSES=true \
+            --env RADIO=true --env CAMERAS_EXTRA=true --env NYC_DOT_CAMERAS=true
+      - name: "Server: playing the recording back"
+        timeout-minutes: 10
+        run: |
+          rec=perf-out/rec-all.json; [ -s $rec ] || rec=perf-out/rec.json
+          python3 tools/perf/server_perf.py --exe target/release/globe-dashboard --name playback --minutes 3 --port 8795 --out perf-out --play $rec
+      - name: "Page: start view, busy Europe, 3D city"
+        timeout-minutes: 15
+        run: |
+          rec=perf-out/rec-all.json; [ -s $rec ] || rec=perf-out/rec.json
+          mkdir -p /tmp/perfplay/data && cp target/release/globe-dashboard /tmp/perfplay/
+          # The Earth and cloud pictures the live run saved (the map, not feed data).
+          cp -r perf-out/run-live-all/data/tex /tmp/perfplay/data/ 2>/dev/null || cp -r perf-out/run-live-default/data/tex /tmp/perfplay/data/ 2>/dev/null || true
+          PLAY_FROM=$PWD/$rec OPEN_BROWSER=false /tmp/perfplay/globe-dashboard --no-browser --port 8796 > /tmp/perfplay/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8796/api/health > /dev/null && break; sleep 1; done
+          node tools/perf/page_perf.mjs http://127.0.0.1:8796 perf-out
+          kill %1 || true
+      - name: Report
+        if: ${{ !cancelled() }}
+        run: python3 tools/perf/report.py perf-out --label "Linux"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: perf-linux
+          path: |
+            perf-out/*.json
+            perf-out/*.jpg
+          retention-days: 14
+
+  perf-windows:
+    name: Performance (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: perf
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          cargo build --release -p globe-server
+          (cd tools/perf && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+      - name: "Server: live, default feeds"
+        shell: bash
+        timeout-minutes: 15
+        run: python tools/perf/server_perf.py --exe target/release/globe-dashboard.exe --name live-default --minutes ${PERF_MINUTES:-5} --port 8795 --out perf-out --record perf-out/rec.json
+      - name: "Server: live, every opt-in feed on"
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          python tools/perf/server_perf.py --exe target/release/globe-dashboard.exe --name live-all --minutes ${PERF_MINUTES:-5} --port 8795 --out perf-out --record perf-out/rec-all.json \
+            --env OPENSKY=true --env SHIPS_NORWAY=true --env NL_TRANSIT=true --env NYC_SUBWAY=true --env BOSTON_BUSES=true \
+            --env RADIO=true --env CAMERAS_EXTRA=true --env NYC_DOT_CAMERAS=true
+      - name: "Server: playing the recording back"
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          rec=perf-out/rec-all.json; [ -s $rec ] || rec=perf-out/rec.json
+          python tools/perf/server_perf.py --exe target/release/globe-dashboard.exe --name playback --minutes 3 --port 8795 --out perf-out --play $rec
+      - name: "Page: start view, busy Europe, 3D city"
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          rec=perf-out/rec-all.json; [ -s $rec ] || rec=perf-out/rec.json
+          mkdir -p /tmp/perfplay/data && cp target/release/globe-dashboard.exe /tmp/perfplay/
+          cp -r perf-out/run-live-all/data/tex /tmp/perfplay/data/ 2>/dev/null || cp -r perf-out/run-live-default/data/tex /tmp/perfplay/data/ 2>/dev/null || true
+          PLAY_FROM="$(cygpath -w "$PWD/$rec")" OPEN_BROWSER=false /tmp/perfplay/globe-dashboard.exe --no-browser --port 8796 > /tmp/perfplay/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8796/api/health > /dev/null && break; sleep 1; done
+          node tools/perf/page_perf.mjs http://127.0.0.1:8796 perf-out
+          kill %1 || true
+      - name: Report
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python tools/perf/report.py perf-out --label "Windows"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: perf-windows
+          path: |
+            perf-out/*.json
+            perf-out/*.jpg
           retention-days: 14
