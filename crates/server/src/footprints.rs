@@ -69,8 +69,16 @@ pub fn sf_heights(p: &Value) -> Option<(f64, f64)> {
     Some((g, g + h))
 }
 
+/// Twice the signed area of a ring in longitude, latitude (positive when anticlockwise).
+fn area2(r: &[[f64; 2]]) -> f64 {
+    r.iter().zip(r.iter().cycle().skip(1)).map(|(p, q)| p[0] * q[1] - q[0] * p[1]).sum()
+}
+
 /// A footprint (rings of longitude, latitude; outer ring first) stood up as a
-/// block from `ground` to `top` metres: the roof, and one wall per edge.
+/// block from `ground` to `top` metres: the roof, and one wall per edge. The
+/// outer ring is turned anticlockwise and holes clockwise (both cities send
+/// clockwise outer rings), so the roof faces up and every wall faces out; a
+/// roof facing down is dropped by the converter as a ground face.
 pub fn extrude(rings: &[Vec<[f64; 2]>], ground: f64, top: f64) -> Option<Building> {
     let tall = top - ground;
     if tall.is_nan() || tall <= 0.3 {
@@ -88,6 +96,14 @@ pub fn extrude(rings: &[Vec<[f64; 2]>], ground: f64, top: f64) -> Option<Buildin
             r
         })
         .filter(|r| r.len() >= 3)
+        .enumerate()
+        .map(|(k, mut r)| {
+            // Keep the first corner first; turn the rest around when the ring runs the wrong way.
+            if (k == 0) != (area2(&r) > 0.0) {
+                r[1..].reverse();
+            }
+            r
+        })
         .collect();
     if rings.is_empty() {
         return None;
@@ -186,6 +202,13 @@ mod tests {
         assert!((sh.base - 48.0 * FT).abs() < 1e-6);
         let top = sh.pts.iter().map(|p| p[2]).fold(f32::MIN, f32::max);
         assert!((top as f64 - 57.76 * FT).abs() < 0.01, "{top}");
+        // NYC sends clockwise rings: the roof must still face up (a face pointing down is
+        // dropped as a ground face, which left the blocks roofless and hollow).
+        let roof_tris = sh.tris.iter().filter(|t| t.iter().all(|&i| (sh.pts[i as usize][2] as f64 - 57.76 * FT).abs() < 0.01)).count();
+        assert!(roof_tris >= 5, "the roof is drawn: {roof_tris} triangles at the top");
+        let r = &b[0].1.polys[0][0];
+        let lonlat: Vec<[f64; 2]> = r.iter().map(|p| [p[1], p[0]]).collect();
+        assert!(area2(&lonlat) > 0.0, "the roof runs anticlockwise");
         assert!(crate::opencity::centred_in(&b[0].1, 40.74, -73.99, 0.0125, 0.0125));
     }
 
