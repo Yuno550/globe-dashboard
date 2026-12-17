@@ -308,7 +308,7 @@ for (const sc of scenes) {
       // Back out to the whole globe: what the close-up still holds afterwards.
       await s.page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
       await s.page.keyboard.press('r'); // reset: the whole globe again
-      await sleep(15000);
+      await sleep(35000); // the page lets 3D tiles go 20 s after leaving the close-up
       result.scenes['city3d_then_globe'] = await measure(s.browser, s.page, s.cdp, 'city3d_then_globe');
       await shot(s.page, 'city3d-then-globe');
     }
