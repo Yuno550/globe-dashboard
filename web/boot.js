@@ -5,6 +5,7 @@ import init, { start, intro, set_effects } from "./pkg/globe.js";
 import { calm } from "./calm.js";
 import { mix } from "./mix.js";
 import { ops, opsWanted, effectsLow } from "./ops.js";
+import { setup } from "./setup.js";
 
 const boot = document.getElementById("boot");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -138,6 +139,8 @@ try {
     seq.skipped = true;
   }
   boot?.remove();
+  // The first-run setup (and its Menu button). If it fails, the app runs as built.
+  try { await setup(); } catch (e) { console.warn("setup off:", e); }
 } catch (err) {
   if (seq) seq.skipped = true;
   if (boot) {

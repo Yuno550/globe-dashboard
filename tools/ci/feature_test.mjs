@@ -98,7 +98,7 @@ async function fresh(path = '/') {
 
 // Start as a first-time visitor: load once, wait for the page to settle,
 // then forget everything it saved.
-await page.goto(base + '/', { waitUntil: 'load', timeout: 60000 });
+await page.goto(base + '/?setup=0', { waitUntil: 'load', timeout: 60000 });
 await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start').catch(() => {});
 await sleep(2500);
 // The first visit of a session plays the start-up list of live feeds, then gets out of the way.
@@ -108,6 +108,8 @@ await until(() => !document.getElementById('boot'), null, 6000, 'the start-up to
 const firstBoot = await page.evaluate(() => ({ seen: sessionStorage.getItem('globe.booted'), left: !document.getElementById('boot') })).catch(() => ({}));
 firstBoot.ms = Date.now() - bootT0;
 await page.evaluate(() => localStorage.clear());
+// The first-run setup is checked on its own near the end; the other checks start past it.
+await page.evaluate(() => localStorage.setItem('globe.setup.v1', JSON.stringify({ done: true })));
 
 await check('Page starts in the mixed look', async () => {
   await fresh();
@@ -471,6 +473,70 @@ await check('Glass look switch and back', async () => {
   await shot('glass');
   await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /command look/i.test(b.textContent))?.click());
   await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the command look again');
+});
+
+await check('First-run setup opens on a first visit, Skip closes it for good', async () => {
+  await page.evaluate(() => localStorage.removeItem('globe.setup.v1'));
+  await fresh();
+  await until(() => document.querySelector('.gsetup .gsbox'), null, 15000, 'the setup to open');
+  const t = await page.evaluate(() => [document.querySelector('.gstitle').textContent, document.querySelectorAll('.gsdots i').length]);
+  if (t[0] !== 'HOME BASE' || t[1] !== 4) throw new Error('opened as ' + t.join(' / '));
+  await shot('setup');
+  await click('.gsskip');
+  await until(() => !document.querySelector('.gsetup'), null, 5000, 'the setup to close');
+  const done = await page.evaluate(() => JSON.parse(localStorage.getItem('globe.setup.v1') || '{}').done);
+  if (!done) throw new Error('skipping did not remember');
+  await fresh();
+  await sleep(1500);
+  if (await q('.gsetup')) throw new Error('the setup came back after it was skipped');
+  await fresh('/?setup=0');
+  return 'opened once, then stayed closed';
+});
+
+await check('Setup: home by search, layers, look and sound, extras, then forget', async () => {
+  const before = await page.evaluate(async () => (await (await fetch('/api/settings')).json()));
+  if (!before.server) throw new Error('/api/settings did not answer');
+  // Opened from the menu, the way a person would later.
+  await page.evaluate(() => document.querySelector('.setupbtn').click());
+  await until(() => document.querySelector('.gsetup .gsinput'), null, 8000, 'the setup from the menu');
+  await page.type('.gsinput', 'Tokyo');
+  await until(() => document.querySelector('.gsresult'), null, 5000, 'place results');
+  await click('.gsresult');
+  await until(() => /HOME SAVED/.test(document.querySelector('.gsstatus')?.textContent || ''), null, 8000, 'the home to save');
+  const s = await page.evaluate(async () => (await (await fetch('/api/settings')).json()));
+  if (!/Tokyo/i.test(s.home.name) || Math.abs(s.home.lat - 35.7) > 1 || !s.saved) throw new Error('saved ' + JSON.stringify(s.home));
+  const g = await page.evaluate(async () => (await (await fetch('/api/globe')).json()).home);
+  if (Math.abs(g.lat - s.home.lat) > 0.01) throw new Error('the globe still has home at ' + g.lat);
+  await shot('setup-home');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => document.querySelector('.gschip[data-layer]'), null, 5000, 'the layer switches');
+  const k = await page.evaluate(() => document.querySelector('.gschip[data-layer]').getAttribute('data-layer'));
+  const rowOn = () => page.evaluate((k) => document.querySelector(`.lrow[data-key="${k}"]`).classList.contains('on'), k);
+  const was = await rowOn();
+  await click(`.gschip[data-layer="${k}"]`);
+  if ((await rowOn()) === was) throw new Error('the switch for ' + k + ' did not change the layer');
+  await click(`.gschip[data-layer="${k}"]`);
+  if ((await rowOn()) !== was) throw new Error('the switch for ' + k + ' did not change back');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => document.querySelectorAll('.gsopt').length >= 4, null, 5000, 'the look options');
+  const sound = () => page.evaluate(() => document.querySelector('[data-key="mute"]').textContent);
+  await page.evaluate(() => [...document.querySelectorAll('.gsopt')].find((o) => /SOUND/.test(o.textContent)).querySelector('[data-val="on"]').click());
+  if (!/SOUND ON/.test(await sound())) throw new Error('sound did not turn on');
+  await page.evaluate(() => [...document.querySelectorAll('.gsopt')].find((o) => /SOUND/.test(o.textContent)).querySelector('[data-val="off"]').click());
+  if (!/SOUND OFF/.test(await sound())) throw new Error('sound did not turn off');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => document.querySelector('.gstitle')?.textContent === 'EXTRAS', null, 5000, 'the extras step');
+  if (!(await page.evaluate(() => [...document.querySelectorAll('.gsetup button')].some((b) => /VOICE & ASSISTANT/.test(b.textContent))))) throw new Error('no button to the voice and assistant settings');
+  await click('.gsfoot .gsbtn.main');
+  await until(() => !document.querySelector('.gsetup'), null, 5000, 'the setup to finish');
+  // Forget: settings.env goes, and the home goes back to the start.
+  const r = await page.evaluate(async () => (await (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'globe' }, body: '{"reset":true}' })).json()));
+  if (r.saved) throw new Error('settings.env is still there');
+  const g2 = await page.evaluate(async () => (await (await fetch('/api/globe')).json()).home);
+  if (Math.abs(g2.lat - home.lat) > 0.01) throw new Error('home did not go back: ' + g2.lat);
+  const refused = await page.evaluate(async () => (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lat":1,"lon":1}' })).status);
+  if (refused !== 403) throw new Error('a save without the page header answered ' + refused);
+  return `home ${s.home.name}, layer ${k}, sound, extras; forgot it again`;
 });
 
 await check('Phone size fits the screen', async () => {

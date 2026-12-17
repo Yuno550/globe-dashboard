@@ -29,6 +29,10 @@ pub struct Config {
     /// Serve a recording made with RECORD_TO instead of fetching (PLAY_FROM).
     pub play_from: Option<PathBuf>,
     pub home: Home,
+    /// Home from .env and the environment only, without the setup's settings.env.
+    pub base_home: Home,
+    /// Setup keys set as real environment variables, which win over settings.env.
+    pub locked: Vec<String>,
     pub contact: String,
     pub celsius: bool,
     pub quake_min: f64,
@@ -179,7 +183,7 @@ pub fn port_or_default(p: f64) -> u16 {
     }
 }
 
-fn app_dir() -> PathBuf {
+pub(crate) fn app_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -192,15 +196,21 @@ impl Config {
                 break;
             }
         }
-        let get = |k: &str, d: &str| -> String {
+        // What the first-run setup saved (settings.env next to the program,
+        // written only by this program) comes after real environment variables
+        // and before .env.
+        let saved = crate::settings::read(&app_dir());
+        let pick = |k: &str, with_saved: bool| -> Option<String> {
             std::env::var(k)
                 .ok()
                 .filter(|v| !v.trim().is_empty())
+                .or_else(|| if with_saved { saved.iter().find(|(fk, _)| fk == k).map(|(_, v)| v.clone()) } else { None })
                 .or_else(|| file_vars.iter().find(|(fk, _)| fk == k).map(|(_, v)| v.clone()))
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
-                .unwrap_or_else(|| d.to_string())
         };
+        let get = |k: &str, d: &str| -> String { pick(k, true).unwrap_or_else(|| d.to_string()) };
+        let base = |k: &str, d: &str| -> String { pick(k, false).unwrap_or_else(|| d.to_string()) };
         let num = |k: &str, d: f64| get(k, "").parse::<f64>().ok().filter(|n| n.is_finite()).unwrap_or(d);
         let list = |k: &str, d: &[&str]| {
             let v: Vec<String> = get(k, "").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
@@ -233,6 +243,21 @@ impl Config {
         }
         let (home_lat, home_lon) = home_pos(num("HOME_LAT", 40.7128), num("HOME_LON", -74.0060));
         let celsius = get("UNITS", "fahrenheit").eq_ignore_ascii_case("celsius");
+        // Home as .env and the environment give it, without the setup's choice:
+        // what "forget my setup" goes back to.
+        let bnum = |k: &str, d: f64| base(k, "").parse::<f64>().ok().filter(|n| n.is_finite()).unwrap_or(d);
+        let (blat, blon) = home_pos(bnum("HOME_LAT", 40.7128), bnum("HOME_LON", -74.0060));
+        let base_home = Home {
+            name: base("HOME_NAME", "New York, NY"),
+            lat: blat,
+            lon: blon,
+            miles: !base("UNITS", "fahrenheit").eq_ignore_ascii_case("celsius"),
+        };
+        let locked: Vec<String> = crate::settings::KEYS
+            .iter()
+            .filter(|k| std::env::var(k).ok().is_some_and(|v| !v.trim().is_empty()))
+            .map(|k| k.to_string())
+            .collect();
         Config {
             host: get("HOST", "127.0.0.1"),
             port,
@@ -241,6 +266,8 @@ impl Config {
             record_after_s: (num("RECORD_AFTER", 120.0) as u64).clamp(5, 3600),
             play_from: Some(get("PLAY_FROM", "")).filter(|f| !f.is_empty()).map(PathBuf::from),
             home: Home { name: get("HOME_NAME", "New York, NY"), lat: home_lat, lon: home_lon, miles: !celsius },
+            base_home,
+            locked,
             contact: get("CONTACT", ""),
             celsius,
             quake_min: num("QUAKE_MIN_MAG", 4.5),
@@ -291,6 +318,11 @@ impl Config {
             web_dir: Some(get("WEB_DIR", "")).filter(|d| !d.is_empty()).map(PathBuf::from),
             data_dir: app_dir().join("data"),
         }
+    }
+
+    /// Where settings.env lives: next to the program.
+    pub fn settings_dir(&self) -> PathBuf {
+        app_dir()
     }
 
     pub fn is_local(&self) -> bool {

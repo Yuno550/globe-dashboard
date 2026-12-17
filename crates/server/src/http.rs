@@ -90,6 +90,24 @@ impl Fetcher {
         Ok(body.to_vec())
     }
 
+    /// The status and content type a link answers with, asked with HEAD so
+    /// nothing is downloaded (used to check that camera pictures still exist).
+    pub async fn head(&self, url: &str, accept: &str) -> Result<(u16, String), String> {
+        if !url.starts_with("https://") {
+            return Err(format!("{} isn't an https link", host(url)));
+        }
+        let res = self
+            .client
+            .head(url)
+            .header("Accept", accept)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|e| format!("couldn't reach {}: {}", host(url), why(&e)))?;
+        let kind = res.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        Ok((res.status().as_u16(), kind))
+    }
+
     pub async fn text(&self, url: &str, accept: &str) -> Result<String, String> {
         let b = self.bytes(url, accept, MAX_BYTES).await?;
         Ok(String::from_utf8_lossy(&b).into_owned())

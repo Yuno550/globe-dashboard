@@ -16,7 +16,12 @@ your connection", and Feed Health shows each feed's error.
    - `globe-dashboard-windows-full`: everything, including local voice and the Ask box (bigger).
    - `globe-dashboard-windows`: the same without voice and Ask (smaller).
 2. Unzip it and double-click `globe-dashboard.exe`. Your browser opens http://127.0.0.1:8788.
-3. Optional: copy `.env.example` to `.env` next to the exe, set your home place, and start it again.
+3. The first visit opens a short setup: your home city, the layers on at start, the look,
+   sound and units, and where voice and the assistant are set. Skip it at any step; Menu,
+   Setup opens it again. Home and units are saved in `settings.env` next to the exe (only
+   the program writes it; real environment variables win over it, and it wins over `.env`).
+   Layers, look and sound stay in your browser. Open the page with `?setup=0` to keep it closed.
+   Optional: copy `.env.example` to `.env` next to the exe for every other setting.
 4. To stop it, close its window (or press Ctrl+C in it).
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
@@ -145,6 +150,8 @@ circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 - `/api/globe`: everything the page draws.
 - `/api/health`: every feed's health as JSON.
 - `/api/raw/{id}`: one item as its source sent it, as plain text.
+- `/api/settings`: the home and units in use (GET); the page's Setup saves a new home
+  or `{"reset": true}` with POST (from the page only).
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.

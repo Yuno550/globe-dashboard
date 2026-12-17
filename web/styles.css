@@ -913,3 +913,86 @@ body.fxlow .drawer, body.fxlow .mbox, body.fxlow .modal {
 }
 body.fxlow .hud-root :is(.panel, .card, .menu, .answer, .toast, .results, .mixtabs, .rail, .bar, .mixnote, .mixrecent) { background: rgba(5, 8, 11, 0.94) !important; }
 body.fxlow .ccvignette { display: none; }
+
+/* First-run setup (web/setup.js): a command-center welcome over the globe. */
+.gsetup {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(5, 8, 11, 0.55), rgba(2, 4, 6, 0.86));
+  font: 12px/1.5 var(--mono); color: #e9eef2; letter-spacing: 0.04em;
+}
+.gsbox {
+  position: relative; width: min(640px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+  background: rgba(5, 8, 11, 0.9); border: 1px solid rgba(233, 238, 242, 0.16); padding: 20px 24px 18px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+.gsbox::before, .gsbox::after { content: ""; position: absolute; width: 14px; height: 14px; border: 0 solid #ffbf3c; pointer-events: none; }
+.gsbox::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.gsbox::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.gsbox.swap { animation: gsIn 0.32s ease-out; }
+@keyframes gsIn { from { opacity: 0; transform: translateY(6px); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+.gshead { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.gskick { font-size: 10px; letter-spacing: 0.24em; color: #ffbf3c; }
+.gsdots { display: flex; gap: 6px; flex: 1; }
+.gsdots i { width: 22px; height: 3px; background: rgba(233, 238, 242, 0.18); }
+.gsdots i.done { background: rgba(233, 238, 242, 0.55); }
+.gsdots i.on { background: #ffbf3c; }
+.gsetup button { font: inherit; color: inherit; cursor: pointer; }
+.gsskip { background: none; border: 0; color: rgba(233, 238, 242, 0.6); font-size: 10px !important; letter-spacing: 0.2em !important; padding: 4px 0; }
+.gsskip:hover { color: #e9eef2; }
+.gstitle { margin: 0 0 4px; font: 700 18px/1.25 var(--mono); letter-spacing: 0.2em; }
+.gslead { margin: 0 0 14px; color: rgba(233, 238, 242, 0.68); font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 13px; letter-spacing: 0; }
+.gsbody { min-height: 180px; }
+.gscur { display: flex; gap: 10px; align-items: baseline; padding: 8px 10px; border-left: 2px solid #ffbf3c; background: rgba(255, 191, 60, 0.06); margin-bottom: 10px; }
+.gscur b, .gsoptl, .gscard b { font-size: 10px; letter-spacing: 0.22em; color: rgba(233, 238, 242, 0.5); font-weight: 600; }
+.gsrow { display: flex; gap: 8px; }
+.gsinput {
+  flex: 1; min-width: 0; height: 36px; padding: 0 12px; background: rgba(233, 238, 242, 0.05); color: #e9eef2;
+  border: 1px solid rgba(233, 238, 242, 0.22); border-radius: 0; font: 13px var(--mono);
+}
+.gsinput:focus { outline: none; border-color: #ffbf3c; }
+.gsresults { display: grid; gap: 2px; margin-top: 8px; }
+.gsresult { display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 8px 10px; background: rgba(233, 238, 242, 0.04); border: 1px solid transparent; }
+.gsresult:hover, .gsresult:focus-visible { border-color: rgba(233, 238, 242, 0.4); background: rgba(233, 238, 242, 0.08); outline: none; }
+.gsrname { font-weight: 600; }
+.gsrsub, .gsnone, .gsnote, .gsdim { color: rgba(233, 238, 242, 0.55); font-size: 11px; }
+.gsnote { margin: 10px 0 0; }
+.gsbtn {
+  min-height: 36px; padding: 0 14px; background: none; border: 1px solid rgba(233, 238, 242, 0.3); border-radius: 0;
+  font-size: 10.5px !important; letter-spacing: 0.18em !important; white-space: nowrap;
+}
+.gsbtn:hover { border-color: #e9eef2; background: rgba(233, 238, 242, 0.08); }
+.gsbtn.main { background: #e9eef2; color: #05080b !important; border-color: #e9eef2; font-weight: 700; }
+.gsbtn.main:hover { background: #ffbf3c; border-color: #ffbf3c; }
+.gsbtn.ghost { border-color: transparent; color: rgba(233, 238, 242, 0.6) !important; }
+.gsbtn:disabled { opacity: 0.4; cursor: default; }
+.gsetup :is(button, input):focus-visible { outline: 1px solid #ffbf3c; outline-offset: 2px; }
+.gsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; }
+.gschip { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 9px; background: rgba(233, 238, 242, 0.03); border: 1px solid rgba(233, 238, 242, 0.12); font-size: 11px !important; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(233, 238, 242, 0.55) !important; }
+.gschip.on { color: #e9eef2 !important; border-color: rgba(233, 238, 242, 0.45); background: rgba(233, 238, 242, 0.08); }
+.gsled { width: 7px; height: 7px; flex: none; border: 1px solid rgba(233, 238, 242, 0.5); }
+.gschip.on .gsled { background: #5be3a1; border-color: #5be3a1; box-shadow: 0 0 6px rgba(91, 227, 161, 0.7); }
+.gsmore { margin: 10px 0 6px; background: none; border: 0; padding: 4px 0; font-size: 10px !important; letter-spacing: 0.2em; color: rgba(233, 238, 242, 0.6) !important; }
+.gsmore::before { content: "+ "; }
+.gsmore.open::before { content: "− "; }
+.gsopt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(233, 238, 242, 0.08); }
+.gsseg { display: flex; border: 1px solid rgba(233, 238, 242, 0.22); }
+.gsseg-b { min-height: 30px; padding: 0 12px; background: none; border: 0; font-size: 10.5px !important; letter-spacing: 0.14em; color: rgba(233, 238, 242, 0.6) !important; }
+.gsseg-b + .gsseg-b { border-left: 1px solid rgba(233, 238, 242, 0.22); }
+.gsseg-b.on { background: #e9eef2; color: #05080b !important; font-weight: 700; }
+.gscard { padding: 12px 14px; border: 1px solid rgba(233, 238, 242, 0.12); margin-bottom: 8px; }
+.gscard p { margin: 6px 0 10px; color: rgba(233, 238, 242, 0.7); font-family: Inter, "Segoe UI", system-ui, sans-serif; letter-spacing: 0; }
+.gsstatus { min-height: 18px; margin-top: 10px; font-size: 10.5px; letter-spacing: 0.16em; color: #5be3a1; }
+.gsstatus.bad { color: #ff4d5e; letter-spacing: 0.04em; }
+.gsfoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(233, 238, 242, 0.1); }
+.gsgap { flex: 1; }
+.gsetup.still .gsbox.swap { animation: none; }
+@media (max-width: 560px) {
+  .gsbox { padding: 16px 14px 14px; }
+  .gsrow { flex-direction: column; }
+  .gsopt { flex-direction: column; align-items: flex-start; }
+  .gsseg { width: 100%; }
+  .gsseg-b { flex: 1; padding: 0 6px; }
+  .gsgrid { grid-template-columns: 1fr 1fr; }
+  .gshead { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .gsbox.swap { animation: none; } }

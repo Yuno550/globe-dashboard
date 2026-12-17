@@ -206,7 +206,8 @@ jobs:
           track=$(python3 tools/ci/recording_summary.py rec.json --plane-link)
           echo "plane link: ${track:-none in the recording}"
           n=0
-          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4" "$track" "#v=40.700,-74.000,5.00,4&near=250"; do
+          # ?setup=0: the first-run setup doesn't open over the pictures (it has its own below).
+          for v in "?setup=0" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4" "$track" "#v=40.700,-74.000,5.00,4&near=250"; do
             n=$((n+1))
             if [ $n = 4 ] && [ -z "$v" ]; then continue; fi
             google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
@@ -216,9 +217,13 @@ jobs:
           # The mixed look: a phone-size picture, and a check that it switched on.
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=390,844 --virtual-time-budget=15000 \
-            --screenshot=shots/phone.png "http://127.0.0.1:8792/" 2>/dev/null || true
+            --screenshot=shots/phone.png "http://127.0.0.1:8792/?setup=0" 2>/dev/null || true
+          # The first-run setup, as a first visit sees it.
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
-            --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8792/" > shots/dom.html 2>/dev/null || true
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
+            --screenshot=shots/setup.png "http://127.0.0.1:8792/?setup=1" 2>/dev/null || true
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8792/?setup=0" > shots/dom.html 2>/dev/null || true
           grep -q 'class="hud-root calm mix' shots/dom.html
           for part in mixhead mixtabs mixhero mixdock mixmore mixfeeds mixkeys; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
           echo "mixed look is on"
@@ -317,7 +322,7 @@ jobs:
           fi
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \
-            --screenshot=shots/live.png "http://127.0.0.1:8791/" 2>/dev/null || true
+            --screenshot=shots/live.png "http://127.0.0.1:8791/?setup=0" 2>/dev/null || true
           # Tilted whole globe (atmosphere, city lights), then a real plane near home tracked with Nearby open.
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=20000 \

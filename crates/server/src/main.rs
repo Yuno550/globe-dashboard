@@ -23,6 +23,7 @@ mod opencity;
 mod opentiles;
 mod recording;
 mod registry;
+mod settings;
 mod sources;
 mod state;
 mod tiles;
@@ -58,6 +59,14 @@ struct App {
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
     /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
     play: Option<recording::Recording>,
+    /// A home saved from the page's setup since the program started (settings.rs).
+    home_live: std::sync::RwLock<Option<globe_core::model::Home>>,
+}
+
+/// Home as the page should see it now: a home saved from the setup since the
+/// start wins, then the one the program started with.
+fn live_home(app: &App) -> globe_core::model::Home {
+    app.home_live.read().ok().and_then(|h| h.clone()).unwrap_or_else(|| app.cfg.home.clone())
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
@@ -104,6 +113,7 @@ async fn main() {
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
         play,
+        home_live: std::sync::RwLock::new(None),
     });
 
     if app.play.is_some() {
@@ -145,6 +155,7 @@ async fn main() {
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
+        .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/cam/{id}", get(camera_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
@@ -232,15 +243,20 @@ fn no_store(mut res: Response) -> Response {
 fn globe_data(app: &App) -> globe_core::model::GlobeData {
     let now = util::now_ms();
     let tex = gibs::ready(&app.cfg);
+    let saved_home = app.home_live.read().ok().and_then(|h| h.clone());
     if let Some(r) = &app.play {
         let mut d = r.data();
+        // A home saved from the setup while a recording plays shows at once.
+        if let Some(h) = saved_home {
+            d.home = h;
+        }
         // Earth pictures and clouds as saved on this computer.
         d.textures = tex;
         d.clouds = gibs::cloud_ready(&app.cfg);
         d.city3d = app.tiles.on;
         return d;
     }
-    let mut data = build::build(&app.store, &app.cfg.home, now, tex);
+    let mut data = build::build(&app.store, saved_home.as_ref().unwrap_or(&app.cfg.home), now, tex);
     data.sources.insert("imagery".into(), gibs::status(&app.cfg));
     data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
     data.clouds = gibs::cloud_ready(&app.cfg);
