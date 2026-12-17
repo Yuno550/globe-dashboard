@@ -33,7 +33,8 @@ and `--no-browser` to start without opening a tab.
 
 ## What's on it
 
-- Earthquakes, fires, storms, volcanoes, hurricanes, world weather, your home weather alerts.
+- Earthquakes, fires, storms, volcanoes, hurricanes, typhoons (JTWC), tsunami messages (NOAA),
+  world weather, air quality (Open-Meteo, CAMS), weather alerts across Canada (ECCC), your home weather alerts.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.

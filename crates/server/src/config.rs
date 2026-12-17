@@ -58,6 +58,11 @@ pub struct Config {
     /// NYC DOT cameras: only for someone with NYC DOT's data-sharing agreement.
     pub nyc_cameras: bool,
     pub floods: bool,
+    /// Weather alerts across Canada (ECCC), typhoons (JTWC), tsunami messages (NOAA), air quality (Open-Meteo, CAMS).
+    pub canada_alerts: bool,
+    pub typhoons: bool,
+    pub tsunami: bool,
+    pub air: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
     /// Real building shapes from open city models (Japan's PLATEAU) in the close-up view.
@@ -199,6 +204,10 @@ impl Config {
             wind: flag("WIND", true),
             clouds: flag("CLOUDS", true),
             floods: flag("FLOODS", true),
+            canada_alerts: flag("CANADA_ALERTS", true),
+            typhoons: flag("TYPHOONS", true),
+            tsunami: flag("TSUNAMI", true),
+            air: flag("AIR_QUALITY", true),
             city3d: flag("CITY_3D", true),
             city_models: flag("CITY_MODELS", true),
             fetch_ahead: flag("FETCH_AHEAD", true),

@@ -3,11 +3,14 @@
 //! Each parser is a plain function so the tests can feed it saved samples.
 
 pub mod adsb;
+pub mod air;
 pub mod cameras;
+pub mod eccc;
 pub mod epss;
 pub mod floods;
 pub mod hazards;
 pub mod hibp;
+pub mod jtwc;
 pub mod kev;
 pub mod lightning;
 pub mod news;
@@ -22,6 +25,7 @@ pub mod secnews;
 pub mod ships;
 pub mod storms;
 pub mod transit;
+pub mod tsunami;
 pub mod weather;
 pub mod wind;
 
@@ -94,6 +98,10 @@ pub enum Id {
     Buses,
     Radio,
     Floods,
+    CanadaAlerts,
+    Typhoons,
+    Tsunami,
+    Air,
     CamTfl,
     CamFinland,
     CamDriveBc,
@@ -135,6 +143,10 @@ pub const ALL: &[Id] = &[
     Id::Buses,
     Id::Radio,
     Id::Floods,
+    Id::CanadaAlerts,
+    Id::Typhoons,
+    Id::Tsunami,
+    Id::Air,
     Id::CamTfl,
     Id::CamFinland,
     Id::CamDriveBc,
@@ -468,6 +480,47 @@ impl Id {
                 main: floods::URL,
                 ..base
             },
+            Id::CanadaAlerts => Info {
+                key: "canada_alerts",
+                label: "Weather alerts, Canada (ECCC)",
+                ttl_s: 900,
+                retry_s: 300,
+                license: "ECCC Data Services End-use Licence; Data Source: Environment and Climate Change Canada",
+                license_url: eccc::LICENCE,
+                main: eccc::URL,
+                ..base
+            },
+            Id::Typhoons => Info {
+                key: "typhoons",
+                label: "Typhoons and cyclones, Pacific and Indian Ocean (JTWC)",
+                ttl_s: 1800,
+                retry_s: 600,
+                license: "US government work, public domain (17 U.S.C. 105)",
+                license_url: "https://www.copyright.gov/title17/92chap1.html#105",
+                main: jtwc::URL,
+                ..base
+            },
+            Id::Tsunami => Info {
+                key: "tsunami",
+                label: "Tsunami messages (NOAA PTWC and NTWC)",
+                ttl_s: 300,
+                retry_s: 300,
+                license: PD_US,
+                license_url: NWS_TERMS,
+                main: tsunami::PTWC,
+                backup: tsunami::NTWC,
+                ..base
+            },
+            Id::Air => Info {
+                key: "air",
+                label: "Air quality, world cities (Open-Meteo, CAMS)",
+                ttl_s: 3600,
+                retry_s: 600,
+                license: "CC BY 4.0 data (CAMS via Open-Meteo); free API is for non-commercial use",
+                license_url: "https://open-meteo.com/en/license",
+                main: air::URL,
+                ..base
+            },
             // Camera feeds return above.
             _ => base,
         }
@@ -495,6 +548,10 @@ impl Id {
             Id::Buses => c.buses,
             Id::Radio => c.radio,
             Id::Floods => c.floods,
+            Id::CanadaAlerts => c.canada_alerts,
+            Id::Typhoons => c.typhoons,
+            Id::Tsunami => c.tsunami,
+            Id::Air => c.air,
             id => match cameras::feed(id).map(|f| f.gate) {
                 Some(cameras::Gate::Open) => c.cameras,
                 Some(cameras::Gate::Extra) => c.cameras_extra,
@@ -530,6 +587,10 @@ impl Id {
             Id::Buses => transit::fetch_mbta(f).await,
             Id::Radio => radio::fetch(f).await,
             Id::Floods => floods::fetch(f).await,
+            Id::CanadaAlerts => eccc::fetch(f).await,
+            Id::Typhoons => jtwc::fetch(f).await,
+            Id::Tsunami => tsunami::fetch(f).await,
+            Id::Air => air::fetch(f, c).await,
             id => cameras::fetch(id, f).await,
         }
     }
@@ -562,5 +623,8 @@ mod tests {
             assert_eq!(f.id.info().optin, f.gate != cameras::Gate::Open);
         }
         assert!(Id::CamNyc.info().optin, "NYC DOT needs its own agreement");
+        for id in [Id::CanadaAlerts, Id::Typhoons, Id::Tsunami, Id::Air] {
+            assert!(!id.info().optin, "{} is open data, on by default", id.key());
+        }
     }
 }
