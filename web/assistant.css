@@ -77,3 +77,5 @@ body.mixed:not(.ops) :is(.astbtn, .astin, .astsel) { border-radius: 8px; }
 /* The command look: square, hairline, dark, like the other panels. */
 body.ops .asst { background: rgba(5, 8, 11, 0.92); border-color: var(--ops-line-2); box-shadow: var(--g-drop); border-radius: 2px; }
 body.ops .asstlaunch { background: rgba(5, 8, 11, 0.86); border-color: var(--ops-line-2); box-shadow: none; border-radius: 2px; }
+body.ops .asstlaunch:hover, body.ops .asstlaunch:focus-visible, body.ops .asstlaunch.on { background: var(--ops-ink); color: #05080b; border-color: var(--ops-ink); }
+body.mixed:not(.ops) .asstlaunch:hover, body.mixed:not(.ops) .asstlaunch:focus-visible, body.mixed:not(.ops) .asstlaunch.on { background: var(--cyan); color: #05080b; }

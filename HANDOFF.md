@@ -334,6 +334,36 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Queensland and Norway vehicles pick train, ferry, metro-bus and coach models from their
   route ids (Translink four-letter rail codes, F and M routes; Entur VYG, GOA, FLT, VYX).
 
+## Round 4: the Northern Lights name, look pass, fixes
+
+- The name. Every place a user sees it says Northern Lights: page title, boot screen, the
+  top bars of all three looks (a three-ribbon mark drawn in `web/brand.js`, no image file),
+  assistant and voice replies and prompts, startup line, exports (`northern-lights-*.globe`),
+  Windows file details, installer names and Start-menu shortcut, and download names
+  (`northern-lights*.exe/.zip`, SHA256SUMS, the update check's `ASSET_PREFIX`).
+- Kept on purpose, so nothing breaks for existing users: internal crate names (`globe`,
+  `globe-server`, `globe_core`, `whisper-helper`), the wasm file `pkg/globe.js`,
+  browser storage keys `globe.*`, the `.globe` file type, the file markers
+  `globe-dashboard-recording` and `globe-dashboard-replay` (old files still load), the
+  repo slug `Yuno550/globe-dashboard` (one constant, `REPO` in `crates/server/src/update.rs`),
+  both installer AppId GUIDs, and the data folder (`data/` next to the program).
+- Upgrades. The installer keeps the AppId, so it installs into the old folder and keeps
+  `data/`; it deletes the old `globe-dashboard.exe`, `globe-whisper.exe`, the old icon and the
+  old "Globe Dashboard" shortcuts (`[InstallDelete]`); the installer test checks this.
+  Assistant keys: the OS credential store service is now `northern-lights`; a key still under
+  `globe-dashboard` is read once, saved under the new name and removed from the old one.
+  The voice helper is `northern-lights-whisper` (an old `globe-whisper` next to it still works).
+- Fixes: R, N and T no longer stop their own camera flight (the key handler marked the key
+  press as user input after starting the flight, which cancelled it), so R leaves a 3D
+  close-up opened from a link; feature test "R leaves a 3D close-up opened from a link".
+  Parakeet gets the same quiet padding and level as Moonshine; once it heard nothing in the
+  flat espeak clip, which is now a warning in CI (the Kokoro clip must still say Tokyo).
+  The camera catalog probe asks a silent server once more and allows one skip.
+- Look pass: the assistant console and update note take the glass and command styles;
+  station and SUN/MOON names keep off each other and the bars; the credit, status line,
+  shortcut sheet (two columns) and the Setup button fit; the "Loading 3D map" line sits
+  above the time bar; HUD text keeps a dark edge over the light 3D city; the name fits a phone.
+
 ## Not tested yet
 
 - A real Windows PC: double-click start, the browser opening, SmartScreen warning text.

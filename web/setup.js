@@ -161,7 +161,8 @@ export async function open() {
   const box = mk("div", "gsbox");
   const head = mk("div", "gshead");
   const kick = mk("span", "gskick");
-  kick.append(markSvg(18), document.createTextNode("NORTHERN LIGHTS · FIRST RUN"));
+  const kickText = document.createTextNode("");
+  kick.append(markSvg(18), kickText);
   const dots = mk("div", "gsdots");
   const skipAll = btn("gsskip", "SKIP SETUP", "Close and keep what's set now (Esc)");
   head.append(kick, dots, skipAll);
@@ -388,7 +389,7 @@ export async function open() {
     const [t, l] = STEPS[st.step];
     title.textContent = t;
     lead.textContent = l;
-    kick.textContent = `INITIAL CONFIGURATION · ${st.step + 1}/${STEPS.length}`;
+    kickText.textContent = `NORTHERN LIGHTS · FIRST RUN · ${st.step + 1}/${STEPS.length}`;
     [...dots.children].forEach((d, i) => { d.classList.toggle("on", i === st.step); d.classList.toggle("done", i < st.step); });
     back.classList.toggle("hidden", st.step === 0);
     later.classList.toggle("hidden", st.step === STEPS.length - 1);

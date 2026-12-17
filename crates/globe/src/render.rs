@@ -417,7 +417,8 @@ impl Painter<'_> {
             let rect = [x + 5.0, y - 6.0, name.len() as f64 * 6.5, 12.0];
             let under_hud = || self.tags.borrow().iter().any(|&t| overlaps(t, rect));
             let crowded = named.iter().any(|&t| overlaps(t, rect));
-            if (*station || self.view.zoom > 2.5) && !crowded && !under_hud() {
+            let off_screen = rect[0] + rect[2] > self.view.w - 4.0;
+            if (*station || self.view.zoom > 2.5) && !crowded && !off_screen && !under_hud() {
                 c.set_fill_style_str("rgba(180,236,250,0.8)");
                 c.fill_text(&name.to_uppercase(), x + 6.0, y).ok();
                 named.push(rect);
