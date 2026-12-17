@@ -54,37 +54,109 @@ jobs:
         run: |
           cargo build --release -p globe-server
           ls -la target/release/globe-dashboard
-      - name: Smoke test (sample data, built-in page)
+      # Every test below runs on real data: first a recording of the live feeds,
+      # made here by the program itself (RECORD_TO), then played back (PLAY_FROM).
+      # A recording holds only what the feeds sent, so the checks below look at
+      # whatever is in it and don't expect any one item to be there.
+      - name: Record the live feeds (real data for the tests below)
+        timeout-minutes: 10
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/rec && cp target/release/globe-dashboard /tmp/rec/ && cd /tmp/rec
+          RECORD_TO=/tmp/rec/live.json RECORD_AFTER=75 ./globe-dashboard --no-browser --port 8789 > rec.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8789/api/health > /dev/null && break; sleep 1; done
+          # Ask the way a page does, so feeds that load only while someone looks load too.
+          for i in $(seq 1 90); do [ -s live.json ] && break; curl -sf http://127.0.0.1:8789/api/globe > /dev/null || true; sleep 5; done
+          kill %1 || true
+          cat rec.log
+          test -s live.json
+          cp live.json $GITHUB_WORKSPACE/rec.json
+          python3 $GITHUB_WORKSPACE/tools/ci/recording_summary.py $GITHUB_WORKSPACE/rec.json
+          # The Earth pictures it saved, for the screenshots (the map, not feed data).
+          mkdir -p /tmp/tex && cp -r data/tex/. /tmp/tex/ 2>/dev/null || true
+      - name: No internet (starts empty and says so)
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/offline && cp target/release/globe-dashboard /tmp/offline/ && cd /tmp/offline
+          # A proxy address where nothing listens: every fetch fails, as with no connection.
+          export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9
+          export https_proxy=$HTTPS_PROXY http_proxy=$HTTP_PROXY all_proxy=$ALL_PROXY NO_PROXY= no_proxy=
+          ./globe-dashboard --no-browser --port 8788 &
+          for i in $(seq 1 30); do curl -sf --noproxy '*' http://127.0.0.1:8788/api/health > /dev/null && break; sleep 1; done
+          sleep 25
+          curl -sf --noproxy '*' http://127.0.0.1:8788/api/globe > off.json
+          curl -sf --noproxy '*' http://127.0.0.1:8788/api/health > offh.json
+          curl -sf --noproxy '*' http://127.0.0.1:8788/api/cameras > offc.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("off.json")); h = json.load(open("offh.json")); c = json.load(open("offc.json"))
+          for k in ["events", "planes", "ships", "sats", "side", "strikes", "vehicles", "pois", "radios", "cones", "passes", "dossiers"]:
+              assert not d[k], f"{k} must stay empty with no internet, got {len(d[k])}"
+          assert not c["cams"], "no cameras with no internet"
+          assert d["recorded_at"] == 0 and h["recorded_at"] == 0
+          bad = [f for f in h["feeds"] if f["status"] == "error"]
+          assert bad, "Feed Health shows the feeds' errors"
+          assert all(f["note"] for f in bad), "every failing feed says why"
+          for f in bad[:8]: print("error:", f["id"], "·", f["note"][:100])
+          print(len(bad), "feeds show an error;", sum(f["status"] == "loading" for f in h["feeds"]), "still loading")
+          PY
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader --no-proxy-server \
+            --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8788/" > off.html 2>/dev/null || true
+          grep -o "NO LIVE DATA YET[^<]*" off.html
+          kill %1 || true
+      - name: Smoke test (recorded real data, built-in page)
         env:
           OPEN_BROWSER: "false"
         run: |
           B=./target/release/globe-dashboard
           # Move the program away from the web folder, to prove the page is inside it.
-          mkdir -p /tmp/solo && cp $B /tmp/solo/ && cd /tmp/solo
-          ./globe-dashboard --demo --no-browser --port 8790 &
+          mkdir -p /tmp/solo && cp $B /tmp/solo/ && cp rec.json /tmp/solo/ && cd /tmp/solo
+          # A file that isn't a recording: refuses to start.
+          echo '{}' > bad.json
+          if PLAY_FROM=bad.json ./globe-dashboard --no-browser --port 8790; then echo "started with a bad recording"; exit 1; fi
+          PLAY_FROM=rec.json ./globe-dashboard --no-browser --port 8790 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health > health.json && break; sleep 1; done
           curl -sf http://127.0.0.1:8790/ | grep -q boot.js
           curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
           curl -sfI http://127.0.0.1:8790/pkg/globe_bg.wasm | grep -i "application/wasm"
           curl -sf http://127.0.0.1:8790/data/countries.txt | head -3
-          curl -sf http://127.0.0.1:8790/api/globe > demo.json
-          python3 -c 'import json; assert json.load(open("demo.json"))["city3d"] is True, "3D close-ups work in the demo"'
-          curl -sfD raw.h http://127.0.0.1:8790/api/raw/sample-q1 > raw.txt
-          grep -i "text/plain" raw.h
-          head -5 raw.txt
+          curl -sf http://127.0.0.1:8790/api/globe > play.json
+          curl -sf http://127.0.0.1:8790/api/cameras > cams.json
+          python3 -c 'import json; assert json.load(open("play.json"))["city3d"] is True, "3D close-ups work with a recording"'
+          first=$(python3 -c "import json;d=json.load(open('play.json'));print(next((e['id'] for e in d['events']), ''))")
+          if [ -n "$first" ]; then
+            curl -sfD raw.h "http://127.0.0.1:8790/api/raw/$first" > raw.txt
+            grep -i "text/plain" raw.h
+            head -5 raw.txt
+            grep -q "^Source: " raw.txt
+          else
+            echo "the recording has no pins; the raw view is checked in the live feeds check"
+          fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/api/raw/not-an-item)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/cam/cam-tfl-x)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8790/api/refresh)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' http://127.0.0.1:8790/api/refresh)" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/../../etc/passwd)" = 404
           python3 - <<'PY'
           import json
-          d = json.load(open("demo.json"))
-          assert d["demo"] is True, "demo flag"
-          assert d["events"], "no events"
-          assert all(e["sample"] and e["source"] for e in d["events"]), "every sample pin is marked"
-          assert all("raw" not in e for e in d["events"]), "raw payload never goes out with the globe data"
+          d = json.load(open("play.json"))
+          r = json.load(open("rec.json"))
           h = json.load(open("health.json"))
+          c = json.load(open("cams.json"))
+          assert r["format"] == "globe-dashboard-recording"
+          assert d["recorded_at"] == r["recorded_at"] > 0, "the page is told when the data was recorded"
+          assert h["recorded_at"] == r["recorded_at"]
+          assert "demo" not in d and "demo" not in h, "no demo mode"
+          assert len(d["events"]) == len(r["data"]["events"]) and len(d["planes"]) == len(r["data"]["planes"]), "plays the recording as it was"
+          assert all(e["source"] for e in d["events"]), "every pin names its source"
+          assert all("sample" not in e for e in d["events"] + d["side"]), "no made-up items"
+          assert all("raw" not in e for e in d["events"]), "raw payload never goes out with the globe data"
+          assert len(c["cams"]) == len(r["cameras"].get("cams", [])), "the camera list as recorded"
+          assert "sample" not in c
           assert h["page_built_in"] is True, "page is built into the program"
-          print("events:", len(d["events"]), "alerts:", d["alerts"], "version:", h["version"])
+          print("recorded:", r["recorded_at"], "events:", len(d["events"]), "planes:", len(d["planes"]), "alerts:", d["alerts"], "version:", h["version"])
           PY
           curl -sI http://127.0.0.1:8790/ | grep -i content-security-policy
           # Voice and Ask are off in this build; the status says so instead of failing.
@@ -103,11 +175,12 @@ jobs:
           OPEN_BROWSER: "false"
         run: |
           B=$PWD/target/release/globe-dashboard
+          export PLAY_FROM=$PWD/rec.json
           cd /tmp/solo
           # Off this computer with no token: refuses to start.
-          if HOST=0.0.0.0 DASH_TOKEN= $B --demo --no-browser --port 8793; then echo "started without a token"; exit 1; fi
-          if HOST=0.0.0.0 DASH_TOKEN=short $B --demo --no-browser --port 8793; then echo "started with a short token"; exit 1; fi
-          HOST=0.0.0.0 DASH_TOKEN=ci-token-0123456789abcdef $B --demo --no-browser --port 8793 &
+          if HOST=0.0.0.0 DASH_TOKEN= $B --no-browser --port 8793; then echo "started without a token"; exit 1; fi
+          if HOST=0.0.0.0 DASH_TOKEN=short $B --no-browser --port 8793; then echo "started with a short token"; exit 1; fi
+          HOST=0.0.0.0 DASH_TOKEN=ci-token-0123456789abcdef $B --no-browser --port 8793 &
           for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8793/ && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/api/globe)" = 401
@@ -120,15 +193,19 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -b 'gd_token=wrong-token-0123456789' http://127.0.0.1:8793/api/globe)" = 401
           kill %1
           echo "token lock works"
-      - name: Screenshots of the page (sample data)
+      - name: Screenshots of the page (recorded real data)
         run: |
-          ./target/release/globe-dashboard --demo --no-browser --port 8792 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health && break; sleep 1; done
+          mkdir -p /tmp/play/data/tex && cp target/release/globe-dashboard /tmp/play/ && cp -r /tmp/tex/. /tmp/play/data/tex/ 2>/dev/null || true
+          PLAY_FROM=$PWD/rec.json OPEN_BROWSER=false /tmp/play/globe-dashboard --no-browser --port 8792 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health > /dev/null && break; sleep 1; done
           mkdir -p shots
-          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4" \
-            "#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:sample-a2&inspect=plane:sample-a2" \
-            "#v=40.700,-74.000,5.00,4&near=250"; do
+          # A real plane from the recording, near home if there is one.
+          track=$(python3 tools/ci/recording_summary.py rec.json --plane-link)
+          echo "plane link: ${track:-none in the recording}"
+          n=0
+          for v in "" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4" "$track" "#v=40.700,-74.000,5.00,4&near=250"; do
             n=$((n+1))
+            if [ $n = 4 ] && [ -z "$v" ]; then continue; fi
             google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
               --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
               --screenshot=shots/shot$n.png "http://127.0.0.1:8792/$v" 2>/dev/null || true
@@ -142,12 +219,14 @@ jobs:
           grep -q 'class="hud-root calm mix' shots/dom.html
           for part in mixhead mixtabs mixhero mixdock mixmore mixfeeds mixkeys; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
           echo "mixed look is on"
+          # The page says the data is a recording, and when it was made.
+          grep -o "RECORDED [0-9-]* [0-9:]* UTC[^<]*" shots/dom.html
           ls -la shots
           kill %1 || true
-      - name: Feature test (sample data)
+      - name: Feature test (recorded real data)
         timeout-minutes: 8
         run: |
-          ./target/release/globe-dashboard --demo --no-browser --port 8794 &
+          PLAY_FROM=$PWD/rec.json OPEN_BROWSER=false /tmp/play/globe-dashboard --no-browser --port 8794 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8794/api/health > /dev/null && break; sleep 1; done
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/feature_test.mjs http://127.0.0.1:8794
@@ -190,10 +269,10 @@ jobs:
           for v in d["vehicles"][:3]: print("vehicle:", v)
           ok = [f["id"] for f in h["feeds"] if f["status"] == "ok"]
           print("ok feeds:", ok)
-          assert not d["demo"], "live mode"
+          assert d["recorded_at"] == 0, "live mode"
           assert len(ok) >= 5, "at least five live feeds loaded"
           PY
-          first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events'] if not e['id'].startswith('sample')),''))")
+          first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
           echo "--- public road cameras"
@@ -202,13 +281,12 @@ jobs:
           import json, collections, sys
           c = json.load(open("cams.json"))
           n = collections.Counter("-".join(x[0].split("-")[:2]) for x in c["cams"])
-          print("sample:", c["sample"], "total:", len(c["cams"]), dict(n), file=sys.stderr)
+          print("total:", len(c["cams"]), dict(n), file=sys.stderr)
           seen = set()
           for x in c["cams"]:
               k = "-".join(x[0].split("-")[:2])
               if k not in seen:
                   seen.add(k); print(x[0])
-          assert not c["sample"], "live cameras"
           assert len(n) >= 5, "cameras from at least five agencies"
           PY
           got=0
@@ -333,16 +411,30 @@ jobs:
           cargo build --release -p globe --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
           cargo build --release -p globe-server
-      - name: Run it on Windows (sample data)
+      - name: Run it on Windows (live feeds, then a recording of them)
         shell: bash
+        timeout-minutes: 12
         env:
           OPEN_BROWSER: "false"
         run: |
           mkdir -p /tmp/winsolo && cp target/release/globe-dashboard.exe /tmp/winsolo/ && cd /tmp/winsolo
-          ./globe-dashboard.exe --demo --no-browser --port 8790 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health && break; sleep 1; done
+          # Live, recording what the feeds send once they have loaded.
+          RECORD_TO=rec.json RECORD_AFTER=45 ./globe-dashboard.exe --no-browser --port 8790 > live.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8790/api/health > /dev/null && break; sleep 1; done
           curl -sf http://127.0.0.1:8790/ | grep -q boot.js
           curl -sf http://127.0.0.1:8790/pkg/globe.js > /dev/null
+          for i in $(seq 1 90); do [ -s rec.json ] && break; curl -sf http://127.0.0.1:8790/api/globe > /dev/null || true; sleep 5; done
+          kill %1 || true
+          sleep 2
+          cat live.log
+          test -s rec.json
+          python $GITHUB_WORKSPACE/tools/ci/recording_summary.py rec.json
+          # Played back: the same data, marked with its time.
+          PLAY_FROM=rec.json ./globe-dashboard.exe --no-browser --port 8791 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:8791/ | grep -q boot.js
+          curl -sf http://127.0.0.1:8791/api/globe > play.json
+          python -c "import json; d=json.load(open('play.json', encoding='utf-8')); r=json.load(open('rec.json', encoding='utf-8')); assert d['recorded_at'] == r['recorded_at'] > 0; assert len(d['events']) == len(r['data']['events']); print('played back', len(d['events']), 'pins recorded at', d['recorded_at'])"
           kill %1 || true
       - name: Package
         shell: bash
@@ -357,10 +449,11 @@ jobs:
           path: dist/globe-dashboard
           retention-days: 14
 
-  # A static, clickable preview: the real page with sample data (marked SAMPLE),
-  # the Earth pictures and 3D tiles for a few cities. Printed into the log as one block.
+  # A static, clickable preview: the real page with a recording of the live feeds
+  # made in this job (marked with its time), the Earth pictures and 3D tiles for a
+  # few cities. Printed into the log as one block.
   preview:
-    name: Preview bundle (sample data)
+    name: Preview bundle (recorded real data)
     runs-on: ubuntu-latest
     needs: linux
     steps:
@@ -421,7 +514,8 @@ jobs:
           OPEN_BROWSER: "false"
         run: |
           mkdir -p /tmp/full && cp target/release/globe-dashboard target/release/globe-whisper /tmp/full/ && cd /tmp/full
-          ./globe-dashboard --demo --no-browser --port 8791 > server.log 2>&1 &
+          # Runs live; these checks need no feed data.
+          ./globe-dashboard --no-browser --port 8791 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health > /dev/null && break; sleep 1; done
           H='x-requested-with: globe'
           U=http://127.0.0.1:8791
@@ -496,7 +590,7 @@ jobs:
           cargo build --release -p globe-server --features full
           cargo build --release -p whisper-helper
           find target/release -maxdepth 2 -name "*.dll" | head
-      - name: Run it on Windows (sample data)
+      - name: Run it on Windows (live; these checks need no feed data)
         shell: bash
         env:
           OPEN_BROWSER: "false"
@@ -504,7 +598,7 @@ jobs:
           mkdir -p /tmp/winfull && cp target/release/globe-dashboard.exe target/release/globe-whisper.exe /tmp/winfull/
           cp target/release/*.dll target/release/build/*.dll /tmp/winfull/ 2>/dev/null || true
           cd /tmp/winfull
-          ./globe-dashboard.exe --demo --no-browser --port 8791 &
+          ./globe-dashboard.exe --no-browser --port 8791 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8791/api/voice/status | grep -q '"built":true'
           curl -sf http://127.0.0.1:8791/api/ask/status | grep -q '"built":true'

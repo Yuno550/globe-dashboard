@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Builds the bits a static, clickable preview of the page needs: the
-# WebAssembly page, sample data (marked SAMPLE), the Earth pictures and the
-# 3D tiles around the default home (New York). Prints them as one base64
-# block in the log, so the preview can be put together without the program.
+# WebAssembly page, a recording of the real live feeds made here (the page
+# shows when it was recorded), the Earth pictures and the 3D tiles around the
+# default home (New York) and a few cities. Prints them as one base64 block in
+# the log, so the preview can be put together without the program.
 set -euo pipefail
 B=$PWD/target/release/globe-dashboard
 OUT=/tmp/preview && rm -rf $OUT && mkdir -p $OUT/api/raw $OUT/tex $OUT/tiles
 
-# 1. A live run, only to save the Earth pictures, clouds and 3D tiles.
+# 1. A live run: it records what the feeds send (RECORD_TO) and saves the Earth
+#    pictures, clouds and 3D tiles.
 mkdir -p /tmp/plive && cp $B /tmp/plive/ && cd /tmp/plive
-OPEN_BROWSER=false FETCH_AHEAD=false ./globe-dashboard --no-browser --port 8795 > live.log 2>&1 &
+OPEN_BROWSER=false FETCH_AHEAD=false RECORD_TO=/tmp/plive/rec.json RECORD_AFTER=90 ./globe-dashboard --no-browser --port 8795 > live.log 2>&1 &
 LIVE=$!
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:8795/api/health >/dev/null && break; sleep 1; done
 for i in $(seq 1 60); do
@@ -63,39 +65,42 @@ for c in 53394610 53394611 53394620 53394621; do
   [ "$code" = 200 ] && cp /tmp/square.bin $OUT/tiles/city/$c
 done
 sleep 30   # the home tiles are kept by a background job that starts after 20 s
+for i in $(seq 1 90); do [ -s rec.json ] && break; curl -sf http://127.0.0.1:8795/api/globe > /dev/null || true; sleep 5; done
 kill $LIVE || true
+grep "Recorded" live.log || true
+test -s rec.json || { echo "the live run made no recording"; tail -30 live.log; exit 1; }
+python3 $GITHUB_WORKSPACE/tools/ci/recording_summary.py rec.json
 cp -r data/tex/*.jpg $OUT/tex/ 2>/dev/null || true
 ls data/tex/clouds/*.png 2>/dev/null | sort | tail -2 | while read f; do cp "$f" $OUT/tex/clouds-$(basename "$f"); done
 [ -d data/tiles ] && cp -r data/tiles/. $OUT/tiles/
 echo '["New York", "London", "Paris", "Tokyo", "San Francisco", "Chicago", "Dubai", "Sydney", "Hong Kong", "Rome"]' > $OUT/api/cities3d.json
 CLOUDS=$(ls $OUT/tex | sed -n 's/^clouds-\([0-9]*\)\.png$/\1/p' | paste -sd, -)
 
-# 2. The sample data, exactly as the program serves it with --demo.
-cd /tmp/plive && rm -rf data
-OPEN_BROWSER=false ./globe-dashboard --demo --no-browser --port 8796 > demo.log 2>&1 &
-DEMO=$!
+# 2. The recording, exactly as the program plays it back (PLAY_FROM).
+cd /tmp/plive
+OPEN_BROWSER=false PLAY_FROM=/tmp/plive/rec.json ./globe-dashboard --no-browser --port 8796 > play.log 2>&1 &
+PLAY=$!
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:8796/api/health >/dev/null && break; sleep 1; done
 curl -sf http://127.0.0.1:8796/api/globe > $OUT/api/globe.json
 curl -sf "http://127.0.0.1:8796/api/history?since=0" > $OUT/api/history.json || echo '{}' > $OUT/api/history.json
 curl -sf http://127.0.0.1:8796/api/voice/status > $OUT/api/voice-status.json
 curl -sf http://127.0.0.1:8796/api/ask/status > $OUT/api/ask-status.json
-curl -sf http://127.0.0.1:8796/api/cameras > $OUT/api/cameras.json || echo '{"sample":true,"feeds":{},"cams":[]}' > $OUT/api/cameras.json
-for id in $(python3 -c 'import json; d=json.load(open("/tmp/preview/api/globe.json")); print(" ".join(sorted({e["id"] for e in d["events"]} | {p["id"] for p in d.get("planes",[])} | {s["id"] for s in d.get("ships",[])})))'); do
-  case "$id" in sample-*) curl -sf "http://127.0.0.1:8796/api/raw/$id" > "$OUT/api/raw/$id.txt" || true;; esac
-done
-kill $DEMO || true
+curl -sf http://127.0.0.1:8796/api/cameras > $OUT/api/cameras.json || echo '{"feeds":{},"cams":[]}' > $OUT/api/cameras.json
+kill $PLAY || true
+# The raw payloads the recording kept (each as the live app gave it), in one file.
+python3 -c 'import json; r=json.load(open("/tmp/plive/rec.json")); json.dump(r.get("raw", {}), open("/tmp/preview/api/raw.json", "w"))'
 
-# The preview has the pictures and tiles the live run saved; the events stay the sample.
+# The preview has the pictures and tiles the live run saved, and the recorded data.
 python3 - "$CLOUDS" <<'PY'
 import json, os, sys
 p = "/tmp/preview/api/globe.json"
 d = json.load(open(p))
-assert d["demo"] is True
+assert d["recorded_at"] > 0, "the preview shows a recording of the live feeds"
 d["textures"] = sorted(f[:-4] for f in os.listdir("/tmp/preview/tex") if f.endswith(".jpg"))
 d["clouds"] = [float(x) for x in sys.argv[1].split(",") if x]
 d["city3d"] = True
 json.dump(d, open(p, "w"))
-print("preview:", len(d["events"]), "events,", d["textures"], "pictures,", len(d["clouds"]), "clouds")
+print("preview:", len(d["events"]), "events,", len(d["planes"]), "planes, recorded at", d["recorded_at"], d["textures"], "pictures,", len(d["clouds"]), "clouds")
 PY
 
 cp -r $GITHUB_WORKSPACE/web/pkg $OUT/pkg
@@ -115,7 +120,8 @@ mkdir -p /tmp/pshots
 google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
   --window-size=1400,850 --virtual-time-budget=20000 --dump-dom "http://127.0.0.1:8899/sub/preview/index.html" > /tmp/pdom.html 2>/dev/null || true
 if grep -q "COULD NOT START" /tmp/pdom.html; then grep -o "COULD NOT START[^<]*" /tmp/pdom.html; exit 1; fi
-grep -q "SAMPLE DATA" /tmp/pdom.html || { echo "preview did not show the SAMPLE DATA chip"; exit 1; }
+grep -o "RECORDED [0-9-]* [0-9:]* UTC[^<]*" /tmp/pdom.html || { echo "preview did not show when its data was recorded"; exit 1; }
+if grep -q "SAMPLE" /tmp/pdom.html; then echo "the preview shows a SAMPLE mark"; grep -o ".\{60\}SAMPLE.\{60\}" /tmp/pdom.html | head; exit 1; fi
 google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
   --hide-scrollbars --window-size=1400,850 --virtual-time-budget=25000 \
   --screenshot=/tmp/pshots/preview1.png "http://127.0.0.1:8899/sub/preview/index.html" 2>/dev/null || true
@@ -138,4 +144,4 @@ done
 for f in /tmp/pshots/*.png; do
   echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
 done
-echo "static preview starts and shows sample data"
+echo "static preview starts and shows the recorded real data"

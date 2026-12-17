@@ -5,8 +5,10 @@ It is one program with the page built in. There is nothing else to install.
 Look and feature ideas are inspired by God's Eye View by Bilawal Sidhu (MIT). See CREDITS.md.
 
 Every pin, alert and card shows where it came from and when it was fetched.
-Made-up demo data always carries a SAMPLE badge, and a feed that is failing shows its
-last good copy with a STALE badge.
+Everything on the globe is real data from the live feeds; there is no made-up or sample
+data. A feed that is failing shows its last good copy with a STALE badge. With no
+internet connection the globe starts empty, the top chip says "No live data yet: check
+your connection", and Feed Health shows each feed's error.
 
 ## Run it (Windows)
 
@@ -19,9 +21,23 @@ last good copy with a STALE badge.
 
 Windows may warn the first time because the program isn't signed yet. Pick "More info", then "Run anyway".
 
-Run `globe-dashboard.exe --demo` to see sample data instead of live feeds (zooming in
-close still loads the real street map; set `CITY_3D=false` too for no network calls at all),
-and `--no-browser` to start without opening a tab.
+Run `globe-dashboard.exe --no-browser` to start without opening a tab.
+
+### Record the live feeds and play them back
+
+For tests, demos and the static preview, the program can save what the live feeds sent
+and serve it again later, without fetching anything:
+
+- `RECORD_TO=recording.json` runs live as usual and, once the feeds have loaded
+  (`RECORD_AFTER` seconds, 120 by default, plus up to five minutes for feeds still
+  loading), saves the globe data, the road camera list, each item's raw payload and the
+  history to that file. It saves again every 10 minutes while it runs.
+- `PLAY_FROM=recording.json` serves that file instead of the feeds. The page shows
+  "Recorded <date> <time> UTC · not live" and runs its clock from that moment. Camera
+  pictures are live only, so they don't show; zooming in close still loads the real
+  street map (set `CITY_3D=false` too for no network calls at all).
+
+A recording holds only what the feeds sent at that moment.
 
 ## Use it on your phone (Tailscale)
 

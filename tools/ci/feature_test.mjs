@@ -1,6 +1,9 @@
-// CI helper (not shipped): opens the app with sample data in Chrome and tries
-// each feature the way a person would. Prints PASS or FAIL per feature, small
-// pictures for the log, and exits non-zero if anything failed.
+// CI helper (not shipped): opens the app in Chrome, playing a recording of the
+// real live feeds (PLAY_FROM), and tries each feature the way a person would.
+// Prints PASS or FAIL per feature, small pictures for the log, and exits
+// non-zero if anything failed. A recording holds whatever the feeds sent, so
+// checks that need a plane or a pin use one from the recording, and say so
+// when it has none instead of failing.
 // Usage: node feature_test.mjs <base url>
 import puppeteer from 'puppeteer-core';
 
@@ -8,6 +11,19 @@ const base = (process.argv[2] || 'http://127.0.0.1:8792').replace(/\/$/, '');
 const results = [];
 const errors = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// What the recording holds: a real plane (moving, nearest home), one in an
+// emergency if any, and a pin.
+const data = await (await fetch(base + '/api/globe')).json();
+const home = data.home || { lat: 40.7, lon: -74 };
+const away = (p) => Math.hypot(p.lat - home.lat, (p.lon - home.lon) * Math.cos((home.lat * Math.PI) / 180));
+const moving = (data.planes || []).filter((p) => p.speed_ms > 50).sort((a, b) => away(a) - away(b));
+const plane = moving[0] || (data.planes || [])[0];
+const trouble = (data.planes || []).find((p) => ['7500', '7600', '7700'].includes(p.sqk));
+const pin = (data.events || []).find((e) => /^[\w.-]{1,80}$/.test(e.id));
+console.log(`recording: ${new Date(data.recorded_at).toISOString()} · ${(data.events || []).length} pins · ${(data.planes || []).length} planes`);
+if (!(data.recorded_at > 0)) throw new Error('the server is not playing a recording');
+const at = (p) => `#v=${p.lat.toFixed(3)},${p.lon.toFixed(3)},7.00,0,30.0,50.0`;
 
 const browser = await puppeteer.launch({
   executablePath: '/usr/bin/google-chrome',
@@ -86,6 +102,13 @@ await page.goto(base + '/', { waitUntil: 'load', timeout: 60000 });
 await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start').catch(() => {});
 await sleep(2500);
 await page.evaluate(() => localStorage.clear());
+
+await check('The page says the data is a recording, and when', async () => {
+  await fresh();
+  const t = await until(() => { const c = document.querySelector('.chip.live'); return c && /^RECORDED \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(c.textContent) && c.textContent; }, null, 15000, 'the RECORDED chip');
+  if (await page.evaluate(() => /SAMPLE/.test(document.body.textContent))) throw new Error('the page shows a SAMPLE mark');
+  return t;
+});
 
 await check('Page starts in the mixed look', async () => {
   await fresh();
@@ -285,17 +308,22 @@ await check('Replay tab', async () => {
   await sleep(1500);
   const chip = await page.evaluate(() => { const c = document.querySelector('.chip.replay'); return c && !c.classList.contains('hidden') ? c.textContent : ''; });
   await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /live/i.test(b.textContent))?.click());
-  return chip ? chip : 'no replay chip (sample data has little history)';
+  return chip ? chip : 'no replay chip (the recording has little history)';
 });
 
 await check('Inspect a plane from a link', async () => {
-  await fresh('/#v=40.700,-74.000,7.00,0,30.0,50.0&inspect=plane:sample-a2');
+  const link = plane ? `/${at(plane)}&inspect=plane:${plane.id}` : pin ? `/${at(pin)}&inspect=event:${pin.id}` : '';
+  if (!link) return 'the recording has no planes or pins to open';
+  await fresh(link);
   await until(() => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden'); }, null, 15000, 'the card');
+  const said = await page.evaluate(() => document.querySelector('.card').textContent);
+  if (plane && !said.includes(plane.id.toUpperCase())) throw new Error('card is not for ' + plane.id + ': ' + said.slice(0, 120));
   await sleep(800);
   await shot('card');
   await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
   await sleep(300);
   if (await shown('.card')) throw new Error('card did not close');
+  return plane ? `plane ${plane.cs || plane.id}` : `pin ${pin.title}`;
 });
 
 await check('Card and alerts keep clear of the zoom rail', async () => {
@@ -317,15 +345,20 @@ await check('Card and alerts keep clear of the zoom rail', async () => {
 
 const noteSays = (re, what) => until((src) => [...document.querySelectorAll('.toasts > .note')].some((t) => new RegExp(src).test(t.textContent)), re.source, 6000, what);
 
-await check('Plane emergency: layer and squawk on the card', async () => {
-  await fresh('/#v=51.550,-0.350,7.00,0,30.0,50.0&inspect=plane:sample-b1');
-  await until(() => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden') && /7700/.test(c.textContent); }, null, 15000, 'the squawk on the card');
-  const card = await page.evaluate(() => document.querySelector('.card').textContent);
-  if (!/GENERAL EMERGENCY/.test(card)) throw new Error('card lacks the meaning: ' + card.slice(0, 120));
+// The squawk rows on the card are unit-tested in crates/globe (plane_flags) and
+// the emergency pin in crates/server (adsb parser); here the layer must be there,
+// and a real plane in an emergency, if the recording caught one, shows its code.
+await check('Plane emergency: layer, and squawk on the card', async () => {
   const row = await page.evaluate(() => [...document.querySelectorAll('.lrow')].some((r) => /Plane emergencies/i.test(r.textContent)));
   if (!row) throw new Error('no Plane emergencies layer');
+  if (!trouble) return 'layer present; no plane in the recording was squawking an emergency code';
+  await fresh(`/${at(trouble)}&inspect=plane:${trouble.id}`);
+  await until((sq) => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden') && c.textContent.includes(sq); }, trouble.sqk, 15000, 'the squawk on the card');
+  const card = await page.evaluate(() => document.querySelector('.card').textContent);
+  if (!/EMERGENCY|HIJACK|RADIO FAILURE/.test(card)) throw new Error('card lacks the meaning: ' + card.slice(0, 120));
   await shot('emergency');
   await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+  return `${trouble.cs || trouble.id} squawking ${trouble.sqk}`;
 });
 
 await check('Measure distance (X and two clicks)', async () => {
@@ -345,6 +378,7 @@ await check('Measure distance (X and two clicks)', async () => {
 });
 
 await check('Follow a random plane (G)', async () => {
+  if (!(data.planes || []).length) return 'the recording has no planes to follow';
   await key('g');
   await noteSays(/TRACKING/, 'the tracking note');
   await key('Escape');

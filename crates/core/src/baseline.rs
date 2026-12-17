@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(u.len(), 1);
         assert_eq!(u[0].today, 9);
         assert_eq!(u[0].days, 10);
-        let s = u[0].to_side(0.0, false);
+        let s = u[0].to_side(0.0);
         assert!(s.title.contains("9 earthquakes near Hokkaido"), "{}", s.title);
         assert!(s.sub.contains("about 2"), "{}", s.sub);
     }
