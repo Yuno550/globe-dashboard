@@ -465,15 +465,8 @@ impl App {
                 let (la, lo) = self.plane_pos(pl, t);
                 if near(la, lo) {
                     let selected = self.sel_plane.as_deref() == Some(pl.id.as_str());
-                    out.push(ground::Obj {
-                        model: models::for_plane(),
-                        lat: la,
-                        lon: lo,
-                        alt: pl.alt_m.max(0.0),
-                        hdg: pl.hdg,
-                        len: 0.0,
-                        selected,
-                    });
+                    let (model, len) = models::for_plane(&pl.typ, &pl.cat);
+                    out.push(ground::Obj { model, lat: la, lon: lo, alt: pl.alt_m.max(0.0), hdg: pl.hdg, len, selected });
                 }
             }
         }
@@ -494,7 +487,7 @@ impl App {
         }
         for v in d.vehicles.iter().filter(|v| near(v.lat, v.lon)) {
             out.push(ground::Obj {
-                model: models::for_vehicle(&v.system),
+                model: models::for_vehicle(&v.system, &v.label),
                 lat: v.lat,
                 lon: v.lon,
                 alt: 2.0,
@@ -507,10 +500,12 @@ impl App {
         // camera is near them or riding along (the station view).
         if !self.off.contains("sats") {
             for s in &d.sats {
-                let Some(model) = models::for_station(&s.name) else { continue };
+                let model = models::for_sat(&s.name);
                 let Some((la, lo)) = motion::along_track(&s.track, t) else { continue };
                 let riding = self.cam == Some("station") && self.target == Some(Target::Sat(s.id));
-                if !riding && distance_km(clat, clon, la, lo) > s.alt_km.max(400.0) * 2.0 {
+                // Other satellites only when nearly overhead, so the sky doesn't fill up.
+                let reach = if models::for_station(&s.name).is_some() { 2.0 } else { 0.6 };
+                if !riding && distance_km(clat, clon, la, lo) > s.alt_km.max(400.0) * reach {
                     continue;
                 }
                 out.push(ground::Obj {
@@ -1771,7 +1766,7 @@ impl App {
             );
         }
         // Open city model credit, shown while their buildings are on screen.
-        let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.city_credit()).unwrap_or_default();
+        let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.map_credit()).unwrap_or_default();
         if extra != self.attrib_extra {
             let text = if extra.is_empty() { ATTRIB.to_string() } else { format!("{ATTRIB} · {extra}") };
             self.attrib.set_text_content(Some(&text));

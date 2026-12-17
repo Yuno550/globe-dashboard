@@ -1148,6 +1148,7 @@ impl Ui {
             ("Real 3D buildings in Brandenburg", "3D-Gebäudemodelle LoD2: © GeoBasis-DE/LGB, dl-de/by-2-0 (Daten geändert: converted into simple meshes by this app)", "https://www.govdata.de/dl-de/by-2-0"),
             ("Real 3D buildings in Mecklenburg-Vorpommern", "3D-Gebäudemodelle LoD2: © GeoBasis-DE/M-V and the year of the data, shown on the map (CC BY 4.0). Converted into simple meshes by this app, data changed", "https://creativecommons.org/licenses/by/4.0/"),
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
+            ("Aerial photos (US), globe relief", "USDA, USGS The National Map: Orthoimagery (no use constraints). Globe relief and sea floor from the same Terrain Tiles on AWS as the close-up ground (ETOPO1 under the sea)", "https://catalog.data.gov/dataset/usgs-imagery-only-base-map-service-from-the-national-map"),
             ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
             ("Country facts", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),

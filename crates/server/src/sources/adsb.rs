@@ -121,6 +121,8 @@ pub fn parse(
                 hdg: f(a, "track").or_else(|| f(a, "true_heading")).unwrap_or(0.0).round(),
                 sqk: s(a, "squawk").chars().filter(char::is_ascii_digit).take(4).collect(),
                 mil: f(a, "dbFlags").is_some_and(|v| (v as u64) & 1 == 1),
+                typ: s(a, "t").chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(),
+                cat: s(a, "category").chars().filter(|c| c.is_ascii_alphanumeric()).take(2).collect(),
                 id: hex,
             };
             let status: String = s(a, "emergency").chars().filter(char::is_ascii_lowercase).take(12).collect();
@@ -219,7 +221,7 @@ mod tests {
     #[test]
     fn parses_adsb_lol_and_skips_ground_and_repeats() {
         let raw = serde_json::json!({"ac": [
-            {"hex": "a1b2c3", "flight": "DAL123  ", "r": "N123DL", "lat": 40.6, "lon": -73.8, "alt_baro": 10000, "gs": 400.0, "track": 90.0},
+            {"hex": "a1b2c3", "flight": "DAL123  ", "r": "N123DL", "t": "B738", "category": "A3", "lat": 40.6, "lon": -73.8, "alt_baro": 10000, "gs": 400.0, "track": 90.0},
             {"hex": "a1b2c3", "flight": "DAL123", "lat": 40.6, "lon": -73.8, "alt_baro": 10000},
             {"hex": "dddddd", "flight": "GND1", "lat": 40.6, "lon": -73.8, "alt_baro": "ground"},
             {"hex": "eeeeee", "lat": 95.0, "lon": 0.0, "alt_baro": 1000}
@@ -233,6 +235,7 @@ mod tests {
         assert_eq!((p[0].cs.as_str(), p[0].id.as_str(), p[0].hdg), ("DAL123", "a1b2c3", 90.0));
         assert_eq!(p[0].alt_m, 3048.0);
         assert_eq!(p[0].speed_ms, 206.0);
+        assert_eq!((p[0].typ.as_str(), p[0].cat.as_str()), ("B738", "A3"));
         assert!(rawmap["plane-a1b2c3"].contains("N123DL"));
         assert_eq!(url(40.7, -73.9, 999), "https://api.adsb.lol/v2/point/40.700/-73.900/250");
     }
