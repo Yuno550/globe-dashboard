@@ -464,18 +464,22 @@ impl CityModels {
     }
 
     /// A square of Hong Kong buildings from the CSDI Portal's WFS, page after page.
+    /// The box reaches about 100 m past the square, so a podium that a tower on
+    /// the square's edge stands on comes too (see opencity_hk::blocks); the
+    /// caller keeps only the buildings centred in the square.
     async fn fetch_hk(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        let m = crate::opencity_hk::MARGIN;
         let mut out = Vec::new();
         for page in 0..10 {
-            let url = crate::opencity_hk::url(s, w, s + dh, w + dw, page * crate::opencity_hk::PAGE);
+            let url = crate::opencity_hk::url(s - m, w - m, s + dh + m, w + dw + m, page * crate::opencity_hk::PAGE);
             let v = self.get_json(&url, "application/geo+json, application/json", "the CSDI Portal").await?;
-            let (bl, n) = crate::opencity_hk::parse(&v);
-            out.extend(bl);
+            let (fp, n) = crate::opencity_hk::parse(&v);
+            out.extend(fp);
             if n < crate::opencity_hk::PAGE {
                 break;
             }
         }
-        Ok(out)
+        Ok(crate::opencity_hk::blocks(out))
     }
 
     /// One piece of a square at 3DBAG, page after page.
