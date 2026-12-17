@@ -59,8 +59,15 @@ fn link(entry: &str, rel: &str) -> String {
     String::new()
 }
 
+/// The center's own note says this quake makes no tsunami ("There is NO
+/// tsunami danger from this earthquake", "no tsunami threat").
+pub fn no_threat(note: &str) -> bool {
+    let n = note.to_ascii_lowercase();
+    ["no tsunami danger", "no tsunami threat", "not expected to generate a tsunami", "no destructive tsunami"].iter().any(|w| n.contains(w))
+}
+
 pub fn level(category: &str, text: &str) -> u8 {
-    if text.to_ascii_uppercase().contains("CANCEL") {
+    if text.to_ascii_uppercase().contains("CANCEL") || no_threat(text) {
         return 0;
     }
     match category.to_ascii_lowercase().as_str() {
@@ -95,7 +102,13 @@ pub fn parse(xml: &str, center: &str, now: f64) -> Vec<Event> {
         let magnitude = field(&summary, "Preliminary Magnitude:");
         let note = field(&summary, "Note:");
         let lv = level(&category, &format!("{feed_title} {note}"));
-        let kind_words = if category.is_empty() { "Tsunami message".to_string() } else { format!("Tsunami {}", category.to_lowercase()) };
+        let kind_words = if no_threat(&note) && !category.to_ascii_lowercase().contains("warning") {
+            "No tsunami threat".to_string()
+        } else if category.is_empty() {
+            "Tsunami message".to_string()
+        } else {
+            format!("Tsunami {}", category.to_lowercase())
+        };
         let bulletin = link(entry, "alternate");
         let mut detail = String::new();
         if !feed_title.is_empty() {
@@ -134,8 +147,12 @@ pub fn parse(xml: &str, center: &str, now: f64) -> Vec<Event> {
     out
 }
 
-/// "BONIN ISLANDS  JAPAN REGION" as "Bonin Islands Japan Region".
+/// "BONIN ISLANDS  JAPAN REGION" as "Bonin Islands Japan Region". A region
+/// already in mixed case ("45 miles NW of Amchitka, Alaska") is kept as sent.
 fn title_region(t: &str) -> String {
+    if t.chars().any(|c| c.is_lowercase()) {
+        return t.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     t.split_whitespace()
         .map(|w| {
             let w = w.to_lowercase();
@@ -185,6 +202,32 @@ mod tests {
 <link rel="alternate" title="Bulletin" href="https://www.tsunami.gov/events/PHEB/2026/10/24/26297050/1/WEGM42/WEGM42.txt"/>
 </entry>
 </feed>"#;
+
+    // The NTWC entry as it came in the CI live check (16 Dec 2026).
+    const NTWC_NO_DANGER: &str = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#">
+<title>Tsunami Information Statement Number 1</title>
+   <entry>
+    <title>45 miles NW of Amchitka, Alaska</title><updated>2026-12-16T21:21:21Z</updated>
+<geo:lat>51.900</geo:lat>
+<geo:long>178.200</geo:long>
+<summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">
+     <strong>Category:</strong> Information<br/><strong>Bulletin Issue Time: </strong> 2026.12.16 21:21:21 UTC <br/><strong>Preliminary Magnitude: </strong>5.5(Mwp)<br/><strong>Lat/Lon: </strong>51.900 / 178.200<br/><strong>Affected Region: </strong>45 miles NW of Amchitka, Alaska<br/><b>Note:</b>  * There is NO tsunami danger from this earthquake.<br/><strong>Definition: </strong>An information statement indicates that an earthquake has occurred, but does not pose a tsunami threat.
+ </div></summary>
+</entry>
+</feed>"#;
+
+    #[test]
+    fn a_no_danger_statement_says_so_and_raises_no_alarm() {
+        let now = parse_time("2026-12-17T05:00:00Z").unwrap();
+        let ev = parse(NTWC_NO_DANGER, "National Tsunami Warning Center", now);
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].title, "No tsunami threat: 45 miles NW of Amchitka, Alaska");
+        assert_eq!(ev[0].level, 0, "no alert sound or banner for a no-danger message");
+        assert_eq!(ev[0].why, "No tsunami threat, M5.5");
+        assert!(ev[0].detail.contains("There is NO tsunami danger"));
+        assert_eq!(level("Warning", "a warning"), 3);
+        assert!(!no_threat("Tsunami waves are expected"));
+    }
 
     #[test]
     fn parses_ptwc() {
