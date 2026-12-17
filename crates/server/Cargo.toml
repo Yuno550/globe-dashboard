@@ -3,6 +3,7 @@ name = "globe-server"
 description = "Local web server for Northern Lights, the live globe: fetches the public feeds and serves the page."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 
 [[bin]]
