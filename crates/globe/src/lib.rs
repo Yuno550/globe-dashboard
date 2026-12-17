@@ -38,8 +38,6 @@ use wasm_bindgen::JsCast;
 use web_sys::{CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlElement, HtmlImageElement};
 
 const REFRESH_MS: i32 = 60_000;
-/// How long the view stays out of the 3D close-up before its tiles are let go.
-const RELEASE_3D_MS: f64 = 20_000.0;
 const TOAST_MS: f64 = 12_000.0;
 const CAPTION: &str = "GLOBE//DASH · LIVE WORLD WATCH · PUBLIC FEEDS ONLY · ";
 
@@ -225,10 +223,6 @@ struct App {
     wind: layers::WindField,
     /// Cloud picture times asked for, and the one showing.
     clouds_started: HashSet<i64>,
-    /// The time slider or play has been used: load every cloud picture, not just the one on show.
-    clouds_all: bool,
-    /// When the close-up 3D view was last drawn (ms).
-    last_3d: f64,
     cloud_at: Option<i64>,
     cloud_follow_latest: bool,
     cloud_play: bool,
@@ -1418,29 +1412,11 @@ impl App {
     }
 
     fn set_cloud_index(&mut self, i: usize) {
-        let Some(clouds) = self.data.as_ref().map(|d| d.clouds.clone()) else { return };
-        self.clouds_all = true;
-        self.want_clouds(&clouds);
-        if let Some(t) = clouds.get(i) {
+        let Some(d) = self.data.clone() else { return };
+        if let Some(t) = d.clouds.get(i) {
             self.cloud_at = Some(*t as i64);
-            self.cloud_follow_latest = i + 1 == clouds.len();
-            if let Some(d) = &self.data {
-                self.update_timebar(d);
-            }
-        }
-    }
-
-    /// Cloud pictures are 8 MB each on the GPU, so only the one on show is
-    /// loaded until the time slider or play asks for the others. Each loads once.
-    fn want_clouds(&mut self, clouds: &[f64]) {
-        if self.earth.is_none() || self.file_mode {
-            return;
-        }
-        for t in clouds {
-            let k = *t as i64;
-            if (self.clouds_all || Some(k) == self.cloud_at) && self.clouds_started.insert(k) {
-                load_cloud(k);
-            }
+            self.cloud_follow_latest = i + 1 == d.clouds.len();
+            self.update_timebar(&d);
         }
     }
 
@@ -1583,11 +1559,18 @@ impl App {
                 load_texture(name);
             }
         }
-        // The newest cloud picture shows unless you've picked another.
+        // Cloud pictures, once each; the newest shows unless you've picked another.
+        if self.earth.is_some() && !self.file_mode {
+            for t in &d.clouds {
+                let k = *t as i64;
+                if self.clouds_started.insert(k) {
+                    load_cloud(k);
+                }
+            }
+        }
         if self.cloud_follow_latest {
             self.cloud_at = d.clouds.last().map(|t| *t as i64);
         }
-        self.want_clouds(&d.clouds);
         self.update_timebar(&d);
         if !self.primed {
             self.primed = true;
@@ -1814,14 +1797,13 @@ impl App {
         // Cloud loop: a new picture every 0.6 s while playing.
         if self.cloud_play && clock - self.cloud_step_at > 600.0 {
             self.cloud_step_at = clock;
-            let clouds = self.data.as_ref().map(|d| d.clouds.clone()).unwrap_or_default();
-            let n = clouds.len();
-            if n > 0 {
-                let i = self.cloud_at.and_then(|k| clouds.iter().position(|t| *t as i64 == k)).map(|i| (i + 1) % n).unwrap_or(0);
-                self.cloud_at = Some(clouds[i] as i64);
-                self.cloud_follow_latest = false;
-                if let Some(d) = &self.data {
-                    self.update_timebar(d);
+            if let Some(d) = self.data.clone() {
+                let n = d.clouds.len();
+                if n > 0 {
+                    let i = self.cloud_at.and_then(|k| d.clouds.iter().position(|t| *t as i64 == k)).map(|i| (i + 1) % n).unwrap_or(0);
+                    self.cloud_at = Some(d.clouds[i] as i64);
+                    self.cloud_follow_latest = false;
+                    self.update_timebar(&d);
                 }
             }
         }
@@ -1872,16 +1854,6 @@ impl App {
                 self.mode as i32,
                 clock / 1000.0,
             );
-        }
-        // Back on the globe for a while: let go of the close-up's tiles and buildings
-        // (300 MB or more on the GPU). Coming back down loads them again, from the
-        // program's disk copy.
-        if three_d {
-            self.last_3d = now();
-        } else if now() - self.last_3d > RELEASE_3D_MS {
-            if let Some(gr) = self.ground.as_mut() {
-                gr.release();
-            }
         }
         // Open city model credit, shown while their buildings are on screen.
         let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.map_credit()).unwrap_or_default();
@@ -2600,10 +2572,7 @@ fn load_texture(name: &str) {
     let img = HtmlImageElement::new().expect("image");
     let img2 = img.clone();
     let which = name.to_string();
-    // Runs once and is then freed with the picture it holds: once on the GPU,
-    // the browser can drop its own decoded copy (32 MB for a 4096-wide Earth picture).
-    let onload = Closure::once_into_js(move || {
-        img2.set_onload(None);
+    let onload = Closure::<dyn FnMut()>::new(move || {
         let mut a = app.borrow_mut();
         if let Some(g) = a.earth.as_mut() {
             if let Err(e) = g.set_texture(&which, &img2) {
@@ -2611,7 +2580,8 @@ fn load_texture(name: &str) {
             }
         }
     });
-    img.set_onload(Some(onload.unchecked_ref()));
+    img.set_onload(Some(onload.as_ref().unchecked_ref()));
+    onload.forget();
     img.set_src(&format!("/tex/{name}"));
 }
 
@@ -2620,9 +2590,7 @@ fn load_cloud(t: i64) {
     let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
     let img = HtmlImageElement::new().expect("image");
     let img2 = img.clone();
-    // Runs once and is then freed with the picture it holds (see load_texture).
-    let onload = Closure::once_into_js(move || {
-        img2.set_onload(None);
+    let onload = Closure::<dyn FnMut()>::new(move || {
         let mut a = app.borrow_mut();
         if let Some(g) = a.earth.as_mut() {
             if let Err(e) = g.set_cloud(t, &img2) {
@@ -2630,7 +2598,8 @@ fn load_cloud(t: i64) {
             }
         }
     });
-    img.set_onload(Some(onload.unchecked_ref()));
+    img.set_onload(Some(onload.as_ref().unchecked_ref()));
+    onload.forget();
     img.set_src(&format!("/tex/clouds-{t}"));
 }
 
@@ -3098,12 +3067,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                 "cloud-play" => {
                     s.cloud_play = !s.cloud_play;
                     s.cloud_step_at = 0.0;
-                    if s.cloud_play {
-                        s.clouds_all = true;
-                        let clouds = s.data.as_ref().map(|d| d.clouds.clone()).unwrap_or_default();
-                        s.want_clouds(&clouds);
-                    } else if let Some(d) = &s.data {
-                        s.update_timebar(d);
+                    if !s.cloud_play {
+                        if let Some(d) = s.data.clone() {
+                            s.update_timebar(&d);
+                        }
                     }
                     let on = s.cloud_play;
                     if let Some(b) = s.ui.button("cloud-play") {
@@ -3380,8 +3347,6 @@ pub fn start() -> Result<(), JsValue> {
         cam: None,
         wind: layers::WindField::default(),
         clouds_started: HashSet::new(),
-        clouds_all: false,
-        last_3d: 0.0,
         cloud_at: None,
         cloud_follow_latest: true,
         cloud_play: false,
