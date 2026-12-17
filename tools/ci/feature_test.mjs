@@ -99,7 +99,11 @@ async function fresh(path = '/') {
 // Start as a first-time visitor: load once, wait for the page to settle,
 // then forget everything it saved.
 await page.goto(base + '/?setup=0', { waitUntil: 'load', timeout: 60000 });
-await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start').catch(() => {});
+// Under CI's software GPU the very first start (nothing cached yet) has taken 20 to 36 s
+// since round 1, so the wait for the page to start is longer than for later visits.
+const startT0 = Date.now();
+await until(() => document.querySelector('.hud-root.calm'), null, 60000, 'the page to start').catch(() => {});
+const startMs = Date.now() - startT0;
 await sleep(2500);
 // The first visit of a session plays the start-up list of live feeds, then gets out of the way.
 // Under a software GPU the page runs slowly, so give it a few seconds to leave.
@@ -120,9 +124,9 @@ await check('Page starts in the mixed look', async () => {
 
 await check('Start-up sequence ran once and got out of the way', async () => {
   if (firstBoot.seen !== '1') throw new Error('the start-up did not run on the first visit');
-  if (!firstBoot.left) throw new Error('the start-up screen was still up 6 s after the page started');
+  if (!firstBoot.left) throw new Error(`the start-up screen was still up 6 s after the page started (the page took ${(startMs / 1000).toFixed(1)} s to start)`);
   if (await q('#boot')) throw new Error('the start-up screen came back on a later visit');
-  return 'ran on the first visit only';
+  return `ran on the first visit only; the first start took ${(startMs / 1000).toFixed(1)} s, the start-up left ${(firstBoot.ms / 1000).toFixed(1)} s after`;
 });
 
 await check('Command-center look: frame, edge readout, layer counts, ticker', async () => {
