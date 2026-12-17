@@ -172,6 +172,30 @@ await check('Feed status dot', async () => {
   return t;
 });
 
+await check('Start-up and frame timing (for the log)', async () => {
+  const t = await page.evaluate(async () => {
+    let m = null;
+    try { m = await import('/pkg/globe.js'); m.prof_report(); } catch { /* not built in */ }
+    const frames = [];
+    let last = performance.now();
+    await new Promise((done) => {
+      const end = last + 3000;
+      const step = (now) => { frames.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(); };
+      requestAnimationFrame(step);
+    });
+    frames.sort((a, b) => a - b);
+    const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const prof = m ? m.prof_report() : 'no report';
+    // What the page's load event waited for: the slowest files, by when they finished.
+    const nav = performance.getEntriesByType('navigation')[0] || {};
+    const files = performance.getEntriesByType('resource').sort((a, b) => b.responseEnd - a.responseEnd).slice(0, 8)
+      .map((r) => `${r.initiatorType} ${new URL(r.name).pathname.slice(0, 48)} ends ${Math.round(r.responseEnd)} (${Math.round(r.duration)})`);
+    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof, load: Math.round(nav.loadEventStart || 0), dcl: Math.round(nav.domContentLoadedEventEnd || 0), files };
+  });
+  const b = t.boot || {};
+  return `page load event at ${t.load} ms (DOM ready ${t.dcl} ms, first visit ${startMs} ms to start); last files: ${t.files.join('; ')}; boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
+});
+
 await check('Layer switch turns a layer off and on', async () => {
   const sel = '.lrow[data-key="planes"]';
   const before = await page.evaluate((s) => document.querySelector(s)?.classList.contains('on'), sel);
@@ -668,28 +692,6 @@ await check('Assistant console keeps clear of the card, rail and alerts', async 
   await click('.asstlaunch');
   if (bad) throw new Error(bad);
   return plane ? 'with the card for ' + (plane.cs || plane.id) + ' open' : 'no plane to open a card for';
-});
-
-await check('Start-up timing (for the log)', async () => {
-  await fresh();
-  const t = await page.evaluate(async () => {
-    let m = null;
-    try { m = await import('/pkg/globe.js'); m.prof_report(); } catch { /* not built in */ }
-    const frames = [];
-    let last = performance.now();
-    await new Promise((done) => {
-      const end = last + 3000;
-      const step = (now) => { frames.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(); };
-      requestAnimationFrame(step);
-    });
-    frames.sort((a, b) => a - b);
-    const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const prof = m ? m.prof_report() : 'no report';
-    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof };
-  });
-  await sleep(4000);
-  const b = t.boot || {};
-  return `boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
 });
 
 await check('Phone size fits the screen', async () => {

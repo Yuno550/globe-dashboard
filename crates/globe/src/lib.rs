@@ -204,6 +204,8 @@ struct App {
     ctx: CanvasRenderingContext2d,
     dpr: f64,
     frame_ms: f64,
+    /// Drawing without glows while frames run slow (see `frame`).
+    lean: bool,
     last_frame: f64,
     last_hud: f64,
     drag: Option<(f64, f64)>,
@@ -1721,6 +1723,13 @@ impl App {
         let dt = if self.last_frame > 0.0 { t - self.last_frame } else { 16.0 };
         self.last_frame = t;
         self.frame_ms = self.frame_ms * 0.9 + dt * 0.1;
+        // Slow frames (a software renderer, a weak computer): drop the glows until frames are
+        // quick again. Wide apart, so it doesn't flip back and forth.
+        if self.frame_ms > 70.0 {
+            self.lean = true;
+        } else if self.frame_ms < 22.0 {
+            self.lean = false;
+        }
         self.resize();
         let clock = now();
         self.refresh_cam_picture(clock);
@@ -1887,6 +1896,7 @@ impl App {
             tags: std::cell::RefCell::new(label_keepout(&self.hud_boxes)),
             calm: self.calm_motion || self.fx_low,
             names: std::cell::RefCell::new(Vec::new()),
+            lean: self.lean || self.fx_low,
         };
         p.clear(dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
@@ -3362,6 +3372,7 @@ pub fn start() -> Result<(), JsValue> {
         ctx,
         dpr: 1.0,
         frame_ms: 16.0,
+        lean: false,
         last_frame: 0.0,
         last_hud: 0.0,
         drag: None,

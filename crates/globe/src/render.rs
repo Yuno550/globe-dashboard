@@ -23,6 +23,9 @@ pub struct Painter<'a> {
     pub calm: bool,
     /// Place names drawn this frame (x, y, w, h): detection tags keep off them.
     pub names: std::cell::RefCell<Vec<[f64; 4]>>,
+    /// No glow round dots and names: Reduce effects, or frames running slow (a software
+    /// renderer blurs every glowing dot on the CPU, hundreds a frame).
+    pub lean: bool,
 }
 
 /// How a reticle holds its item: under the pointer, picked, or locked on
@@ -71,6 +74,11 @@ fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
 }
 
 impl Painter<'_> {
+    /// A glow of `blur` px round what's drawn next, unless drawing lean.
+    fn glow(&self, blur: f64) {
+        self.ctx.set_shadow_blur(if self.lean { 0.0 } else { blur });
+    }
+
     fn font(&self, px: f64, weight: &str) {
         self.ctx.set_font(&format!("{weight} {px}px {MONO}"));
     }
@@ -150,7 +158,7 @@ impl Painter<'_> {
                     c.set_text_align("left");
                     c.set_fill_style_str("rgba(232,251,255,0.85)");
                     c.set_shadow_color("rgba(0,212,255,0.6)");
-                    c.set_shadow_blur(6.0);
+                    self.glow(6.0);
                     // Spaced-out capitals, one letter at a time.
                     let step = font_px(Kind::Country) * 0.8;
                     let n = l.text.chars().count() as f64;
@@ -397,7 +405,7 @@ impl Painter<'_> {
             }
             c.set_fill_style_str(if *station { "#e8fbff" } else { col });
             c.set_shadow_color("rgba(0,212,255,0.9)");
-            c.set_shadow_blur(if *station { 10.0 } else { 4.0 });
+            self.glow(if *station { 10.0 } else { 4.0 });
             c.begin_path();
             c.arc(x, y, if *station { 3.0 } else { 1.7 }, 0.0, std::f64::consts::TAU).ok();
             c.fill();
@@ -436,7 +444,7 @@ impl Painter<'_> {
             c.set_fill_style_str(col);
             c.set_shadow_color(col);
             // Hundreds of buoys: no glow keeps the frame cheap.
-            c.set_shadow_blur(if e.kind == "buoy" { 0.0 } else { 8.0 });
+            self.glow(if e.kind == "buoy" { 0.0 } else { 8.0 });
             c.begin_path();
             if e.kind == "weather" {
                 c.rect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
