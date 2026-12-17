@@ -356,10 +356,10 @@ impl CityModels {
         }
     }
 
-    /// One NRW page, tried three times: its server sometimes cuts a long answer short.
+    /// One NRW page, tried twice: its server sometimes cuts a long answer short.
     async fn nrw_page(&self, url: &str) -> Result<(Vec<(String, Building)>, usize), String> {
         let mut last = String::new();
-        for _ in 0..3 {
+        for _ in 0..2 {
             match self.get_json(url, "application/city+json, application/json", "Geobasis NRW").await {
                 Ok(v) => return Ok(opencity::parse_nrw(&v)),
                 Err(e) => last = e,
@@ -368,13 +368,56 @@ impl CityModels {
         Err(last)
     }
 
+    /// A run of NRW buildings by position. Some buildings make the server stop
+    /// mid-answer every time, so a run that keeps breaking is split in halves
+    /// until the one building at fault is found and skipped.
+    async fn nrw_range(
+        &self,
+        s: f64,
+        w: f64,
+        dh: f64,
+        dw: f64,
+        offset: usize,
+        limit: usize,
+    ) -> Result<(Vec<(String, Building)>, usize), String> {
+        let (mut out, mut tops, mut asks) = (Vec::new(), 0, 0);
+        let mut todo = vec![(offset, limit)];
+        while let Some((o, l)) = todo.pop() {
+            asks += 1;
+            if asks > 80 {
+                return Err("Geobasis NRW kept breaking off".into());
+            }
+            match self.nrw_page(&opencity::nrw_url(s, w, s + dh, w + dw, l, o)).await {
+                Ok((bl, t)) => {
+                    out.extend(bl);
+                    tops += t;
+                }
+                // Cut short (unreadable): split it. Anything else (unreachable, refused) is a real error.
+                Err(e) if e.contains("couldn't read") || e.contains("broke off") => {
+                    if l > 1 {
+                        todo.push((o + l / 2, l - l / 2));
+                        todo.push((o, l / 2));
+                    } else {
+                        tops += 1;
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok((out, tops))
+    }
+
     async fn fetch_nrw(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         const LIMIT: usize = 250;
         let mut out = Vec::new();
-        // Three pages at a time; the last page is the first one that comes back short.
+        // Three runs at a time; the last run is the first one that comes back short.
         for batch in 0..16 {
-            let urls: Vec<String> = (0..3).map(|k| opencity::nrw_url(s, w, s + dh, w + dw, LIMIT, (batch * 3 + k) * LIMIT)).collect();
-            let (a, b, c) = tokio::join!(self.nrw_page(&urls[0]), self.nrw_page(&urls[1]), self.nrw_page(&urls[2]));
+            let o = batch * 3 * LIMIT;
+            let (a, b, c) = tokio::join!(
+                self.nrw_range(s, w, dh, dw, o, LIMIT),
+                self.nrw_range(s, w, dh, dw, o + LIMIT, LIMIT),
+                self.nrw_range(s, w, dh, dw, o + 2 * LIMIT, LIMIT)
+            );
             let mut short = false;
             for r in [a, b, c] {
                 let (bl, tops) = r?;
