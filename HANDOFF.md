@@ -188,6 +188,47 @@ models download inside the app only when you press their button.
     cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
     throttled square shows the map's buildings and is asked again later.
 
+- Real buildings from more official footprints with heights (round 6, b5-cities), all on under
+  `CITY_MODELS`, stood up as blocks like New York (`crates/server/src/footprints_world.rs`), in
+  Feed Health and Credits; live check `tools/ci/probe-b5-cities.sh` (one landmark square each,
+  the app's own addresses, plus each catalogue's license):
+  - France, mainland, Corsica and five overseas regions: IGN BD TOPO `batiment` from the
+    Géoplateforme WFS (data.geopf.fr, no key, 5000 per page, sorted by `cleabs`). Ground is
+    `altitude_minimale_sol`; top is `altitude_maximale_toit` where IGN records it, otherwise ground
+    plus `hauteur` (IGN's height is to the gutter, so pitched roofs come out a little low).
+    Licence Ouverte 2.0 (data.gouv.fr record by IGN); the credit names IGN, BD TOPO and the fetch
+    day, as the licence asks for the date. Squares over Belgium, Switzerland, Italy, Spain and
+    Germany inside the boxes find nothing and are not asked again for two weeks.
+  - Melbourne: City of Melbourne 2023 Building Footprints (CC BY 4.0, Opendatasoft export, one
+    answer per square). Parts are stacked; each stands from the building's lowest ground to its
+    own top, so towers sit on podiums. Bridges left out.
+  - Boston: City of Boston "Boston Buildings with Roof Breaks" (PDDL 1.0 on Analyze Boston, which
+    lists the ArcGIS feature service gis.bostonplans.org .../Boston_Building_Roofprints/FeatureServer/15).
+    Ground and roof elevations in feet, per roof part. Note: the older gis.boston.gov
+    OPEN_DATA/MapServer/1 "Buildings" layer answered "Service not found".
+  - Edmonton: City of Edmonton "Rooflines (as of 2019)" (Socrata, metres). Terms: City of Edmonton
+    Open Data Terms of Use 2.1 (any lawful purpose, commercial included, credit optional, no
+    implied endorsement; whoever redistributes the data must pass the terms on; also an
+    indemnity clause). Its own terms; on by default as "similar terms that allow reuse".
+    The lead may prefer to make it opt-in. The answer has no row id, so the first corner names
+    each roofline.
+  Left out this round:
+  - Vancouver: Building Footprints 2015 (OGL-Vancouver) has no heights.
+  - Toronto: 3D Massing (OGL-Toronto) only as citywide shapefile and multipatch zips, no per-area API.
+  - Calgary: "3D Buildings - Citywide" has heights, but the shapes are roof edge line strings in a
+    WKT text column (no polygons), and the Open Calgary Terms of Use page renders by script and
+    couldn't be read.
+  - Cambridge, MA (PDDL, heights): the City's data dictionary doesn't state the units of the
+    elevation fields, so they would be guessed.
+  - Baton Rouge: the portal says Public Domain, but the City-Parish's own metadata lists
+    "copyright" as its access constraint.
+  - Boulder County (CC0 copy on Colorado's state portal): height units not stated, last updated 2022.
+  - Austin's 2013 footprints: no license on the dataset. Chicago: stories only, no heights.
+  - Helsinki: its WFS building layers carry no heights (3D only as KMZ, as before).
+  - Vienna: its site was again unreachable for checking. Brisbane: no building footprint dataset
+    on its portal. Sydney, Auckland, Los Angeles County, Zurich, Hamburg: not checked this round.
+  - Washington, DC and Philadelphia: as round 5.
+
 - Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
   view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no
   key; each footprint carries a base and a top height in metres above Principal Datum). The app
