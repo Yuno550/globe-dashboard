@@ -890,7 +890,96 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         }
         _ => return Err("not a camera feed".into()),
     };
+    if checks_pictures(id) {
+        return checked(fx, cams, url).await;
+    }
     done(cams, url)
+}
+
+/// Feeds whose lists name pictures that are sometimes gone. Live Traffic NSW's
+/// picture links (the only ones its open list gives; its other API needs a key)
+/// answer with a "temporarily unavailable" web page from here, and some of
+/// Surrey's answer "not found". Their pictures are checked each time the list is
+/// read, and cameras without a working picture are left off the globe.
+pub fn checks_pictures(id: Id) -> bool {
+    matches!(id, Id::CamNsw | Id::CamSurrey)
+}
+
+/// What a HEAD check of one picture link said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pic {
+    Works,
+    Gone,
+    /// No answer, HEAD not allowed, a server error: the camera stays.
+    Unknown,
+}
+
+/// A picture works when it answers 2xx with an image type. "Not found", or a web
+/// page or XML error in its place, means it's gone. Anything else is unknown.
+pub fn judge(status: u16, content_type: &str) -> Pic {
+    let kind = content_type.trim().to_ascii_lowercase();
+    match status {
+        200..=299 if kind.starts_with("image/") => Pic::Works,
+        200..=299 if kind.starts_with("text/html") || kind.starts_with("application/xml") || kind.starts_with("text/xml") => Pic::Gone,
+        404 | 410 => Pic::Gone,
+        _ => Pic::Unknown,
+    }
+}
+
+/// The cameras to keep, and how many were left off because their picture is gone.
+pub fn keep(cams: Vec<Camera>, verdicts: &[Pic]) -> (Vec<Camera>, usize) {
+    let gone = verdicts.iter().filter(|v| **v == Pic::Gone).count();
+    let kept = cams.into_iter().enumerate().filter(|(i, _)| verdicts.get(*i) != Some(&Pic::Gone)).map(|(_, c)| c).collect();
+    (kept, gone)
+}
+
+/// Checks at most this many pictures at once, and stops starting new checks
+/// after this long (the unchecked ones stay), well inside the feed's time limit.
+const PIC_CHECKS_AT_ONCE: usize = 8;
+const PIC_CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(150);
+
+async fn checked(fx: &Fetcher, cams: Vec<Camera>, url: &str) -> Result<Out, String> {
+    if cams.is_empty() {
+        return done(cams, url);
+    }
+    let n = cams.len();
+    let t0 = std::time::Instant::now();
+    let mut verdicts = vec![Pic::Unknown; n];
+    let mut set = tokio::task::JoinSet::new();
+    let mut next = 0;
+    loop {
+        while set.len() < PIC_CHECKS_AT_ONCE && next < n && t0.elapsed() < PIC_CHECK_BUDGET {
+            let (i, link, fx) = (next, cams[next].img.clone(), fx.clone());
+            set.spawn(async move {
+                let v = match fx.head(&link, "image/jpeg, image/png, image/gif, image/webp").await {
+                    Ok((status, kind)) => judge(status, &kind),
+                    Err(_) => Pic::Unknown,
+                };
+                (i, v)
+            });
+            next += 1;
+        }
+        match set.join_next().await {
+            Some(Ok((i, v))) => verdicts[i] = v,
+            Some(Err(_)) => {}
+            None => break,
+        }
+    }
+    let (kept, gone) = keep(cams, &verdicts);
+    if kept.is_empty() {
+        return Ok(Out {
+            note: format!(
+                "none of the {n} cameras' pictures load right now (the picture host sent a web page or \"not found\"), so they're hidden until the pictures come back"
+            ),
+            url: url.into(),
+            ..Default::default()
+        });
+    }
+    let mut out = done(kept, url)?;
+    if gone > 0 {
+        out.note = format!("{} cameras ({gone} more hidden: their picture is gone)", out.cameras.len());
+    }
+    Ok(out)
 }
 
 /// What a still picture is, from its first bytes. Anything else is refused.
@@ -912,6 +1001,33 @@ pub fn image_type(b: &[u8]) -> Option<&'static str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn pictures_that_are_gone_are_left_off() {
+        // What the hosts really answered from GitHub's servers on 2026-12-17:
+        // Live Traffic NSW's picture link gave a 307-byte "temporarily unavailable"
+        // page with 200 and text/html; Surrey's storage gave 404 with application/xml
+        // for enc_83A_140_cam1.jpg and 200 image/jpeg for enc_fraser_184_quadN.jpg.
+        assert_eq!(judge(200, "text/html"), Pic::Gone);
+        assert_eq!(judge(404, "application/xml"), Pic::Gone);
+        assert_eq!(judge(200, "image/jpeg"), Pic::Works);
+        assert_eq!(judge(200, " Image/PNG "), Pic::Works);
+        assert_eq!(judge(410, ""), Pic::Gone);
+        for (st, k) in [(405, ""), (503, "text/html"), (200, ""), (200, "application/octet-stream"), (403, "application/xml")] {
+            assert_eq!(judge(st, k), Pic::Unknown, "{st} {k}: the camera stays");
+        }
+        let sry = json!({"features":[
+            {"attributes":{"LOCATION":"83A Ave & 140 St","IMAGE":"https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/TMCNVR02/enc_83A_140_cam1.jpg"},"geometry":{"x":-122.83,"y":49.16}},
+            {"attributes":{"LOCATION":"Fraser Hwy & 184 St","IMAGE":"https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/TMCNVR02/enc_fraser_184_quadN.jpg"},"geometry":{"x":-122.71,"y":49.12}}]});
+        let cams = parse_surrey(&sry);
+        assert_eq!(cams.len(), 2);
+        let (kept, gone) = keep(cams.clone(), &[Pic::Gone, Pic::Works]);
+        assert_eq!((kept.len(), gone), (1, 1));
+        assert_eq!(kept[0].id, "cam-sry-enc_fraser_184_quadN");
+        let (kept, gone) = keep(cams, &[Pic::Unknown, Pic::Unknown]);
+        assert_eq!((kept.len(), gone), (2, 0), "no answer keeps the camera");
+        assert!(checks_pictures(Id::CamNsw) && checks_pictures(Id::CamSurrey) && !checks_pictures(Id::CamTfl));
+    }
 
     #[test]
     fn every_feed_has_safe_hosts() {

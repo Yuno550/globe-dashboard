@@ -15,6 +15,7 @@ mod mvt;
 mod net;
 mod render;
 mod search;
+mod setup;
 mod talk;
 mod track;
 mod ui;
@@ -2609,7 +2610,8 @@ async fn fetch_globe(app: &Rc<RefCell<App>>) {
     let t0 = now();
     match net::get_text("/api/globe").await {
         Ok((200, body)) => match serde_json::from_str::<GlobeData>(&body) {
-            Ok(d) => {
+            Ok(mut d) => {
+                setup::apply_home(&mut d);
                 let mut a = app.borrow_mut();
                 a.latency = now() - t0;
                 a.got_at = now();

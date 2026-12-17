@@ -137,6 +137,28 @@ models download inside the app only when you press their button.
   Saxony-Anhalt, Switzerland (CityGML tiles about 120 MB, terms page not read), Helsinki,
   Montreal (tiles per borough with no grid index), Vienna, New York.
 
+## First-run setup (round 2)
+
+- The first visit opens a four-step setup over the globe (web/setup.js): home base (the
+  app's own place search, or "use this view"), layers on at start (the app's own layer
+  switches), look (command, glass or classic), Reduce effects, sound and units, and a
+  button to the voice and assistant settings. Each step can be skipped; Menu, Setup opens it
+  again. `?setup=0` keeps it closed (CI screenshots and the feature test use it), `?setup=1`
+  opens it, and a shared view link (#v=…) doesn't open it.
+- Home and units go to `settings.env` next to the program (crates/server/src/settings.rs,
+  GET and POST `/api/settings`, only HOME_NAME, HOME_LAT, HOME_LON and UNITS). Real
+  environment variables win over it; it wins over `.env`. The page sees a new home at once;
+  temperatures switch units on the next start. "Forget saved home" removes the file.
+  In the static preview the home stays in the browser.
+- The assistant helper can mark its settings button with `data-setup-target="assistant"`;
+  the setup's extras button opens that, else the Voice & Ask drawer.
+- Cameras: Live Traffic NSW's picture links answer with a "temporarily unavailable" web
+  page from outside, and some of Surrey's answer 404. Both feeds now check each picture
+  (HEAD, 8 at a time, at most 150 s) when the list is read, and leave off cameras whose
+  picture is gone. When none works (NSW from GitHub's servers), the feed shows no cameras
+  and says why in Feed Health. NSW's other camera API needs a key, so there is no other
+  official picture address.
+
 ## Opt-in plugins (off by default)
 
 Set these to `true` in `.env`. Each is off because its terms are not one of the open

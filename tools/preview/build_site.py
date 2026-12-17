@@ -15,7 +15,8 @@ sub = f"v-{build}/" if build else ""
 shutil.rmtree(out, ignore_errors=True)
 files = os.path.join(out, sub)
 os.makedirs(files)
-for f in ["styles.css", "boot.js", "calm.js", "mix.js", "ops.js", "update.js", "update.css"]:
+# The stylesheets and every page script (boot.js imports the rest).
+for f in sorted(x for x in os.listdir(web) if x.endswith((".js", ".css"))):
     shutil.copy(os.path.join(web, f), files)
 shutil.copytree(os.path.join(bundle, "pkg"), os.path.join(files, "pkg"))
 shutil.copytree(os.path.join(web, "data"), os.path.join(files, "data"))
