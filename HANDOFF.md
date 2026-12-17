@@ -294,8 +294,8 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   Each job prints a table, warns (never fails) on large numbers and uploads perf.json.
   Measured in CI on 2026-12-17 (round 3, before → after the memory changes): Linux server
   steady RSS 139 → 71-73 MB with the default feeds and 142 → 90-95 MB with every opt-in
-  feed (Windows working set stays 44-55 MB); /api/health 9-13 ms → 1.4 ms; page GPU
-  textures at start 152 → 104 MB; after leaving the 3D close-up the page's GPU textures
+  feed (Windows working set stays 44-55 MB); /api/health 9-13 ms → 1.4 ms; after
+  leaving the 3D close-up the page's GPU textures
   drop from 307 to 104 MB and buffers from 126 to 1 MB; the full build falls from
   2.9 GB (speech + read aloud + Ask loaded) to 84 MB (Linux) and 51 MB (Windows) once the
   models sit unused for MODEL_IDLE_S.
