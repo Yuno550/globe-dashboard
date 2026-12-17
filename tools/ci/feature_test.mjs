@@ -472,15 +472,23 @@ await check('Cursor point, frame rate (`) and copy (P)', async () => {
   return `${pt} · ${fps}`;
 });
 
+async function shiftN() {
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('N');
+  await page.keyboard.up('Shift');
+  await sleep(300);
+}
+
 await check('Orbit (O) and north lock (Shift+N)', async () => {
   await key('o');
   await noteSays(/ORBIT ON|ORBIT IS OFF WHILE REDUCE MOTION/, 'the orbit note');
   const orbit = await shown('.gevchip:not(.hidden)');
   await key('o');
   await noteSays(/ORBIT OFF|ORBIT IS OFF WHILE REDUCE MOTION/, 'the orbit-off note');
-  await key('Shift+N');
+  await shiftN();
   await noteSays(/NORTH LOCK ON/, 'the north lock note');
-  await key('Shift+N');
+  await shiftN();
   await noteSays(/NORTH LOCK OFF/, 'the north lock off note');
   if (await shown('.gevchip:not(.hidden)')) throw new Error('a camera chip stayed up');
   return `orbit chip ${orbit ? 'shown' : 'not shown'}`;
