@@ -15,7 +15,6 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub const CLOUD: [Provider; 3] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini];
 
     pub fn id(self) -> &'static str {
         match self {
