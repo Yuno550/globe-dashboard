@@ -392,8 +392,8 @@ pub fn at_type(code: i64) -> &'static str {
 /// (about 100 m) is left out: it doesn't matter for a pin.
 pub fn austria_lambert(x: f64, y: f64) -> Option<(f64, f64)> {
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
-    let a = 6_377_397.155;
-    let fl = 1.0 / 299.152_812_8;
+    let a: f64 = 6_377_397.155;
+    let fl: f64 = 1.0 / 299.152_812_8;
     let e = (2.0 * fl - fl * fl).sqrt();
     let rad = |d: f64| d.to_radians();
     let (p1, p2, p0, l0) = (rad(49.0), rad(46.0), rad(47.5), rad(13.0 + 20.0 / 60.0));
