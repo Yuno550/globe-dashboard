@@ -44,8 +44,9 @@ impl Model {
 }
 
 /// Joins a pinned Hugging Face commit URL and a file name at compile time.
-/// (Parakeet's repo history was rewritten upstream in Dec 2026, so the earlier
-/// pinned commit is gone; the files and their fingerprints below are unchanged.)
+/// (Parakeet's repo history was rewritten upstream in Dec 2026 and the earlier
+/// pinned commit is gone; the sizes and fingerprints below are the new commit's,
+/// as Hugging Face's own file list gives them.)
 macro_rules! parakeet {
     ($f:literal) => {
         concat!("https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/12905fe4f1766394867ef901b8ef4673a1f4fe2b", $f)
@@ -85,20 +86,20 @@ pub const CATALOG: &[Model] = &[
             File {
                 name: "encoder-model.int8.onnx",
                 url: parakeet!("/encoder-model.int8.onnx"),
-                size: 652_183_999,
-                sha256: "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+                size: 636_386_400,
+                sha256: "e8d4ad9e39f32d3fa75d7b688bd125fb9e4e471f84ef633254d8407982c80642",
             },
             File {
                 name: "decoder_joint-model.int8.onnx",
                 url: parakeet!("/decoder_joint-model.int8.onnx"),
-                size: 18_202_004,
-                sha256: "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+                size: 30_045_854,
+                sha256: "f47653b884df8e3ff8fb8153140398c2e3cbc76ef90d1265e2051041e6822c2c",
             },
             File {
                 name: "nemo128.onnx",
                 url: parakeet!("/nemo128.onnx"),
-                size: 139_764,
-                sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
+                size: 138_778,
+                sha256: "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
             },
             File {
                 name: "vocab.txt",
@@ -109,8 +110,8 @@ pub const CATALOG: &[Model] = &[
             File {
                 name: "config.json",
                 url: parakeet!("/config.json"),
-                size: 97,
-                sha256: "666903c76b9798caf2c210afd4f6cd60b08a8dbf9800ec8d7a3bc0d2148ac466",
+                size: 221,
+                sha256: "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
             },
         ],
     },
