@@ -53,6 +53,7 @@ export function assistant() {
   const launch = mk("button", "asstlaunch", "ASSIST");
   launch.title = "Talk to the globe (A). Hold V to speak.";
   launch.setAttribute("aria-expanded", "false");
+  launch.dataset.setupTarget = "assistant"; // the first-run setup's "voice & assistant settings" button opens this
   const box = mk("section", "asst hidden");
   box.setAttribute("aria-label", "Assistant");
   const head = mk("div", "asthead");
