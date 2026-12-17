@@ -2586,7 +2586,10 @@ fn load_texture(name: &str) {
     let img = HtmlImageElement::new().expect("image");
     let img2 = img.clone();
     let which = name.to_string();
-    let onload = Closure::<dyn FnMut()>::new(move || {
+    // Runs once and is then freed with the picture it holds: once on the GPU,
+    // the browser can drop its own decoded copy (32 MB for a 4096-wide Earth picture).
+    let onload = Closure::once_into_js(move || {
+        img2.set_onload(None);
         let mut a = app.borrow_mut();
         if let Some(g) = a.earth.as_mut() {
             if let Err(e) = g.set_texture(&which, &img2) {
@@ -2594,8 +2597,7 @@ fn load_texture(name: &str) {
             }
         }
     });
-    img.set_onload(Some(onload.as_ref().unchecked_ref()));
-    onload.forget();
+    img.set_onload(Some(onload.unchecked_ref()));
     img.set_src(&format!("/tex/{name}"));
 }
 
@@ -2604,7 +2606,10 @@ fn load_cloud(t: i64) {
     let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
     let img = HtmlImageElement::new().expect("image");
     let img2 = img.clone();
-    let onload = Closure::<dyn FnMut()>::new(move || {
+    // Runs once and is then freed with the picture it holds: once on the GPU,
+    // the browser can drop its own decoded copy (32 MB for a 4096-wide Earth picture).
+    let onload = Closure::once_into_js(move || {
+        img2.set_onload(None);
         let mut a = app.borrow_mut();
         if let Some(g) = a.earth.as_mut() {
             if let Err(e) = g.set_cloud(t, &img2) {
@@ -2612,8 +2617,7 @@ fn load_cloud(t: i64) {
             }
         }
     });
-    img.set_onload(Some(onload.as_ref().unchecked_ref()));
-    onload.forget();
+    img.set_onload(Some(onload.unchecked_ref()));
     img.set_src(&format!("/tex/clouds-{t}"));
 }
 
