@@ -416,6 +416,8 @@ jobs:
       - name: What the new world feeds send now
         run: bash tools/ci/probe-feeds.sh
       - name: What GitHub Releases says now (the app's update check)
+        # Runs even when a probe above failed: it checks something else entirely.
+        if: ${{ !cancelled() }}
         run: bash tools/release/probe-latest.sh
 
   windows:
