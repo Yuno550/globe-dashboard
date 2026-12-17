@@ -160,6 +160,33 @@ models download inside the app only when you press their button.
   confirmable from an official page here): Hamburg, Hesse, Saxony, Thuringia, Lower Saxony,
   Saxony-Anhalt, Switzerland (CityGML tiles about 120 MB, terms page not read), Helsinki,
   Montreal (tiles per borough with no grid index), Vienna, New York.
+- Real buildings for New York City and San Francisco (round 5, cities builder). New York:
+  NYC Open Data "BUILDING" footprints (5zhs-2jue, NYC OTI), which carry each building's roof
+  height and ground elevation in feet; read per square through the Socrata API with a
+  `within_box` query (no 916 MB zip), and stood up as blocks (footprints.rs). Terms: NYC Admin.
+  Code § 23-502(d), public data sets "without any restrictions on their use"; the City may ask
+  for the source, version and changes to be named, so the map credit names all three (the
+  version is the day the square was fetched). The dataset page itself names no license.
+  San Francisco: DataSF "Building Footprints" (ynuv-fyni, ODC PDDL 1.0) with LiDAR ground and
+  median heights. Both on, in Feed Health and Credits. `tools/ci/probe-b2-cities.sh` checks one
+  square of each (not wired into ci.yml yet). Left out this round:
+  - Washington, DC: the CC BY 4.0 "3D Buildings 2024" layer serves its shapes only as binary
+    multipatch, and the footprint layer has no heights.
+  - Philadelphia: footprints carry heights, but the City's terms forbid commercial use without
+    written permission.
+  - Melbourne (2023 Building Footprints, CC BY 4.0, per-part heights in AHD): a strong candidate,
+    but its API answer and docs couldn't be read from the builder's sandbox, so the address and
+    format weren't confirmed; the probe script prints what it answers.
+  - Hamburg (one 2019 citywide GML download), Saxony (download portal only, no tile addresses
+    found), Thuringia and Lower Saxony (no tile addresses confirmable; Lower Saxony's catalogue
+    was down for maintenance), Helsinki (3D buildings only as KMZ/SketchUp), Vienna (city site
+    unreachable for checking), Switzerland, Montreal: as before.
+  - Known limits (checker): blocks use one height per footprint. San Francisco's is the LiDAR
+    median height, so a tapered tower comes out low: the Transamerica Pyramid (sf16_bldgid
+    201006.0000687, LiDAR maximum about 258 m) stands as a 68 m block. New York's 23 "cantilevered
+    building" footprints (feature code 1006) are stood up from the ground like the rest. Both
+    cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
+    throttled square shows the map's buildings and is asked again later.
 
 ## First-run setup (round 2)
 

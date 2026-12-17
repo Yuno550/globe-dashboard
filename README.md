@@ -106,7 +106,8 @@ A recording holds only what the feeds sent at that moment.
 - Real building shapes in the close-up view where governments publish open 3D city models:
   Japan (PLATEAU), Germany's North Rhine-Westphalia (Geobasis NRW), Berlin (Geoportal Berlin) and
   Bavaria (Bayerische Vermessungsverwaltung), Brandenburg (GeoBasis-DE/LGB) and Mecklenburg-Vorpommern
-  (GeoBasis-DE/M-V), and the Netherlands (3DBAG).
+  (GeoBasis-DE/M-V), the Netherlands (3DBAG), and building blocks from official footprints with
+  heights in New York City (NYC Open Data) and San Francisco (DataSF).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
@@ -200,7 +201,7 @@ loud with Kokoro (or the browser's voice). There is no wake word.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0) and the Netherlands (3DBAG, CC BY 4.0); 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use) and San Francisco (DataSF building footprints, PDDL 1.0); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.
 

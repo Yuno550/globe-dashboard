@@ -1,5 +1,6 @@
 //! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW,
-//! Berlin, Bavaria, Brandenburg and Mecklenburg-Vorpommern in Germany, 3DBAG in the Netherlands), served by our own server one 1 km grid
+//! Berlin, Bavaria, Brandenburg and Mecklenburg-Vorpommern in Germany, 3DBAG in the Netherlands, and
+//! footprints with heights in New York City and San Francisco), served by our own server one 1 km grid
 //! square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
 
 use crate::cam3::Frame;
@@ -7,9 +8,10 @@ use crate::mesh::BUILDING_STRIDE;
 
 /// Where open models outside Japan have buildings (south, west, north, east):
 /// North Rhine-Westphalia (Geobasis NRW), the Netherlands (3DBAG), Berlin,
-/// Bavaria (four boxes), Brandenburg (two) and Mecklenburg-Vorpommern (two).
+/// Bavaria (four boxes), Brandenburg (two) and Mecklenburg-Vorpommern (two),
+/// New York City (two, from NYC Open Data footprints) and San Francisco (DataSF).
 /// The server keeps the same list (opencity.rs).
-const OPEN_AREAS: [[f64; 4]; 12] = [
+const OPEN_AREAS: [[f64; 4]; 15] = [
     [50.32, 5.86, 52.54, 9.47],
     [50.75, 3.35, 51.5, 6.23],
     [51.5, 3.35, 53.56, 7.23],
@@ -22,6 +24,9 @@ const OPEN_AREAS: [[f64; 4]; 12] = [
     [51.35, 12.2, 52.6, 14.77],
     [53.1, 10.58, 53.8, 11.0],
     [53.1, 11.0, 54.7, 14.43],
+    [40.54, -74.03, 40.92, -73.69],
+    [40.49, -74.26, 40.65, -74.03],
+    [37.70, -122.52, 37.84, -122.35],
 ];
 
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
@@ -122,7 +127,8 @@ pub struct Square {
     #[allow(dead_code)]
     pub cities: Vec<String>,
     /// Who made the models: "PLATEAU", "NRW", "3DBAG", "BERLIN", "BAYERN", "BRANDENBURG",
-    /// "MV" plus the data's year ("MV2025"), or several joined by "+".
+    /// "MV" plus the data's year ("MV2025"), "NYC" plus the day it was fetched, "SF",
+    /// or several joined by "+".
     pub source: String,
     grid: usize,
     bits: Vec<u8>,
@@ -311,6 +317,9 @@ mod tests {
             (51.7563, 14.3329),
             (54.0887, 12.1405),
             (53.6355, 11.4012),
+            (40.7484, -73.9857),
+            (40.6437, -74.0736),
+            (37.7952, -122.4028),
         ] {
             let c = mesh_code(la, lo).unwrap();
             assert!(c.starts_with('E') && c.len() == 11, "{c}");
