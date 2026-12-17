@@ -69,10 +69,11 @@ A recording holds only what the feeds sent at that moment.
 - TILT leans the camera over for a 3D look, N-UP turns north back to the top. The red N on
   the ring always points north.
 
-- Ships (Baltic AIS), lightning, wind, cloud pictures you can scrub through time, hurricane
-  forecast cones, airports, power plants and hospitals near home, satellite passes over home,
-  place dossiers, and a "while you were away" replay. NYC subway trains, Boston buses and
-  world radio stations are opt-in.
+- Ships (Baltic AIS), trains across Finland (Digitraffic), lightning, wind, cloud pictures you
+  can scrub through time, hurricane forecast cones, airports, power plants and hospitals near
+  home, satellite passes over home, place dossiers, and a "while you were away" replay. Ships
+  off Norway (Kystverket AIS), Dutch buses and trains (OVapi), NYC subway trains, Boston buses
+  and world radio stations are opt-in.
 - Close-up 3D: fly in low and the globe turns into ground with height, OpenFreeMap streets
   and buildings, NASA ground colour, and planes, ships, trains and buses drawn as 3D models
   (God's Eye View's fleet models, MIT). Chase and cockpit cameras follow a tracked plane.
@@ -83,7 +84,8 @@ A recording holds only what the feeds sent at that moment.
   Bavaria (Bayerische Vermessungsverwaltung), and the Netherlands (3DBAG).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
-  Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain and Singapore.
+  Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
+  Iowa, Illinois, York Region (Ontario), Surrey (British Columbia) and Newfoundland and Labrador.
   Caltrans, WSDOT, Austin and NYC DOT are opt-in. Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
   "how many flights near NYC".

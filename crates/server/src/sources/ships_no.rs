@@ -72,6 +72,11 @@ pub fn apply(h: &mut Heard, m: Msg, t: f64) {
 /// The ships heard in the last hour, newest first, with names where known.
 pub fn current(h: &mut Heard, now: f64) -> Vec<Ship> {
     h.pos.retain(|_, s| now - s.t <= MAX_AGE_MS);
+    // Names of ships long gone would pile up over days: keep them only while the list is small.
+    if h.meta.len() > 4 * MAX_SHIPS {
+        let pos = &h.pos;
+        h.meta.retain(|k, _| pos.contains_key(k));
+    }
     let mut out: Vec<Ship> = h
         .pos
         .iter()

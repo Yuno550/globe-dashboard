@@ -318,6 +318,9 @@ pub fn allowed(feed: &Feed, url: &str) -> bool {
     let h = exact_host(url);
     url.starts_with("https://")
         && !url.contains('@')
+        // No "..", plain or escaped, so the folder checks below can't be stepped out of.
+        && !url.contains("..")
+        && !url.to_ascii_lowercase().contains("%2e")
         && feed.hosts.iter().any(|x| h.eq_ignore_ascii_case(x))
         // TfL's pictures sit in a shared Amazon address: only TfL's own folder there.
         && (feed.id != Id::CamTfl || url[8 + h.len()..].starts_with("/jamcams.tfl.gov.uk/"))
@@ -866,6 +869,10 @@ mod tests {
         assert!(!allowed(tfl, "https://evil.example/x.jpg"));
         assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com@evil.example/x.jpg"));
         assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/someone-else/x.jpg"), "only TfL's folder");
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/../someone-else/x.jpg"), "no stepping out");
+        assert!(!allowed(tfl, "https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/%2E%2E/someone-else/x.jpg"));
+        let sry = feed(Id::CamSurrey).unwrap();
+        assert!(!allowed(sry, "https://stcameleonprod.blob.core.windows.net/prodcameleon-blob/../other/x.jpg"));
         let bc = feed(Id::CamDriveBc).unwrap();
         assert!(allowed(bc, "https://www.drivebc.ca/images/160.jpg"), "www. is part of the host here");
         assert!(!allowed(bc, "https://drivebc.ca.evil.example/images/160.jpg"));

@@ -598,6 +598,12 @@ pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, m
         .flatten();
     let body = match total {
         Some(t) if t > max => return Err(format!("{who} has a tile that is too big")),
+        Some(0) => return Err(format!("{who} has an empty tile")),
+        // A piece without the file's size ("bytes 0-0/*"): ask for the whole file.
+        None if st == 206 => {
+            drop(res);
+            read_all(client.get(first).send().await.map_err(|_| format!("couldn't reach {who}"))?, who, max).await?
+        }
         Some(t) => {
             drop(res);
             let parts = if t > 64 << 20 {
@@ -627,7 +633,12 @@ pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, m
                 }
             }
             if pieces.iter().all(Option::is_some) {
-                pieces.into_iter().flatten().flatten().collect()
+                // Joined into one buffer of the right size, each piece freed as it goes in.
+                let mut whole = Vec::with_capacity(t);
+                for p in pieces.into_iter().flatten() {
+                    whole.extend_from_slice(&p);
+                }
+                whole
             } else {
                 // Pieces refused: one plain download instead.
                 read_all(client.get(first).send().await.map_err(|_| format!("couldn't reach {who}"))?, who, max).await?

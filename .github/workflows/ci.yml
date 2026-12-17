@@ -340,7 +340,7 @@ jobs:
             r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
             python3 tools/ci/city_summary.py sq.bin
           done
-          echo "Paris square: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1666214588)"
+          s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1666214588); echo "Paris square: $s"; [ "$s" = 204 ]
           curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id'].startswith('citymodels')])"
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6590,139.7010,22000.00,0,30.0,76.0" shots/live-3d-shibuya-low.png 60 || true

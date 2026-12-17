@@ -90,6 +90,12 @@ models download inside the app only when you press their button.
   - GDACS: its terms name no license.
   - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
     Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
+- Moving things and more cameras (Dec 17). Added: every train in Finland from Fintraffic
+  Digitraffic (CC BY 4.0, on), and public road cameras from Iowa DOT (CC BY 4.0), Illinois
+  DOT through Travel Midwest (CC BY-SA 2.0), York Region (York Region Open Data Licence),
+  the City of Surrey (Open Government Licence – Surrey) and Newfoundland and Labrador (Open
+  Government Licence – Newfoundland and Labrador), all on. Ships off Norway (Kystverket)
+  and Dutch transit (OVapi) are opt-in; see below.
 - Real buildings for Berlin and Bavaria (Dec 17). Berlin: Geoportal Berlin LoD2, 1 km zipped
   CityGML tiles in UTM 33 (dl-de/zero-2-0). Bavaria: Bayerische Vermessungsverwaltung LoD2,
   2 km CityGML tiles in UTM 32 (CC BY 4.0, per the portal's own product list), fetched in pieces
@@ -111,9 +117,14 @@ licenses the spec allows (non-commercial, account-based or no license stated).
 - `NYC_SUBWAY`: MTA subway trains (MTA developer terms).
 - `BOSTON_BUSES`: MBTA buses (MassDOT developer license).
 - `RADIO`: Radio Browser stations (no data license stated).
+- `SHIPS_NORWAY`: ships off Norway from Kystverket's open AIS stream (NLOD 2.0). Its
+  license is open, but the stream is a raw TCP connection that did not answer from
+  GitHub's servers, so it stays off until it can be checked.
+- `NL_TRANSIT`: Dutch buses, trams and trains from OVapi ("free to use", but no standard
+  license named).
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
-Open-Meteo weather and wind (CC BY 4.0, free API is non-commercial) and publisher RSS
+Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS
 headlines stay on and are labeled, as the spec says.
 
 ## Licenses
