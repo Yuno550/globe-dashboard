@@ -501,7 +501,7 @@ impl CityModels {
     /// The footprints (New York, San Francisco) in a box a little bigger than the
     /// square, page after page, so a building on the square's edge is whole.
     async fn fetch_footprints(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
-        const PAD: f64 = 0.002;
+        use footprints::PAD;
         let who = if p == Provider::Nyc { "NYC Open Data" } else { "DataSF" };
         let mut out = Vec::new();
         for page in 0..20 {
@@ -756,7 +756,6 @@ async fn get_range(client: &reqwest::Client, url: &str, a: usize, b: usize) -> R
     Ok(body)
 }
 
-/// Text from bytes without a second copy when they are valid UTF-8 (a Munich tile is 160 MB).
 /// A time in milliseconds since 1970 as a UTC date, "2026-12-17".
 pub fn ymd(ms: f64) -> String {
     let z = (ms / 86_400_000.0).floor() as i64 + 719_468;
@@ -771,6 +770,7 @@ pub fn ymd(ms: f64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Text from bytes without a second copy when they are valid UTF-8 (a Munich tile is 160 MB).
 fn utf8(b: Vec<u8>) -> String {
     String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }

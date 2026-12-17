@@ -25,6 +25,9 @@ pub const SF_ITEMS: &str = "https://data.sf.gov/resource/ynuv-fyni.geojson?";
 /// How many rows one page asks for.
 pub const PAGE: usize = 5000;
 
+/// Degrees added on each side of a square's box, so a building on its edge is whole.
+pub const PAD: f64 = 0.002;
+
 /// One page of footprints whose shapes lie in a box (south, west, north, east).
 pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option<String> {
     let (base, select, geom, order) = match p {
@@ -214,6 +217,18 @@ mod tests {
         assert_eq!(b[0].0, "3-0");
         assert!(extrude(&[vec![[0.0, 0.0], [1.0, 0.0]]], 0.0, 10.0).is_none());
         assert!(extrude(&[vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], 10.0, 10.0).is_none());
+    }
+
+    #[test]
+    fn landmark_squares_are_the_ones_the_ci_probe_asks_for() {
+        // The probe (tools/ci/probe-b2-cities.sh) must ask for exactly the pages the app asks for.
+        let probe = include_str!("../../../tools/ci/probe-b2-cities.sh");
+        for (la, lo, code, p) in [(40.7484, -73.9857, "E1568908481", Provider::Nyc), (37.7952, -122.4028, "E1533504607", Provider::Sf)] {
+            assert_eq!(crate::opencity::square_code(la, lo).as_deref(), Some(code));
+            let (s, w, dh, dw) = crate::opencity::square_box(code).unwrap();
+            let u = url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, 0).unwrap();
+            assert!(probe.contains(&u), "the probe lacks {u}");
+        }
     }
 
     #[test]

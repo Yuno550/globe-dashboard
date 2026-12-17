@@ -157,6 +157,12 @@ models download inside the app only when you press their button.
     found), Thuringia and Lower Saxony (no tile addresses confirmable; Lower Saxony's catalogue
     was down for maintenance), Helsinki (3D buildings only as KMZ/SketchUp), Vienna (city site
     unreachable for checking), Switzerland, Montreal: as before.
+  - Known limits (checker): blocks use one height per footprint. San Francisco's is the LiDAR
+    median height, so a tapered tower comes out low: the Transamerica Pyramid (sf16_bldgid
+    201006.0000687, LiDAR maximum about 258 m) stands as a 68 m block. New York's 23 "cantilevered
+    building" footprints (feature code 1006) are stood up from the ground like the rest. Both
+    cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
+    throttled square shows the map's buildings and is asked again later.
 
 ## First-run setup (round 2)
 

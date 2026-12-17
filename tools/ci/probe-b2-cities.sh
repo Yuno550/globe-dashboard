@@ -58,11 +58,12 @@ PY
 }
 
 # The same pages the app asks for: the square's box plus 0.002 degrees on each side, 5000 rows a page.
-NYC='https://data.cityofnewyork.us/resource/5zhs-2jue.geojson?$select=the_geom,doitt_id,height_roof,ground_elevation,feature_code&$where=within_box(the_geom,40.752000,-73.989500,40.739667,-73.972000)&$order=doitt_id&$limit=5000&$offset=0'
+# New York: square E1568908481 (the Empire State Building); San Francisco: E1533504607 (the Transamerica Pyramid).
+NYC='https://data.cityofnewyork.us/resource/5zhs-2jue.geojson?$select=the_geom,doitt_id,height_roof,ground_elevation,feature_code&$where=within_box(the_geom,40.752000,-73.989500,40.739667,-73.973000)&$order=doitt_id&$limit=5000&$offset=0'
 socrata "New York City (Midtown square)" "$NYC" height_roof ground_elevation
 meta "NYC" "https://data.cityofnewyork.us/api/views/5zhs-2jue.json"
 
-SF='https://data.sf.gov/resource/ynuv-fyni.geojson?$select=shape,sf16_bldgid,gnd_min_m,hgt_median_m&$where=within_box(shape,37.802000,-122.411500,37.789667,-122.396500)&$order=sf16_bldgid&$limit=5000&$offset=0'
+SF='https://data.sf.gov/resource/ynuv-fyni.geojson?$select=shape,sf16_bldgid,gnd_min_m,hgt_median_m&$where=within_box(shape,37.802000,-122.414500,37.789667,-122.398000)&$order=sf16_bldgid&$limit=5000&$offset=0'
 socrata "San Francisco (Financial District square)" "$SF" hgt_median_m gnd_min_m
 meta "SF" "https://data.sf.gov/api/views/ynuv-fyni.json"
 
