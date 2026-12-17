@@ -16,6 +16,7 @@ mod history;
 mod http;
 #[cfg(feature = "kokoro")]
 mod kokoro;
+mod local;
 mod mcp;
 mod models;
 mod opencity;
@@ -164,6 +165,7 @@ async fn main() {
         .route("/mcp", post(mcp::handle))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .layer(middleware::from_fn_with_state(app.clone(), local_only))
         .layer(middleware::from_fn(security_headers))
         .with_state(app.clone());
 
@@ -926,6 +928,26 @@ async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Respons
         .into_response();
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
     no_store(res)
+}
+
+/// Turns away other web sites: a site name pointed at this computer, and a
+/// page elsewhere that tries to download, delete or refresh (see local.rs).
+async fn local_only(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok());
+    let refuse = |why: &'static str| {
+        let mut res = (StatusCode::FORBIDDEN, why).into_response();
+        res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+        no_store(res)
+    };
+    if !local::host_ok(app.cfg.is_local(), get("host")) {
+        return refuse("This dashboard answers only at http://127.0.0.1 or http://localhost on this computer.");
+    }
+    let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if !reads && !local::write_ok(get("origin"), get("sec-fetch-site"), get("host")) {
+        return refuse("Other web sites can't change this dashboard. Use its own page.");
+    }
+    next.run(req).await
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
