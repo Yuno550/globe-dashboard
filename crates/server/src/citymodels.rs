@@ -508,11 +508,12 @@ impl CityModels {
                 return Ok(Some(String::from_utf8_lossy(&b).into_owned()));
             }
         }
-        let url = match p {
-            Provider::Berlin => opentiles::berlin_url(e, n),
-            _ => opentiles::bavaria_url(e, n),
+        let urls = match p {
+            Provider::Berlin => vec![opentiles::berlin_url(e, n)],
+            _ => opentiles::bavaria_urls(e, n),
         };
-        let Some(body) = self.fetch_file(&url, who).await? else { return Ok(None) };
+        let client = self.client.as_ref().ok_or("no web client")?;
+        let Some(body) = fetch_whole(client, &urls, who, MAX_FILE).await? else { return Ok(None) };
         let text = match p {
             Provider::Berlin => tokio::task::spawn_blocking(move || opentiles::unzip_gml(&body, MAX_FILE))
                 .await
@@ -526,30 +527,6 @@ impl CityModels {
         }
         prune_dir(&dir, "gml", KEEP_TILES);
         Ok(Some(text))
-    }
-
-    /// A whole file, size-capped; None when the provider has no such file.
-    async fn fetch_file(&self, url: &str, who: &str) -> Result<Option<Vec<u8>>, String> {
-        let client = self.client.as_ref().ok_or("no web client")?;
-        let mut res = client.get(url).send().await.map_err(|_| format!("couldn't reach {who}"))?;
-        let st = res.status().as_u16();
-        if st == 404 || st == 410 {
-            return Ok(None);
-        }
-        if !res.status().is_success() {
-            return Err(format!("{who} answered {st}"));
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = res.chunk().await.map_err(|_| format!("{who} broke off"))? {
-            body.extend_from_slice(&chunk);
-            if body.len() > MAX_FILE {
-                return Err(format!("{who} sent a tile that was too big"));
-            }
-        }
-        if crate::http::looks_like_html(&body) {
-            return Err(format!("{who} sent a web page"));
-        }
-        Ok(Some(body))
     }
 
     async fn catalog(&self, code: &str) -> Result<Vec<FileRef>, String> {
@@ -595,6 +572,97 @@ impl CityModels {
     fn prune(&self) {
         prune_dir(&self.dir, "gcm", KEEP);
     }
+}
+
+/// A whole file, size-capped; None when the provider has no such file. Big
+/// files come in four pieces side by side, spread over the listed copies
+/// (Bavaria names two hosts for each tile), which is several times faster
+/// than one long download from its servers.
+pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, max: usize) -> Result<Option<Vec<u8>>, String> {
+    let first = urls.first().ok_or("no address")?;
+    let mut res = client.get(first).header("Range", "bytes=0-0").send().await.map_err(|_| format!("couldn't reach {who}"))?;
+    let st = res.status().as_u16();
+    if st == 404 || st == 410 {
+        return Ok(None);
+    }
+    if !res.status().is_success() {
+        return Err(format!("{who} answered {st}"));
+    }
+    let total = (st == 206)
+        .then(|| {
+            res.headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit('/').next()?.parse::<usize>().ok())
+        })
+        .flatten();
+    let body = match total {
+        Some(t) if t > max => return Err(format!("{who} has a tile that is too big")),
+        Some(t) => {
+            drop(res);
+            let parts = if t > 16 << 20 { 4 } else { 1 };
+            let mut set = tokio::task::JoinSet::new();
+            for i in 0..parts {
+                let (a, b) = (t * i / parts, t * (i + 1) / parts);
+                let (c, u) = (client.clone(), urls[i % urls.len()].clone());
+                set.spawn(async move { (i, get_range(&c, &u, a, b).await) });
+            }
+            let mut pieces: Vec<Option<Vec<u8>>> = vec![None; parts];
+            while let Some(r) = set.join_next().await {
+                if let Ok((i, Ok(p))) = r {
+                    pieces[i] = Some(p);
+                }
+            }
+            if pieces.iter().all(Option::is_some) {
+                pieces.into_iter().flatten().flatten().collect()
+            } else {
+                // Pieces refused: one plain download instead.
+                read_all(client.get(first).send().await.map_err(|_| format!("couldn't reach {who}"))?, who, max).await?
+            }
+        }
+        // No pieces offered: the answer is the whole file.
+        None => {
+            let mut body = Vec::new();
+            while let Some(chunk) = res.chunk().await.map_err(|_| format!("{who} broke off"))? {
+                body.extend_from_slice(&chunk);
+                if body.len() > max {
+                    return Err(format!("{who} sent a tile that was too big"));
+                }
+            }
+            body
+        }
+    };
+    if crate::http::looks_like_html(&body) {
+        return Err(format!("{who} sent a web page"));
+    }
+    Ok(Some(body))
+}
+
+async fn read_all(mut res: reqwest::Response, who: &str, max: usize) -> Result<Vec<u8>, String> {
+    if !res.status().is_success() {
+        return Err(format!("{who} answered {}", res.status().as_u16()));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|_| format!("{who} broke off"))? {
+        body.extend_from_slice(&chunk);
+        if body.len() > max {
+            return Err(format!("{who} sent a tile that was too big"));
+        }
+    }
+    Ok(body)
+}
+
+/// Bytes a..b (b not included) of a file.
+async fn get_range(client: &reqwest::Client, url: &str, a: usize, b: usize) -> Result<Vec<u8>, String> {
+    let res = client.get(url).header("Range", format!("bytes={a}-{}", b - 1)).send().await.map_err(|e| e.to_string())?;
+    if res.status().as_u16() != 206 {
+        return Err(format!("answered {}", res.status().as_u16()));
+    }
+    let body = read_all(res, "a tile host", b - a).await?;
+    if body.len() != b - a {
+        return Err("a piece came back the wrong size".into());
+    }
+    Ok(body)
 }
 
 /// Keeps only the newest `keep` files with this extension in a folder.

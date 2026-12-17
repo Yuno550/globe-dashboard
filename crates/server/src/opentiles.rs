@@ -15,8 +15,9 @@ use crate::citymodels::Building;
 
 /// Where Berlin's tiles are listed (INSPIRE ATOM feed) and served.
 pub const BERLIN_BASE: &str = "https://gdi.berlin.de/data/a_lod2/atom/";
-/// Bavaria's tile host, as named in the state's own Metalink files.
+/// Bavaria's two tile hosts, as named for every tile in the state's own Metalink files.
 pub const BAVARIA_BASE: &str = "https://download1.bayernwolke.de/a/lod2/citygml/";
+pub const BAVARIA_MIRROR: &str = "https://download2.bayernwolke.de/a/lod2/citygml/";
 
 /// One tiled provider's layout.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -125,6 +126,11 @@ pub fn berlin_url(e: u32, n: u32) -> String {
 
 pub fn bavaria_url(e: u32, n: u32) -> String {
     format!("{BAVARIA_BASE}{e}_{n}.gml")
+}
+
+/// The same tile at both of Bavaria's hosts.
+pub fn bavaria_urls(e: u32, n: u32) -> Vec<String> {
+    vec![bavaria_url(e, n), format!("{BAVARIA_MIRROR}{e}_{n}.gml")]
 }
 
 /// The buildings in one tile's CityGML text, with every corner moved from UTM
@@ -240,71 +246,60 @@ mod tests {
         assert!(!b.is_empty() && b.len() <= 4 && b.iter().all(|(e, n)| e % 2 == 0 && n % 2 == 0), "{b:?}");
         assert!(b.contains(&(690, 5334)), "{b:?}");
         assert_eq!(berlin_url(392, 5819), "https://gdi.berlin.de/data/a_lod2/atom/LoD2_392_5819.zip");
-        assert_eq!(bavaria_url(678, 5340), "https://download1.bayernwolke.de/a/lod2/citygml/678_5340.gml");
+        assert_eq!(
+            bavaria_urls(678, 5340),
+            [
+                "https://download1.bayernwolke.de/a/lod2/citygml/678_5340.gml",
+                "https://download2.bayernwolke.de/a/lod2/citygml/678_5340.gml"
+            ]
+        );
     }
 }
 
-/// TEMPORARY (removed before hand-off): run only on GitHub Actions, writes what
-/// the real tiles look like into shots/ so it lands in the run's screenshot artifact.
+/// TEMPORARY (removed before hand-off): runs only on GitHub Actions and prints
+/// what the real tiles and license pages hold into the job log.
 #[cfg(test)]
 mod live_probe {
     use super::*;
     use std::fmt::Write;
 
-    fn counts(t: &str) -> String {
-        let tags = [
-            "<bldg:Building ",
-            "<bldg:Building>",
-            "<bldg:BuildingPart",
-            "<bldg:lod2Solid",
-            "<bldg:lod2MultiSurface",
-            "<bldg:lod1Solid",
-            "<bldg:RoofSurface",
-            "<bldg:WallSurface",
-            "<bldg:GroundSurface",
-            "<bldg:ClosureSurface",
-            "<gml:posList",
-            "<gml:pos>",
-            "<gml:pos ",
-            "<gml:coordinates",
-            "<gml:Polygon",
-            "<gml:interior",
-            "xlink:href",
-            "srsName",
-            "<core:cityObjectMember",
-            "<cityObjectMember",
-            "<Building ",
-        ];
-        tags.iter().map(|g| format!("{g:28} {}\n", t.matches(g).count())).collect()
-    }
-
-    fn report(name: &str, zone: u32, km: u32, e: u32, n: u32, t: &str, out: &mut String) {
-        let _ = writeln!(out, "----- {name}: {} chars", t.len());
-        let _ = writeln!(out, "{}", &t[..t.len().min(3000)]);
-        if let Some(i) = t.find("<bldg:Building ") {
-            let j = t[i..].find("</bldg:Building>").map(|j| i + j + 16).unwrap_or(t.len()).min(i + 6000);
-            let _ = writeln!(out, "--- first building (cut):\n{}", &t[i..j]);
+    #[allow(clippy::too_many_arguments)]
+    async fn square(
+        c: &reqwest::Client,
+        name: &str,
+        zone: u32,
+        layout: Layout,
+        lat: f64,
+        lon: f64,
+        urls: impl Fn(u32, u32) -> Vec<String>,
+        zipped: bool,
+        out: &mut String,
+    ) {
+        let code = crate::opencity::square_code(lat, lon).unwrap();
+        let (s, w, dh, dw) = crate::opencity::square_box(&code).unwrap();
+        let tiles = tiles_for(layout, s, w, dh, dw);
+        let _ = writeln!(out, "===== {name}: square {code}, tiles {tiles:?}");
+        let mut all = Vec::new();
+        for (e, n) in tiles {
+            let t0 = std::time::Instant::now();
+            let r = crate::citymodels::fetch_whole(c, &urls(e, n), name, 400 << 20).await;
+            let took = t0.elapsed();
+            let body = match r {
+                Ok(Some(b)) => b,
+                other => {
+                    let _ = writeln!(out, "  tile {e}_{n}: {:?} in {took:?}", other.map(|o| o.map(|b| b.len())));
+                    continue;
+                }
+            };
+            let text = if zipped { unzip_gml(&body, 400 << 20).unwrap_or_default() } else { String::from_utf8_lossy(&body).into_owned() };
+            let b = parse_utm(zone, &text);
+            let _ = writeln!(out, "  tile {e}_{n}: {} bytes in {took:?}, {} chars, {} buildings", body.len(), text.len(), b.len());
+            all.extend(b);
         }
-        let _ = writeln!(out, "{}", counts(t));
-        let start = std::time::Instant::now();
-        let b = parse_utm(zone, t);
-        let _ = writeln!(out, "parse_utm: {} buildings in {:?}", b.len(), start.elapsed());
-        let (mut inside, mut polys) = (0, 0);
-        for x in &b {
-            polys += x.polys.len();
-            let pts: Vec<&[f64; 3]> = x.polys.iter().flatten().flatten().collect();
-            let k = pts.len() as f64;
-            let (la, lo) = (pts.iter().map(|p| p[0]).sum::<f64>() / k, pts.iter().map(|p| p[1]).sum::<f64>() / k);
-            let (ee, nn) = wgs84_to_utm(zone, la, lo);
-            let size = km as f64 * 1000.0;
-            if ee >= e as f64 * 1000.0 && ee < e as f64 * 1000.0 + size && nn >= n as f64 * 1000.0 && nn < n as f64 * 1000.0 + size {
-                inside += 1;
-            }
-        }
-        let _ = writeln!(out, "polygons {polys}; building middles inside tile {e}_{n}: {inside} of {}", b.len());
-        if let Some(x) = b.first() {
-            let _ = writeln!(out, "first building first corner (lat, lon, h): {:?}", x.polys[0][0][0]);
-        }
+        let mine: Vec<_> = all.into_iter().filter(|b| crate::opencity::centred_in(b, s, w, dh, dw)).collect();
+        let meta = serde_json::json!({"source": name, "credit": "", "license": "", "license_url": "", "cities": []});
+        let enc = crate::citymodels::encode_with(&code, &mine, &meta);
+        let _ = writeln!(out, "  buildings centred in the square: {}; GCM1 bytes: {:?}", mine.len(), enc.map(|e| e.len()));
     }
 
     #[test]
@@ -312,97 +307,62 @@ mod live_probe {
         if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
             return;
         }
-        let Ok(ws) = std::env::var("GITHUB_WORKSPACE") else { return };
         let rt = tokio::runtime::Runtime::new().unwrap();
         let mut out = String::new();
         rt.block_on(async {
             let c = reqwest::Client::builder().user_agent("globe-dashboard (+https://github.com/Yuno550/globe-dashboard)").build().unwrap();
-            let get = |u: String| {
+            let text = |u: String| {
                 let c = c.clone();
                 async move {
-                    let t = std::time::Instant::now();
                     match c.get(&u).send().await {
-                        Ok(r) => {
-                            let st = r.status().as_u16();
-                            let h = format!("{:?}", r.headers());
-                            let b = r.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
-                            (st, h, b, t.elapsed())
-                        }
-                        Err(e) => (0, e.to_string(), Vec::new(), t.elapsed()),
+                        Ok(r) => (r.status().as_u16(), r.text().await.unwrap_or_default()),
+                        Err(e) => (0, e.to_string()),
                     }
                 }
             };
-            // Berlin's tile list.
-            let (st, _, b, _) = get("https://gdi.berlin.de/data/a_lod2/atom/0.atom".into()).await;
-            let atom = String::from_utf8_lossy(&b).to_string();
-            let names: Vec<&str> = atom.match_indices("LoD2_").map(|(i, _)| &atom[i..(i + 20).min(atom.len())]).collect();
-            let _ = writeln!(
-                out,
-                "===== BERLIN ATOM {st}: {} bytes, {} tile names, first {:?}",
-                b.len(),
-                names.len(),
-                &names[..names.len().min(5)]
-            );
-            for (e, n) in [(389u32, 5819u32), (392, 5820)] {
-                let (st, h, b, took) = get(berlin_url(e, n)).await;
-                let _ = writeln!(out, "===== BERLIN TILE {e}_{n}: status {st} bytes {} in {took:?}\n{h}", b.len());
-                if st == 200 {
-                    if let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(&b[..])) {
-                        for i in 0..z.len() {
-                            if let Ok(f) = z.by_index(i) {
-                                let _ = writeln!(out, "  member {} {} bytes", f.name(), f.size());
-                            }
-                        }
-                    }
-                    match unzip_gml(&b, 400 << 20) {
-                        Ok(t) => report("berlin", 33, 1, e, n, &t, &mut out),
-                        Err(er) => {
-                            let _ = writeln!(out, "unzip failed: {er}");
-                        }
-                    }
+            // Which license Bavaria's portal gives LoD2: the detail page's script and the data it loads.
+            let (st, js) = text("https://geodaten.bayern.de/opengeodata/opendatadetail.js".into()).await;
+            let _ = writeln!(out, "===== opendatadetail.js {st}, {} chars", js.len());
+            for l in js.lines().filter(|l| {
+                let l = l.to_lowercase();
+                l.contains("json")
+                    || l.contains("lizenz")
+                    || l.contains("ccby")
+                    || l.contains("fetch(")
+                    || l.contains("license")
+                    || l.contains("xmlhttp")
+            }) {
+                let _ = writeln!(out, "  {}", l.trim().chars().take(400).collect::<String>());
+            }
+            let mut found: Vec<String> = Vec::new();
+            for part in js.split(['"', '\'', '`']) {
+                if (part.ends_with(".json") || part.contains(".json?"))
+                    && !part.contains(' ')
+                    && part.len() < 200
+                    && !found.contains(&part.to_string())
+                {
+                    found.push(part.to_string());
                 }
             }
-            for (e, n) in [(690u32, 5334u32), (678, 5340)] {
-                let (st, h, b, took) = get(bavaria_url(e, n)).await;
-                let _ = writeln!(out, "===== BAVARIA TILE {e}_{n}: status {st} bytes {} in {took:?}\n{h}", b.len());
-                if st == 200 {
-                    report("bavaria", 32, 2, e, n, &String::from_utf8_lossy(&b), &mut out);
+            for f in found.iter().take(6) {
+                let u = if f.starts_with("https://") {
+                    f.clone()
+                } else {
+                    format!("https://geodaten.bayern.de/opengeodata/{}", f.trim_start_matches("./"))
+                };
+                let (st, t) = text(u.clone()).await;
+                let _ = writeln!(out, "===== {u}: {st}, {} chars", t.len());
+                for (k, _) in t.match_indices("lod2").take(4) {
+                    let _ = writeln!(out, "  ...{}...", t.get(k.saturating_sub(300)..(k + 700).min(t.len())).unwrap_or("(split char)"));
+                }
+                for (k, _) in t.to_lowercase().match_indices("lizenz").take(6) {
+                    let _ =
+                        writeln!(out, "  LIZENZ ...{}...", t.get(k.saturating_sub(100)..(k + 300).min(t.len())).unwrap_or("(split char)"));
                 }
             }
-            let (st, _, b, _) = get("https://download1.bayernwolke.de/a/lod2/citygml/1000_1000.gml".into()).await;
-            let _ = writeln!(out, "===== BAVARIA missing tile: status {st} {:?}", String::from_utf8_lossy(&b[..b.len().min(200)]));
-            let (st, _, b, _) = get("https://gdi.berlin.de/data/a_lod2/atom/LoD2_300_5000.zip".into()).await;
-            let _ = writeln!(out, "===== BERLIN missing tile: status {st} {:?}", String::from_utf8_lossy(&b[..b.len().min(200)]));
-            for u in [
-                "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2",
-                "https://www.geodaten.bayern.de/odd/m/3/html/nutzungsbedingungen.html",
-            ] {
-                let (st, _, b, _) = get(u.into()).await;
-                let t = String::from_utf8_lossy(&b).to_string();
-                let _ = writeln!(out, "===== {u}: status {st} {} bytes", b.len());
-                for l in t.lines().filter(|l| {
-                    let l = l.to_lowercase();
-                    l.contains("lizenz")
-                        || l.contains("cc by")
-                        || l.contains("creative")
-                        || l.contains("quellenvermerk")
-                        || l.contains(".js\"")
-                        || l.contains(".json")
-                }) {
-                    let _ = writeln!(out, "  {}", l.trim().chars().take(300).collect::<String>());
-                }
-            }
-            let r = c.head("https://s-media.nyc.gov/agencies/oti/DA_WISE_GML.zip").send().await;
-            let _ = writeln!(
-                out,
-                "===== NYC DoITT GML zip HEAD: {:?}",
-                r.map(|r| (r.status().as_u16(), r.headers().get("content-length").cloned()))
-            );
+            square(&c, "BERLIN", 33, BERLIN, 52.5163, 13.3777, |e, n| vec![berlin_url(e, n)], true, &mut out).await;
+            square(&c, "BAYERN", 32, BAVARIA, 48.1374, 11.5755, bavaria_urls, false, &mut out).await;
         });
-        let dir = std::path::Path::new(&ws).join("shots");
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("build3d-probe.txt"), &out);
-        // Straight to the process's stderr, past the test harness's capture, so it shows in the job log.
         let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("\nBUILD3D-PROBE-START\n{out}\nBUILD3D-PROBE-END\n").as_bytes());
     }
 }
