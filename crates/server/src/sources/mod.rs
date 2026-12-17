@@ -4,6 +4,7 @@
 
 pub mod adsb;
 pub mod air;
+pub mod ais;
 pub mod cameras;
 pub mod eccc;
 pub mod epss;
@@ -23,7 +24,9 @@ pub mod radio;
 pub mod sats;
 pub mod secnews;
 pub mod ships;
+pub mod ships_no;
 pub mod storms;
+pub mod trains;
 pub mod transit;
 pub mod tsunami;
 pub mod weather;
@@ -102,6 +105,9 @@ pub enum Id {
     Typhoons,
     Tsunami,
     Air,
+    ShipsNorway,
+    TrainsFinland,
+    TransitNl,
     CamTfl,
     CamFinland,
     CamDriveBc,
@@ -117,6 +123,11 @@ pub enum Id {
     CamWsdot,
     CamAustin,
     CamNyc,
+    CamIowa,
+    CamIllinois,
+    CamYork,
+    CamSurrey,
+    CamNewfoundland,
 }
 
 pub const ALL: &[Id] = &[
@@ -147,6 +158,9 @@ pub const ALL: &[Id] = &[
     Id::Typhoons,
     Id::Tsunami,
     Id::Air,
+    Id::ShipsNorway,
+    Id::TrainsFinland,
+    Id::TransitNl,
     Id::CamTfl,
     Id::CamFinland,
     Id::CamDriveBc,
@@ -162,6 +176,11 @@ pub const ALL: &[Id] = &[
     Id::CamWsdot,
     Id::CamAustin,
     Id::CamNyc,
+    Id::CamIowa,
+    Id::CamIllinois,
+    Id::CamYork,
+    Id::CamSurrey,
+    Id::CamNewfoundland,
 ];
 
 /// The registry row for one feed.
@@ -194,6 +213,8 @@ const PD_US: &str = "US public domain";
 const NASA_POLICY: &str = "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy";
 const NWS_TERMS: &str = "https://www.weather.gov/disclaimer";
 const PUBLISHER: &str = "Publisher's own terms; headline and link only";
+/// Kystverket's open AIS stream did not answer from CI, so it waits for SHIPS_NORWAY=true.
+const SHIPS_NORWAY_OPTIN: bool = true;
 
 impl Id {
     pub fn info(self) -> Info {
@@ -521,6 +542,45 @@ impl Id {
                 main: air::URL,
                 ..base
             },
+            Id::ShipsNorway => Info {
+                key: "ships-no",
+                label: "Ships off Norway (Kystverket AIS)",
+                group: "sky",
+                ttl_s: 120,
+                retry_s: 300,
+                license: "NLOD 2.0, Norwegian Coastal Administration (Kystverket)",
+                license_url: ships_no::LICENSE_URL,
+                main: ships_no::PAGE,
+                optin: SHIPS_NORWAY_OPTIN,
+                watched_only: true,
+                ..base
+            },
+            Id::TrainsFinland => Info {
+                key: "trains-fi",
+                label: "Trains, Finland (Fintraffic Digitraffic)",
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: "CC BY 4.0, source: Fintraffic / digitraffic.fi",
+                license_url: trains::FI_TERMS,
+                main: trains::FI_URL,
+                backup: trains::FI_TRAINS,
+                watched_only: true,
+                ..base
+            },
+            Id::TransitNl => Info {
+                key: "transit-nl",
+                label: "Buses and trains, Netherlands (OVapi, opt-in)",
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: "OVapi: \"free to use\", best effort; no standard license named, so opt-in",
+                license_url: trains::NL_TERMS,
+                main: trains::NL_URL,
+                optin: true,
+                watched_only: true,
+                ..base
+            },
             // Camera feeds return above.
             _ => base,
         }
@@ -552,6 +612,9 @@ impl Id {
             Id::Typhoons => c.typhoons,
             Id::Tsunami => c.tsunami,
             Id::Air => c.air,
+            Id::ShipsNorway => c.ships_norway,
+            Id::TrainsFinland => c.trains,
+            Id::TransitNl => c.nl_transit,
             id => match cameras::feed(id).map(|f| f.gate) {
                 Some(cameras::Gate::Open) => c.cameras,
                 Some(cameras::Gate::Extra) => c.cameras_extra,
@@ -591,6 +654,9 @@ impl Id {
             Id::Typhoons => jtwc::fetch(f).await,
             Id::Tsunami => tsunami::fetch(f).await,
             Id::Air => air::fetch(f, c).await,
+            Id::ShipsNorway => ships_no::fetch().await,
+            Id::TrainsFinland => trains::fetch_fi(f).await,
+            Id::TransitNl => trains::fetch_nl(f).await,
             id => cameras::fetch(id, f).await,
         }
     }
@@ -626,5 +692,7 @@ mod tests {
         for id in [Id::CanadaAlerts, Id::Typhoons, Id::Tsunami, Id::Air] {
             assert!(!id.info().optin, "{} is open data, on by default", id.key());
         }
+        assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
+        assert!(!Id::TrainsFinland.info().optin);
     }
 }

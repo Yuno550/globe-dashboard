@@ -68,6 +68,12 @@ pub struct Config {
     pub typhoons: bool,
     pub tsunami: bool,
     pub air: bool,
+    /// Ships off Norway from Kystverket's open AIS stream (SHIPS_NORWAY).
+    pub ships_norway: bool,
+    /// Finland's trains from Digitraffic (TRAINS, on by default).
+    pub trains: bool,
+    /// Dutch buses and trains from OVapi (NL_TRANSIT, opt-in).
+    pub nl_transit: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
     /// Real building shapes from open city models (Japan's PLATEAU) in the close-up view.
@@ -216,6 +222,9 @@ impl Config {
             typhoons: flag("TYPHOONS", true),
             tsunami: flag("TSUNAMI", true),
             air: flag("AIR_QUALITY", true),
+            ships_norway: flag("SHIPS_NORWAY", false),
+            trains: flag("TRAINS", true),
+            nl_transit: flag("NL_TRANSIT", false),
             city3d: flag("CITY_3D", true),
             city_models: flag("CITY_MODELS", true),
             fetch_ahead: flag("FETCH_AHEAD", true),
