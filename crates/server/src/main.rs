@@ -547,13 +547,26 @@ async fn voice_use(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) ->
     }
 }
 
+/// Speech arrives as 16 kHz mono f32 samples: whole samples, a tenth of a
+/// second to 30 seconds. An empty clip (a tap on the mic) gets a plain answer
+/// instead of reaching the speech model.
+fn audio_ok(len: usize) -> Result<(), &'static str> {
+    if len % 4 != 0 || len > 30 * 16_000 * 4 {
+        return Err("audio must be up to 30 seconds of 16 kHz samples");
+    }
+    if len < 1_600 * 4 {
+        return Err("I didn't hear anything. Try again and speak a little longer.");
+    }
+    Ok(())
+}
+
 /// 16 kHz mono f32 (little-endian) in, text out. At most 30 seconds.
 async fn voice_stt(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri, body: axum::body::Bytes) -> Response {
     if !from_page(&headers) {
         return fail(StatusCode::FORBIDDEN, "missing header");
     }
-    if body.len() % 4 != 0 || body.len() > 30 * 16_000 * 4 {
-        return fail(StatusCode::BAD_REQUEST, "audio must be up to 30 seconds of 16 kHz samples");
+    if let Err(why) = audio_ok(body.len()) {
+        return fail(StatusCode::BAD_REQUEST, why);
     }
     #[cfg(feature = "voice")]
     {
@@ -943,6 +956,14 @@ fn open_browser(url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_size_checks() {
+        assert!(audio_ok(16_000 * 4).is_ok());
+        assert!(audio_ok(0).unwrap_err().contains("didn't hear"));
+        assert!(audio_ok(7).is_err());
+        assert!(audio_ok(31 * 16_000 * 4).is_err());
+    }
 
     #[test]
     fn token_compare() {

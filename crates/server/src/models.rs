@@ -286,15 +286,34 @@ async fn download(data: &Path, m: &Model) -> Result<(), String> {
             continue;
         }
         let part = d.join(format!("{}.part", f.name));
-        let res = client.get(f.url).send().await.map_err(|e| format!("couldn't reach Hugging Face: {e}"))?;
+        // A download that broke off picks up where it stopped: hash what's
+        // already on disk and ask only for the rest.
+        let (mut hash, mut got) = hash_part(&part, f.size).await;
+        set_progress(|p| p.got = before + got);
+        let mut req = client.get(f.url);
+        if got > 0 {
+            req = req.header("Range", format!("bytes={got}-"));
+        }
+        let res = req.send().await.map_err(|e| format!("couldn't reach Hugging Face: {}", crate::http::why(&e)))?;
         if !res.status().is_success() {
             return Err(format!("Hugging Face answered {} for {}", res.status().as_u16(), f.name));
         }
+        let resumed = got > 0 && res.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+        let mut out = if resumed {
+            tokio::fs::OpenOptions::new().append(true).open(&part).await
+        } else {
+            // A full answer starts the file again.
+            hash = Sha256::new();
+            got = 0;
+            tokio::fs::File::create(&part).await
+        }
+        .map_err(|e| format!("couldn't write {}: {e}", f.name))?;
         let mut res = res;
-        let mut out = tokio::fs::File::create(&part).await.map_err(|e| format!("couldn't write {}: {e}", f.name))?;
-        let mut hash = Sha256::new();
-        let mut got = 0u64;
-        while let Some(chunk) = res.chunk().await.map_err(|e| format!("the download broke off: {e}"))? {
+        while let Some(chunk) = res
+            .chunk()
+            .await
+            .map_err(|e| format!("the download broke off ({}); press Download again to pick up where it stopped", crate::http::why(&e)))?
+        {
             got += chunk.len() as u64;
             if got > f.size {
                 let _ = tokio::fs::remove_file(&part).await;
@@ -319,6 +338,30 @@ async fn download(data: &Path, m: &Model) -> Result<(), String> {
         before += f.size;
     }
     Ok(())
+}
+
+/// The hash and length of a part-downloaded file, to resume it. A part that is
+/// missing, unreadable or longer than the whole file starts again from zero.
+async fn hash_part(part: &Path, size: u64) -> (Sha256, u64) {
+    use tokio::io::AsyncReadExt;
+    let mut hash = Sha256::new();
+    let Ok(mut f) = tokio::fs::File::open(part).await else { return (hash, 0) };
+    let mut buf = vec![0u8; 1 << 20];
+    let mut got = 0u64;
+    loop {
+        match f.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(n) => {
+                hash.update(&buf[..n]);
+                got += n as u64;
+            }
+            Err(_) => return (Sha256::new(), 0),
+        }
+    }
+    if got >= size {
+        return (Sha256::new(), 0);
+    }
+    (hash, got)
 }
 
 fn hex(b: &[u8]) -> String {
@@ -418,6 +461,23 @@ mod tests {
         assert_eq!(recommend(4.0, "de-DE"), "parakeet");
         assert_eq!(recommend(16.0, "ja"), "browser");
         assert_eq!(recommend(16.0, ""), "parakeet");
+    }
+
+    #[tokio::test]
+    async fn a_broken_download_resumes_from_its_part() {
+        let dir = std::env::temp_dir().join(format!("gd-part-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("m.bin.part");
+        let (_, got) = hash_part(&part, 10).await;
+        assert_eq!(got, 0, "no part yet");
+        std::fs::write(&part, b"abc").unwrap();
+        let (mut h, got) = hash_part(&part, 10).await;
+        assert_eq!(got, 3);
+        h.update(b"def");
+        assert_eq!(hex(&h.finalize()), hex(&Sha256::digest(b"abcdef")), "the rest hashes on from the part");
+        let (_, got) = hash_part(&part, 3).await;
+        assert_eq!(got, 0, "a part as long as the file starts again");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

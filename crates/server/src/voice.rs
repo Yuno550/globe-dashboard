@@ -6,10 +6,11 @@
 //! mono f32 from the page, is turned into text here (or piped to the helper), and is never saved.
 
 use crate::models;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use transcribe_rs::onnx::moonshine::{MoonshineModel, MoonshineParams, MoonshineVariant};
 use transcribe_rs::onnx::parakeet::{ParakeetModel, ParakeetParams};
 use transcribe_rs::onnx::Quantization;
@@ -42,7 +43,7 @@ pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, St
             whisper(data, samples, lang)
         });
     }
-    let mut slot = LOADED.lock().map_err(|_| "speech model busy")?;
+    let mut slot = crate::util::lock_fresh(&LOADED);
     if slot.as_ref().map(|(i, _)| i != &id).unwrap_or(true) {
         *slot = None;
         *slot = Some((id.clone(), load(data, &id)?));
@@ -68,6 +69,10 @@ fn for_moonshine(samples: &[f32]) -> Vec<f32> {
     out.resize(out.len() + pad, 0.0);
     out
 }
+
+/// The longest the Whisper helper may take for one clip (30 seconds of audio
+/// takes a few seconds on an ordinary laptop; loading the model is most of it).
+const WHISPER_LIMIT: Duration = Duration::from_secs(120);
 
 /// Where the Whisper helper sits: next to this program.
 fn helper_path() -> Result<PathBuf, String> {
@@ -104,12 +109,44 @@ fn whisper(data: &Path, samples: &[f32], lang: &str) -> Result<String, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("couldn't start the Whisper helper: {e}"))?;
+    // Read its output on their own threads while the audio goes in, so neither
+    // side can wait on a full pipe, and stop it if it runs past the time limit.
+    let reader = |r: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut b);
+            }
+            b
+        })
+    };
+    let out_t = reader(child.stdout.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
+    let err_t = reader(child.stderr.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
     let bytes: Vec<u8> = samples.iter().flat_map(|f| f.to_le_bytes()).collect();
-    {
-        let mut stdin = child.stdin.take().ok_or("couldn't talk to the Whisper helper")?;
-        stdin.write_all(&bytes).map_err(|e| format!("couldn't send audio to the Whisper helper: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Err(e) = stdin.write_all(&bytes) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("couldn't send audio to the Whisper helper: {e}"));
+        }
     }
-    let out = child.wait_with_output().map_err(|e| format!("Whisper helper error: {e}"))?;
+    let deadline = Instant::now() + WHISPER_LIMIT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "Whisper took longer than {} seconds, so it was stopped. Try a shorter clip.",
+                    WHISPER_LIMIT.as_secs()
+                ));
+            }
+            Err(e) => return Err(format!("Whisper helper error: {e}")),
+        }
+    };
+    let out = std::process::Output { status, stdout: out_t.join().unwrap_or_default(), stderr: err_t.join().unwrap_or_default() };
     if !out.status.success() {
         // whisper.cpp logs its loading steps first, so the reason is at the end.
         let msg = String::from_utf8_lossy(&out.stderr);

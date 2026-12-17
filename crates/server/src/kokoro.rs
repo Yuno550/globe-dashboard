@@ -266,7 +266,7 @@ fn run(l: &mut Loaded, ids: &[i64]) -> Result<Vec<f32>, String> {
 /// Text to a WAV file. Blocking: call from spawn_blocking.
 pub fn speak(data: &Path, text: &str) -> Result<Vec<u8>, String> {
     espeak_ready(data)?;
-    let mut slot = LOADED.lock().map_err(|_| "voice busy")?;
+    let mut slot = crate::util::lock_fresh(&LOADED);
     if slot.is_none() {
         *slot = Some(load(data)?);
     }

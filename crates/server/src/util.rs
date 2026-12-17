@@ -77,6 +77,22 @@ pub fn cap(t: &str, max: usize) -> String {
     format!("{}\n… (cut at {max} bytes)", &t[..end])
 }
 
+/// Locks a loaded-model slot. If an earlier call panicked while holding it,
+/// the model in it may be broken, so it is dropped (and loaded again on the
+/// next use) instead of every later call failing with "busy" until a restart.
+#[cfg_attr(not(any(feature = "voice", feature = "ask", feature = "kokoro")), allow(dead_code))]
+pub fn lock_fresh<T>(m: &std::sync::Mutex<Option<T>>) -> std::sync::MutexGuard<'_, Option<T>> {
+    match m.lock() {
+        Ok(g) => g,
+        Err(poisoned) => {
+            m.clear_poison();
+            let mut g = poisoned.into_inner();
+            *g = None;
+            g
+        }
+    }
+}
+
 pub fn https_only(url: &str) -> String {
     let l = globe_core::text::safe_link(url);
     if l.starts_with("https://") {
@@ -97,6 +113,22 @@ mod tests {
         assert_eq!(parse_time("Tue, 15 Dec 2026 05:00:00 -0500"), Some(1_797_328_800_000.0));
         assert!(parse_time("2026-12-15").is_some());
         assert_eq!(parse_time("soon"), None);
+    }
+
+    #[test]
+    fn a_panic_while_loaded_frees_the_slot() {
+        static SLOT: std::sync::Mutex<Option<u32>> = std::sync::Mutex::new(None);
+        *lock_fresh(&SLOT) = Some(1);
+        let _ = std::thread::spawn(|| {
+            let _g = lock_fresh(&SLOT);
+            panic!("the model broke");
+        })
+        .join();
+        assert!(SLOT.is_poisoned());
+        assert_eq!(*lock_fresh(&SLOT), None, "dropped, to be loaded again");
+        assert!(!SLOT.is_poisoned());
+        *lock_fresh(&SLOT) = Some(2);
+        assert_eq!(*lock_fresh(&SLOT), Some(2));
     }
 
     #[test]

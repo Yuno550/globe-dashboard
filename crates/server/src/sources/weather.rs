@@ -115,14 +115,15 @@ pub fn parse(raw: &Value, cities: &[(String, f64, f64)], celsius: bool, now: f64
         .filter_map(|(i, r)| {
             let city = cities.get(i)?;
             let cur = r.get("current")?;
-            let temp = f(cur, "temperature_2m")?.round();
-            let wind = f(cur, "wind_speed_10m").unwrap_or(0.0).round();
+            // "+ 0.0" turns a rounded -0.4 (-0) into 0, so a card never says "-0°F".
+            let temp = f(cur, "temperature_2m")?.round() + 0.0;
+            let wind = f(cur, "wind_speed_10m").unwrap_or(0.0).round() + 0.0;
             let code = f(cur, "weather_code").unwrap_or(0.0) as i64;
             let (temp_f, wind_mph) = if celsius { (temp * 1.8 + 32.0, wind / 1.609) } else { (temp, wind) };
             let (label, icon) = describe(code);
             let (lv, why) = level(temp_f, wind_mph, code);
             let unit = if celsius { "°C" } else { "°F" };
-            let feels = f(cur, "apparent_temperature").map(|x| x.round()).unwrap_or(temp);
+            let feels = f(cur, "apparent_temperature").map(|x| x.round() + 0.0).unwrap_or(temp);
             let slug: String = city.0.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
             Some(Event {
                 id: format!("wx-{}", if i == 0 { "home".to_string() } else { slug }),
@@ -179,5 +180,9 @@ mod tests {
         assert_eq!(ev[1].level, 3);
         assert!(ev[1].night);
         assert!(url(&cities, false).contains("temperature_unit=fahrenheit"));
+        let cold = serde_json::json!({"current": {"temperature_2m": -0.4, "apparent_temperature": -0.2, "weather_code": 3, "wind_speed_10m": 0.0}});
+        let ev = parse(&cold, &cities, true, 5.0);
+        assert_eq!(ev[0].title, "0°C cloudy in Queens, NYC", "never -0");
+        assert!(ev[0].detail.starts_with("Feels like 0°C"), "{}", ev[0].detail);
     }
 }

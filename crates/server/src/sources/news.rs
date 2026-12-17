@@ -23,6 +23,14 @@ fn norm(t: &str) -> String {
         .join(" ")
 }
 
+/// "positive.news (answered 403)": which feed failed and why, for Feed Health.
+pub fn why_failed(url: &str, err: &str) -> String {
+    let h = host(url);
+    // The fetcher's messages start with the host or "couldn't reach <host>"; keep just the reason.
+    let reason = err.strip_prefix(&format!("couldn't reach {h}: ")).or_else(|| err.strip_prefix(&format!("{h} "))).unwrap_or(err);
+    format!("{h} ({})", globe_core::text::clip(reason, 90))
+}
+
 /// A headline as plain text for the Raw payload view.
 pub fn item_raw(it: &FeedItem) -> String {
     format!("title: {}\nlink: {}\npublished: {}\nfeed: {}\nsummary: {}", it.title, it.link, it.time, it.source, it.summary)
@@ -107,7 +115,7 @@ pub async fn fetch(fx: &Fetcher, feeds: &[String], good: bool) -> Result<Out, St
                 let t = parse_time(&it.time);
                 (it, t)
             })),
-            Err(_) => failed.push(host(&url)),
+            Err(e) => failed.push(why_failed(&url, &e)),
         }
     }
     if items.is_empty() && !failed.is_empty() {
@@ -147,6 +155,12 @@ mod tests {
         assert_eq!(ev[0].source, "BBC News");
         assert!(ev[0].why.starts_with("Red because of"));
         assert_eq!(ev[1].mood, "good");
+    }
+
+    #[test]
+    fn says_why_a_feed_failed() {
+        assert_eq!(why_failed("https://www.positive.news/feed/", "positive.news answered 403"), "positive.news (answered 403)");
+        assert_eq!(why_failed("https://www.positive.news/feed/", "couldn't reach positive.news: timed out"), "positive.news (timed out)");
     }
 
     #[test]

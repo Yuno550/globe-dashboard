@@ -50,7 +50,7 @@ pub fn answer(data: &Path, q: &str) -> Result<String, String> {
         return Err("The Ask model isn't downloaded.".into());
     }
     let be = backend()?;
-    let mut slot = MODEL.lock().map_err(|_| "the model is busy")?;
+    let mut slot = crate::util::lock_fresh(&MODEL);
     if slot.is_none() {
         let path = models::dir(data, m.id).join(m.files[0].name);
         let model =
