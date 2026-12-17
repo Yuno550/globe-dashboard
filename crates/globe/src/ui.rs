@@ -1149,6 +1149,8 @@ impl Ui {
             ("Trains in Finland", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/terms-of-service/"),
             ("Dutch buses and trains (opt-in, off)", "OVapi GTFS-realtime by Stichting OpenGeo (\"free to use\", best effort)", "https://gtfs.ovapi.nl/README"),
             ("Road cameras, Luxembourg, Geneva, Lyon", "CITA Luxembourg (CC0 1.0); Source: Office cantonal des transports, République et canton de Genève (opendata.swiss, open use with source); Métropole de Lyon (Licence Ouverte 2.0). Other agencies' credits are on each camera card and in Feed Health", "https://www.data.gouv.fr/fr/datasets/cameras-web-criter-de-la-metropole-de-lyon/"),
+            ("Volcano cameras, New Zealand", "GeoNet, Earth Sciences New Zealand (CC BY 3.0 NZ). We acknowledge the New Zealand GeoNet programme and its sponsors NHC, Earth Sciences NZ, LINZ, NEMA and MBIE for providing data used here", "https://www.geonet.org.nz/data/types/camera"),
+            ("Volcano cameras, Alaska and the US (opt-in, off)", "U.S. Geological Survey Ashcam (USGS pictures US public domain; FAA and partner cameras no stated license)", "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"),
             ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
             ("Lightning, Northern Europe", "Source: Finnish Meteorological Institute (FMI) open data, CC BY 4.0", "https://en.ilmatieteenlaitos.fi/open-data-licence"),
             ("Lightning, Denmark and nearby seas", "Source: Danish Meteorological Institute (DMI) open data, CC BY 4.0", "https://www.dmi.dk/friedata/dokumentation/terms-of-use"),

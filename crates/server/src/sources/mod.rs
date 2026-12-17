@@ -9,6 +9,7 @@ pub mod aurora;
 pub mod buoys;
 pub mod cameras;
 pub mod cameras2;
+pub mod cameras3;
 pub mod cap;
 pub mod eccc;
 pub mod epss;
@@ -159,6 +160,8 @@ pub enum Id {
     AlertsSpain,
     LightningFmi,
     LightningDmi,
+    CamGeonet,
+    CamUsgs,
 }
 
 pub const ALL: &[Id] = &[
@@ -233,6 +236,8 @@ pub const ALL: &[Id] = &[
     Id::AlertsSpain,
     Id::LightningFmi,
     Id::LightningDmi,
+    Id::CamGeonet,
+    Id::CamUsgs,
 ];
 
 /// The registry row for one feed.
@@ -959,6 +964,8 @@ mod tests {
             assert_eq!(f.id.info().optin, f.gate != cameras::Gate::Open);
         }
         assert!(Id::CamNyc.info().optin, "NYC DOT needs its own agreement");
+        assert!(!Id::CamGeonet.info().optin, "GeoNet's cameras are CC BY 3.0 NZ");
+        assert!(Id::CamUsgs.info().optin, "Ashcam mixes in cameras with no stated license");
         for id in [
             Id::CanadaAlerts,
             Id::Typhoons,

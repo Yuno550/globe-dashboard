@@ -114,7 +114,9 @@ A recording holds only what the feeds sent at that moment.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
   Iowa, Illinois, York Region (Ontario), Surrey (British Columbia), Newfoundland and Labrador,
-  Luxembourg, Geneva and Lyon. Caltrans, WSDOT, Austin, Nebraska and NYC DOT are opt-in. Pictures come through your own server.
+  Luxembourg, Geneva and Lyon, plus GeoNet's volcano cameras in New Zealand. Caltrans, WSDOT,
+  Austin, Nebraska, USGS Ashcam (Alaska volcano and FAA weather cameras) and NYC DOT are opt-in.
+  Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
   "how many flights near NYC".
 - Ask box (off until you turn it on): answers country questions like "how many people are

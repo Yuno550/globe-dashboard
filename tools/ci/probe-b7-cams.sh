@@ -39,17 +39,16 @@ except Exception as e:
     print("0 - not-json:%s:%r" % (e.__class__.__name__, raw[:120])); sys.exit(0)
 imgs = []
 if name == 'geonet':
-    print("     top:", type(v).__name__, (sorted(v.keys()) if isinstance(v, dict) else len(v)), file=sys.stderr)
-    print("     raw:", raw[:1800].decode('utf-8', 'replace').replace('\n', ' '), file=sys.stderr)
-    feats = v.get('features', []) if isinstance(v, dict) else []
-    if feats:
-        print("     first record:", json.dumps(feats[0])[:900], file=sys.stderr)
-        print("     keys:", sorted({k for f in feats for k in (f.get('properties') or {})}), file=sys.stderr)
+    # A list of FeatureCollections, one per volcano; a camera that looks at two
+    # volcanoes is in both. Pictures are relative ("latest/<id>.jpg").
+    groups = v if isinstance(v, list) else []
+    feats = [f for g in groups if isinstance(g, dict) for f in g.get('features', [])]
+    print("     volcanoes %d, camera records %d" % (len(groups), len(feats)), file=sys.stderr)
     for f in feats:
-        p = f.get('properties') or {}
-        for k, val in p.items():
-            if isinstance(val, str) and val.startswith('https://' + host + '/') and val.lower().endswith(('.jpg', '.jpeg', '.png')):
-                imgs.append(val); break
+        rel = (f.get('properties') or {}).get('latest-image-large') or ''
+        print("     %s %s %s" % (f.get('id'), (f.get('geometry') or {}).get('coordinates'), rel), file=sys.stderr)
+        if rel.startswith('latest/') and rel.endswith('.jpg') and '..' not in rel:
+            imgs.append('https://' + host + '/volcano/cameras/' + rel)
 else:
     cams = v.get('webcams', []) if isinstance(v, dict) else []
     now = time.time()
