@@ -505,7 +505,7 @@ impl CityModels {
         let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a < TILE_FOR);
         if fresh {
             if let Ok(b) = tokio::fs::read(&path).await {
-                return Ok(Some(String::from_utf8_lossy(&b).into_owned()));
+                return Ok(Some(utf8(b)));
             }
         }
         let urls = match p {
@@ -518,7 +518,7 @@ impl CityModels {
             Provider::Berlin => tokio::task::spawn_blocking(move || opentiles::unzip_gml(&body, MAX_FILE))
                 .await
                 .map_err(|_| String::from("the unzip stopped"))??,
-            _ => String::from_utf8_lossy(&body).into_owned(),
+            _ => utf8(body),
         };
         let _ = tokio::fs::create_dir_all(&dir).await;
         let tmp = dir.join(format!("{name}.part"));
@@ -676,6 +676,11 @@ async fn get_range(client: &reqwest::Client, url: &str, a: usize, b: usize) -> R
         return Err("a piece came back the wrong size".into());
     }
     Ok(body)
+}
+
+/// Text from bytes without a second copy when they are valid UTF-8 (a Munich tile is 160 MB).
+fn utf8(b: Vec<u8>) -> String {
+    String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 /// Keeps only the newest `keep` files with this extension in a folder.
