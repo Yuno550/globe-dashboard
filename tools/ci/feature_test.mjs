@@ -193,49 +193,14 @@ await check('Start-up and frame timing (for the log)', async () => {
     frames.sort((a, b) => a - b);
     const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
     const prof = m ? m.prof_report() : 'no report';
-    // Where the browser's own time goes: the median frame with one part of the page taken away
-    // at a time (put back after), to tell the globe's GL drawing from the overlay drawing and
-    // the page's blurred glass panels.
-    const median = async (ms) => {
-      const f = [];
-      let l = performance.now();
-      await new Promise((done) => {
-        const end = l + ms;
-        const step = (now) => { f.push(now - l); l = now; if (now < end) requestAnimationFrame(step); else done(); };
-        requestAnimationFrame(step);
-      });
-      f.sort((a, b) => a - b);
-      return Math.round(f[f.length >> 1] || 0);
-    };
-    const css = document.createElement('style');
-    document.head.append(css);
-    const without = {};
-    for (const [name, rule] of [['no glass blur', '* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }'],
-      ['no GL globe', 'canvas.earth { visibility: hidden !important; }'],
-      ['no overlay', 'canvas.overlay { visibility: hidden !important; }'],
-      ['no page parts', 'body > *:not(canvas):not(.hud-root), .hud-root > *:not(canvas) { display: none !important; }']]) {
-      css.textContent = rule;
-      await median(400);
-      without[name] = await median(2500);
-    }
-    css.remove();
-    // The data layers the short list shows (planes, ships, satellites...) off, then on again.
-    const rows = [...document.querySelectorAll('.lrow.on[data-key]')];
-    rows.forEach((r) => r.click());
-    await median(400);
-    without[`no ${rows.map((r) => r.dataset.key).join('/')}`] = await median(2500);
-    rows.forEach((r) => r.click());
-    without['all back'] = await median(2000);
-    const blurred = [...document.querySelectorAll('body *')].filter((e) => { const b = getComputedStyle(e).backdropFilter; return b && b !== 'none' && e.getClientRects().length; }).length;
-    const gl = document.querySelector('canvas.earth');
     // What the page's load event waited for: the slowest files, by when they finished.
     const nav = performance.getEntriesByType('navigation')[0] || {};
     const files = performance.getEntriesByType('resource').sort((a, b) => b.responseEnd - a.responseEnd).slice(0, 8)
       .map((r) => `${r.initiatorType} ${new URL(r.name).pathname.slice(0, 48)} ends ${Math.round(r.responseEnd)} (${Math.round(r.duration)})`);
-    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof, load: Math.round(nav.loadEventStart || 0), dcl: Math.round(nav.domContentLoadedEventEnd || 0), files, without, blurred, glsize: gl ? `${gl.width}x${gl.height}` : '?' };
+    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof, load: Math.round(nav.loadEventStart || 0), dcl: Math.round(nav.domContentLoadedEventEnd || 0), files, glsize: (() => { const g = document.querySelector('canvas.earth'); return g ? `${g.width}x${g.height}` : '?'; })() };
   });
   const b = t.boot || {};
-  return `median frame with parts taken away: ${JSON.stringify(t.without)} (${t.blurred} blurred parts, GL ${t.glsize}); page load event at ${t.load} ms (DOM ready ${t.dcl} ms, first visit ${startMs} ms to start); last files: ${t.files.join('; ')}; boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
+  return `GL picture ${t.glsize}; page load event at ${t.load} ms (DOM ready ${t.dcl} ms, first visit ${startMs} ms to start); last files: ${t.files.join('; ')}; boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
 });
 
 await check('Layer switch turns a layer off and on', async () => {
@@ -781,6 +746,10 @@ const topClash = () => page.evaluate(() => {
       if (r.width < 1 || q.width < 1) continue;
       if (r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1) out.push(`${sa} "${(a.textContent || '').trim().slice(0, 16)}" on ${sb} "${(b.textContent || '').trim().slice(0, 16)}"`);
     }
+  }
+  for (const [sel, e] of parts) {
+    const r = e.getBoundingClientRect();
+    if (r.width > 0 && (r.left < -1 || r.right > innerWidth + 1)) out.push(`${sel} runs off the screen (${Math.round(r.left)} to ${Math.round(r.right)} px)`);
   }
   return out.slice(0, 6).join('; ');
 });

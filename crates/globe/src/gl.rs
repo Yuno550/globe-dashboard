@@ -161,8 +161,9 @@ void main() {
     // Where the satellites' view ends (over the Atlantic and the Indian Ocean) the
     // picture stops dead; a coarse mip level of its coverage fades the clouds out
     // over about fifteen degrees instead of a hard edge.
-    float reach = smoothstep(0.4, 0.97, textureLod(u_clouds, uv, 6.0).a);
-    float cl = smoothstep(0.32, 0.82, dot(cc.rgb, vec3(0.333))) * cc.a * reach;
+    float reach = smoothstep(0.55, 1.0, textureLod(u_clouds, uv, 6.5).a);
+    // Warm sea near the edge of a satellite's disk reads as a grey haze; it starts a little higher.
+    float cl = smoothstep(0.38, 0.84, dot(cc.rgb, vec3(0.333))) * cc.a * reach;
     vec3 cloudc = vec3(0.93, 0.95, 0.97) * (0.05 + 0.95 * smoothstep(-0.12, 0.3, sunD));
     col = mix(col, cloudc, cl * 0.82);
   }

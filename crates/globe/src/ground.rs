@@ -1177,9 +1177,23 @@ fn canvas(size: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), St
     Ok((c, ctx))
 }
 
+/// A small canvas whose pixels are read back: kept in memory, not on the GPU
+/// (`willReadFrequently`), so reading it doesn't wait for the GPU to finish its frame.
+/// The 64 tiles of the globe's relief took 15 s on a software GPU the other way.
+fn read_canvas(size: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), String> {
+    let c: HtmlCanvasElement = doc()?.create_element("canvas").map_err(|_| "canvas")?.dyn_into().map_err(|_| "canvas")?;
+    c.set_width(size);
+    c.set_height(size);
+    let opts = js_sys::Object::new();
+    js_sys::Reflect::set(&opts, &"willReadFrequently".into(), &true.into()).map_err(|_| "2d")?;
+    let ctx: CanvasRenderingContext2d =
+        c.get_context_with_context_options("2d", &opts).ok().flatten().ok_or("2d")?.dyn_into().map_err(|_| "2d")?;
+    Ok((c, ctx))
+}
+
 /// Ground heights from a Terrarium picture.
 pub(crate) fn heights_of(img: &HtmlImageElement) -> Option<Vec<f32>> {
-    let (c, ctx) = canvas(256).ok()?;
+    let (c, ctx) = read_canvas(256).ok()?;
     ctx.draw_image_with_html_image_element_and_dw_and_dh(img, 0.0, 0.0, 256.0, 256.0).ok()?;
     let data = ctx.get_image_data(0.0, 0.0, 256.0, 256.0).ok()?.data();
     drop(c);
