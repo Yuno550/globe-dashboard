@@ -81,6 +81,13 @@ models download inside the app only when you press their button.
     license couldn't be confirmed.
   - Taiwan, Estonia and Germany's Autobahn API: no license confirmed from an official page.
   - Catalonia: pictures only over plain http.
+- World alerts and air (Dec 17). Added: weather alerts across Canada (ECCC), typhoons and
+  cyclones from the Joint Typhoon Warning Center, tsunami messages from NOAA's PTWC and
+  NTWC, and air quality in about 40 world cities from Open-Meteo (CAMS). Left out:
+  - Europe's MeteoAlarm warnings: EUMETNET's general terms allow only private, research and
+    educational use unless EUMETNET agrees in writing, and forbid automated extraction.
+    No open license was found, so it isn't fetched, not even as an opt-in.
+  - GDACS: its terms name no license.
   - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
     Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
 
