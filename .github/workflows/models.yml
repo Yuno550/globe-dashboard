@@ -28,7 +28,7 @@ jobs:
               jq -r '.[] | select(.type=="file") | "FILE \(.path) \(.size) \(.lfs.oid // "no-lfs")"' | grep -E "$4") || true
             curl -sL "https://huggingface.co/api/models/$1" | jq -r '"LICENSE \(.cardData.license // "unknown") SHA \(.sha)"' || true
           }
-          show istupakov/parakeet-tdt-0.6b-v3-onnx 8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce "" 'int8|nemo128|vocab|config'
+          show istupakov/parakeet-tdt-0.6b-v3-onnx 12905fe4f1766394867ef901b8ef4673a1f4fe2b "" 'int8|nemo128|vocab|config'
           show moonshine-ai/moonshine 48b4e427b587bcf67797a5be706d6ddc4a298149 "onnx/merged/base/float" '.'
           show Qwen/Qwen3-1.7B-GGUF 90862c4b9d2787eaed51d12237eafdfe7c5f6077 "" 'gguf'
           show ggerganov/whisper.cpp 5359861c739e955e79d9a303bcbc70fb988958b1 "" '^ggml-base\.bin'
@@ -38,8 +38,8 @@ jobs:
         run: |
           set -e
           for u in \
-            "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt" \
-            "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/config.json" \
+            "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/12905fe4f1766394867ef901b8ef4673a1f4fe2b/vocab.txt" \
+            "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/12905fe4f1766394867ef901b8ef4673a1f4fe2b/config.json" \
             "https://huggingface.co/moonshine-ai/moonshine/resolve/48b4e427b587bcf67797a5be706d6ddc4a298149/onnx/merged/base/float/tokenizer.json"; do
             curl -sfL "$u" -o f.bin && echo "HASH $(sha256sum f.bin | cut -c1-64) $(stat -c %s f.bin) $u" || echo "MISSING $u"
           done

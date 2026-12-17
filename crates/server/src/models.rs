@@ -44,9 +44,11 @@ impl Model {
 }
 
 /// Joins a pinned Hugging Face commit URL and a file name at compile time.
+/// (Parakeet's repo history was rewritten upstream in Dec 2026, so the earlier
+/// pinned commit is gone; the files and their fingerprints below are unchanged.)
 macro_rules! parakeet {
     ($f:literal) => {
-        concat!("https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce", $f)
+        concat!("https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/12905fe4f1766394867ef901b8ef4673a1f4fe2b", $f)
     };
 }
 macro_rules! moonshine {
