@@ -298,6 +298,22 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Signing: off until the owner sets it up (SignPath Foundation, free, or Azure
   Artifact Signing, $9.99 a month). What to do: docs/SIGNING.md.
 
+## Round 3 tester notes
+
+- Slow computers: when frames run slower than about 70 ms, the globe drops the glow blur
+  round satellites, pins and country names and draws its GL picture at 0.6 size (stretched);
+  both come back when frames are quicker than 22 ms. Reduce effects also drops the glows.
+- The relief tiles are read from a memory-backed canvas (`willReadFrequently`); reading
+  GPU canvases held up start-up for about 15 s under CI's software GPU.
+- `web/place.js` keeps the assistant console, its ASSIST button and the update note clear
+  of the header, card, zoom rail, alerts, radar scope and search dock; on a phone the
+  button moves off the search bar.
+- Feature test: start-up and frame timing in the log (`window.__prof` turns on the
+  per-part frame report, `prof_report()`), console and button overlap checks on desktop
+  and phone, classic look's top row on a phone and at 1024 px.
+- Queensland and Norway vehicles pick train, ferry, metro-bus and coach models from their
+  route ids (Translink four-letter rail codes, F and M routes; Entur VYG, GOA, FLT, VYX).
+
 ## Not tested yet
 
 - A real Windows PC: double-click start, the browser opening, SmartScreen warning text.
