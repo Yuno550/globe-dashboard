@@ -636,6 +636,40 @@ await check('Setup: home by search, layers, look and sound, extras, then forget'
 });
 
 // Not a pass or fail on its own: where the time goes when the page starts, for the log.
+// What a floating part (the assistant console or its button) covers of the page's own parts.
+const covers = (sel) => page.evaluate((own) => {
+  const box = document.querySelector(own);
+  if (!box || box.classList.contains('hidden') || !box.getClientRects().length) return own + ' is not shown';
+  const a = box.getBoundingClientRect();
+  const out = [];
+  for (const sel of ['.mixhead > *', '.mixhero', '.mixdock > *', '.mixcredit', '.hud.tl > *', '.panel:not(.shut)', '.card', '.rail', '.toasts > *', '.timebar', '.gevradar', '.status', '.asstlaunch', '.asst']) {
+    for (const e of document.querySelectorAll(sel)) {
+      if (e === box || e.classList.contains('hidden') || !e.getClientRects().length) continue;
+      const st = getComputedStyle(e);
+      if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) < 0.05) continue;
+      const b = e.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) out.push(`${sel} (${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}x${Math.round(b.height)})`);
+    }
+  }
+  return out.length ? `${own} (${Math.round(a.left)},${Math.round(a.top)} ${Math.round(a.width)}x${Math.round(a.height)}) covers ${out.join(', ')}` : '';
+}, sel);
+
+await check('Assistant console keeps clear of the card, rail and alerts', async () => {
+  const link = plane ? `/${at(plane)}&inspect=plane:${plane.id}` : '/';
+  await fresh(link);
+  if (plane) await until(() => { const c = document.querySelector('.card'); return c && !c.classList.contains('hidden'); }, null, 15000, 'the card');
+  await until(() => document.querySelector('.asstlaunch'), null, 10000, 'the ASSIST button');
+  await click('.asstlaunch');
+  await until(() => { const b = document.querySelector('.asst'); return b && !b.classList.contains('hidden'); }, null, 5000, 'the console');
+  await sleep(1500);
+  await shot('assist');
+  const bad = await covers('.asst');
+  await click('.asstlaunch');
+  if (bad) throw new Error(bad);
+  return plane ? 'with the card for ' + (plane.cs || plane.id) + ' open' : 'no plane to open a card for';
+});
+
 await check('Start-up timing (for the log)', async () => {
   await fresh();
   const t = await page.evaluate(async () => {
@@ -673,6 +707,16 @@ await check('Phone size fits the screen', async () => {
     return t && c && c.height > 0 && c.top < t.bottom - 1 && c.bottom > t.top ? `chips ${Math.round(c.top)}-${Math.round(c.bottom)} px, tabs ${Math.round(t.top)}-${Math.round(t.bottom)} px` : '';
   });
   if (clash) throw new Error('status chips overlap the tabs: ' + clash);
+});
+
+await check('Assistant console on a phone keeps clear', async () => {
+  await click('.asstlaunch');
+  await until(() => { const b = document.querySelector('.asst'); return b && !b.classList.contains('hidden'); }, null, 5000, 'the console');
+  await sleep(1500);
+  await shot('assist-phone');
+  const bad = [await covers('.asst'), await covers('.asstlaunch')].filter(Boolean).join('; ');
+  await click('.asstlaunch');
+  if (bad) throw new Error(bad);
 });
 
 await check('No script errors on the page', async () => {

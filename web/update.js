@@ -6,6 +6,8 @@
 // The menu gets an UPDATES switch to turn the daily check off.
 // No HTML strings: every element is made with createElement and textContent.
 
+import { stayClear } from "./place.js";
+
 const SEEN = "globe.update.later";
 const H = { "x-requested-with": "globe" };
 
@@ -88,10 +90,17 @@ export function update() {
     line.textContent = t;
   }
 
-  function later() {
-    try { localStorage.setItem(SEEN, st?.latest?.version || ""); } catch { /* private mode */ }
+  let unclear = null;
+  function drop() {
+    unclear?.();
+    unclear = null;
     note?.remove();
     note = null;
+  }
+
+  function later() {
+    try { localStorage.setItem(SEEN, st?.latest?.version || ""); } catch { /* private mode */ }
+    drop();
   }
 
   function showNote() {
@@ -99,8 +108,7 @@ export function update() {
     let dismissed = "";
     try { dismissed = localStorage.getItem(SEEN) || ""; } catch { /* private mode */ }
     if (!st.update || !L || dismissed === L.version) {
-      note?.remove();
-      note = null;
+      drop();
       return;
     }
     if (!note) {
@@ -109,6 +117,7 @@ export function update() {
       note.setAttribute("aria-live", "polite");
       note.setAttribute("aria-label", "Update available");
       document.body.append(note);
+      unclear = stayClear(note, { want: 420, least: 160 });
     }
     note.replaceChildren();
     const head = mk("div", "updhead");

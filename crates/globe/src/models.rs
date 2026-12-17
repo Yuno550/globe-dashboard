@@ -460,6 +460,37 @@ pub fn for_vehicle(system: &str, label: &str) -> &'static str {
         // OVapi's operator code comes first; NS runs the national trains.
         return if label.split_whitespace().next() == Some("NS") { "intercity" } else { "city_bus" };
     }
+    // GTFS-realtime feeds name the route first ("Route CLSH-4489 · DK12").
+    let route = label.strip_prefix("Route ").and_then(|r| r.split(" · ").next()).unwrap_or("");
+    if s.contains("queensland") {
+        // Translink route ids: rail lines are four letters (CLSH, BDVL, IPCA ...), CityCat and
+        // ferries F1, F11 ..., Brisbane Metro M1 and M2; numbered routes are buses.
+        let code = route.split('-').next().unwrap_or("");
+        let digits_after = |p: char| code.strip_prefix(p).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()));
+        return if code.len() == 4 && code.bytes().all(|b| b.is_ascii_uppercase()) {
+            "commuter_emu"
+        } else if digits_after('F') {
+            "fast_ferry"
+        } else if digits_after('M') {
+            "articulated_bus"
+        } else {
+            "city_bus"
+        };
+    }
+    if s.contains("norway") {
+        // Entur route ids start with the operator's codespace: Vy (VYG), Go-Ahead (GOA)
+        // and Flytoget (FLT) run trains; Vy Express (VYX) runs coaches.
+        let space = route.split(':').next().unwrap_or("");
+        let line = route.rsplit(':').next().unwrap_or("");
+        return match space {
+            "FLT" => "high_speed",
+            "VYG" if line.starts_with("RE") => "intercity",
+            "VYG" if line.starts_with('L') => "commuter_emu",
+            "VYG" | "GOA" => "regional_dmu",
+            "VYX" => "coach",
+            _ => "city_bus",
+        };
+    }
     if s.contains("subway") || s.contains("metro") || s.contains("mta") || s.contains("train") {
         "metro"
     } else {
@@ -585,6 +616,16 @@ mod tests {
         assert_eq!(for_vehicle("Finland train", "IC 27"), "intercity");
         assert_eq!(for_vehicle("Finland train", "R train (HL 9876)"), "commuter_emu");
         assert_eq!(for_vehicle("Netherlands transit", "NS line 3500"), "intercity");
+        // Route ids as the real feeds send them (Translink SEQ, Entur).
+        assert_eq!(for_vehicle("Queensland transit", "Route CLSH-4489 · DK12"), "commuter_emu");
+        assert_eq!(for_vehicle("Queensland transit", "Route F1-4489 · 1"), "fast_ferry");
+        assert_eq!(for_vehicle("Queensland transit", "Route M2-4489 · 2"), "articulated_bus");
+        assert_eq!(for_vehicle("Queensland transit", "Route 66-4489 · 1"), "city_bus");
+        assert_eq!(for_vehicle("Norway transit", "Route VYG:Line:R10"), "regional_dmu");
+        assert_eq!(for_vehicle("Norway transit", "Route VYG:Line:RE11"), "intercity");
+        assert_eq!(for_vehicle("Norway transit", "Route FLT:Line:FLY1"), "high_speed");
+        assert_eq!(for_vehicle("Norway transit", "Route VYX:Line:200"), "coach");
+        assert_eq!(for_vehicle("Norway transit", "Route ATB:Line:2_3"), "city_bus");
     }
 
     #[test]

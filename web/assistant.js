@@ -11,6 +11,7 @@
 import {
   assistant_context, assistant_run, assistant_speak, assistant_listen, assistant_stop_listening, assistant_command,
 } from "./pkg/globe.js";
+import { stayClear } from "./place.js";
 
 const H = { "content-type": "application/json", "x-requested-with": "globe" };
 const OPEN_KEY = "globe.assist.open";
@@ -81,6 +82,8 @@ export function assistant() {
   const setup = mk("div", "astsetup hidden");
   box.append(head, log, form, hint, setup);
   document.body.append(launch, box);
+  // On a phone the button's corner is the search bar's; it moves to the nearest free spot.
+  stayClear(launch, { want: 40, least: 24, near: true });
 
   function line(cls, text) {
     const l = mk("div", "al " + cls, text);
@@ -91,8 +94,11 @@ export function assistant() {
     return l;
   }
 
+  let unclear = null;
   function setOpen(on) {
     box.classList.toggle("hidden", !on);
+    unclear?.();
+    unclear = on ? stayClear(box, { want: 520, least: 220 }) : null;
     launch.classList.toggle("on", on);
     launch.setAttribute("aria-expanded", on ? "true" : "false");
     store(OPEN_KEY, on ? "1" : "0");
