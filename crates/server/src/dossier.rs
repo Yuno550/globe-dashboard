@@ -37,7 +37,24 @@ fn place_words(p: &str) -> Vec<String> {
 pub fn build(events: &[Event], d: &GlobeData, now: f64) -> Vec<Dossier> {
     let mut list: Vec<&Event> = events.iter().filter(|e| is_incident(e)).collect();
     list.sort_by(|a, b| b.level.cmp(&a.level).then(b.t.total_cmp(&a.t)));
-    list.into_iter().take(MAX).map(|e| one(e, events, d, now)).collect()
+    // One incident often comes from two feeds (a cyclone from JTWC and from
+    // NASA EONET); each would link the other. Keep the fuller dossier only.
+    let mut all: Vec<(u8, Dossier)> = list.iter().take(MAX * 3).map(|e| (e.level, one(e, events, d, now))).collect();
+    all.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.items.len().cmp(&a.1.items.len())));
+    let mut kept: Vec<(u8, Dossier)> = Vec::new();
+    for (level, x) in all {
+        let links = |a: &Dossier, b: &Dossier| a.items.iter().any(|i| i.open == format!("event:{}", b.id));
+        if kept.iter().any(|(_, k)| links(k, &x) || links(&x, k)) {
+            continue;
+        }
+        kept.push((level, x));
+        if kept.len() == MAX {
+            break;
+        }
+    }
+    let t = |x: &Dossier| x.items.iter().find(|i| i.open == format!("event:{}", x.id)).map_or(0.0, |i| i.t);
+    kept.sort_by(|a, b| b.0.cmp(&a.0).then(t(&b.1).total_cmp(&t(&a.1))));
+    kept.into_iter().map(|(_, x)| x).collect()
 }
 
 pub fn one(e: &Event, events: &[Event], d: &GlobeData, now: f64) -> Dossier {
@@ -146,6 +163,50 @@ pub fn one(e: &Event, events: &[Event], d: &GlobeData, now: f64) -> Dossier {
 mod tests {
     use super::*;
     use globe_core::model::{Plane, Ship};
+
+    #[test]
+    fn one_storm_from_two_feeds_gets_one_dossier() {
+        // Seen live: "Tropical Cyclone Yani" from NASA EONET and "Tropical
+        // Cyclone Yani (07P)" from JTWC, each with its own dossier.
+        let hazard = Event {
+            id: "eonet-1".into(),
+            kind: "hazard".into(),
+            level: 2,
+            title: "Tropical Cyclone Yani".into(),
+            lat: -17.0,
+            lon: 170.0,
+            t: 100.0,
+            ..Default::default()
+        };
+        let storm = Event {
+            id: "jtwc-07P".into(),
+            kind: "storm".into(),
+            level: 2,
+            title: "Tropical Cyclone Yani (07P)".into(),
+            place: "South Pacific, Vanuatu".into(),
+            lat: -17.5,
+            lon: 170.5,
+            t: 200.0,
+            ..Default::default()
+        };
+        let news =
+            Event { id: "n".into(), kind: "news".into(), title: "Vanuatu braces for cyclone".into(), t: 300.0, ..Default::default() };
+        let far = Event {
+            id: "q".into(),
+            kind: "quake".into(),
+            level: 2,
+            title: "M6.0".into(),
+            lat: 35.0,
+            lon: 140.0,
+            t: 50.0,
+            ..Default::default()
+        };
+        let all = build(&[hazard, storm, news, far], &GlobeData::default(), 500.0);
+        let ids: Vec<&str> = all.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(ids, vec!["jtwc-07P", "q"], "the fuller storm dossier, then the quake far away");
+        assert_eq!(all[0].counts.get("hazard"), Some(&1));
+        assert_eq!(all[0].counts.get("news"), Some(&1));
+    }
 
     #[test]
     fn links_what_is_near() {
