@@ -14,6 +14,13 @@ echo "answer: $code"
 case "$code" in
   404) echo "no published release yet: the app shows no update note"; exit 0 ;;
   200) ;;
+  403|429)
+    # GitHub's limit for unsigned asks is shared by everyone on the runner's address.
+    if grep -qi 'rate limit' latest.json; then
+      echo "::warning::GitHub's rate limit answered, not the release list; nothing to check this time"
+      exit 0
+    fi
+    head -c 300 latest.json; echo; exit 1 ;;
   *) head -c 300 latest.json; echo; exit 1 ;;
 esac
 python3 - <<'PY'

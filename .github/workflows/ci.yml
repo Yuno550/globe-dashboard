@@ -426,6 +426,8 @@ jobs:
       - name: What GitHub Releases says now (the app's update check)
         # Runs even when a probe above failed: it checks something else entirely.
         if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash tools/release/probe-latest.sh
 
   windows:
