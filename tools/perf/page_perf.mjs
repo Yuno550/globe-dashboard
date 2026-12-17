@@ -307,13 +307,28 @@ for (const sc of scenes) {
     if (sc.back) {
       // Back out to the whole globe: what the close-up still holds afterwards.
       await s.page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+      const zoomNow = () => s.page.evaluate(() => {
+        for (const c of document.querySelectorAll('.tcell')) if (c.querySelector('.tk')?.textContent.trim().toUpperCase() === 'ZOOM') return c.querySelector('.tv')?.textContent.trim();
+        return '?';
+      });
       const focus = await s.page.evaluate(() => (document.activeElement ? document.activeElement.tagName : 'none'));
       await s.page.keyboard.press('r'); // reset: the whole globe again
       // The page lets 3D tiles go 20 s after leaving the close-up; note where the view is meanwhile.
-      for (let i = 0; i < 7; i++) {
+      let how = 'reset key';
+      for (let i = 0; i < 8; i++) {
         await sleep(5000);
+        const z = await zoomNow();
         const where = await s.page.evaluate(() => location.hash);
-        console.log(`city3d: ${(i + 1) * 5} s after the reset key (focus was ${focus}): view ${where}`);
+        console.log(`city3d: ${(i + 1) * 5} s after the ${how} (focus was ${focus}): zoom ${z}, view ${where}`);
+        if (i === 0 && parseFloat(String(z).replace(/,/g, '')) > 60) {
+          // Still close up: zoom out with the mouse wheel instead.
+          how = 'mouse wheel';
+          await s.page.mouse.move(800, 450);
+          for (let k = 0; k < 40; k++) {
+            await s.page.mouse.wheel({ deltaY: 400 });
+            await sleep(150);
+          }
+        }
       }
       result.scenes['city3d_then_globe'] = await measure(s.browser, s.page, s.cdp, 'city3d_then_globe');
       await shot(s.page, 'city3d-then-globe');
