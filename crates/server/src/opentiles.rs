@@ -9,6 +9,15 @@
 //!   2 km tiles of plain CityGML in ETRS89 / UTM zone 32N (EPSG:25832), under
 //!   CC BY 4.0 with the source line "Bayerische Vermessungsverwaltung – www.geodaten.bayern.de".
 //!
+//! - Brandenburg: "3D-Gebäudemodelle LoD2" from the Landesvermessung und
+//!   Geobasisinformation Brandenburg (LGB), 1 km zipped CityGML tiles in ETRS89 /
+//!   UTM zone 33N, under Datenlizenz Deutschland – Namensnennung – Version 2.0,
+//!   credit "© GeoBasis-DE/LGB, dl-de/by-2-0".
+//! - Mecklenburg-Vorpommern: LoD2 buildings from the Landesamt für innere
+//!   Verwaltung M-V (LAiV), 2 km zipped CityGML tiles in ETRS89 / UTM zone 33N
+//!   named in its INSPIRE ATOM feed, under CC BY 4.0, credit "© GeoBasis-DE/M-V"
+//!   and the year of the data delivery.
+//!
 //! Tiles are named by their south-west corner in whole kilometres.
 
 use crate::citymodels::Building;
@@ -18,6 +27,11 @@ pub const BERLIN_BASE: &str = "https://gdi.berlin.de/data/a_lod2/atom/";
 /// Bavaria's two tile hosts, as named for every tile in the state's own Metalink files.
 pub const BAVARIA_BASE: &str = "https://download1.bayernwolke.de/a/lod2/citygml/";
 pub const BAVARIA_MIRROR: &str = "https://download2.bayernwolke.de/a/lod2/citygml/";
+/// Brandenburg's tile folder on the LGB's open data server.
+pub const BRANDENBURG_BASE: &str = "https://data.geobasis-bb.de/geobasis/daten/3d_gebaeude/lod2_gml/";
+/// M-V's tile download, as named for every tile in its ATOM dataset feed
+/// (https://www.geodaten-mv.de/dienste/gebaeude_atom).
+pub const MV_BASE: &str = "https://www.geodaten-mv.de/dienste/gebaeude_download?index=0&dataset=8397b554-5cb9-4274-8be8-c20490d9a6e8&file=";
 
 /// One tiled provider's layout.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +44,8 @@ pub struct Layout {
 
 pub const BERLIN: Layout = Layout { zone: 33, km: 1 };
 pub const BAVARIA: Layout = Layout { zone: 32, km: 2 };
+pub const BRANDENBURG: Layout = Layout { zone: 33, km: 1 };
+pub const MV: Layout = Layout { zone: 33, km: 2 };
 
 // GRS80, the ellipsoid of ETRS89.
 const A: f64 = 6_378_137.0;
@@ -131,6 +147,30 @@ pub fn bavaria_url(e: u32, n: u32) -> String {
 /// The same tile at both of Bavaria's hosts.
 pub fn bavaria_urls(e: u32, n: u32) -> Vec<String> {
     vec![bavaria_url(e, n), format!("{BAVARIA_MIRROR}{e}_{n}.gml")]
+}
+
+/// Brandenburg's tiles: "lod2_33" then the easting and northing in km ("lod2_33368-5806.zip").
+pub fn brandenburg_url(e: u32, n: u32) -> String {
+    format!("{BRANDENBURG_BASE}lod2_33{e}-{n}.zip")
+}
+
+/// M-V's tiles: "lod2_33_" easting "_" northing "_2_gml.zip", both even km.
+pub fn mv_url(e: u32, n: u32) -> String {
+    format!("{MV_BASE}lod2_33_{e}_{n}_2_gml.zip")
+}
+
+/// The newest year in a tile's creation dates (`<core:creationDate>2024-05-02`), which
+/// M-V's credit line carries.
+pub fn newest_year(t: &str) -> Option<u32> {
+    let mut best = None;
+    let mut at = 0;
+    while let Some(i) = t[at..].find("creationDate>").map(|i| i + at + 13) {
+        at = i;
+        if let Some(y) = t.get(i..i + 4).and_then(|y| y.parse::<u32>().ok()).filter(|y| (1990..=2100).contains(y)) {
+            best = best.max(Some(y));
+        }
+    }
+    best
 }
 
 /// The buildings in one tile's CityGML text, with every corner moved from UTM
@@ -253,5 +293,66 @@ mod tests {
                 "https://download2.bayernwolke.de/a/lod2/citygml/678_5340.gml"
             ]
         );
+    }
+
+    /// One building laid out the way the AdV LoD2-DE tiles of Brandenburg and M-V
+    /// are (UTM 33 metres, a lod2Solid made of links to the boundedBy surfaces, a
+    /// gable roof in two halves), cut down to a ground face, one wall and the roof.
+    const LOD2_DE: &str = r##"<core:cityObjectMember>
+<bldg:Building gml:id="DEBBAL0000xyz">
+<core:creationDate>2023-04-12</core:creationDate>
+<bldg:roofType>3100</bldg:roofType>
+<bldg:measuredHeight uom="urn:adv:uom:m">9.4</bldg:measuredHeight>
+<bldg:lod2Solid><gml:Solid srsName="urn:adv:crs:ETRS89_UTM33*DE_DHHN2016_NH" srsDimension="3"><gml:exterior><gml:CompositeSurface>
+<gml:surfaceMember xlink:href="#P1"/><gml:surfaceMember xlink:href="#P2"/><gml:surfaceMember xlink:href="#P3"/><gml:surfaceMember xlink:href="#P4"/>
+</gml:CompositeSurface></gml:exterior></gml:Solid></bldg:lod2Solid>
+<bldg:boundedBy><bldg:GroundSurface gml:id="G1"><bldg:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="P1"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">368290.0 5806240.0 32.0 368290.0 5806250.0 32.0 368300.0 5806250.0 32.0 368300.0 5806240.0 32.0 368290.0 5806240.0 32.0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:GroundSurface></bldg:boundedBy>
+<bldg:boundedBy><bldg:WallSurface gml:id="W1"><bldg:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="P2"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">368290.0 5806240.0 32.0 368300.0 5806240.0 32.0 368300.0 5806240.0 38.0 368290.0 5806240.0 38.0 368290.0 5806240.0 32.0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:WallSurface></bldg:boundedBy>
+<bldg:boundedBy><bldg:RoofSurface gml:id="R1"><bldg:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="P3"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">368290.0 5806240.0 38.0 368300.0 5806240.0 38.0 368300.0 5806245.0 41.4 368290.0 5806245.0 41.4 368290.0 5806240.0 38.0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:RoofSurface></bldg:boundedBy>
+<bldg:boundedBy><bldg:RoofSurface gml:id="R2"><bldg:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="P4"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">368290.0 5806245.0 41.4 368300.0 5806245.0 41.4 368300.0 5806250.0 38.0 368290.0 5806250.0 38.0 368290.0 5806245.0 41.4</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:RoofSurface></bldg:boundedBy>
+</bldg:Building>
+</core:cityObjectMember>"##;
+
+    #[test]
+    fn brandenburg_and_mv_tiles_are_named_and_read() {
+        let (dh, dw) = (1.0 / 120.0, 1.0 / 80.0);
+        // Potsdam (Sanssouci side of the centre) is in Brandenburg's tile 368-5806.
+        let (e, n) = wgs84_to_utm(33, 52.3906, 13.0645);
+        assert_eq!(((e / 1000.0).floor(), (n / 1000.0).floor()), (368.0, 5806.0), "{e} {n}");
+        let t = tiles_for(BRANDENBURG, 52.3833, 13.0625, dh, dw);
+        assert!(t.contains(&(368, 5806)) && t.len() <= 4, "{t:?}");
+        assert_eq!(brandenburg_url(368, 5806), "https://data.geobasis-bb.de/geobasis/daten/3d_gebaeude/lod2_gml/lod2_33368-5806.zip");
+        // The first tile in M-V's ATOM feed, lod2_33_206_5920_2_gml.zip, has the bbox
+        // "53.34724100070755 10.580527823872094 53.366273213606554 10.61234025687867":
+        // the 2 km square from (206 km, 5920 km) in UTM 33 gives the same box.
+        let corners = [(206_000.0, 5_920_000.0), (208_000.0, 5_920_000.0), (206_000.0, 5_922_000.0), (208_000.0, 5_922_000.0)]
+            .map(|(e, n)| utm_to_wgs84(33, e, n));
+        let lat = |f: fn(f64, f64) -> f64| corners.iter().map(|c| c.0).fold(corners[0].0, f);
+        let lon = |f: fn(f64, f64) -> f64| corners.iter().map(|c| c.1).fold(corners[0].1, f);
+        for (got, want) in [
+            (lat(f64::min), 53.347_241_000_707_55),
+            (lon(f64::min), 10.580_527_823_872_094),
+            (lat(f64::max), 53.366_273_213_606_554),
+            (lon(f64::max), 10.612_340_256_878_67),
+        ] {
+            assert!((got - want).abs() < 1e-7, "{got} vs {want}");
+        }
+        // Rostock's centre falls in an even 2 km tile.
+        let r = tiles_for(MV, 54.0833, 12.1375, dh, dw);
+        assert!(!r.is_empty() && r.len() <= 4 && r.iter().all(|(e, n)| e % 2 == 0 && n % 2 == 0), "{r:?}");
+        assert!(r.contains(&(312, 5996)), "{r:?}");
+        assert_eq!(
+            mv_url(206, 5920),
+            "https://www.geodaten-mv.de/dienste/gebaeude_download?index=0&dataset=8397b554-5cb9-4274-8be8-c20490d9a6e8&file=lod2_33_206_5920_2_gml.zip"
+        );
+        // One AdV LoD2-DE building: the ground face goes, one wall and two roof halves stay.
+        let b = parse_utm(33, LOD2_DE);
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].polys.len(), 3, "wall and two roof halves");
+        let p = b[0].polys[0][0][0];
+        assert!((p[0] - 52.3906).abs() < 0.001 && (p[1] - 13.0645).abs() < 0.001 && p[2] == 32.0, "{p:?}");
+        assert_eq!(newest_year(LOD2_DE), Some(2023));
+        assert_eq!(newest_year("<core:creationDate>2021-01-01</core:creationDate><core:creationDate>2024-07-30"), Some(2024));
+        assert_eq!(newest_year("no dates"), None);
     }
 }
