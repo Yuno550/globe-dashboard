@@ -13,6 +13,7 @@ mod config;
 mod dossier;
 mod embed;
 mod footprints;
+mod footprints_world;
 mod gibs;
 mod history;
 mod http;

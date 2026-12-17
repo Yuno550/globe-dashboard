@@ -12,7 +12,8 @@
 //! (Germany) and 3DBAG (the Netherlands), read through their own APIs (see
 //! opencity.rs), and Berlin and Bavaria, read from their CityGML tiles (see
 //! opentiles.rs), and Hong Kong, raised from the Lands Department's footprints
-//! and heights (see opencity_hk.rs).
+//! and heights (see opencity_hk.rs), and France and Melbourne, raised from
+//! footprints with heights (see footprints_world.rs).
 //!
 //! The page asks /city/<square code>; the answer is a "GCM1" mesh or 204 when no
 //! open model covers that square.
@@ -310,6 +311,7 @@ impl CityModels {
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
                 Provider::Nyc | Provider::Sf => self.fetch_footprints(p, s, w, dh, dw).await,
                 Provider::Hk => self.fetch_hk(s, w, dh, dw).await,
+                Provider::France | Provider::Melbourne | Provider::Boston | Provider::Edmonton => self.fetch_world(p, s, w, dh, dw).await,
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -345,7 +347,8 @@ impl CityModels {
         for p in &used {
             match (p.provider, mv_year) {
                 // NYC asks for the source, version and changes to be named: the version is the day it was fetched ("NYC2026-12-17").
-                (Provider::Nyc, _) => {
+                // France's licence asks for the date of the data: the day it was fetched, like New York's version.
+                (Provider::Nyc | Provider::France, _) => {
                     let day = ymd(crate::util::now_ms());
                     tags.push(format!("{}{day}", p.source));
                     credits.push(p.credit.replace("(fetch date)", &format!("on {day}")));
@@ -532,6 +535,34 @@ impl CityModels {
                 tokio::task::spawn_blocking(move || footprints::parse(p, &v)).await.map_err(|_| String::from("the conversion stopped"))?;
             out.extend(b);
             if n < footprints::PAGE {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// The footprints of round 6 (France, Melbourne, Boston, Edmonton) in a box a little bigger than
+    /// the square, page after page (footprints_world.rs).
+    async fn fetch_world(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        use footprints::PAD;
+        let who = match p {
+            Provider::France => "IGN's Géoplateforme",
+            Provider::Boston => "the City of Boston's map service",
+            Provider::Edmonton => "City of Edmonton Open Data",
+            _ => "City of Melbourne Open Data",
+        };
+        let size = crate::footprints_world::page_size(p);
+        let mut out = Vec::new();
+        for page in 0..20 {
+            let Some(url) = crate::footprints_world::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, page * size.min(1 << 20)) else {
+                break;
+            };
+            let v = self.get_json(&url, "application/geo+json, application/json", who).await?;
+            let (b, n) = tokio::task::spawn_blocking(move || crate::footprints_world::parse(p, &v))
+                .await
+                .map_err(|_| String::from("the conversion stopped"))?;
+            out.extend(b);
+            if n < size {
                 break;
             }
         }

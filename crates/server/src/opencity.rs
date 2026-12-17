@@ -19,6 +19,10 @@
 //! - Hong Kong: the Lands Department's building footprints with base and top
 //!   heights, from the CSDI Portal's WFS (free reuse with credit under the
 //!   portal's terms), raised into blocks; see opencity_hk.rs.
+//! - France (IGN BD TOPO, Licence Ouverte 2.0) and Melbourne (City of Melbourne
+//!   2023 Building Footprints, CC BY 4.0): footprints with heights stood up as
+//!   blocks; and Boston (City of Boston, PDDL 1.0) and Edmonton (City of
+//!   Edmonton Open Data Terms of Use), the same way; see footprints_world.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -38,6 +42,10 @@ pub enum Provider {
     Nyc,
     Sf,
     Hk,
+    France,
+    Melbourne,
+    Boston,
+    Edmonton,
 }
 
 pub struct ProviderInfo {
@@ -159,6 +167,70 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-landsd-building",
         // Hong Kong; squares north of the border (Shenzhen) find no buildings and are not asked again for two weeks.
         area: &[[22.13, 113.82, 22.57, 114.45]],
+    },
+    ProviderInfo {
+        provider: Provider::France,
+        key: "citymodels-france",
+        label: "3D buildings (IGN BD TOPO, France)",
+        source: "FR",
+        credit: "Source : IGN – BD TOPO® (bâtiments), Licence Ouverte / Open Licence 2.0, data as fetched (fetch date). Changed by this app: each building stood up as a simple block from its lowest ground to its height.",
+        license: "Licence Ouverte / Open Licence 2.0 (Etalab)",
+        license_url: "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+        url: "https://www.data.gouv.fr/datasets/bd-topo",
+        // Metropolitan France in seven boxes (west, Brittany and the Cotentin, the Vendée
+        // coast, the centre and south-east, the north-east, Alsace, the far north), Corsica,
+        // and the overseas regions (Martinique, Guadeloupe, French Guiana's coast, Réunion,
+        // Mayotte). Squares over a neighbour find no buildings and are not asked again for two weeks.
+        area: &[
+            [42.3, -1.8, 51.1, 2.6],
+            [47.2, -5.2, 49.75, -1.8],
+            [46.1, -2.6, 47.2, -1.8],
+            [42.3, 2.6, 49.0, 7.75],
+            [49.0, 2.6, 50.2, 8.25],
+            [47.4, 7.75, 49.0, 8.25],
+            [50.2, 2.6, 51.1, 4.25],
+            [41.33, 8.5, 43.05, 9.6],
+            [14.38, -61.25, 14.9, -60.8],
+            [15.83, -61.82, 16.52, -60.98],
+            [3.7, -54.6, 5.8, -51.6],
+            [-21.4, 55.2, -20.85, 55.85],
+            [-13.0, 45.0, -12.63, 45.32],
+        ],
+    },
+    ProviderInfo {
+        provider: Provider::Melbourne,
+        key: "citymodels-melbourne",
+        label: "3D buildings (City of Melbourne 2023 Building Footprints, Australia)",
+        source: "MEL",
+        credit: "2023 Building Footprints: City of Melbourne (CC BY 4.0), heights in metres AHD. Changed by this app: each footprint part stood up as a simple block from the building's lowest ground to the part's top.",
+        license: "CC BY 4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+        url: "https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/",
+        // The City of Melbourne's municipal area (the dataset covers only the city's own land).
+        area: &[[-37.86, 144.89, -37.77, 145.0]],
+    },
+    ProviderInfo {
+        provider: Provider::Boston,
+        key: "citymodels-boston",
+        label: "3D buildings (City of Boston building roofprints)",
+        source: "BOS",
+        credit: "Boston Buildings with Roof Breaks: City of Boston Planning Department, from Analyze Boston (ODC PDDL 1.0), ground and roof elevations in feet. Stood up as simple blocks by this app.",
+        license: "Open Data Commons Public Domain Dedication and License (PDDL) 1.0",
+        license_url: "https://opendatacommons.org/licenses/pddl/1-0/",
+        url: "https://data.boston.gov/dataset/boston-buildings-with-roof-breaks",
+        // The City of Boston (Cambridge, Brookline and the other neighbours find no buildings).
+        area: &[[42.22, -71.2, 42.4, -70.98]],
+    },
+    ProviderInfo {
+        provider: Provider::Edmonton,
+        key: "citymodels-edmonton",
+        label: "3D buildings (City of Edmonton rooflines, Canada)",
+        source: "EDM",
+        credit: "Rooflines (as of 2019): City of Edmonton, publicly available under the City of Edmonton Open Data Terms of Use. Stood up as simple blocks from ground to rooftop elevation by this app; not endorsed by the City.",
+        license: "City of Edmonton Open Data Terms of Use 2.1 (any lawful purpose, commercial use included)",
+        license_url: "https://www.edmonton.ca/sites/default/files/public-files/assets/Web-version2.1-OpenDataAgreement.pdf",
+        url: "https://data.edmonton.ca/d/jpxi-a9a5",
+        area: &[[53.39, -113.72, 53.72, -113.27]],
     },
 ];
 
@@ -413,7 +485,31 @@ mod tests {
         assert_eq!(providers_for(&c), vec![Provider::Nrw]);
         let a = square_code(52.3731, 4.8922).expect("Amsterdam Dam Square");
         assert_eq!(providers_for(&a), vec![Provider::Bag]);
-        assert!(square_code(48.8566, 2.3522).is_none(), "no open provider in Paris yet");
+        assert_eq!(providers_for(&square_code(48.8566, 2.3522).expect("Paris")), vec![Provider::France]);
+        for (la, lo, name) in [
+            (43.2965, 5.3698, "Marseille"),
+            (45.764, 4.8357, "Lyon"),
+            (48.5734, 7.7521, "Strasbourg"),
+            (50.6292, 3.0573, "Lille"),
+            (48.3904, -4.4861, "Brest"),
+            (47.2184, -1.5536, "Nantes"),
+            (43.4832, -1.5586, "Biarritz"),
+            (43.7102, 7.262, "Nice"),
+            (41.9192, 8.7386, "Ajaccio"),
+            (14.6161, -61.0588, "Fort-de-France"),
+            (-20.8823, 55.4504, "Saint-Denis, Réunion"),
+        ] {
+            let c = square_code(la, lo).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(providers_for(&c), vec![Provider::France], "{name}");
+        }
+        assert!(square_code(51.5074, -0.1278).is_none(), "London has no provider");
+        assert!(square_code(40.4168, -3.7038).is_none(), "Madrid has no provider");
+        assert!(square_code(41.3874, 2.1686).is_none(), "Barcelona is in Spain");
+        assert_eq!(providers_for(&square_code(-37.8136, 144.9631).expect("Melbourne CBD")), vec![Provider::Melbourne]);
+        assert!(square_code(-33.8688, 151.2093).is_none(), "Sydney has no provider");
+        assert_eq!(providers_for(&square_code(42.3601, -71.0589).expect("Boston City Hall")), vec![Provider::Boston]);
+        assert_eq!(providers_for(&square_code(53.5444, -113.4909).expect("Edmonton downtown")), vec![Provider::Edmonton]);
+        assert!(square_code(51.0447, -114.0719).is_none(), "Calgary has no provider");
         let berlin = square_code(52.5163, 13.3777).expect("Brandenburg Gate");
         assert_eq!(providers_for(&berlin)[0], Provider::Berlin);
         let munich = square_code(48.1374, 11.5755).expect("Marienplatz");
