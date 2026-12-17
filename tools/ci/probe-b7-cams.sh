@@ -1,53 +1,50 @@
 #!/usr/bin/env bash
-# Round 6 b7-cams: TEMPORARY discovery run (prints what candidate official camera lists send).
+# Round 6 b7-cams: TEMPORARY discovery run 2: searches official open data
+# catalogues (CKAN) for camera datasets and prints title, publisher, license and
+# resource links, so each can be checked before any feed is added.
 set -u
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 d=$(mktemp -d)
-show() {
-  name=$1; url=$2
-  code=$(curl -sS -L -m 60 -A "$UA" -o "$d/$name" -w '%{http_code} %{content_type} %{size_download}' "$url" 2>&1) || true
-  echo "=====DISC $name -> $code"
-  head -c 3000 "$d/$name" | tr -d '\000' | iconv -f utf-8 -t utf-8 -c; echo
-  echo "----- tail"; tail -c 600 "$d/$name" | iconv -f utf-8 -t utf-8 -c; echo
-}
-show tainan "https://soa.tainan.gov.tw/Api/Service/Get/4cabeb5d-f234-4cdc-a724-0f5fac90b1de"
-show taichung "https://newdatacenter.taichung.gov.tw/api/v1/no-auth/resource.download?rid=6c9f5fd5-d74c-4450-9339-1a00e6cda2e6"
-show avo "https://avo-volcview.wr.usgs.gov/ashcam-api/webcamApi/webcams"
-show hvo "https://volcanoes.usgs.gov/vsc/api/hvoWebcamsApi/regionsAndCams"
-show vda "https://infomobilita.regione.vda.it/"
-grep -oiE '(src|href)="[^"]+"' "$d/vda" | head -60
-grep -oiE '[a-z0-9/_.:-]*(webcam|telecam|camera)[a-z0-9/_.?=&-]*' "$d/vda" | sort -u | head -40
-# One picture from each list that has https picture links.
-for f in tainan taichung avo; do
-  url=$(grep -oE 'https://[^" ,<>]+\.(jpg|jpeg|png)' "$d/$f" | head -1)
-  [ -z "$url" ] && url=$(grep -oE 'https?://[^" ,<>]+' "$d/$f" | grep -viE 'schema|w3.org' | head -3 | tail -1)
-  [ -z "$url" ] && continue
-  meta=$(curl -sS -L -m 30 -A "$UA" -o "$d/$f.pic" -w '%{http_code} %{content_type} %{size_download}' "$url" 2>&1) || true
-  echo "=====PIC $f $url -> $meta first=$(head -c 4 "$d/$f.pic" | od -An -tx1 | tr -d ' \n')"
-done
-python3 -I - "$d" <<'PY'
-import json, sys, os, collections
-d = sys.argv[1]
-for n in ("tainan", "taichung", "avo", "hvo"):
-    try:
-        raw = open(os.path.join(d, n), 'rb').read().decode('utf-8-sig', 'replace')
-        v = json.loads(raw)
-    except Exception as e:
-        print(n, "not json", e); continue
-    def walk(x, depth=0):
-        if isinstance(x, dict):
-            print(n, "dict keys", list(x.keys())[:30])
-            for k, y in list(x.items())[:3]:
-                if isinstance(y, (list, dict)) and depth < 3: walk(y, depth+1)
-        elif isinstance(x, list):
-            print(n, "list len", len(x))
-            if x: walk(x[0], depth+1)
-    walk(v)
-    if n == "avo":
-        items = v if isinstance(v, list) else next((y for y in v.values() if isinstance(y, list)), [])
-        for k in ("externalUrl", "faaInd", "newestImage", "imageUrl", "owner", "source"):
-            c = collections.Counter(str(i.get(k))[:60] for i in items if isinstance(i, dict))
-            print("avo", k, c.most_common(8))
+ckan() {
+  name=$1; base=$2; q=$3
+  code=$(curl -sS -L -m 60 -A "$UA" -o "$d/$name" -w '%{http_code}' -G "$base/api/3/action/package_search" --data-urlencode "q=$q" --data-urlencode "rows=25" 2>&1) || true
+  echo "=====CKAN $name q=$q -> $code"
+  python3 -I - "$d/$name" <<'PY'
+import json, sys
+try:
+    v = json.load(open(sys.argv[1], encoding='utf-8-sig'))
+except Exception as e:
+    print("  not json:", e, open(sys.argv[1], 'rb').read()[:200]); sys.exit(0)
+r = v.get('result') or {}
+print("  count", r.get('count'))
+for p in r.get('results', [])[:25]:
+    org = (p.get('organization') or {}).get('title', '')
+    print("  *", p.get('name'), "|", (p.get('title') or '')[:90], "|", org[:60], "|", p.get('license_title') or p.get('license_id'), "|", (p.get('metadata_modified') or '')[:10])
+    for res in (p.get('resources') or [])[:6]:
+        print("      -", (res.get('format') or '')[:10], (res.get('url') or '')[:200])
 PY
+}
+ckan porto "https://opendata.porto.digital" "cctv"
+ckan lisboa "https://dados.cm-lisboa.pt" "camaras"
+ckan austria "https://www.data.gv.at/katalog" "webcam"
+ckan austria2 "https://www.data.gv.at/katalog" "verkehrskamera"
+ckan slovenia "https://podatki.gov.si" "kamere"
+ckan croatia "https://data.gov.hr/ckan" "kamere"
+ckan italy "https://www.dati.gov.it/opendata" "webcam"
+ckan italy2 "https://www.dati.gov.it/opendata" "telecamere traffico"
+ckan australia "https://data.gov.au/data" "traffic cameras"
+ckan chile "https://datos.gob.cl" "camaras"
+ckan mexico "https://datos.gob.mx" "camaras"
+ckan japan "https://data.e-gov.go.jp/data" "道路カメラ"
+ckan thailand "https://data.go.th" "CCTV"
+ckan southafrica "https://data.gov.za" "camera"
+ckan kenya "https://www.opendata.go.ke" "camera"
+ckan czech "https://data.gov.cz" "kamery"
+ckan poland "https://dane.gov.pl" "kamery"
+ckan wa "https://catalogue.data.wa.gov.au" "camera"
+ckan sa "https://data.sa.gov.au/data" "camera"
+ckan qld "https://www.data.qld.gov.au" "traffic camera"
+ckan vic "https://discover.data.vic.gov.au" "traffic camera"
+ckan nz "https://catalogue.data.govt.nz" "camera"
 rm -rf "$d"
 exit 0
