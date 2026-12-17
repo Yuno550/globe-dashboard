@@ -401,6 +401,8 @@ mod live_probe {
         });
         let dir = std::path::Path::new(&ws).join("shots");
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("build3d-probe.txt"), out);
+        let _ = std::fs::write(dir.join("build3d-probe.txt"), &out);
+        // Straight to the process's stderr, past the test harness's capture, so it shows in the job log.
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("\nBUILD3D-PROBE-START\n{out}\nBUILD3D-PROBE-END\n").as_bytes());
     }
 }

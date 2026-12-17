@@ -358,8 +358,8 @@ mod tests {
         // The page decides which squares to ask for from its own copy of these boxes.
         let page = include_str!("../../globe/src/city.rs");
         let start = page.find("const OPEN_AREAS").expect("the page's list");
+        let start = start + page[start..].find('=').expect("a value");
         let body = &page[start..start + page[start..].find("];").expect("its end")];
-        let body = &body[body.find('=').expect("a value")..];
         let nums: Vec<f64> = body
             .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
             .filter(|x| !x.is_empty() && *x != "-")
