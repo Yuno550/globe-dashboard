@@ -38,6 +38,7 @@ const timings = [];
 page.on('console', (m) => { if (/^timing: /.test(m.text())) timings.push(m.text().slice(8)); });
 await page.evaluateOnNewDocument(() => {
   window.__long = [];
+  window.__prof = true; // the app then adds up where each frame's time goes (prof_report)
   try {
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true });
   } catch { /* not offered */ }
@@ -130,26 +131,6 @@ await check('Page starts in the mixed look', async () => {
   await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
   for (const s of ['.mixhead', '.mixtabs', '.mixhero', '.mixdock', 'input.search', '.rail']) if (!(await q(s))) throw new Error('missing ' + s);
   await shot('start');
-});
-
-// Not a pass or fail on its own: where the time goes when the page starts, for the log.
-await check('Start-up timing (for the log)', async () => {
-  await fresh();
-  const t = await page.evaluate(async () => {
-    const frames = [];
-    let last = performance.now();
-    await new Promise((done) => {
-      const end = last + 3000;
-      const step = (now) => { frames.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(); };
-      requestAnimationFrame(step);
-    });
-    frames.sort((a, b) => a - b);
-    const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
-    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long };
-  });
-  await sleep(4000);
-  const b = t.boot || {};
-  return `boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}`;
 });
 
 await check('Start-up sequence ran once and got out of the way', async () => {
@@ -652,6 +633,29 @@ await check('Setup: home by search, layers, look and sound, extras, then forget'
   const refused = await page.evaluate(async () => (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lat":1,"lon":1}' })).status);
   if (refused !== 403) throw new Error('a save without the page header answered ' + refused);
   return `home ${s.home.name}, layer ${k}, sound, extras; forgot it again`;
+});
+
+// Not a pass or fail on its own: where the time goes when the page starts, for the log.
+await check('Start-up timing (for the log)', async () => {
+  await fresh();
+  const t = await page.evaluate(async () => {
+    let m = null;
+    try { m = await import('/pkg/globe.js'); m.prof_report(); } catch { /* not built in */ }
+    const frames = [];
+    let last = performance.now();
+    await new Promise((done) => {
+      const end = last + 3000;
+      const step = (now) => { frames.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(); };
+      requestAnimationFrame(step);
+    });
+    frames.sort((a, b) => a - b);
+    const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const prof = m ? m.prof_report() : 'no report';
+    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof };
+  });
+  await sleep(4000);
+  const b = t.boot || {};
+  return `boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
 });
 
 await check('Phone size fits the screen', async () => {

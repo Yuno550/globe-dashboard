@@ -15,6 +15,7 @@ mod models;
 mod motion;
 mod mvt;
 mod net;
+mod prof;
 mod render;
 mod search;
 mod setup;
@@ -1716,6 +1717,7 @@ impl App {
     }
 
     fn frame(&mut self, t: f64) {
+        prof::begin();
         let dt = if self.last_frame > 0.0 { t - self.last_frame } else { 16.0 };
         self.last_frame = t;
         self.frame_ms = self.frame_ms * 0.9 + dt * 0.1;
@@ -1817,6 +1819,7 @@ impl App {
                 if done { "BACK TO NOW" } else { "STOP" }
             )));
         }
+        prof::mark("move");
         let show_clouds = !self.off.contains("clouds");
         let cloud_at = self.cloud_at;
         if let Some(g) = &mut self.earth {
@@ -1855,6 +1858,7 @@ impl App {
                 clock / 1000.0,
             );
         }
+        prof::mark("gl");
         // Open city model credit, shown while their buildings are on screen.
         let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.map_credit()).unwrap_or_default();
         if extra != self.attrib_extra {
@@ -1874,6 +1878,7 @@ impl App {
         }
 
         let rets = self.update_reticles(clock);
+        prof::mark("reticles");
         // Tag and reticle labels keep off the panels, card, bars and alerts.
         let p = render::Painter {
             ctx: &self.ctx,
@@ -1904,6 +1909,7 @@ impl App {
                 p.lines(&self.state_lines, "rgba(54,220,255,0.18)", 0.6);
             }
         }
+        prof::mark("borders");
         if !self.off.contains("labels") {
             let mut taken = self.hud_boxes.clone();
             if let Some(d) = &self.data {
@@ -1921,6 +1927,7 @@ impl App {
             let l = labels::plan(&self.view, &self.countries, &self.states, &self.cities, &taken, 220);
             p.labels(&l);
         }
+        prof::mark("labels");
         if !self.talk.notes.is_empty() {
             let notes: Vec<(f64, f64, &str)> = self.talk.notes.iter().map(|n| (n.lat, n.lon, n.text.as_str())).collect();
             p.notes(&notes);
@@ -1954,10 +1961,12 @@ impl App {
             if !self.off.contains("places") {
                 p.pois(&d.pois);
             }
+            prof::mark("layers");
             if !self.off.contains("transit") {
                 let mark = self.sel_misc.as_deref().and_then(|k| k.strip_prefix("vehicle:"));
                 p.vehicles(&d.vehicles, mark);
             }
+            prof::mark("transit");
             if !self.off.contains("ships") {
                 let tracked_ship = match &self.target {
                     Some(Target::Ship(id)) => Some(id.as_str()),
@@ -1977,6 +1986,7 @@ impl App {
                     p.ships(&pts);
                 }
             }
+            prof::mark("ships");
             if let Some((la, lo, km)) = self.dossier_ring {
                 if !self.ui.drawer.class_list().contains("hidden") {
                     p.dossier_ring(la, lo, km);
@@ -2019,6 +2029,7 @@ impl App {
                     p.planes(&marks);
                 }
             }
+            prof::mark("planes");
             let sat_now: Vec<(u64, String, f64, f64)> = if self.off.contains("sats") {
                 vec![]
             } else {
@@ -2047,10 +2058,12 @@ impl App {
                     }
                 }
             }
+            prof::mark("sats");
             let evs: Vec<&Event> = self.shown_events(clock);
             p.events(&evs, if boxes { None } else { self.selected.as_deref() });
             p.home(d.home.lat, d.home.lon);
 
+            prof::mark("events");
             // Reticles: the locked target, the picked item and the one under the pointer.
             let calm = self.fx_low || self.calm_motion;
             for (pk, hold, at) in &rets {
@@ -2130,6 +2143,7 @@ impl App {
                 }
             }
         }
+        prof::mark("boxes");
         // The radar scope beside a locked plane or ship.
         gev::radar(self, clock);
         if !three_d {
@@ -2141,6 +2155,7 @@ impl App {
             let mixed = ui::doc().body().is_some_and(|b| b.class_list().contains("mixed"));
             p.reticle(if mixed { "" } else { CAPTION });
         }
+        prof::mark("gev");
         // The command-center look draws its own frame round the page.
         if !self.ops {
             p.frame();
@@ -2170,6 +2185,7 @@ impl App {
                 i += 1;
             }
         }
+        prof::mark("frame");
         self.tick_scenes(clock);
         if clock - self.last_hud > 250.0 {
             self.last_hud = clock;
@@ -2177,6 +2193,7 @@ impl App {
             self.hud_boxes = hud_boxes(&self.ui.root);
             self.ops = ui::doc().body().is_some_and(|b| b.class_list().contains("ops"));
         }
+        prof::mark("hud");
     }
 
     fn hud(&self, t: f64) {

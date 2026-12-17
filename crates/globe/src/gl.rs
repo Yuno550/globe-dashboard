@@ -160,8 +160,8 @@ void main() {
     vec4 cc = tex4(u_clouds, uv);
     // Where the satellites' view ends (over the Atlantic and the Indian Ocean) the
     // picture stops dead; a coarse mip level of its coverage fades the clouds out
-    // over a few degrees instead of a hard edge.
-    float reach = smoothstep(0.45, 0.97, textureLod(u_clouds, uv, 4.0).a);
+    // over about fifteen degrees instead of a hard edge.
+    float reach = smoothstep(0.4, 0.97, textureLod(u_clouds, uv, 6.0).a);
     float cl = smoothstep(0.32, 0.82, dot(cc.rgb, vec3(0.333))) * cc.a * reach;
     vec3 cloudc = vec3(0.93, 0.95, 0.97) * (0.05 + 0.95 * smoothstep(-0.12, 0.3, sunD));
     col = mix(col, cloudc, cl * 0.82);
@@ -444,7 +444,12 @@ impl EarthGl {
         }
         // Not while the start-up screen is up: decoding 64 tiles and building
         // the picture would hold up its last steps on a slow computer.
-        if web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.get_element_by_id("boot").is_some()) {
+        // Nor before the page has finished loading: its 64 pictures would hold up the
+        // page's load event on a slow computer.
+        if web_sys::window()
+            .and_then(|w| w.document())
+            .is_some_and(|d| d.get_element_by_id("boot").is_some() || d.ready_state() != "complete")
+        {
             return;
         }
         // A failed build is tried again a few times, a minute apart.
