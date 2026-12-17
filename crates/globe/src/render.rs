@@ -356,8 +356,8 @@ impl Painter<'_> {
             if z <= 0.0 {
                 continue;
             }
-            let col = fmt::mood_color(&e.mood);
-            let r = 2.5 + e.level as f64 * 1.3;
+            let col = fmt::kind_color(&e.kind).unwrap_or_else(|| fmt::mood_color(&e.mood));
+            let r = if e.kind == "buoy" { 1.8 + e.level as f64 } else { 2.5 + e.level as f64 * 1.3 };
             c.set_global_alpha((0.35 + z).min(1.0));
             if e.level >= 2 {
                 c.set_stroke_style_str(col);
@@ -374,6 +374,17 @@ impl Painter<'_> {
             c.begin_path();
             if e.kind == "weather" {
                 c.rect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
+            } else if e.kind == "volcano" {
+                c.move_to(x, y - r * 1.2);
+                c.line_to(x + r * 1.1, y + r * 0.8);
+                c.line_to(x - r * 1.1, y + r * 0.8);
+                c.close_path();
+            } else if e.kind == "buoy" || e.kind == "river" {
+                c.move_to(x, y - r);
+                c.line_to(x + r, y);
+                c.line_to(x, y + r);
+                c.line_to(x - r, y);
+                c.close_path();
             } else {
                 c.arc(x, y, r, 0.0, std::f64::consts::TAU).ok();
             }

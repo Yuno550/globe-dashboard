@@ -52,6 +52,11 @@ impl Fetcher {
         self.bytes_with(url, accept, max, None).await
     }
 
+    /// Bytes with one extra request header (Entur's ET-Client-Name, for one).
+    pub async fn bytes_with_header(&self, url: &str, accept: &str, max: usize, name: &str, value: &str) -> Result<Vec<u8>, String> {
+        self.bytes_with(url, accept, max, Some((name, value))).await
+    }
+
     async fn bytes_with(&self, url: &str, accept: &str, max: usize, extra: Option<(&str, &str)>) -> Result<Vec<u8>, String> {
         if !url.starts_with("https://") {
             return Err(format!("{} isn't an https link", host(url)));

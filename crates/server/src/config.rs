@@ -74,6 +74,20 @@ pub struct Config {
     pub trains: bool,
     /// Dutch buses and trains from OVapi (NL_TRANSIT, opt-in).
     pub nl_transit: bool,
+    /// Aurora forecast and Kp from NOAA SWPC (AURORA).
+    pub aurora: bool,
+    /// Ocean buoys from NOAA NDBC (BUOYS).
+    pub buoys: bool,
+    /// Volcano alerts from USGS and GeoNet (VOLCANOES).
+    pub volcanoes: bool,
+    /// Felt quakes in New Zealand from GeoNet (NZ_QUAKES).
+    pub nz_quakes: bool,
+    /// Rivers in flood: NWS gauges (US) and Environment Agency warnings (England) (RIVERS).
+    pub rivers: bool,
+    /// South East Queensland vehicles from Translink (TRANSIT_QLD).
+    pub transit_qld: bool,
+    /// Norway's vehicles from Entur (TRANSIT_NORWAY).
+    pub transit_norway: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
     /// Real building shapes from open city models (Japan's PLATEAU) in the close-up view.
@@ -225,6 +239,13 @@ impl Config {
             ships_norway: flag("SHIPS_NORWAY", false),
             trains: flag("TRAINS", true),
             nl_transit: flag("NL_TRANSIT", false),
+            aurora: flag("AURORA", true),
+            buoys: flag("BUOYS", true),
+            volcanoes: flag("VOLCANOES", true),
+            nz_quakes: flag("NZ_QUAKES", true),
+            rivers: flag("RIVERS", true),
+            transit_qld: flag("TRANSIT_QLD", true),
+            transit_norway: flag("TRANSIT_NORWAY", true),
             city3d: flag("CITY_3D", true),
             city_models: flag("CITY_MODELS", true),
             fetch_ahead: flag("FETCH_AHEAD", true),

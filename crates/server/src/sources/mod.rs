@@ -5,10 +5,13 @@
 pub mod adsb;
 pub mod air;
 pub mod ais;
+pub mod aurora;
+pub mod buoys;
 pub mod cameras;
 pub mod eccc;
 pub mod epss;
 pub mod floods;
+pub mod geonet;
 pub mod hazards;
 pub mod hibp;
 pub mod jtwc;
@@ -21,6 +24,7 @@ pub mod opensky;
 pub mod osm;
 pub mod quakes;
 pub mod radio;
+pub mod rivers;
 pub mod sats;
 pub mod secnews;
 pub mod ships;
@@ -28,7 +32,9 @@ pub mod ships_no;
 pub mod storms;
 pub mod trains;
 pub mod transit;
+pub mod transit_open;
 pub mod tsunami;
+pub mod volcanoes;
 pub mod weather;
 pub mod wind;
 
@@ -128,6 +134,15 @@ pub enum Id {
     CamYork,
     CamSurrey,
     CamNewfoundland,
+    Aurora,
+    Buoys,
+    VolcanoesUs,
+    VolcanoesNz,
+    QuakesNz,
+    RiversUs,
+    FloodsUk,
+    TransitSeq,
+    TransitNorway,
 }
 
 pub const ALL: &[Id] = &[
@@ -181,6 +196,15 @@ pub const ALL: &[Id] = &[
     Id::CamYork,
     Id::CamSurrey,
     Id::CamNewfoundland,
+    Id::Aurora,
+    Id::Buoys,
+    Id::VolcanoesUs,
+    Id::VolcanoesNz,
+    Id::QuakesNz,
+    Id::RiversUs,
+    Id::FloodsUk,
+    Id::TransitSeq,
+    Id::TransitNorway,
 ];
 
 /// The registry row for one feed.
@@ -581,6 +605,106 @@ impl Id {
                 watched_only: true,
                 ..base
             },
+            Id::Aurora => Info {
+                key: "aurora",
+                label: "Aurora forecast and Kp (NOAA SWPC)",
+                group: "sky",
+                ttl_s: 900,
+                retry_s: 600,
+                license: PD_US,
+                license_url: aurora::LICENSE_URL,
+                main: aurora::OVATION,
+                backup: aurora::KP,
+                watched_only: true,
+                ..base
+            },
+            Id::Buoys => Info {
+                key: "buoys",
+                label: "Ocean buoys (NOAA NDBC)",
+                ttl_s: 1800,
+                retry_s: 600,
+                license: "US public domain (NOAA NWS); some stations are run by partners",
+                license_url: NWS_TERMS,
+                main: buoys::URL,
+                backup: buoys::STATIONS,
+                watched_only: true,
+                ..base
+            },
+            Id::VolcanoesUs => Info {
+                key: "volcanoes-us",
+                label: "Volcano alerts, US (USGS)",
+                ttl_s: 1800,
+                retry_s: 600,
+                license: PD_US,
+                license_url: "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+                main: volcanoes::URL,
+                ..base
+            },
+            Id::VolcanoesNz => Info {
+                key: "volcanoes-nz",
+                label: "Volcano alert levels, New Zealand (GeoNet)",
+                ttl_s: 1800,
+                retry_s: 600,
+                license: "CC BY 3.0 NZ, GeoNet (Earth Sciences New Zealand)",
+                license_url: geonet::POLICY,
+                main: geonet::VOLCANOES,
+                ..base
+            },
+            Id::QuakesNz => Info {
+                key: "quakes-nz",
+                label: "Felt earthquakes, New Zealand (GeoNet)",
+                ttl_s: 600,
+                retry_s: 300,
+                license: "CC BY 3.0 NZ, GeoNet (Earth Sciences New Zealand)",
+                license_url: geonet::POLICY,
+                main: geonet::QUAKES,
+                ..base
+            },
+            Id::RiversUs => Info {
+                key: "rivers-us",
+                label: "Rivers in flood, US (NOAA NWS gauges)",
+                ttl_s: 1800,
+                retry_s: 600,
+                license: PD_US,
+                license_url: NWS_TERMS,
+                main: rivers::US_URL,
+                ..base
+            },
+            Id::FloodsUk => Info {
+                key: "floods-uk",
+                label: "Flood warnings, England (Environment Agency)",
+                ttl_s: 900,
+                retry_s: 300,
+                license:
+                    "Open Government Licence v3.0; uses Environment Agency flood and river level data from the real-time data API (Beta)",
+                license_url: rivers::OGL,
+                main: rivers::UK_URL,
+                ..base
+            },
+            Id::TransitSeq => Info {
+                key: "transit-seq",
+                label: "Buses, trains and ferries, South East Queensland (Translink)",
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: "CC BY 4.0, Translink (Queensland Government)",
+                license_url: transit_open::SEQ_TERMS,
+                main: transit_open::SEQ_URL,
+                watched_only: true,
+                ..base
+            },
+            Id::TransitNorway => Info {
+                key: "transit-no",
+                label: "Buses, trains and boats, Norway (Entur)",
+                group: "home",
+                ttl_s: 60,
+                retry_s: 120,
+                license: "NLOD; Data made available by Entur",
+                license_url: transit_open::NO_TERMS,
+                main: transit_open::NO_URL,
+                watched_only: true,
+                ..base
+            },
             // Camera feeds return above.
             _ => base,
         }
@@ -615,6 +739,13 @@ impl Id {
             Id::ShipsNorway => c.ships_norway,
             Id::TrainsFinland => c.trains,
             Id::TransitNl => c.nl_transit,
+            Id::Aurora => c.aurora,
+            Id::Buoys => c.buoys,
+            Id::VolcanoesUs | Id::VolcanoesNz => c.volcanoes,
+            Id::QuakesNz => c.nz_quakes,
+            Id::RiversUs | Id::FloodsUk => c.rivers,
+            Id::TransitSeq => c.transit_qld,
+            Id::TransitNorway => c.transit_norway,
             id => match cameras::feed(id).map(|f| f.gate) {
                 Some(cameras::Gate::Open) => c.cameras,
                 Some(cameras::Gate::Extra) => c.cameras_extra,
@@ -657,6 +788,15 @@ impl Id {
             Id::ShipsNorway => ships_no::fetch().await,
             Id::TrainsFinland => trains::fetch_fi(f).await,
             Id::TransitNl => trains::fetch_nl(f).await,
+            Id::Aurora => aurora::fetch(f).await,
+            Id::Buoys => buoys::fetch(f).await,
+            Id::VolcanoesUs => volcanoes::fetch(f).await,
+            Id::VolcanoesNz => geonet::fetch_volcanoes(f).await,
+            Id::QuakesNz => geonet::fetch_quakes(f, c.quake_min).await,
+            Id::RiversUs => rivers::fetch_us(f).await,
+            Id::FloodsUk => rivers::fetch_uk(f).await,
+            Id::TransitSeq => transit_open::fetch_seq(f).await,
+            Id::TransitNorway => transit_open::fetch_norway(f).await,
             id => cameras::fetch(id, f).await,
         }
     }
@@ -694,5 +834,18 @@ mod tests {
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
         assert!(!Id::TrainsFinland.info().optin);
+        for id in [
+            Id::Aurora,
+            Id::Buoys,
+            Id::VolcanoesUs,
+            Id::VolcanoesNz,
+            Id::QuakesNz,
+            Id::RiversUs,
+            Id::FloodsUk,
+            Id::TransitSeq,
+            Id::TransitNorway,
+        ] {
+            assert!(ALL.contains(&id) && !id.info().optin, "{} is open data, listed and on by default", id.key());
+        }
     }
 }

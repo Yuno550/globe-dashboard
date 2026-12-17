@@ -3179,6 +3179,10 @@ fn vehicle_source(system: &str) -> (&'static str, &'static str) {
         ("FINLAND TRAIN · FINTRAFFIC", "Fintraffic / digitraffic.fi, CC BY 4.0")
     } else if s.contains("netherlands") {
         ("NETHERLANDS TRANSIT · OVAPI", "OVapi (Stichting OpenGeo)")
+    } else if s.contains("queensland") {
+        ("QUEENSLAND TRANSIT · TRANSLINK", "Translink (Queensland Government), CC BY 4.0")
+    } else if s.contains("norway") {
+        ("NORWAY TRANSIT · ENTUR", "Data made available by Entur, NLOD")
     } else {
         ("BOSTON BUS · MBTA", "MBTA")
     }
