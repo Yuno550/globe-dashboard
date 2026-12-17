@@ -244,8 +244,9 @@ models download inside the app only when you press their button.
 - Round 6, live transit (b6-transit). Added, on: GTFS-realtime vehicle positions with no key
   from HSL (Helsinki region, CC BY 4.0), Adelaide Metro (CC BY 4.0 on data.sa.gov.au; the
   answer is the protobuf written out as base64 text, which the app decodes), Calgary Transit
-  (Open Calgary, Open Government Licence – City of Calgary; some vehicles in the file carry
-  months-old times and are left off by the 15-minute rule) and Halifax Transit (Open Government
+  (Open Calgary, Open Government Licence – City of Calgary; its vehicles move from one update
+  to the next but most carry times from early 2025, so the file's own time, refreshed every
+  30 s, stands for all of them, and a file over 15 minutes old is refused) and Halifax Transit (Open Government
   Licence – Halifax; its server answers 406 unless the request also accepts `*/*`), all in
   sources/transit_world.rs behind `TRANSIT_WORLD`. And every Dutch bus, tram and metro from the
   NDOV loket best-effort KV6 stream (CC0, see the `NL_TRANSIT` note below) in sources/ndov.rs

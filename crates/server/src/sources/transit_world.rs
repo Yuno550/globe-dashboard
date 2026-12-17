@@ -10,6 +10,7 @@
 //!   the Open Government Licence – Canada 2.0).
 
 use crate::http::Fetcher;
+use crate::sources::transit::{Pb, Val};
 use crate::sources::transit_open::{read, vehicles};
 use crate::sources::{Id, Out};
 use crate::util::now_ms;
@@ -29,6 +30,9 @@ pub struct Feed {
     pub terms: &'static str,
     /// The Feed Health note: "{n} {what}".
     pub what: &'static str,
+    /// False when the feed's per-vehicle times can't be trusted and the feed's own
+    /// time is used for every vehicle instead.
+    pub vehicle_times: bool,
 }
 
 pub const FEEDS: &[Feed] = &[
@@ -42,6 +46,7 @@ pub const FEEDS: &[Feed] = &[
         license: "CC BY 4.0, © HSL",
         terms: "https://www.hsl.fi/en/opendata",
         what: "buses, trams, metro trains, commuter trains and ferries in the Helsinki region",
+        vehicle_times: true,
     },
     Feed {
         id: Id::TransitAdelaide,
@@ -53,6 +58,7 @@ pub const FEEDS: &[Feed] = &[
         license: "CC BY 4.0, Adelaide Metro – Department for Infrastructure and Transport, South Australia",
         terms: "https://data.sa.gov.au/data/dataset/adelaide-metro-real-time-passenger-information",
         what: "buses, trains and trams in Adelaide",
+        vehicle_times: true,
     },
     Feed {
         id: Id::TransitCalgary,
@@ -64,6 +70,9 @@ pub const FEEDS: &[Feed] = &[
         license: "Open Government Licence – City of Calgary",
         terms: "https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa",
         what: "buses and CTrains in Calgary",
+        // Calgary's vehicles move from one update to the next, but most carry times from
+        // early 2025; the feed's own time (every 30 s) stands for all of them.
+        vehicle_times: false,
     },
     Feed {
         id: Id::TransitHalifax,
@@ -75,6 +84,7 @@ pub const FEEDS: &[Feed] = &[
         license: "Open Government Licence – Halifax",
         terms: "https://data-hrm.hub.arcgis.com/pages/open-data-licence",
         what: "buses and ferries in Halifax",
+        vehicle_times: true,
     },
 ];
 
@@ -94,8 +104,38 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
     // A GTFS-realtime message starts with its header (field 1, 0x0a); Adelaide Metro
     // sends the same bytes written out as base64 text.
     let b = if b.first() == Some(&0x0a) { b } else { from_base64(&b).ok_or("the agency sent something other than GTFS-realtime")? };
-    let vehicles = vehicles(read(&b), f.prefix, f.system, now_ms());
+    let now = now_ms();
+    let mut rt = read(&b);
+    if !f.vehicle_times {
+        // A feed time from the future or over 15 minutes old isn't believed.
+        let t = header_time(&b).filter(|t| *t <= now + 60_000.0).unwrap_or(0.0);
+        if now - t > 15.0 * 60_000.0 {
+            return Err("the agency's file is over 15 minutes old".into());
+        }
+        for r in &mut rt {
+            r.t = t;
+        }
+    }
+    let mut vehicles = vehicles(rt, f.prefix, f.system, now);
+    // Calgary names neither route nor vehicle label: say which vehicle it is.
+    for v in vehicles.iter_mut().filter(|v| v.label == "Vehicle") {
+        v.label = format!("Vehicle {}", v.id.strip_prefix(f.prefix).unwrap_or(&v.id).trim_start_matches('-'));
+    }
     Ok(Out { note: format!("{} {}", vehicles.len(), f.what), vehicles, ..Default::default() })
+}
+
+/// The feed's own time (FeedMessage.header.timestamp), in ms.
+pub fn header_time(b: &[u8]) -> Option<f64> {
+    for (field, v) in Pb::new(b) {
+        if let (1, Val::Bytes(h)) = (field, v) {
+            for (hf, hv) in Pb::new(h) {
+                if let (3, Val::Int(t)) = (hf, hv) {
+                    return Some(t as f64 * 1000.0);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Standard base64 (spaces and surrounding quotes ignored), or None if it isn't base64.
@@ -138,6 +178,21 @@ mod tests {
         assert_eq!(from_base64(b"\"aGk=\"\n").unwrap(), b"hi");
         assert!(from_base64(&[0x0a, 0x0d, 0x0a, 0x03]).is_none());
         assert!(from_base64(b"<html>").is_none());
+    }
+
+    #[test]
+    fn reads_the_feed_time() {
+        // Calgary's header: gtfs_realtime_version "0.1", timestamp 1797547134 (17 Dec 2026).
+        let mut b = vec![0x0a, 0x0b, 0x0a, 0x03, b'0', b'.', b'1', 0x18];
+        let mut t: u64 = 1_797_547_134;
+        while t >= 0x80 {
+            b.push((t as u8 & 0x7f) | 0x80);
+            t >>= 7;
+        }
+        b.push(t as u8);
+        assert_eq!(b.len(), 13);
+        assert_eq!(header_time(&b), Some(1_797_547_134_000.0));
+        assert_eq!(header_time(&[]), None);
     }
 
     #[test]
