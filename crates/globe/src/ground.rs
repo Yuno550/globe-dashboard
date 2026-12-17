@@ -881,6 +881,32 @@ impl Ground {
         }
     }
 
+    /// Lets go of every 3D tile and building square (their meshes and pictures
+    /// on the GPU). The page calls this once the view has been back on the
+    /// globe for a while; the vehicle models stay, as they are small.
+    pub fn release(&mut self) {
+        if self.tiles.is_empty() && self.squares.is_empty() {
+            return;
+        }
+        for (_, t) in std::mem::take(&mut self.tiles) {
+            self.free(t);
+        }
+        for (_, q) in std::mem::take(&mut self.squares) {
+            if let Some(m) = &q.mesh {
+                self.drop_mesh(m);
+            }
+        }
+        // Finished loads still waiting are dropped; take their keys off the
+        // loading lists so they can load again later.
+        for l in self.inbox.borrow_mut().drain(..) {
+            self.loading.borrow_mut().remove(&l.key);
+        }
+        for (code, _) in self.sq_inbox.borrow_mut().drain(..) {
+            self.sq_loading.borrow_mut().remove(&code);
+        }
+        self.shown = (0, 0);
+    }
+
     fn free(&self, t: Tile) {
         self.drop_mesh(&t.ground);
         if let Some(b) = &t.bld {

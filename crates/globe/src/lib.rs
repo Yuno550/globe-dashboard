@@ -38,6 +38,8 @@ use wasm_bindgen::JsCast;
 use web_sys::{CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlElement, HtmlImageElement};
 
 const REFRESH_MS: i32 = 60_000;
+/// How long the view stays out of the 3D close-up before its tiles are let go.
+const RELEASE_3D_MS: f64 = 20_000.0;
 const TOAST_MS: f64 = 12_000.0;
 const CAPTION: &str = "GLOBE//DASH · LIVE WORLD WATCH · PUBLIC FEEDS ONLY · ";
 
@@ -223,6 +225,8 @@ struct App {
     wind: layers::WindField,
     /// Cloud picture times asked for, and the one showing.
     clouds_started: HashSet<i64>,
+    /// When the close-up 3D view was last drawn (ms).
+    last_3d: f64,
     cloud_at: Option<i64>,
     cloud_follow_latest: bool,
     cloud_play: bool,
@@ -1855,6 +1859,16 @@ impl App {
                 clock / 1000.0,
             );
         }
+        // Back on the globe for a while: let go of the close-up's tiles and buildings
+        // (300 MB or more on the GPU). Coming back down loads them again, from the
+        // program's disk copy.
+        if three_d {
+            self.last_3d = now();
+        } else if now() - self.last_3d > RELEASE_3D_MS {
+            if let Some(gr) = self.ground.as_mut() {
+                gr.release();
+            }
+        }
         // Open city model credit, shown while their buildings are on screen.
         let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.map_credit()).unwrap_or_default();
         if extra != self.attrib_extra {
@@ -3347,6 +3361,7 @@ pub fn start() -> Result<(), JsValue> {
         cam: None,
         wind: layers::WindField::default(),
         clouds_started: HashSet::new(),
+        last_3d: 0.0,
         cloud_at: None,
         cloud_follow_latest: true,
         cloud_play: false,
