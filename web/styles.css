@@ -248,6 +248,18 @@ label.btn { cursor: pointer; }
 @media (max-width: 720px) { .timebar { bottom: 56px; } .trange { width: 120px; } }
 /* The classic look: the card sits above the cloud time bar, so its last buttons stay clear of it. */
 .hud-root:not(.mix) .card { bottom: 78px; max-height: calc(100vh - 220px); }
+/* Classic look: the status chips stay left of the search bar (they wrap instead), and on a
+   narrow screen they get their own row under the clock and buttons, above the search. */
+.hud-root.calm:not(.mix) .tl { max-width: calc(50vw - min(230px, 20vw) - 30px); }
+.hud-root.calm:not(.mix) .tl .chip { white-space: normal; }
+@media (max-width: 900px) {
+  .hud-root.calm:not(.mix) .tl { max-width: none; }
+  .hud-root.calm:not(.mix) .tl .chips { position: fixed; top: 84px; left: 18px; right: 18px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .hud-root.calm:not(.mix) .tl .chip { white-space: nowrap; flex: none; }
+  .hud-root.calm:not(.mix) .tc { top: 116px; }
+  .hud-root.calm:not(.mix) .panel:not(.shut) { top: 160px; }
+  .hud-root.calm:not(.mix) .chip.replay { top: 160px; }
+}
 @media (max-width: 720px) { .hud-root:not(.mix) .card { bottom: 100px; } }
 .tr .btnrow { max-width: 720px; flex-wrap: nowrap; }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }

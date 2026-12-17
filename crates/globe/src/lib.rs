@@ -204,8 +204,10 @@ struct App {
     ctx: CanvasRenderingContext2d,
     dpr: f64,
     frame_ms: f64,
-    /// Drawing without glows while frames run slow (see `frame`).
+    /// Drawing without glows, and the globe's GL picture smaller, while frames run slow
+    /// (see `frame`).
     lean: bool,
+    gl_scale: f64,
     last_frame: f64,
     last_hud: f64,
     drag: Option<(f64, f64)>,
@@ -1711,10 +1713,14 @@ impl App {
         if (w - self.view.w).abs() > 0.5 || (h - self.view.h).abs() > 0.5 || (dpr - self.dpr).abs() > 0.01 || self.canvas.width() == 0 {
             self.dpr = dpr;
             self.view.resize(w, h);
-            for c in [&self.canvas, &self.gl_canvas] {
-                c.set_width((w * dpr) as u32);
-                c.set_height((h * dpr) as u32);
-            }
+            self.canvas.set_width((w * dpr) as u32);
+            self.canvas.set_height((h * dpr) as u32);
+        }
+        // The globe's GL picture is drawn smaller (and stretched) while frames run slow.
+        let (gw, gh) = ((w * dpr * self.gl_scale) as u32, (h * dpr * self.gl_scale) as u32);
+        if self.gl_canvas.width() != gw || self.gl_canvas.height() != gh {
+            self.gl_canvas.set_width(gw);
+            self.gl_canvas.set_height(gh);
         }
     }
 
@@ -1730,6 +1736,7 @@ impl App {
         } else if self.frame_ms < 22.0 {
             self.lean = false;
         }
+        self.gl_scale = if self.lean { 0.6 } else { 1.0 };
         self.resize();
         let clock = now();
         self.refresh_cam_picture(clock);
@@ -1842,14 +1849,15 @@ impl App {
 
         let (slat, slon) = subsolar_point(clock);
         let sun = to_vec(slat, slon);
-        let dpr = self.dpr;
+        // Device pixels of the GL picture per page pixel.
+        let gdpr = self.dpr * self.gl_scale;
         let three_d = self.view.is_3d() && self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d);
         self.attrib.class_list().toggle_with_force("hidden", !three_d).ok();
         let objs = if three_d { self.model_objects(clock) } else { vec![] };
         if three_d {
             if let (Some(gr), Some(c)) = (self.ground.as_mut(), self.view.c3.as_ref()) {
                 let mut c = c.clone();
-                c.resize(self.view.w * dpr, self.view.h * dpr);
+                c.resize(self.view.w * gdpr, self.view.h * gdpr);
                 let (day, night) = self.earth.as_ref().map(|g| (g.day_texture(), g.night_texture())).unwrap_or((None, None));
                 gr.draw(&c, self.gl_canvas.width(), self.gl_canvas.height(), sun, day, night, self.mode as i32, clock / 1000.0, &objs);
             }
@@ -1858,9 +1866,9 @@ impl App {
             g.draw(
                 self.gl_canvas.width(),
                 self.gl_canvas.height(),
-                v.gx * dpr,
-                v.gy * dpr,
-                v.r() * dpr,
+                v.gx * gdpr,
+                v.gy * gdpr,
+                v.r() * gdpr,
                 &v.m,
                 sun,
                 self.mode as i32,
@@ -1898,7 +1906,7 @@ impl App {
             names: std::cell::RefCell::new(Vec::new()),
             lean: self.lean || self.fx_low,
         };
-        p.clear(dpr);
+        p.clear(self.dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
         if self.earth.is_none() {
             self.ctx.set_fill_style_str("#06121a");
@@ -3373,6 +3381,7 @@ pub fn start() -> Result<(), JsValue> {
         dpr: 1.0,
         frame_ms: 16.0,
         lean: false,
+        gl_scale: 1.0,
         last_frame: 0.0,
         last_hud: 0.0,
         drag: None,

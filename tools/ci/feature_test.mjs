@@ -98,11 +98,16 @@ async function typeSearch(text) {
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
 }
+let freshMs = '';
 async function fresh(path = '/') {
   // A blank page first, so a link that differs only after # still loads fresh.
+  const t0 = Date.now();
   await page.goto('about:blank');
+  const t1 = Date.now();
   await page.goto(base + path, { waitUntil: 'load', timeout: 60000 });
+  const t2 = Date.now();
   await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the page to start');
+  freshMs = `leave ${t1 - t0} ms, load ${t2 - t1} ms, start ${Date.now() - t2} ms`;
   await sleep(800);
 }
 
@@ -130,7 +135,9 @@ await check('Page starts in the mixed look', async () => {
   await fresh();
   await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
   for (const s of ['.mixhead', '.mixtabs', '.mixhero', '.mixdock', 'input.search', '.rail']) if (!(await q(s))) throw new Error('missing ' + s);
+  const t0 = Date.now();
   await shot('start');
+  return `${freshMs}; picture ${Date.now() - t0} ms`;
 });
 
 await check('Start-up sequence ran once and got out of the way', async () => {
@@ -186,14 +193,49 @@ await check('Start-up and frame timing (for the log)', async () => {
     frames.sort((a, b) => a - b);
     const long = (window.__long || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 8);
     const prof = m ? m.prof_report() : 'no report';
+    // Where the browser's own time goes: the median frame with one part of the page taken away
+    // at a time (put back after), to tell the globe's GL drawing from the overlay drawing and
+    // the page's blurred glass panels.
+    const median = async (ms) => {
+      const f = [];
+      let l = performance.now();
+      await new Promise((done) => {
+        const end = l + ms;
+        const step = (now) => { f.push(now - l); l = now; if (now < end) requestAnimationFrame(step); else done(); };
+        requestAnimationFrame(step);
+      });
+      f.sort((a, b) => a - b);
+      return Math.round(f[f.length >> 1] || 0);
+    };
+    const css = document.createElement('style');
+    document.head.append(css);
+    const without = {};
+    for (const [name, rule] of [['no glass blur', '* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }'],
+      ['no GL globe', 'canvas.earth { visibility: hidden !important; }'],
+      ['no overlay', 'canvas.overlay { visibility: hidden !important; }'],
+      ['no page parts', 'body > *:not(canvas):not(.hud-root), .hud-root > *:not(canvas) { display: none !important; }']]) {
+      css.textContent = rule;
+      await median(400);
+      without[name] = await median(2500);
+    }
+    css.remove();
+    // The data layers the short list shows (planes, ships, satellites...) off, then on again.
+    const rows = [...document.querySelectorAll('.lrow.on[data-key]')];
+    rows.forEach((r) => r.click());
+    await median(400);
+    without[`no ${rows.map((r) => r.dataset.key).join('/')}`] = await median(2500);
+    rows.forEach((r) => r.click());
+    without['all back'] = await median(2000);
+    const blurred = [...document.querySelectorAll('body *')].filter((e) => { const b = getComputedStyle(e).backdropFilter; return b && b !== 'none' && e.getClientRects().length; }).length;
+    const gl = document.querySelector('canvas.earth');
     // What the page's load event waited for: the slowest files, by when they finished.
     const nav = performance.getEntriesByType('navigation')[0] || {};
     const files = performance.getEntriesByType('resource').sort((a, b) => b.responseEnd - a.responseEnd).slice(0, 8)
       .map((r) => `${r.initiatorType} ${new URL(r.name).pathname.slice(0, 48)} ends ${Math.round(r.responseEnd)} (${Math.round(r.duration)})`);
-    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof, load: Math.round(nav.loadEventStart || 0), dcl: Math.round(nav.domContentLoadedEventEnd || 0), files };
+    return { boot: window.__bootT, frame_ms: Math.round(frames[frames.length >> 1] || 0), frames: frames.length, long, prof, load: Math.round(nav.loadEventStart || 0), dcl: Math.round(nav.domContentLoadedEventEnd || 0), files, without, blurred, glsize: gl ? `${gl.width}x${gl.height}` : '?' };
   });
   const b = t.boot || {};
-  return `page load event at ${t.load} ms (DOM ready ${t.dcl} ms, first visit ${startMs} ms to start); last files: ${t.files.join('; ')}; boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
+  return `median frame with parts taken away: ${JSON.stringify(t.without)} (${t.blurred} blurred parts, GL ${t.glsize}); page load event at ${t.load} ms (DOM ready ${t.dcl} ms, first visit ${startMs} ms to start); last files: ${t.files.join('; ')}; boot ms: health ${b.health} · wasm ${b.wasm} · start ${b.start} · calm ${b.calm} · ops ${b.ops} · ready ${b.ready}; median frame ${t.frame_ms} ms (${t.frames} frames in 3 s); longest tasks [start, ms]: ${JSON.stringify(t.long)}; app: ${timings.slice(-4).join(' | ')}; ms per frame by part: ${t.prof}`;
 });
 
 await check('Layer switch turns a layer off and on', async () => {
@@ -718,6 +760,44 @@ await check('Assistant console on a phone keeps clear', async () => {
   await shot('assist-phone');
   const bad = [await covers('.asst'), await covers('.asstlaunch')].filter(Boolean).join('; ');
   await click('.asstlaunch');
+  if (bad) throw new Error(bad);
+});
+
+// The classic look's top row: brand, status chips, search, clock and buttons, side by side
+// or stacked, never one on another, on a phone and on a small laptop.
+const topClash = () => page.evaluate(() => {
+  const vis = (e) => e && !e.classList.contains('hidden') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const parts = [];
+  const add = (sel) => document.querySelectorAll(sel).forEach((e) => { if (vis(e)) parts.push([sel, e]); });
+  ['.tl .brand', '.tl .chips > *', '.tc .search', '.tr .clock', '.tr .btnrow > *', '.chip.replay', '.panel:not(.shut)', '.rail', '.timebar', '.asstlaunch'].forEach(add);
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      const [sa, a] = parts[i];
+      const [sb, b] = parts[j];
+      if (a.contains(b) || b.contains(a)) continue;
+      const r = a.getBoundingClientRect();
+      const q = b.getBoundingClientRect();
+      if (r.width < 1 || q.width < 1) continue;
+      if (r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1) out.push(`${sa} "${(a.textContent || '').trim().slice(0, 16)}" on ${sb} "${(b.textContent || '').trim().slice(0, 16)}"`);
+    }
+  }
+  return out.slice(0, 6).join('; ');
+});
+
+await check('Classic look on a phone and a small laptop: top row parts apart', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /classic look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.calm') && !document.querySelector('.hud-root.mix'), null, 30000, 'the classic look');
+  await sleep(1500);
+  await shot('classic-phone');
+  const phone = await topClash();
+  await page.setViewport({ width: 1024, height: 700 });
+  await sleep(1200);
+  await shot('classic-1024');
+  const small = await topClash();
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /new look/i.test(b.textContent))?.click());
+  await until(() => document.querySelector('.hud-root.mix'), null, 30000, 'the new look again');
+  const bad = [phone && 'phone: ' + phone, small && '1024 px: ' + small].filter(Boolean).join(' | ');
   if (bad) throw new Error(bad);
 });
 
