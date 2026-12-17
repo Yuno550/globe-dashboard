@@ -206,23 +206,10 @@ struct App {
     cam_pic_at: f64,
 }
 
-thread_local! {
-    /// How far the page's clock runs behind this computer's: set once when the
-    /// server plays a recording, so the recording plays from the moment it was made.
-    static CLOCK_BACK: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
-}
-
+/// The page's clock. While the program plays a recording (PLAY_FROM), boot.js
+/// starts it at the moment the recording was made.
 fn now() -> f64 {
-    js_sys::Date::now() - CLOCK_BACK.with(|c| c.get())
-}
-
-/// Starts the page's clock at a recording's time, once.
-fn clock_from(recorded_at: f64) {
-    CLOCK_BACK.with(|c| {
-        if recorded_at > 0.0 && c.get() == 0.0 {
-            c.set((js_sys::Date::now() - recorded_at).max(0.0));
-        }
-    });
+    js_sys::Date::now()
 }
 
 fn window() -> web_sys::Window {
@@ -1486,7 +1473,6 @@ impl App {
         let (chip, warn) = live_words(&d);
         self.ui.live_chip.set_text_content(Some(&chip));
         ui::set_class(&self.ui.live_chip, "warn", warn);
-        ui::set_class(&self.ui.live_chip, "recorded", d.recorded_at > 0.0);
         self.draw_spark(&d.events, t);
         // Earth pictures, once each.
         for name in &d.textures {
@@ -2289,7 +2275,6 @@ async fn fetch_globe(app: &Rc<RefCell<App>>) {
             Ok(d) => {
                 let mut a = app.borrow_mut();
                 a.latency = now() - t0;
-                clock_from(d.recorded_at);
                 a.got_at = now();
                 a.apply(d);
             }

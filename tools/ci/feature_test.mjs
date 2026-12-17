@@ -103,13 +103,6 @@ await until(() => document.querySelector('.hud-root.calm'), null, 30000, 'the pa
 await sleep(2500);
 await page.evaluate(() => localStorage.clear());
 
-await check('The page says the data is a recording, and when', async () => {
-  await fresh();
-  const t = await until(() => { const c = document.querySelector('.chip.live'); return c && /^RECORDED \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(c.textContent) && c.textContent; }, null, 15000, 'the RECORDED chip');
-  if (await page.evaluate(() => /SAMPLE/.test(document.body.textContent))) throw new Error('the page shows a SAMPLE mark');
-  return t;
-});
-
 await check('Page starts in the mixed look', async () => {
   await fresh();
   await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
@@ -119,6 +112,15 @@ await check('Page starts in the mixed look', async () => {
 
 await check('First-visit tip shows', async () => {
   const t = await until(() => { const n = document.querySelector('.mixnote'); return n && !n.classList.contains('off') && n.textContent; }, null, 6000, 'the tip');
+  return t;
+});
+
+await check('The page says the data is a recording, and when', async () => {
+  const t = await until(() => { const c = document.querySelector('.chip.live'); return c && /^RECORDED \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(c.textContent) && c.textContent; }, null, 15000, 'the RECORDED chip');
+  if (await page.evaluate(() => /SAMPLE/.test(document.body.textContent))) throw new Error('the page shows a SAMPLE mark');
+  // The page clock starts at the recording's time.
+  const skew = await page.evaluate((rec) => Date.now() - rec, data.recorded_at);
+  if (skew < 0 || skew > 10 * 60_000) throw new Error(`page clock is ${Math.round(skew / 1000)} s from the recording`);
   return t;
 });
 
