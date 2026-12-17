@@ -37,6 +37,9 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
     let mut tags: BTreeMap<Id, BTreeMap<String, String>> = BTreeMap::new();
     let mut plane_ids = HashSet::new();
     let empty = Slot::default();
+    // FMI and DMI share sensors round the Baltic and the North Sea, so DMI's
+    // flashes are added last, minus the ones FMI's latest update already has.
+    let (mut fmi, mut dmi) = (Vec::new(), Vec::new());
     // One read lock for the whole pass, and no copy of any feed's full slot:
     // camera feeds alone hold about 20,000 cameras that the globe JSON never carries.
     store.read(|slots| {
@@ -79,7 +82,14 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
                 data.ships_source = if data.ships_source.is_empty() { name.into() } else { format!("{} + {name}", data.ships_source) };
             }
             if !o.strikes.is_empty() {
-                data.strikes.extend(o.strikes.iter().copied());
+                match id {
+                    Id::LightningDmi => dmi.extend(o.strikes.iter().copied()),
+                    Id::LightningFmi => {
+                        fmi.extend(o.strikes.iter().copied());
+                        data.strikes.extend(o.strikes.iter().copied());
+                    }
+                    _ => data.strikes.extend(o.strikes.iter().copied()),
+                }
                 data.strikes_at = data.strikes_at.max(slot.updated_at);
             }
             data.vehicles.extend(o.vehicles.iter().cloned());
@@ -94,6 +104,10 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
             }
         }
     });
+    if !dmi.is_empty() {
+        crate::sources::lightning_eu::drop_twins(&mut dmi, &mut fmi);
+        data.strikes.append(&mut dmi);
+    }
     // A ship heard by both Finland and Norway shows once, at its newest place.
     if data.ships_source.contains(" + ") {
         let mut seen = HashSet::new();

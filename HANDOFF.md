@@ -90,6 +90,30 @@ models download inside the app only when you press their button.
   - GDACS: its terms name no license.
   - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
     Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
+- European weather warnings (round 5, alerts builder). In place of MeteoAlarm, six national
+  weather services' own warnings, each under an open license confirmed on its own page, all
+  on by default (`EUROPE_ALERTS=true`) and pinned as "wxalert" like Canada's (one pin per
+  warned area; yellow 1, orange 2, red 3): MET Norway MetAlerts (NLOD 2.0 / CC BY 4.0),
+  SMHI Sweden (CC BY 4.0), FMI Finland CAP feed (CC BY 4.0), DWD Germany CAP files from
+  opendata.dwd.de (GeoNutzV), GeoSphere Austria Warn API (CC BY 4.0, Austria Lambert turned
+  into degrees in `wxwarn::austria_lambert`) and AEMET Spain CAP archive (reuse with AEMET
+  named). The CAP reader is `sources/cap.rs`; the feeds are in `sources/wxwarn.rs`. Left out:
+  - Met Éireann (Ireland): CC BY 4.0 plus "don't alter, keep up to date", but its JSON and
+    CAP name areas only by code (EI01, EMMA_ID), with no polygons, so there is nowhere to pin.
+  - UK Met Office (NSWWS): its open licence allows reuse, but the warnings API needs a key
+    from a request form.
+  - Australia (BoM): no open license stated for warnings, and its copyright page forbids
+    scraping or automated extraction.
+  - Hong Kong Observatory: the HKO site's terms forbid commercial use without written
+    permission; the DATA.GOV.HK terms for the same data weren't confirmed here.
+  - MetService New Zealand: no open license found for its CAP warnings.
+  - Japan (JMA): the warning JSON names areas by code only, with no shapes in the feed.
+  - KNMI, Météo-France Vigilance, AEMET OpenData API: need a key or account (AEMET's
+    key-free CAP channel is used instead).
+  - DMI, MeteoSwiss, Iceland, Brazil (INMET): no open warnings feed with a license
+    confirmed from an official page this round.
+  - DWD's GeoServer WFS (maps.dwd.de): its robots rules refuse automated reading, so the
+    open data file server is used instead.
 - Moving things and more cameras (Dec 17). Added: every train in Finland from Fintraffic
   Digitraffic (CC BY 4.0, on), and public road cameras from Iowa DOT (CC BY 4.0), Illinois
   DOT through Travel Midwest (CC BY-SA 2.0), York Region (York Region Open Data Licence),
@@ -136,6 +160,87 @@ models download inside the app only when you press their button.
   confirmable from an official page here): Hamburg, Hesse, Saxony, Thuringia, Lower Saxony,
   Saxony-Anhalt, Switzerland (CityGML tiles about 120 MB, terms page not read), Helsinki,
   Montreal (tiles per borough with no grid index), Vienna, New York.
+- Real buildings for New York City and San Francisco (round 5, cities builder). New York:
+  NYC Open Data "BUILDING" footprints (5zhs-2jue, NYC OTI), which carry each building's roof
+  height and ground elevation in feet; read per square through the Socrata API with a
+  `within_box` query (no 916 MB zip), and stood up as blocks (footprints.rs). Terms: NYC Admin.
+  Code § 23-502(d), public data sets "without any restrictions on their use"; the City may ask
+  for the source, version and changes to be named, so the map credit names all three (the
+  version is the day the square was fetched). The dataset page itself names no license.
+  San Francisco: DataSF "Building Footprints" (ynuv-fyni, ODC PDDL 1.0) with LiDAR ground and
+  median heights. Both on, in Feed Health and Credits. `tools/ci/probe-b2-cities.sh` checks one
+  square of each (not wired into ci.yml yet). Left out this round:
+  - Washington, DC: the CC BY 4.0 "3D Buildings 2024" layer serves its shapes only as binary
+    multipatch, and the footprint layer has no heights.
+  - Philadelphia: footprints carry heights, but the City's terms forbid commercial use without
+    written permission.
+  - Melbourne (2023 Building Footprints, CC BY 4.0, per-part heights in AHD): a strong candidate,
+    but its API answer and docs couldn't be read from the builder's sandbox, so the address and
+    format weren't confirmed; the probe script prints what it answers.
+  - Hamburg (one 2019 citywide GML download), Saxony (download portal only, no tile addresses
+    found), Thuringia and Lower Saxony (no tile addresses confirmable; Lower Saxony's catalogue
+    was down for maintenance), Helsinki (3D buildings only as KMZ/SketchUp), Vienna (city site
+    unreachable for checking), Switzerland, Montreal: as before.
+  - Known limits (checker): blocks use one height per footprint. San Francisco's is the LiDAR
+    median height, so a tapered tower comes out low: the Transamerica Pyramid (sf16_bldgid
+    201006.0000687, LiDAR maximum about 258 m) stands as a 68 m block. New York's 23 "cantilevered
+    building" footprints (feature code 1006) are stood up from the ground like the rest. Both
+    cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
+    throttled square shows the map's buildings and is asked again later.
+
+- Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
+  view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no
+  key; each footprint carries a base and a top height in metres above Principal Datum). The app
+  raises each footprint into a plain block (no real roofs), on by default under `CITY_MODELS`.
+  A tower's base height is the roof of the podium it stands on (One IFC: base 33.9 m, its
+  podium 3.5 to 33.9 m), and the page stands every block on the ground, so a block whose middle
+  lies inside a lower one that reaches up to its base is carried down to that one's base
+  (`opencity_hk::blocks`); the box asked for reaches about 100 m past the square for this.
+  The terms allow reuse, distribution and commercial use with credit; they say nothing either
+  way about changing the data (the app only draws it, as blocks, on the user's own computer).
+  Terms: the CSDI Portal's terms of use (free for commercial and non-commercial use, name the
+  Government and the CSDI Portal as the source); credited on screen, in Credits and Feed Health
+  ("3D buildings (Lands Department, Hong Kong)"). Code: `crates/server/src/opencity_hk.rs`;
+  live check: `tools/ci/probe-b3-south.sh`. Left out:
+  - Hong Kong's real 3D models (3D-BIT00, LoD1 to LoD3): the Lands Department's 3D Tiles API
+    needs a key that is given on request by e-mail.
+  - Taiwan (Freeway Bureau and city cameras such as Taichung's): the city lists name the Open
+    Government Data License 1.0, but the picture addresses couldn't be read from here to check
+    for https still pictures (round 1 found Taiwan county cameras to be video streams).
+  - South Africa (SANRAL i-traffic), Istanbul, Korea (ITS, key), Hong Kong Observatory weather
+    photos (not in its open data), and Thailand, Malaysia, India, Kenya, Chile, Colombia,
+    Argentina, Brazil and Mexico cameras: no official camera list with open terms and https
+    still pictures was found.
+  - Buenos Aires ("Tejido Urbano", heights by building): the portal refused automated reading,
+    so the license and download couldn't be checked; it is one city-wide file in any case.
+  - São Paulo (GeoSampa, CC BY-SA 4.0): its WFS is listed over plain http only, and no building
+    layer with heights was confirmed. Bogotá: its "Tejido Urbano" layer is urban blocks, not
+    buildings. Taipei, Seoul, Singapore, Santiago and Johannesburg 3D or building heights: not
+    checked this round.
+  - Cape Town ("2D Building Footprints Low Detail", LiDAR mean heights, ArcGIS query in
+    GeoJSON): its own item page says no restrictions only for non-commercial use and "All rights
+    reserved" otherwise, so it is left out.
+
+- Round 5, opt-in and missing feeds (b4-optin). Added, on (`LIGHTNING=true`): lightning over
+  Northern Europe from FMI's open WFS (`fmi::observations::lightning::simple`, CC BY 4.0) and
+  over Denmark and nearby seas from DMI's Lightning Data API (CC BY 4.0, no key since
+  2 Dec 2025), each the last 15 minutes, in sources/lightning_eu.rs. The two networks share
+  sensors, so the globe's data (build.rs) leaves out a DMI flash that FMI's latest update already
+  has (within about 5 km and 1.5 s; FMI gives whole seconds). This runs when the globe's data is
+  put together, so it holds whichever feed updated last. Requests: one each per 5 minutes, only
+  while the page is open (FMI allows 20,000 a day and 600 per 5 minutes; DMI 500 per 5 seconds).
+  A very large FMI answer (over 24 MB, roughly 50,000 strokes in 15 minutes) would fail that
+  update with "sent too much data". Feed Health shows each with its
+  flash count. `tools/ci/probe-b4-optin.sh` checks both live. Left out:
+  - EUMETSAT MTG Lightning Imager: downloads go through the EUMETSAT Data Store, which needs an
+    account (consumer key and secret).
+  - Met Norway lightning: only through Frost, which needs a registered client ID.
+  - Wider ships: no other official, open, live AIS without an account was found. BarentsWatch's
+    live AIS API (Kystverket's data over HTTP) needs a registered API client; the Danish Maritime
+    Authority publishes past days only, as zipped CSV (free use with credit, but not live); NOAA
+    MarineCadastre is historic only. Digitraffic (already on) covers the Baltic. Kystverket's open
+    TCP stream still gave no answer from GitHub's servers on 2026-12-17, so `SHIPS_NORWAY` stays
+    opt-in.
 
 ## First-run setup (round 2)
 
@@ -164,15 +269,27 @@ models download inside the app only when you press their button.
 Set these to `true` in `.env`. Each is off because its terms are not one of the open
 licenses the spec allows (non-commercial, account-based or no license stated).
 
-- `OPENSKY`: OpenSky Network planes (non-commercial only).
-- `NYC_SUBWAY`: MTA subway trains (MTA developer terms).
-- `BOSTON_BUSES`: MBTA buses (MassDOT developer license).
-- `RADIO`: Radio Browser stations (no data license stated).
+- `OPENSKY`: OpenSky Network planes (non-commercial only). The open alternative, adsb.lol
+  (ODbL), is already on by default and covers the world.
+- `NYC_SUBWAY`: MTA subway trains (MTA developer terms). Checked round 5: MTA's licensing page
+  still points the realtime feeds to its own terms; no open-licensed official copy exists.
+- `BOSTON_BUSES`: MBTA buses (MassDOT developer license); no open-licensed official copy found.
+- `RADIO`: Radio Browser stations (no data license stated; checked again round 5, its API page
+  still names none). There is no official worldwide station list to use instead.
 - `SHIPS_NORWAY`: ships off Norway from Kystverket's open AIS stream (NLOD 2.0). Its
   license is open, but the stream is a raw TCP connection that did not answer from
   GitHub's servers, so it stays off until it can be checked.
 - `NL_TRANSIT`: Dutch buses, trams and trains from OVapi ("free to use", but no standard
-  license named).
+  license named). Checked round 5: the data underneath is NDOV open data, released as open data under CC0 by
+  the transit authorities (DOVA's "Concessiebijlage Datasets OV", Dec 2025: "De data worden als
+  open data (CC-0 licentie) beschikbaar gesteld"). GOVI's realtime page
+  (https://govi.nu/realtime.html, run like OVapi by Stichting OpenGeo) names CC0 for NDOV data in
+  general but no license on the best-effort streams themselves, and offers them only as ZeroMQ streams over raw TCP
+  (pubsub.besteffort.ndovloket.nl, port 7658 for the BISON KV6, KV15 and KV17
+  messages, fair use: one connection per stream). OVapi's own GTFS-realtime copy still names
+  no license, so it stays opt-in. Reading the CC0 stream directly would need a ZeroMQ reader and
+  a check that the port answers from outside the Netherlands; `tools/ci/probe-b4-optin.sh`
+  tries the port.
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
 Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS

@@ -13,6 +13,12 @@
 //!   dl-de/by-2-0) and Mecklenburg-Vorpommern (Rostock, Schwerin, Stralsund,
 //!   Greifswald; GeoBasis-DE/M-V, CC BY 4.0): LoD2 CityGML tiles in UTM 33, also
 //!   in opentiles.rs.
+//! - New York City (NYC Open Data, OTI building footprints with roof heights) and
+//!   San Francisco (DataSF building footprints with LiDAR heights, PDDL 1.0):
+//!   footprints stood up as blocks; see footprints.rs.
+//! - Hong Kong: the Lands Department's building footprints with base and top
+//!   heights, from the CSDI Portal's WFS (free reuse with credit under the
+//!   portal's terms), raised into blocks; see opencity_hk.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -29,6 +35,9 @@ pub enum Provider {
     Bavaria,
     Brandenburg,
     Mv,
+    Nyc,
+    Sf,
+    Hk,
 }
 
 pub struct ProviderInfo {
@@ -115,6 +124,41 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://www.geodaten-mv.de/dienste/gebaeude_atom",
         // Mecklenburg-Vorpommern in two boxes, so Lübeck (west of 11° E, north of 53.8° N) stays out.
         area: &[[53.1, 10.58, 53.8, 11.0], [53.1, 11.0, 54.7, 14.43]],
+    },
+    ProviderInfo {
+        provider: Provider::Nyc,
+        key: "citymodels-nyc",
+        label: "3D buildings (NYC Open Data building footprints, New York City)",
+        source: "NYC",
+        credit: "Source: NYC Open Data, \"BUILDING\" building footprints (dataset 5zhs-2jue) by the NYC Office of Technology and Innovation, version as fetched (fetch date). Changed by this app: each footprint stood up as a simple block from its ground elevation to its roof height.",
+        license: "NYC Open Data: no restrictions on use (NYC Admin. Code § 23-502(d)); source, version and changes named",
+        license_url: "https://codelibrary.amlegal.com/codes/newyorkcity/latest/NYCadmin/0-0-0-204577",
+        url: "https://data.cityofnewyork.us/d/5zhs-2jue",
+        // Manhattan, the Bronx, Queens and Brooklyn; then Staten Island and Bay Ridge (west of 74.03° W, south of 40.65° N, so Jersey City stays out).
+        area: &[[40.54, -74.03, 40.92, -73.69], [40.49, -74.26, 40.65, -74.03]],
+    },
+    ProviderInfo {
+        provider: Provider::Sf,
+        key: "citymodels-sf",
+        label: "3D buildings (DataSF building footprints, San Francisco)",
+        source: "SF",
+        credit: "Building Footprints: City and County of San Francisco, DataSF (ODC PDDL 1.0), with LiDAR ground and building heights. Stood up as simple blocks by this app.",
+        license: "Open Data Commons Public Domain Dedication and License (PDDL) 1.0",
+        license_url: "https://opendatacommons.org/licenses/pddl/1-0/",
+        url: "https://data.sf.gov/d/ynuv-fyni",
+        area: &[[37.70, -122.52, 37.84, -122.35]],
+    },
+    ProviderInfo {
+        provider: Provider::Hk,
+        key: "citymodels-hk",
+        label: "3D buildings (Lands Department, Hong Kong)",
+        source: "HK",
+        credit: "Buildings: Lands Department, The Government of the Hong Kong SAR, from the CSDI Portal (portal.csdi.gov.hk); the Government and the relevant organisations own the intellectual property rights. Footprints raised to their recorded top heights by this app (data changed).",
+        license: "CSDI Portal terms of use: free for commercial and non-commercial use, with the Government and the CSDI Portal named as the source",
+        license_url: "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC",
+        url: "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-landsd-building",
+        // Hong Kong; squares north of the border (Shenzhen) find no buildings and are not asked again for two weeks.
+        area: &[[22.13, 113.82, 22.57, 114.45]],
     },
 ];
 
@@ -387,7 +431,13 @@ mod tests {
         assert!(square_code(53.4285, 14.5528).is_none(), "Szczecin is in Poland");
         assert!(square_code(51.3397, 12.3731).is_none(), "Leipzig is in Saxony");
         assert!(square_code(53.5511, 9.9937).is_none(), "Hamburg has no provider yet");
-        assert!(square_code(40.7, -74.0).is_none());
+        assert_eq!(providers_for(&square_code(40.7484, -73.9857).expect("Empire State Building")), vec![Provider::Nyc]);
+        assert_eq!(providers_for(&square_code(40.6437, -74.0736).expect("St. George, Staten Island")), vec![Provider::Nyc]);
+        assert_eq!(providers_for(&square_code(37.7952, -122.4028).expect("Transamerica Pyramid")), vec![Provider::Sf]);
+        assert!(square_code(40.7178, -74.0431).is_none(), "Jersey City is in New Jersey");
+        assert!(square_code(40.7357, -74.1724).is_none(), "Newark is in New Jersey");
+        assert!(square_code(37.8044, -122.2712).is_none(), "Oakland is across the bay");
+        assert!(square_code(34.05, -118.24).is_none());
         assert!(square_box("E1234").is_none() && square_box("53393586").is_none() && square_box("E99999999999").is_none());
         // Near the border both providers are asked.
         let b = square_code(51.84, 6.0).unwrap();

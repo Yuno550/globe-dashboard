@@ -9,6 +9,7 @@ pub mod aurora;
 pub mod buoys;
 pub mod cameras;
 pub mod cameras2;
+pub mod cap;
 pub mod eccc;
 pub mod epss;
 pub mod floods;
@@ -18,6 +19,7 @@ pub mod hibp;
 pub mod jtwc;
 pub mod kev;
 pub mod lightning;
+pub mod lightning_eu;
 pub mod news;
 pub mod nvd;
 pub mod nws;
@@ -38,6 +40,7 @@ pub mod tsunami;
 pub mod volcanoes;
 pub mod weather;
 pub mod wind;
+pub mod wxwarn;
 
 use crate::config::Config;
 use crate::http::Fetcher;
@@ -148,6 +151,14 @@ pub enum Id {
     CamGeneva,
     CamLyon,
     CamNebraska,
+    AlertsNorway,
+    AlertsSweden,
+    AlertsFinland,
+    AlertsGermany,
+    AlertsAustria,
+    AlertsSpain,
+    LightningFmi,
+    LightningDmi,
 }
 
 pub const ALL: &[Id] = &[
@@ -214,6 +225,14 @@ pub const ALL: &[Id] = &[
     Id::CamGeneva,
     Id::CamLyon,
     Id::CamNebraska,
+    Id::AlertsNorway,
+    Id::AlertsSweden,
+    Id::AlertsFinland,
+    Id::AlertsGermany,
+    Id::AlertsAustria,
+    Id::AlertsSpain,
+    Id::LightningFmi,
+    Id::LightningDmi,
 ];
 
 /// The registry row for one feed.
@@ -458,6 +477,30 @@ impl Id {
                 license_url: "https://registry.opendata.aws/noaa-goes/",
                 main: lightning::URL,
                 backup: "https://noaa-goes18.s3.amazonaws.com/",
+                watched_only: true,
+                ..base
+            },
+            Id::LightningFmi => Info {
+                key: "lightning-fmi",
+                label: "Lightning, Northern Europe (FMI)",
+                group: "sky",
+                ttl_s: 300,
+                retry_s: 300,
+                license: "CC BY 4.0, source: Finnish Meteorological Institute (FMI) open data",
+                license_url: lightning_eu::FMI_LICENSE,
+                main: lightning_eu::FMI_WFS,
+                watched_only: true,
+                ..base
+            },
+            Id::LightningDmi => Info {
+                key: "lightning-dmi",
+                label: "Lightning, Denmark and nearby seas (DMI)",
+                group: "sky",
+                ttl_s: 300,
+                retry_s: 300,
+                license: "CC BY 4.0, source: Danish Meteorological Institute (DMI) open data",
+                license_url: lightning_eu::DMI_LICENSE,
+                main: lightning_eu::DMI_API,
                 watched_only: true,
                 ..base
             },
@@ -714,6 +757,70 @@ impl Id {
                 watched_only: true,
                 ..base
             },
+            Id::AlertsNorway => Info {
+                key: "alerts_no",
+                label: "Weather warnings, Norway (MET Norway)",
+                ttl_s: 900,
+                // MET Norway's terms: no more than one MetAlerts poll every 10 minutes. Retries
+                // wait at least 750 s less 20% jitter (600 s), and the refresh button doesn't skip that.
+                retry_s: 750,
+                refreshable: false,
+                license: "NLOD 2.0 and CC BY 4.0; Data from MET Norway",
+                license_url: wxwarn::NO_LICENSE,
+                main: wxwarn::NO_URL,
+                ..base
+            },
+            Id::AlertsSweden => Info {
+                key: "alerts_se",
+                label: "Weather warnings, Sweden (SMHI)",
+                ttl_s: 900,
+                retry_s: 300,
+                license: "CC BY 4.0; Source: SMHI",
+                license_url: wxwarn::SE_LICENSE,
+                main: wxwarn::SE_URL,
+                ..base
+            },
+            Id::AlertsFinland => Info {
+                key: "alerts_fi",
+                label: "Weather warnings, Finland (FMI)",
+                ttl_s: 900,
+                retry_s: 300,
+                license: "CC BY 4.0; Source: Finnish Meteorological Institute",
+                license_url: wxwarn::FI_LICENSE,
+                main: wxwarn::FI_URL,
+                ..base
+            },
+            Id::AlertsGermany => Info {
+                key: "alerts_de",
+                label: "Weather warnings, Germany (DWD)",
+                ttl_s: 900,
+                retry_s: 300,
+                license: "GeoNutzV (commercial and non-commercial use, source named); Source: Deutscher Wetterdienst",
+                license_url: wxwarn::DE_LICENSE,
+                main: wxwarn::DE_LATEST,
+                backup: wxwarn::DE_DIR,
+                ..base
+            },
+            Id::AlertsAustria => Info {
+                key: "alerts_at",
+                label: "Weather warnings, Austria (GeoSphere Austria)",
+                ttl_s: 900,
+                retry_s: 300,
+                license: "CC BY 4.0; Source: GeoSphere Austria",
+                license_url: wxwarn::AT_LICENSE,
+                main: wxwarn::AT_URL,
+                ..base
+            },
+            Id::AlertsSpain => Info {
+                key: "alerts_es",
+                label: "Weather warnings, Spain (AEMET)",
+                ttl_s: 900,
+                retry_s: 300,
+                license: "AEMET reuse terms (commercial and non-commercial, AEMET named); Fuente: AEMET",
+                license_url: wxwarn::ES_LICENSE,
+                main: wxwarn::ES_URL,
+                ..base
+            },
             // Camera feeds return above.
             _ => base,
         }
@@ -734,7 +841,7 @@ impl Id {
             Id::Sats => c.sats,
             Id::Kev | Id::Epss | Id::Nvd | Id::Hibp | Id::SecNews => c.cyber,
             Id::Ships => c.ships,
-            Id::Lightning => c.lightning,
+            Id::Lightning | Id::LightningFmi | Id::LightningDmi => c.lightning,
             Id::Wind => c.wind,
             Id::Osm => c.osm,
             Id::Subway => c.subway,
@@ -755,6 +862,9 @@ impl Id {
             Id::RiversUs | Id::FloodsUk => c.rivers,
             Id::TransitSeq => c.transit_qld,
             Id::TransitNorway => c.transit_norway,
+            Id::AlertsNorway | Id::AlertsSweden | Id::AlertsFinland | Id::AlertsGermany | Id::AlertsAustria | Id::AlertsSpain => {
+                c.europe_alerts
+            }
             id => match cameras::feed(id).map(|f| f.gate) {
                 Some(cameras::Gate::Open) => c.cameras,
                 Some(cameras::Gate::Extra) => c.cameras_extra,
@@ -784,6 +894,8 @@ impl Id {
             Id::SecNews => secnews::fetch(f).await,
             Id::Ships => ships::fetch(f).await,
             Id::Lightning => lightning::fetch(f).await,
+            Id::LightningFmi => lightning_eu::fetch_fmi(f).await,
+            Id::LightningDmi => lightning_eu::fetch_dmi(f).await,
             Id::Wind => wind::fetch(f).await,
             Id::Osm => osm::fetch(f, c).await,
             Id::Subway => transit::fetch_nyc(f).await,
@@ -806,6 +918,12 @@ impl Id {
             Id::FloodsUk => rivers::fetch_uk(f).await,
             Id::TransitSeq => transit_open::fetch_seq(f).await,
             Id::TransitNorway => transit_open::fetch_norway(f).await,
+            Id::AlertsNorway => wxwarn::fetch_norway(f).await,
+            Id::AlertsSweden => wxwarn::fetch_sweden(f).await,
+            Id::AlertsFinland => wxwarn::fetch_finland(f).await,
+            Id::AlertsGermany => wxwarn::fetch_germany(f).await,
+            Id::AlertsAustria => wxwarn::fetch_austria(f).await,
+            Id::AlertsSpain => wxwarn::fetch_spain(f).await,
             id => cameras::fetch(id, f).await,
         }
     }
@@ -833,12 +951,27 @@ mod tests {
             assert!(id.info().optin, "{} has its own terms, so it's opt-in", id.key());
         }
         assert!(!Id::Ships.info().optin && !Id::Lightning.info().optin);
+        for id in [Id::LightningFmi, Id::LightningDmi] {
+            assert!(ALL.contains(&id) && !id.info().optin, "{} is CC BY 4.0 with no key, so on by default", id.key());
+        }
         for f in cameras::FEEDS {
             assert!(ALL.contains(&f.id), "{} is in the list", f.key);
             assert_eq!(f.id.info().optin, f.gate != cameras::Gate::Open);
         }
         assert!(Id::CamNyc.info().optin, "NYC DOT needs its own agreement");
-        for id in [Id::CanadaAlerts, Id::Typhoons, Id::Tsunami, Id::Air] {
+        for id in [
+            Id::CanadaAlerts,
+            Id::Typhoons,
+            Id::Tsunami,
+            Id::Air,
+            Id::AlertsNorway,
+            Id::AlertsSweden,
+            Id::AlertsFinland,
+            Id::AlertsGermany,
+            Id::AlertsAustria,
+            Id::AlertsSpain,
+        ] {
+            assert!(ALL.contains(&id), "{} is listed", id.key());
             assert!(!id.info().optin, "{} is open data, on by default", id.key());
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");

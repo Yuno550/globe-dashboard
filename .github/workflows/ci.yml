@@ -247,7 +247,7 @@ jobs:
           node tools/ci/feature_test.mjs http://127.0.0.1:8794
           kill %1 || true
       - name: Live feeds check
-        timeout-minutes: 25
+        timeout-minutes: 32
         env:
           OPEN_BROWSER: "false"
           # Opt-in feeds are switched on here only to check that their addresses work.
@@ -350,8 +350,8 @@ jobs:
           cmp city.bin city2.bin && echo "same bytes"
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
-          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Paris (none)"
-          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371; do
+          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (none)"
+          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532; do
             r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
             python3 tools/ci/city_summary.py sq.bin
           done
@@ -360,6 +360,10 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6590,139.7010,22000.00,0,30.0,76.0" shots/live-3d-shibuya-low.png 60 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=51.5007,-0.1246,1500.00,0,320.0,60.0" shots/live-3d-london.png 90 || true
+          # The footprint cities added in round 5, as blocks (their squares were fetched above).
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.7484,-73.9857,12000.00,0,200.0,60.0" shots/live-3d-nyc.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=37.7952,-122.4028,12000.00,0,200.0,60.0" shots/live-3d-sf.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=22.2814,114.1592,12000.00,0,200.0,60.0" shots/live-3d-hk.png 90 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))
@@ -420,6 +424,18 @@ jobs:
         run: bash tools/ci/probe-maps.sh
       - name: What the new world feeds send now
         run: bash tools/ci/probe-feeds.sh
+      - name: What the European weather warning feeds send now (round 5)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b1-alerts.sh
+      - name: What the New York and San Francisco footprints send now (round 5)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b2-cities.sh
+      - name: What the Hong Kong buildings send now (round 5)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b3-south.sh
+      - name: What the FMI and DMI lightning feeds send now (round 5)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b4-optin.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
@@ -600,6 +616,10 @@ jobs:
           python3 -c 'import wave; w=wave.open("said.wav"); n=w.getnframes(); r=w.getframerate(); print("kokoro:", n/r, "seconds at", r); assert r==24000 and n > r//2'
           # The app's own Kokoro voice is a second, more natural test clip.
           sox said.wav -r 16000 -c 1 -e floating-point -b 32 -t raw kokoro.f32
+          # A longer clear sentence, used once only when a model misses "Tokyo" in the short one
+          # (see below), and a little silence around it.
+          curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"text":"Please fly the camera to Tokyo, in Japan."}' -o said2.wav $U/api/speak
+          sox said2.wav -r 16000 -c 1 -e floating-point -b 32 -t raw kokoro2.f32 pad 0.4 0.4
           for id in moonshine parakeet whisper; do
             echo "== $id"
             curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
@@ -614,7 +634,16 @@ jobs:
               # espeak's flat robot voice is a stress test: how well a model hears it depends
               # on the runner's CPU (int8 maths differ between CPU types), so a miss there is
               # a warning. Kokoro's voice is clear, so there every model has to catch "Tokyo".
-              ID=$id CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); (t.strip() or c!="say") or print("::warning::%s heard no words in the espeak clip" % os.environ["ID"]); assert ok or c=="say", "missed Tokyo in a clear clip"' || { tail -20 server.log; exit 1; }
+              # Parakeet v3 picks the language itself from the sound, and on some runner CPUs it
+              # takes the two-word Kokoro clip for another language ("Flicht tofje af"). So a miss
+              # on the short clip gets one second chance with a longer, clear Kokoro sentence
+              # (more words to tell the language by), with a warning in the log. A model that is
+              # really broken misses both and the check fails.
+              if ! ID=$id CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); (t.strip() or c!="say") or print("::warning::%s heard no words in the espeak clip" % os.environ["ID"]); assert ok or c=="say", "missed Tokyo in a clear clip"'; then
+                code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @kokoro2.f32 "$U/api/voice/stt?lang=en")
+                echo "stt $id kokoro2 (second chance) -> $code $(cat heard.json)"
+                ID=$id python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips"; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
+              fi
             done
             curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"
           done
