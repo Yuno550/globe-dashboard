@@ -99,7 +99,7 @@ models download inside the app only when you press their button.
 - Round 1 cameras (Dec 17). Added, on: Luxembourg's CITA motorway cameras (CC0 1.0, about
   90), the Canton of Geneva (opendata.swiss open use with source, 18) and the Métropole de
   Lyon's Criter web cameras (Licence Ouverte 2.0, 15). Opt-in (`CAMERAS_EXTRA`): Nebraska DOT
-  (about 590 in service; public, no license stated). `tools/ci/probe-cams2.sh` checks them live.
+  (about 550 in service with a picture; public, no license stated). `tools/ci/probe-cams2.sh` checks them live.
   Left out:
   - Málaga: CC BY-SA 4.0 list, but its picture host did not resolve from outside.
   - Utah UDOT's open CCTV layer: last updated 2020 and marked informational only; UDOT's
