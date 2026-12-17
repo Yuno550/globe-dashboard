@@ -16,7 +16,19 @@ fail=0
 
 socrata() {
   # $1 label, $2 url, $3 height field, $4 ground field
-  curl -sS -m 120 -A "$UA" -o "$D/a.json" -w "$1: status %{http_code} bytes %{size_download} type %{content_type} time %{time_total}s\n" "$2" || { fail=1; return; }
+  local info code
+  rm -f "$D/a.json"
+  info=$(curl -sS -m 120 -A "$UA" -o "$D/a.json" -w "%{http_code} bytes %{size_download} type %{content_type} time %{time_total}s" "$2" 2>"$D/err")
+  echo "$1: status $info $(head -c 200 "$D/err")"
+  code=${info%% *}
+  # No answer (time-out, no connection), Socrata's throttle (429) or a server error is the
+  # outside site being slow or down, not a broken reader: report it, don't fail the job.
+  case "$code" in
+    000 | 429 | 5??)
+      echo "  SKIP $1: the outside site did not answer properly; not a failure"
+      return
+      ;;
+  esac
   python3 - "$D/a.json" "$1" "$3" "$4" <<'PY' || fail=1
 import json, sys
 path, label, hk, gk = sys.argv[1:5]

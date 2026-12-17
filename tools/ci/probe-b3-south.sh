@@ -13,9 +13,18 @@ fail=0
 BOX="22.275000,114.150000,22.283333,114.162500,urn:ogc:def:crs:EPSG::4326"
 echo "=====HK square over Central"
 start=$(date +%s)
-curl -sS -m 120 -A "$UA" -o /tmp/b3s/sq.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
-  "$WFS?$Q&bbox=$BOX&count=2000&startIndex=0" || fail=1
+info=$(curl -sS -m 120 -A "$UA" -o /tmp/b3s/sq.json -w '%{http_code} bytes %{size_download} type %{content_type}' \
+  "$WFS?$Q&bbox=$BOX&count=2000&startIndex=0" 2>/tmp/b3s/err)
+echo "status $info $(head -c 200 /tmp/b3s/err)"
 echo "took $(( $(date +%s) - start ))s"
+# No answer (time-out, no connection), too many requests or a server error is the outside
+# site being slow or down, not a broken reader: report it and stop without failing the job.
+case "${info%% *}" in
+  000 | 429 | 5??)
+    echo "SKIP: the CSDI Portal did not answer properly; not a failure"
+    exit 0
+    ;;
+esac
 python3 - <<'PY' || fail=1
 import json, sys
 d = json.load(open('/tmp/b3s/sq.json'))
@@ -45,7 +54,10 @@ if len(with_h) < len(f) // 2:
 PY
 echo "=====paging (count 3, startIndex 0 and 3)"
 for s in 0 3; do
-  curl -sS -m 60 -A "$UA" "$WFS?$Q&bbox=$BOX&count=3&startIndex=$s" \
-    | python3 -c "import json,sys;d=json.load(sys.stdin);print([x['properties'].get('OBJECTID') for x in d.get('features',[])])" || fail=1
+  info=$(curl -sS -m 60 -A "$UA" -o /tmp/b3s/page.json -w '%{http_code}' "$WFS?$Q&bbox=$BOX&count=3&startIndex=$s" 2>/tmp/b3s/err)
+  case "$info" in
+    000 | 429 | 5??) echo "SKIP page $s: the CSDI Portal did not answer properly ($info $(head -c 200 /tmp/b3s/err)); not a failure"; continue ;;
+  esac
+  python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print([x['properties'].get('OBJECTID') for x in d.get('features',[])])" /tmp/b3s/page.json || fail=1
 done
 exit $fail

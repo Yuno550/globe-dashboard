@@ -11,25 +11,34 @@ fail=0
 skipped=0
 
 get() { # name url
-  local out="$dir/$1"
-  local info
-  info=$(curl -sS -L -m 60 -A "$UA" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$2" 2>&1)
-  # A server that doesn't answer at all (time-out, no connection) is asked once more.
-  if [ ! -s "$out" ] && [[ "$info" == *000* ]]; then
-    echo "===== $1 no answer ($info), asking again in 15 s" >&2
-    sleep 15
-    info=$(curl -sS -L -m 90 -A "$UA" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$2" 2>&1)
-    if [ ! -s "$out" ] && [[ "$info" == *000* ]]; then touch "$out.silent"; fi
-  fi
-  echo "===== $1 $info" >&2
+  local out="$dir/$1" info code try
+  for try in 1 2; do
+    rm -f "$out"
+    info=$(curl -sS -L -m $((try == 1 ? 60 : 90)) -A "$UA" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$2" 2>"$out.err")
+    code=${info%% *}
+    # No answer (time-out, no connection), too many requests or a server error is the outside
+    # site being slow or down, not a change of shape: ask once more, then skip it.
+    case "$code" in
+      000 | 429 | 5??)
+        if [ "$try" = 1 ]; then
+          echo "===== $1 outside site did not answer ($info $(head -c 200 "$out.err")), asking again in 15 s" >&2
+          sleep 15
+          continue
+        fi
+        touch "$out.silent"
+        ;;
+    esac
+    break
+  done
+  echo "===== $1 $info $(head -c 200 "$out.err")" >&2
   echo "$out"
 }
 
 check() { # name file python-check
   local name=$1 file=$2
-  # A feed that didn't answer twice is a skip, not a change of shape; more than one fails.
+  # A feed whose site didn't answer twice is a skip, not a change of shape.
   if [ -e "$file.silent" ]; then
-    echo "SKIP $name: the server did not answer twice"
+    echo "SKIP $name: the outside site did not answer twice (slow or down); not a failure"
     skipped=$((skipped + 1))
     return
   fi
@@ -80,7 +89,7 @@ if ! python3 -I -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1])' "$f" 2>/de
   l=$(get dwd-list "$dwd")
   name=$(grep -o 'Z_CAP_C_EDZW_2[0-9]*_PVW_STATUS_PREMIUMDWD_DISTRICT_EN\.zip' "$l" | sort | tail -1)
   echo "newest: $name"
-  f=$(get dwd-zip "$dwd$name")
+  if [ -e "$l.silent" ]; then f=$l; else f=$(get dwd-zip "$dwd$name"); fi
 fi
 check dwd "$f" '
 import io, re, zipfile
@@ -130,5 +139,6 @@ print("params:", sorted(set(re.findall(r"<valueName>([^<]*)</valueName>", allx))
 fi
 
 rm -rf "$dir"
-if [ "$skipped" -gt 1 ]; then echo "FAILED: $skipped feeds did not answer"; fail=1; fi
+# Outside sites that were slow or down are reported, never failed: the job must not be flaky.
+if [ "$skipped" -gt 0 ]; then echo "NOTE: $skipped feed(s) skipped because the outside site did not answer"; fi
 exit $fail
