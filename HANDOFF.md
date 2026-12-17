@@ -140,8 +140,13 @@ models download inside the app only when you press their button.
 - Round 5, opt-in and missing feeds (b4-optin). Added, on (`LIGHTNING=true`): lightning over
   Northern Europe from FMI's open WFS (`fmi::observations::lightning::simple`, CC BY 4.0) and
   over Denmark and nearby seas from DMI's Lightning Data API (CC BY 4.0, no key since
-  2 Dec 2025), each the last 15 minutes, in sources/lightning_eu.rs. DMI leaves out a flash that
-  FMI's newest update already has (within about 5 km and 1 s). Feed Health shows each with its
+  2 Dec 2025), each the last 15 minutes, in sources/lightning_eu.rs. The two networks share
+  sensors, so the globe's data (build.rs) leaves out a DMI flash that FMI's latest update already
+  has (within about 5 km and 1.5 s; FMI gives whole seconds). This runs when the globe's data is
+  put together, so it holds whichever feed updated last. Requests: one each per 5 minutes, only
+  while the page is open (FMI allows 20,000 a day and 600 per 5 minutes; DMI 500 per 5 seconds).
+  A very large FMI answer (over 24 MB, roughly 50,000 strokes in 15 minutes) would fail that
+  update with "sent too much data". Feed Health shows each with its
   flash count. `tools/ci/probe-b4-optin.sh` checks both live. Left out:
   - EUMETSAT MTG Lightning Imager: downloads go through the EUMETSAT Data Store, which needs an
     account (consumer key and secret).
@@ -191,9 +196,11 @@ licenses the spec allows (non-commercial, account-based or no license stated).
   license is open, but the stream is a raw TCP connection that did not answer from
   GitHub's servers, so it stays off until it can be checked.
 - `NL_TRANSIT`: Dutch buses, trams and trains from OVapi ("free to use", but no standard
-  license named). Checked round 5: the data underneath is NDOV open data, which GOVI (the NDOV
-  access point, run like OVapi by Stichting OpenGeo) gives under CC0 on its realtime page
-  (https://govi.nu/realtime.html), but only as ZeroMQ streams over raw TCP
+  license named). Checked round 5: the data underneath is NDOV open data, released as open data under CC0 by
+  the transit authorities (DOVA's "Concessiebijlage Datasets OV", Dec 2025: "De data worden als
+  open data (CC-0 licentie) beschikbaar gesteld"). GOVI's realtime page
+  (https://govi.nu/realtime.html, run like OVapi by Stichting OpenGeo) names CC0 for NDOV data in
+  general but no license on the best-effort streams themselves, and offers them only as ZeroMQ streams over raw TCP
   (pubsub.besteffort.ndovloket.nl, port 7658 for the BISON KV6, KV15 and KV17
   messages, fair use: one connection per stream). OVapi's own GTFS-realtime copy still names
   no license, so it stays opt-in. Reading the CC0 stream directly would need a ZeroMQ reader and

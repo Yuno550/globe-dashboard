@@ -8,15 +8,16 @@
 //!   2 December 2025.
 //!
 //! Each update asks for the last 15 minutes, the same window the GOES GLM
-//! layer keeps. The two networks overlap round the Baltic and the North Sea, so
-//! DMI's update leaves out a flash that FMI's newest update already has.
+//! layer keeps. The two networks share sensors round the Baltic and the North
+//! Sea, so the globe's data (build.rs) leaves out a DMI flash that FMI's latest
+//! update already has. That is done when both are read, not inside DMI's fetch,
+//! so it holds whichever of the two feeds updated last.
 
 use crate::http::Fetcher;
 use crate::sources::Out;
 use crate::util::{arr, f, now_ms, parse_time, s, valid_lat_lon};
 use serde_json::Value;
 use std::collections::HashSet;
-use std::sync::Mutex;
 
 pub const FMI_WFS: &str = "https://opendata.fmi.fi/wfs";
 /// FMI's page naming CC BY 4.0 for its open data.
@@ -97,20 +98,25 @@ pub fn parse_dmi(v: &Value) -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// FMI's newest flashes, so DMI's update can leave out the ones FMI has.
-static FMI_LAST: Mutex<Vec<[f64; 3]>> = Mutex::new(Vec::new());
+/// How far apart in time one flash may be in the two networks: FMI gives
+/// whole seconds (12:07:18Z) where DMI gives milliseconds (12:07:18.489Z).
+const TWIN_MS: f64 = 1500.0;
 
-/// True when two flashes lie within about 5 km and 1 second of each other.
+/// True when two flashes lie within about 5 km and 1.5 seconds of each other.
 fn twins(a: &[f64; 3], b: &[f64; 3]) -> bool {
-    (a[0] - b[0]).abs() <= 1000.0 && (a[1] - b[1]).abs() <= 0.05 && (a[2] - b[2]).abs() <= 0.05 / a[1].to_radians().cos().max(0.2)
+    (a[0] - b[0]).abs() <= TWIN_MS && (a[1] - b[1]).abs() <= 0.05 && (a[2] - b[2]).abs() <= 0.05 / a[1].to_radians().cos().max(0.2)
 }
 
 /// Drops each flash in `more` that one in `have` already shows (the same flash
-/// seen by both FMI and DMI). `have` must be sorted by time.
-pub fn drop_twins(more: &mut Vec<[f64; 3]>, have: &[[f64; 3]]) {
+/// seen by both FMI and DMI). Sorts `have` by time first.
+pub fn drop_twins(more: &mut Vec<[f64; 3]>, have: &mut [[f64; 3]]) {
+    if have.is_empty() {
+        return;
+    }
+    have.sort_by(|a, b| a[0].total_cmp(&b[0]));
     more.retain(|m| {
-        let i = have.partition_point(|h| h[0] < m[0] - 1000.0);
-        !have[i..].iter().take_while(|h| h[0] <= m[0] + 1000.0).any(|h| twins(h, m))
+        let i = have.partition_point(|h| h[0] < m[0] - TWIN_MS);
+        !have[i..].iter().take_while(|h| h[0] <= m[0] + TWIN_MS).any(|h| twins(h, m))
     });
 }
 
@@ -129,11 +135,7 @@ pub async fn fetch_fmi(fx: &Fetcher) -> Result<Out, String> {
     if !xml.contains("FeatureCollection") {
         return Err("FMI sent something that isn't a WFS answer".into());
     }
-    let mut strikes = parse_fmi(&xml);
-    strikes.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    if let Ok(mut m) = FMI_LAST.lock() {
-        m.clone_from(&strikes);
-    }
+    let strikes = parse_fmi(&xml);
     Ok(Out { note: note(strikes.len(), "FMI"), strikes, url, ..Default::default() })
 }
 
@@ -146,15 +148,9 @@ pub async fn fetch_dmi(fx: &Fetcher) -> Result<Out, String> {
     }
     let mut strikes = parse_dmi(&v);
     strikes.retain(|x| now - x[0] <= WINDOW_MS + 60_000.0);
-    let all = strikes.len();
-    if let Ok(fmi) = FMI_LAST.lock() {
-        drop_twins(&mut strikes, &fmi);
-    }
     let more = f(&v, "numberReturned").is_some_and(|n| n as usize >= MAX_STRIKES);
     let mut n = note(strikes.len(), "DMI");
-    if all > strikes.len() {
-        n.push_str(&format!("; {} more already shown from FMI", all - strikes.len()));
-    }
+    n.push_str("; the map leaves out those FMI also shows");
     if more {
         n.push_str("; more were left out");
     }
@@ -213,10 +209,29 @@ mod tests {
     #[test]
     fn twins_go() {
         let t = 1_000_000.0;
-        let have = [[t, 59.36, 2.96], [t + 9000.0, 60.0, 25.0]];
+        let mut have = [[t + 9000.0, 60.0, 25.0], [t, 59.36, 2.96]];
         let mut more = vec![[t + 400.0, 59.37, 2.97], [t + 5000.0, 59.36, 2.96], [t, 59.36, 3.5], [t + 8500.0, 60.01, 25.02]];
-        drop_twins(&mut more, &have);
+        drop_twins(&mut more, &mut have);
         assert_eq!(more, vec![[t + 5000.0, 59.36, 2.96], [t, 59.36, 3.5]], "near-twins go; a later or farther flash stays");
+    }
+
+    #[test]
+    fn one_real_flash_in_both_networks_shows_once() {
+        // 5 Aug 2026: FMI's first flash of 12:07:18Z (whole seconds) and DMI's
+        // only flash between 12:07 and 12:08 (12:07:18.489Z, lon 2.9653, lat 59.365).
+        let mut fmi = parse_fmi(FMI);
+        let dmi: Value = serde_json::from_str(
+            r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[2.9653,59.365]},"properties":{"strokes":1,"amp":-3.1,"type":0,"observed":"2026-08-05T12:07:18.489000Z"}}],"numberReturned":1}"#,
+        )
+        .unwrap();
+        let mut more = parse_dmi(&dmi);
+        assert_eq!(more.len(), 1);
+        drop_twins(&mut more, &mut fmi);
+        assert!(more.is_empty(), "DMI's copy of FMI's flash is left out");
+        let mut none: [[f64; 3]; 0] = [];
+        let mut keep = parse_dmi(&dmi);
+        drop_twins(&mut keep, &mut none);
+        assert_eq!(keep.len(), 1, "with no FMI update, DMI's flash shows");
     }
 
     #[test]
