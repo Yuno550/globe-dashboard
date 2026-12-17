@@ -4,6 +4,8 @@ writes it as a Windows .ico with sizes from 16 to 256 pixels.
 
 Made in code with the Python standard library only, so the repo holds no
 image files from anywhere else. Usage: make_icon.py OUT.ico
+The copy in use is crates/server/assets/app.ico (built into the Windows
+program and used by the installer); run this again to change it.
 """
 import math
 import struct

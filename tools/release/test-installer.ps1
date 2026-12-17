@@ -30,6 +30,9 @@ $p = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSG
 if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40; throw "installer exit code $($p.ExitCode)" }
 Check (Test-Path (Join-Path $dir "globe-dashboard.exe")) "the program is in $dir (this user's Programs folder)"
 Check (Test-Path (Join-Path $dir "globe-dashboard.ico")) "the app icon is installed"
+$vi = (Get-Item (Join-Path $dir "globe-dashboard.exe")).VersionInfo
+Write-Host "  program: $($vi.ProductName) $($vi.ProductVersion) / $($vi.FileDescription)"
+Check ($vi.ProductName -eq "Globe Dashboard") "the program carries its name and version (and its icon) inside"
 Check (Test-Path (Join-Path $dir "unins000.exe")) "the uninstaller is installed"
 Check (Test-Path (Join-Path $dir ".env.example")) ".env.example is next to the program"
 if ($Flavor -eq "full") { Check (Test-Path (Join-Path $dir "globe-whisper.exe")) "the Whisper helper is installed" }

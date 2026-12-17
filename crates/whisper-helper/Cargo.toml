@@ -10,5 +10,9 @@ publish = false
 name = "globe-whisper"
 path = "src/main.rs"
 
+[build-dependencies]
+# Icon and version details in the Windows program (build.rs); unused on other systems.
+winresource = "0.1"
+
 [dependencies]
 whisper-rs = "=0.14.2"

@@ -48,12 +48,9 @@ $src = (Resolve-Path $Source).Path
 if (-not (Test-Path (Join-Path $src "globe-dashboard.exe"))) { throw "$src has no globe-dashboard.exe" }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $outDir = (Resolve-Path $Out).Path
-$work = Join-Path ([System.IO.Path]::GetTempPath()) "gd-installer-$Flavor"
-New-Item -ItemType Directory -Force -Path $work | Out-Null
-$icon = Join-Path $work "app.ico"
-$py = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "py" }
-& $py -I (Join-Path $root "tools/release/make_icon.py") $icon
-if ($LASTEXITCODE -ne 0) { throw "make_icon.py failed" }
+$icon = Join-Path $root "crates/server/assets/app.ico"
+# The app icon (drawn by tools/release/make_icon.py; the same one is built into the program).
+if (-not (Test-Path $icon)) { throw "missing $icon" }
 
 & $iscc /Qp "/DFlavor=$Flavor" "/DAppVersion=$Version" "/DNumVersion=$num" "/DSourceDir=$src" `
   "/DOutputDir=$outDir" "/DIconFile=$icon" "/DRepo=$repo" (Join-Path $root "tools/release/installer.iss")
