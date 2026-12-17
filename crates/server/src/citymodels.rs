@@ -575,7 +575,7 @@ impl CityModels {
 }
 
 /// A whole file, size-capped; None when the provider has no such file. Big
-/// files come in four pieces side by side, spread over the listed copies
+/// files come in four or eight pieces side by side, spread over the listed copies
 /// (Bavaria names two hosts for each tile), which is several times faster
 /// than one long download from its servers.
 pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, max: usize) -> Result<Option<Vec<u8>>, String> {
@@ -600,12 +600,25 @@ pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, m
         Some(t) if t > max => return Err(format!("{who} has a tile that is too big")),
         Some(t) => {
             drop(res);
-            let parts = if t > 16 << 20 { 4 } else { 1 };
+            let parts = if t > 64 << 20 {
+                8
+            } else if t > 16 << 20 {
+                4
+            } else {
+                1
+            };
             let mut set = tokio::task::JoinSet::new();
             for i in 0..parts {
                 let (a, b) = (t * i / parts, t * (i + 1) / parts);
-                let (c, u) = (client.clone(), urls[i % urls.len()].clone());
-                set.spawn(async move { (i, get_range(&c, &u, a, b).await) });
+                let (c, u, v) = (client.clone(), urls[i % urls.len()].clone(), urls[(i + 1) % urls.len()].clone());
+                // A piece that fails is asked once more, from the other host.
+                set.spawn(async move {
+                    let r = match get_range(&c, &u, a, b).await {
+                        Ok(p) => Ok(p),
+                        Err(_) => get_range(&c, &v, a, b).await,
+                    };
+                    (i, r)
+                });
             }
             let mut pieces: Vec<Option<Vec<u8>>> = vec![None; parts];
             while let Some(r) = set.join_next().await {

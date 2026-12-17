@@ -311,56 +311,6 @@ mod live_probe {
         let mut out = String::new();
         rt.block_on(async {
             let c = reqwest::Client::builder().user_agent("globe-dashboard (+https://github.com/Yuno550/globe-dashboard)").build().unwrap();
-            let text = |u: String| {
-                let c = c.clone();
-                async move {
-                    match c.get(&u).send().await {
-                        Ok(r) => (r.status().as_u16(), r.text().await.unwrap_or_default()),
-                        Err(e) => (0, e.to_string()),
-                    }
-                }
-            };
-            // Which license Bavaria's portal gives LoD2: the detail page's script and the data it loads.
-            let (st, js) = text("https://geodaten.bayern.de/opengeodata/opendatadetail.js".into()).await;
-            let _ = writeln!(out, "===== opendatadetail.js {st}, {} chars", js.len());
-            for l in js.lines().filter(|l| {
-                let l = l.to_lowercase();
-                l.contains("json")
-                    || l.contains("lizenz")
-                    || l.contains("ccby")
-                    || l.contains("fetch(")
-                    || l.contains("license")
-                    || l.contains("xmlhttp")
-            }) {
-                let _ = writeln!(out, "  {}", l.trim().chars().take(400).collect::<String>());
-            }
-            let mut found: Vec<String> = Vec::new();
-            for part in js.split(['"', '\'', '`']) {
-                if (part.ends_with(".json") || part.contains(".json?"))
-                    && !part.contains(' ')
-                    && part.len() < 200
-                    && !found.contains(&part.to_string())
-                {
-                    found.push(part.to_string());
-                }
-            }
-            for f in found.iter().take(6) {
-                let u = if f.starts_with("https://") {
-                    f.clone()
-                } else {
-                    format!("https://geodaten.bayern.de/opengeodata/{}", f.trim_start_matches("./"))
-                };
-                let (st, t) = text(u.clone()).await;
-                let _ = writeln!(out, "===== {u}: {st}, {} chars", t.len());
-                for (k, _) in t.match_indices("lod2").take(4) {
-                    let _ = writeln!(out, "  ...{}...", t.get(k.saturating_sub(300)..(k + 700).min(t.len())).unwrap_or("(split char)"));
-                }
-                for (k, _) in t.to_lowercase().match_indices("lizenz").take(6) {
-                    let _ =
-                        writeln!(out, "  LIZENZ ...{}...", t.get(k.saturating_sub(100)..(k + 300).min(t.len())).unwrap_or("(split char)"));
-                }
-            }
-            square(&c, "BERLIN", 33, BERLIN, 52.5163, 13.3777, |e, n| vec![berlin_url(e, n)], true, &mut out).await;
             square(&c, "BAYERN", 32, BAVARIA, 48.1374, 11.5755, bavaria_urls, false, &mut out).await;
         });
         let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("\nBUILD3D-PROBE-START\n{out}\nBUILD3D-PROBE-END\n").as_bytes());
