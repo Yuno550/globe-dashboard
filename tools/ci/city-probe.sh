@@ -58,3 +58,20 @@ echo "=====3DBAG (one page in Amsterdam)"
 curl -sS -m 90 -A "$UA" -o /tmp/city/bag.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
   "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=10"
 python3 -c "import json;d=json.load(open('/tmp/city/bag.json'));print(d.get('type'),len(d.get('features',[])),'features',(d.get('metadata') or {}).get('transform'),[l.get('rel') for l in d.get('links',[])])" || true
+echo "=====NRW pages as the app asks for them (Cologne square E1691214956), gzip and plain, 3 at once"
+B="https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.950000,50.933333,6.962500,50.941667&limit=250"
+for enc in gzip plain; do
+  for off in 0 250 500; do
+    if [ $enc = gzip ]; then c=--compressed; else c=; fi
+    ( curl -sS -m 120 -A "$UA" $c -H 'Accept: application/city+json, application/json' -o /tmp/city/p-$enc-$off.json \
+        -w "$enc offset $off: status %{http_code} bytes %{size_download} time %{time_total} enc %header{content-encoding}\n" "$B&offset=$off" ) &
+  done
+  wait
+  for off in 0 250 500; do
+    python3 -c "import json,sys
+b=open('/tmp/city/p-$enc-$off.json','rb').read()
+try:
+  d=json.loads(b); print('  $enc $off ok', len(d.get('CityObjects',{})), 'objects')
+except Exception as e: print('  $enc $off BROKEN', len(b), repr(b[-80:]), e)"
+  done
+done

@@ -348,13 +348,13 @@ impl CityModels {
                 return Err(format!("{who} sent too much"));
             }
         }
-        crate::http::parse_json(&body, who)
+        crate::http::parse_json(&body, who).map_err(|e| format!("{e} ({} bytes)", body.len()))
     }
 
-    /// One NRW page, tried twice: its server sometimes cuts a long answer short.
+    /// One NRW page, tried three times: its server sometimes cuts a long answer short.
     async fn nrw_page(&self, url: &str) -> Result<(Vec<(String, Building)>, usize), String> {
         let mut last = String::new();
-        for _ in 0..2 {
+        for _ in 0..3 {
             match self.get_json(url, "application/city+json, application/json", "Geobasis NRW").await {
                 Ok(v) => return Ok(opencity::parse_nrw(&v)),
                 Err(e) => last = e,
