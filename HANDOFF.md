@@ -188,6 +188,39 @@ models download inside the app only when you press their button.
     cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
     throttled square shows the map's buildings and is asked again later.
 
+- Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
+  view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no
+  key; each footprint carries a base and a top height in metres above Principal Datum). The app
+  raises each footprint into a plain block (no real roofs), on by default under `CITY_MODELS`.
+  A tower's base height is the roof of the podium it stands on (One IFC: base 33.9 m, its
+  podium 3.5 to 33.9 m), and the page stands every block on the ground, so a block whose middle
+  lies inside a lower one that reaches up to its base is carried down to that one's base
+  (`opencity_hk::blocks`); the box asked for reaches about 100 m past the square for this.
+  The terms allow reuse, distribution and commercial use with credit; they say nothing either
+  way about changing the data (the app only draws it, as blocks, on the user's own computer).
+  Terms: the CSDI Portal's terms of use (free for commercial and non-commercial use, name the
+  Government and the CSDI Portal as the source); credited on screen, in Credits and Feed Health
+  ("3D buildings (Lands Department, Hong Kong)"). Code: `crates/server/src/opencity_hk.rs`;
+  live check: `tools/ci/probe-b3-south.sh`. Left out:
+  - Hong Kong's real 3D models (3D-BIT00, LoD1 to LoD3): the Lands Department's 3D Tiles API
+    needs a key that is given on request by e-mail.
+  - Taiwan (Freeway Bureau and city cameras such as Taichung's): the city lists name the Open
+    Government Data License 1.0, but the picture addresses couldn't be read from here to check
+    for https still pictures (round 1 found Taiwan county cameras to be video streams).
+  - South Africa (SANRAL i-traffic), Istanbul, Korea (ITS, key), Hong Kong Observatory weather
+    photos (not in its open data), and Thailand, Malaysia, India, Kenya, Chile, Colombia,
+    Argentina, Brazil and Mexico cameras: no official camera list with open terms and https
+    still pictures was found.
+  - Buenos Aires ("Tejido Urbano", heights by building): the portal refused automated reading,
+    so the license and download couldn't be checked; it is one city-wide file in any case.
+  - São Paulo (GeoSampa, CC BY-SA 4.0): its WFS is listed over plain http only, and no building
+    layer with heights was confirmed. Bogotá: its "Tejido Urbano" layer is urban blocks, not
+    buildings. Taipei, Seoul, Singapore, Santiago and Johannesburg 3D or building heights: not
+    checked this round.
+  - Cape Town ("2D Building Footprints Low Detail", LiDAR mean heights, ArcGIS query in
+    GeoJSON): its own item page says no restrictions only for non-commercial use and "All rights
+    reserved" otherwise, so it is left out.
+
 ## First-run setup (round 2)
 
 - The first visit opens a four-step setup over the globe (web/setup.js): home base (the

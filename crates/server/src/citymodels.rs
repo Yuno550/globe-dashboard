@@ -11,7 +11,8 @@
 //! Outside Japan the same squares come from other open models: Geobasis NRW
 //! (Germany) and 3DBAG (the Netherlands), read through their own APIs (see
 //! opencity.rs), and Berlin and Bavaria, read from their CityGML tiles (see
-//! opentiles.rs).
+//! opentiles.rs), and Hong Kong, raised from the Lands Department's footprints
+//! and heights (see opencity_hk.rs).
 //!
 //! The page asks /city/<square code>; the answer is a "GCM1" mesh or 204 when no
 //! open model covers that square.
@@ -308,6 +309,7 @@ impl CityModels {
                 Provider::Nrw => self.fetch_nrw(s, w, dh, dw).await,
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
                 Provider::Nyc | Provider::Sf => self.fetch_footprints(p, s, w, dh, dw).await,
+                Provider::Hk => self.fetch_hk(s, w, dh, dw).await,
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -467,6 +469,25 @@ impl CityModels {
             }
         }
         Ok(out)
+    }
+
+    /// A square of Hong Kong buildings from the CSDI Portal's WFS, page after page.
+    /// The box reaches about 100 m past the square, so a podium that a tower on
+    /// the square's edge stands on comes too (see opencity_hk::blocks); the
+    /// caller keeps only the buildings centred in the square.
+    async fn fetch_hk(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        let m = crate::opencity_hk::MARGIN;
+        let mut out = Vec::new();
+        for page in 0..10 {
+            let url = crate::opencity_hk::url(s - m, w - m, s + dh + m, w + dw + m, page * crate::opencity_hk::PAGE);
+            let v = self.get_json(&url, "application/geo+json, application/json", "the CSDI Portal").await?;
+            let (fp, n) = crate::opencity_hk::parse(&v);
+            out.extend(fp);
+            if n < crate::opencity_hk::PAGE {
+                break;
+            }
+        }
+        Ok(crate::opencity_hk::blocks(out))
     }
 
     /// One piece of a square at 3DBAG, page after page.
