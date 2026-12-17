@@ -35,6 +35,8 @@ serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 sgp4 = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Gzip for AEMET's tar.gz of current warnings (already in the build through zip; pure Rust backend).
+flate2 = "1"
 netcdf-reader = "0.13"
 sha2 = "0.10"
 # The assistant's ChatGPT sign-in: random numbers and the RS256 check of OpenAI's

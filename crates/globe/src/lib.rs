@@ -2570,7 +2570,7 @@ fn alert_word(kind: &str) -> String {
         "river" => "RIVER FLOOD".into(),
         "flood" => "FLOOD MAP".into(),
         "alert" => "HOME WEATHER".into(),
-        "wxalert" => "CANADA WEATHER".into(),
+        "wxalert" => "WEATHER WARNING".into(),
         "air" => "AIR QUALITY".into(),
         "squawk" => "PLANE EMERGENCY".into(),
         "buoy" => "OCEAN BUOY".into(),
@@ -3576,7 +3576,7 @@ mod tests {
         for k in ["quake", "river", "volcano", "buoy", "aurora", "storm", "tsunami", "squawk"] {
             assert!(boxed_kind(k), "{k}");
         }
-        assert_eq!(super::alert_word("wxalert"), "CANADA WEATHER");
+        assert_eq!(super::alert_word("wxalert"), "WEATHER WARNING");
         assert_eq!(super::alert_word("river"), "RIVER FLOOD");
         assert_eq!(super::alert_word("lightning"), "LIGHTNING");
         let (whole, per) = box_budget(1.0, 1600.0);

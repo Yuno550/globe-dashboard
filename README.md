@@ -69,7 +69,9 @@ A recording holds only what the feeds sent at that moment.
 ## What's on it
 
 - Earthquakes, fires, storms, volcanoes, hurricanes, typhoons (JTWC), tsunami messages (NOAA),
-  world weather, air quality (Open-Meteo, CAMS), weather alerts across Canada (ECCC), your home weather alerts.
+  world weather, air quality (Open-Meteo, CAMS), weather alerts across Canada (ECCC), your home weather alerts,
+  and official weather warnings in Norway (MET Norway), Sweden (SMHI), Finland (FMI), Germany (DWD),
+  Austria (GeoSphere Austria) and Spain (AEMET).
 - Aurora forecast and Kp (NOAA SWPC), ocean buoys (NOAA NDBC), volcano alerts (USGS, GeoNet),
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
   and live buses, trains and ferries in South East Queensland (Translink) and Norway (Entur).
