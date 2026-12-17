@@ -12,6 +12,16 @@ use tokio::sync::Notify;
 /// A manual refresh is ignored if the feed fetched this recently.
 const MIN_GAP_MS: f64 = 30_000.0;
 
+/// Feeds that fetch every minute or two (planes, buses, trains) write their
+/// disk copy at most this often. The copy is only what a restart shows first,
+/// and writing thousands of items each minute cost CPU and disk for nothing.
+const DISK_EVERY_MS: f64 = 300_000.0;
+
+/// Whether this good fetch should also go to disk (the first one always does).
+pub fn save_now(ttl_ms: f64, now: f64, saved_at: f64) -> bool {
+    saved_at <= 0.0 || ttl_ms >= DISK_EVERY_MS || now - saved_at >= DISK_EVERY_MS
+}
+
 /// The longest one fetch may take, all its requests together. Each request
 /// already stops after 30 seconds (Overpass: 2 minutes), but a feed that makes
 /// several, or reads a stream, could otherwise hold its slot for good.
@@ -76,6 +86,7 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
     cx.store.set_next(id, due);
     let mut br = Breaker::new(info.retry_s as f64 * 1000.0, info.max_retry_s as f64 * 1000.0).open_after(info.open_after);
     let mut last_try = 0.0;
+    let mut saved_at = 0.0;
     loop {
         let wait = (due - now_ms()).max(0.0);
         let woke = tokio::select! {
@@ -108,8 +119,11 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
                 br.success();
                 due = done + ttl_ms;
                 cx.store.set_ok(id, out, done, latency, due);
-                if let Some(slot) = cx.store.get(id) {
-                    cache::save(&dir, id, &slot).await;
+                if save_now(ttl_ms, done, saved_at) {
+                    saved_at = done;
+                    if let Some(text) = cx.store.with(id, cache::bytes).flatten() {
+                        cache::save_bytes(&dir, id, text).await;
+                    }
                 }
             }
             Err(e) => {
@@ -125,6 +139,14 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_feeds_save_to_disk_every_five_minutes() {
+        assert!(save_now(60_000.0, 1_000.0, 0.0), "the first good fetch is saved");
+        assert!(!save_now(60_000.0, 120_000.0, 60_000.0), "a minute later: not yet");
+        assert!(save_now(60_000.0, 400_000.0, 60_000.0), "five minutes on: saved again");
+        assert!(save_now(600_000.0, 630_000.0, 600_000.0), "slow feeds save every fetch, a manual refresh too");
+    }
 
     #[test]
     fn cached_copy_delays_first_fetch_only_while_fresh() {

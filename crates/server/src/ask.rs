@@ -74,6 +74,7 @@ fn answer_with(data: &Path, system: &str, user: &str, max_tokens: i32, n_ctx: u3
     }
     let be = backend()?;
     let mut slot = crate::util::lock_fresh(&MODEL);
+    crate::idle::used(crate::idle::Model::Ask);
     if slot.is_none() {
         let path = models::dir(data, m.id).join(m.files[0].name);
         let model =
