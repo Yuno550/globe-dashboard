@@ -18,6 +18,9 @@ import { place_search, view_spot, set_home, reload_globe } from "./pkg/globe.js"
 
 const KEY = "globe.setup.v1";
 const LOOK = "globe.mix.v1";
+// The address as the page was opened, before the globe starts writing its
+// view into it (#v=…), so only a link someone opened counts as a shared view.
+const OPENED_HASH = location.hash.replace(/^#/, "");
 
 function load(k) {
   try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; }
@@ -98,7 +101,7 @@ function wantsAutoOpen() {
   if (p === "1") return true;
   if (load(KEY).done) return false;
   // Someone opened a shared view: show them that, not a welcome.
-  if (/(^|&)(v|track|inspect)=/.test(location.hash.replace(/^#/, ""))) return false;
+  if (/(^|&)(v|track|inspect)=/.test(OPENED_HASH)) return false;
   return true;
 }
 
