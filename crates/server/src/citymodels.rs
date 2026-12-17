@@ -9,8 +9,9 @@
 //! that on disk. Everywhere else the view keeps the OpenStreetMap buildings.
 //!
 //! Outside Japan the same squares come from other open models: Geobasis NRW
-//! (Germany) and 3DBAG (the Netherlands), read through their own APIs; see
-//! opencity.rs.
+//! (Germany) and 3DBAG (the Netherlands), read through their own APIs (see
+//! opencity.rs), and Berlin and Bavaria, read from their CityGML tiles (see
+//! opentiles.rs).
 //!
 //! The page asks /city/<square code>; the answer is a "GCM1" mesh or 204 when no
 //! open model covers that square.
@@ -23,6 +24,7 @@ use std::time::Duration;
 use tokio::sync::Semaphore;
 
 use crate::opencity::{self, Provider};
+use crate::opentiles;
 
 /// The catalog of PLATEAU's published CityGML files.
 pub const CATALOG: &str = "https://api.plateauview.mlit.go.jp/datacatalog/citygml";
@@ -40,6 +42,9 @@ const KEEP: usize = 800;
 const NONE_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
 /// Largest building file accepted, unpacked (central Tokyo is about 80 MB).
 const MAX_FILE: usize = 400 * 1024 * 1024;
+/// Raw CityGML tiles kept on disk, so the squares that share a tile download it once.
+const KEEP_TILES: usize = 4;
+const TILE_FOR: Duration = Duration::from_secs(2 * 24 * 3600);
 /// Coverage grid cells per side, for hiding map buildings that the model replaces.
 pub const GRID: usize = 256;
 const EARTH_M: f64 = 6_371_000.0;
@@ -299,6 +304,7 @@ impl CityModels {
             let r = match p {
                 Provider::Nrw => self.fetch_nrw(s, w, dh, dw).await,
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
+                Provider::Berlin | Provider::Bavaria => self.fetch_tiles(p, s, w, dh, dw).await,
             };
             self.note_open(info.key, &r.as_ref().map(|_| ()).map_err(Clone::clone));
             match r {
@@ -462,6 +468,67 @@ impl CityModels {
         Ok(out)
     }
 
+    /// The buildings of every Berlin or Bavarian tile a square touches. A tile
+    /// that doesn't exist (outside the state, or no buildings) is skipped.
+    async fn fetch_tiles(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        let (layout, who) = match p {
+            Provider::Berlin => (opentiles::BERLIN, "Geoportal Berlin"),
+            _ => (opentiles::BAVARIA, "the Bavarian tile host"),
+        };
+        let mut out = Vec::new();
+        for (e, n) in opentiles::tiles_for(layout, s, w, dh, dw) {
+            let Some(text) = self.tile_text(p, who, e, n).await? else { continue };
+            let zone = layout.zone;
+            let found = tokio::task::spawn_blocking(move || opentiles::parse_utm(zone, &text))
+                .await
+                .map_err(|_| String::from("the conversion stopped"))?;
+            out.extend(found.into_iter().enumerate().map(|(i, b)| (format!("{e}_{n}:{i}"), b)));
+        }
+        Ok(out)
+    }
+
+    /// One tile's CityGML, from disk when it was fetched lately, otherwise from the provider.
+    async fn tile_text(&self, p: Provider, who: &str, e: u32, n: u32) -> Result<Option<String>, String> {
+        let name = format!("{}_{e}_{n}", opencity::info(p).source);
+        let dir = self.dir.join("tiles");
+        let path = dir.join(format!("{name}.gml"));
+        let key = format!("tile:{name}");
+        let mut tries = 0;
+        while !self.busy.lock().map(|mut b| b.insert(key.clone())).unwrap_or(true) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            tries += 1;
+            if tries > 2400 {
+                return Err("still fetching a tile; try again".into());
+            }
+        }
+        let _claim = Claim { set: &self.busy, key };
+        let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a < TILE_FOR);
+        if fresh {
+            if let Ok(b) = tokio::fs::read(&path).await {
+                return Ok(Some(utf8(b)));
+            }
+        }
+        let urls = match p {
+            Provider::Berlin => vec![opentiles::berlin_url(e, n)],
+            _ => opentiles::bavaria_urls(e, n),
+        };
+        let client = self.client.as_ref().ok_or("no web client")?;
+        let Some(body) = fetch_whole(client, &urls, who, MAX_FILE).await? else { return Ok(None) };
+        let text = match p {
+            Provider::Berlin => tokio::task::spawn_blocking(move || opentiles::unzip_gml(&body, MAX_FILE))
+                .await
+                .map_err(|_| String::from("the unzip stopped"))??,
+            _ => utf8(body),
+        };
+        let _ = tokio::fs::create_dir_all(&dir).await;
+        let tmp = dir.join(format!("{name}.part"));
+        if tokio::fs::write(&tmp, text.as_bytes()).await.is_ok() {
+            let _ = tokio::fs::rename(&tmp, &path).await;
+        }
+        prune_dir(&dir, "gml", KEEP_TILES);
+        Ok(Some(text))
+    }
+
     async fn catalog(&self, code: &str) -> Result<Vec<FileRef>, String> {
         let client = self.client.as_ref().ok_or("no web client")?;
         let url = format!("{CATALOG}/m:{code}?types=bldg");
@@ -503,20 +570,134 @@ impl CityModels {
     }
 
     fn prune(&self) {
-        let Ok(rd) = std::fs::read_dir(&self.dir) else { return };
-        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "gcm"))
-            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-            .collect();
-        if files.len() <= KEEP {
-            return;
+        prune_dir(&self.dir, "gcm", KEEP);
+    }
+}
+
+/// A whole file, size-capped; None when the provider has no such file. Big
+/// files come in four or eight pieces side by side, spread over the listed copies
+/// (Bavaria names two hosts for each tile), which is several times faster
+/// than one long download from its servers.
+pub async fn fetch_whole(client: &reqwest::Client, urls: &[String], who: &str, max: usize) -> Result<Option<Vec<u8>>, String> {
+    let first = urls.first().ok_or("no address")?;
+    let mut res = client.get(first).header("Range", "bytes=0-0").send().await.map_err(|_| format!("couldn't reach {who}"))?;
+    let st = res.status().as_u16();
+    if st == 404 || st == 410 {
+        return Ok(None);
+    }
+    if !res.status().is_success() {
+        return Err(format!("{who} answered {st}"));
+    }
+    let total = (st == 206)
+        .then(|| {
+            res.headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit('/').next()?.parse::<usize>().ok())
+        })
+        .flatten();
+    let body = match total {
+        Some(t) if t > max => return Err(format!("{who} has a tile that is too big")),
+        Some(t) => {
+            drop(res);
+            let parts = if t > 64 << 20 {
+                8
+            } else if t > 16 << 20 {
+                4
+            } else {
+                1
+            };
+            let mut set = tokio::task::JoinSet::new();
+            for i in 0..parts {
+                let (a, b) = (t * i / parts, t * (i + 1) / parts);
+                let (c, u, v) = (client.clone(), urls[i % urls.len()].clone(), urls[(i + 1) % urls.len()].clone());
+                // A piece that fails is asked once more, from the other host.
+                set.spawn(async move {
+                    let r = match get_range(&c, &u, a, b).await {
+                        Ok(p) => Ok(p),
+                        Err(_) => get_range(&c, &v, a, b).await,
+                    };
+                    (i, r)
+                });
+            }
+            let mut pieces: Vec<Option<Vec<u8>>> = vec![None; parts];
+            while let Some(r) = set.join_next().await {
+                if let Ok((i, Ok(p))) = r {
+                    pieces[i] = Some(p);
+                }
+            }
+            if pieces.iter().all(Option::is_some) {
+                pieces.into_iter().flatten().flatten().collect()
+            } else {
+                // Pieces refused: one plain download instead.
+                read_all(client.get(first).send().await.map_err(|_| format!("couldn't reach {who}"))?, who, max).await?
+            }
         }
-        files.sort_by_key(|(t, _)| *t);
-        let extra = files.len() - KEEP;
-        for (_, p) in files.into_iter().take(extra) {
-            let _ = std::fs::remove_file(p);
+        // No pieces offered: the answer is the whole file.
+        None => {
+            let mut body = Vec::new();
+            while let Some(chunk) = res.chunk().await.map_err(|_| format!("{who} broke off"))? {
+                body.extend_from_slice(&chunk);
+                if body.len() > max {
+                    return Err(format!("{who} sent a tile that was too big"));
+                }
+            }
+            body
         }
+    };
+    if crate::http::looks_like_html(&body) {
+        return Err(format!("{who} sent a web page"));
+    }
+    Ok(Some(body))
+}
+
+async fn read_all(mut res: reqwest::Response, who: &str, max: usize) -> Result<Vec<u8>, String> {
+    if !res.status().is_success() {
+        return Err(format!("{who} answered {}", res.status().as_u16()));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|_| format!("{who} broke off"))? {
+        body.extend_from_slice(&chunk);
+        if body.len() > max {
+            return Err(format!("{who} sent a tile that was too big"));
+        }
+    }
+    Ok(body)
+}
+
+/// Bytes a..b (b not included) of a file.
+async fn get_range(client: &reqwest::Client, url: &str, a: usize, b: usize) -> Result<Vec<u8>, String> {
+    let res = client.get(url).header("Range", format!("bytes={a}-{}", b - 1)).send().await.map_err(|e| e.to_string())?;
+    if res.status().as_u16() != 206 {
+        return Err(format!("answered {}", res.status().as_u16()));
+    }
+    let body = read_all(res, "a tile host", b - a).await?;
+    if body.len() != b - a {
+        return Err("a piece came back the wrong size".into());
+    }
+    Ok(body)
+}
+
+/// Text from bytes without a second copy when they are valid UTF-8 (a Munich tile is 160 MB).
+fn utf8(b: Vec<u8>) -> String {
+    String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
+/// Keeps only the newest `keep` files with this extension in a folder.
+fn prune_dir(dir: &std::path::Path, ext: &str, keep: usize) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == ext))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    if files.len() <= keep {
+        return;
+    }
+    files.sort_by_key(|(t, _)| *t);
+    let extra = files.len() - keep;
+    for (_, p) in files.into_iter().take(extra) {
+        let _ = std::fs::remove_file(p);
     }
 }
 

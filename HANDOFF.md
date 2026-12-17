@@ -90,6 +90,17 @@ models download inside the app only when you press their button.
   - GDACS: its terms name no license.
   - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
     Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
+- Real buildings for Berlin and Bavaria (Dec 17). Berlin: Geoportal Berlin LoD2, 1 km zipped
+  CityGML tiles in UTM 33 (dl-de/zero-2-0). Bavaria: Bayerische Vermessungsverwaltung LoD2,
+  2 km CityGML tiles in UTM 32 (CC BY 4.0, per the portal's own product list), fetched in pieces
+  from both official hosts because a central Munich tile is 120-160 MB. Downloaded tiles are
+  kept on disk (newest 4) so the squares that share a tile download it once. Left out:
+  - New York City: the only official 3D buildings (OTI's "3-D Building Model" on NYC Open
+    Data, 2014, marked historical) come as one citywide 916 MB zip, in State Plane feet, with
+    no per-area download. The TU Munich CityGML version is not an official source.
+  - Other US cities: none found with official open LoD2 in per-area CityGML or CityJSON.
+    Washington, DC publishes a 3D buildings scene layer (ArcGIS I3S) that could be a later
+    candidate; its format and terms weren't checked.
 
 ## Opt-in plugins (off by default)
 

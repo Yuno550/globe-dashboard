@@ -1138,6 +1138,8 @@ impl Ui {
             ("Real 3D buildings in Japan", "出典：国土交通省 PLATEAU 3D city models (PDL1.0, compatible with CC BY 4.0). Converted into simple meshes by this app, not made or checked by MLIT; model copyright: each city", "https://www.mlit.go.jp/plateau/site-policy/"),
             ("Real 3D buildings in North Rhine-Westphalia", "3D-Gebäudemodelle LoD2: Bezirksregierung Köln, Geobasis NRW (dl-de/zero-2-0). Converted into simple meshes by this app", "https://www.govdata.de/dl-de/zero-2-0"),
             ("Real 3D buildings in the Netherlands", "3DBAG by 3DGI and TU Delft (CC BY 4.0), from BAG and AHN. Converted into simple meshes by this app", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Real 3D buildings in Berlin", "3D-Gebäudemodelle LoD2: Geoportal Berlin (dl-de/zero-2-0). Converted into simple meshes by this app", "https://www.govdata.de/dl-de/zero-2-0"),
+            ("Real 3D buildings in Bavaria", "3D-Gebäudemodelle (LoD2): Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (CC BY 4.0). Converted into simple meshes by this app, data changed", "https://creativecommons.org/licenses/by/4.0/"),
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
             ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
             ("Flood maps", "Copernicus Emergency Management Service, Rapid Mapping (free reuse with credit)", "https://mapping.emergency.copernicus.eu/terms-and-conditions/"),
