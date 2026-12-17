@@ -436,6 +436,9 @@ jobs:
       - name: What the FMI and DMI lightning feeds send now (round 5)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b4-optin.sh
+      - name: What the round 6 city footprint sources send now (b5-cities)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b5-cities.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
