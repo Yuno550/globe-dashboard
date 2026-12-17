@@ -339,7 +339,7 @@ jobs:
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
           echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Paris (none)"
-          for c in E1691214956 E1708414791 E1710115470 E1657615326; do
+          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371; do
             r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
             python3 tools/ci/city_summary.py sq.bin
           done
@@ -400,6 +400,14 @@ jobs:
         run: bash tools/ci/probe-alerts.sh
       - name: What the train, ship and new camera feeds send now
         run: bash tools/ci/probe-move.sh
+      - name: What the round 1 cameras send now
+        run: bash tools/ci/probe-cams2.sh
+      - name: What the Brandenburg and M-V 3D tiles send now
+        run: bash tools/ci/probe-cities2.sh
+      - name: What the USGS aerial and terrain tiles send now
+        run: bash tools/ci/probe-maps.sh
+      - name: What the new world feeds send now
+        run: bash tools/ci/probe-feeds.sh
 
   windows:
     name: Windows build

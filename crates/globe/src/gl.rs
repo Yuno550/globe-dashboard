@@ -561,7 +561,7 @@ fn read_fx() -> (bool, bool) {
         })
     };
     let stored = win.local_storage().ok().flatten().and_then(|s| s.get_item("globe.fx").ok().flatten()).unwrap_or_default();
-    let low = class("fx-low") || class("reduce-effects") || stored == "low" || stored == "off";
+    let low = class("fx-low") || class("fxlow") || class("reduce-effects") || stored == "low" || stored == "off";
     // The OS "reduce motion" setting, read through matchMedia.
     let calm = js_sys::Reflect::get(&win, &JsValue::from_str("matchMedia"))
         .ok()
@@ -587,7 +587,7 @@ fn fx_state() -> (bool, bool) {
 }
 
 /// True when the page asks for fewer effects: the root or body has the class
-/// `fx-low` (or `reduce-effects`), or local storage "globe.fx" is "low". Then
+/// `fx-low` (or `fxlow`, set by the Reduce effects button, or `reduce-effects`), or local storage "globe.fx" is "low". Then
 /// the relief picture, rim glow, specular shine and light glows are skipped.
 pub fn fx_low() -> bool {
     fx_state().0
