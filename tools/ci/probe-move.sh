@@ -72,15 +72,32 @@ cam illinois "https://services2.arcgis.com/aIrBD8yn1TDTEXoz/arcgis/rest/services
 cam york "https://ww8.yorkmaps.ca/arcgis/rest/services/OpenData/Traffic/MapServer/0/query?where=1%3D1&outFields=FACILITYID,photo,cameralocation&outSR=4326&f=json" "a.get('photo')"
 cam surrey "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Traffic%20Cameras/FeatureServer/0/query?where=1%3D1&outFields=CAMERAID,LOCATION,IMAGE&outSR=4326&f=json" "a.get('IMAGE')"
 
-echo "##### Candidate: Newfoundland and Labrador highway cameras (not added yet)"
-get nl-item "https://www.arcgis.com/sharing/rest/content/items/c193f3caf9cb4275b140f2094d66943d?f=json" && show_json /tmp/move/nl-item
-get nl-layer "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer?f=json" && show_json /tmp/move/nl-layer
-get nl-cams "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&resultRecordCount=3" && show_json /tmp/move/nl-cams
-get nl-n "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json" && cat /tmp/move/nl-n; echo
-
-echo "##### Candidate pages (status only)"
-for u in https://www.york.ca/opendata https://www.york.ca/newsroom/traffic-cameras https://www.surrey.ca/services-payments/online-services/open-data https://www.surrey.ca/services-payments/parking-streets-transportation/traffic-management-centre https://511ia.org/ https://www.travelmidwest.com/ "https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5" https://www.gov.nl.ca/opendata/licence/ https://opendata.gov.nl.ca/ https://www.roads.gov.nl.ca/cameras/; do
-  curl -sS -L -m 30 -A "$UA" -o /tmp/move/page -w "PAGE %{http_code} %{url_effective} " "$u"; grep -o '<title>[^<]*' /tmp/move/page | head -1; echo
+echo "##### Surrey: picture status for 12 cameras"
+python3 -c "import json;v=json.load(open('/tmp/move/cam-surrey'));[print(x['attributes'].get('IMAGE')) for x in v['features'][:40] if (x['attributes'].get('IMAGE') or '').startswith('https://')]" | head -12 | while read -r u; do
+  curl -sS -m 20 -A "$UA" -o /dev/null -w "%{http_code} %{size_download} $u\n" "$u"
+done
+echo "##### Candidate: Newfoundland and Labrador highway cameras"
+get nl-cams "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services/TI_HighwayCamera/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json"
+python3 -c "import json;v=json.load(open('/tmp/move/nl-cams'));[print(x['attributes'].get('CamType'),x['attributes'].get('url')) for x in v['features']]" | sort | uniq -c -w4
+python3 -c "import json;v=json.load(open('/tmp/move/nl-cams'));[print(x['attributes'].get('url')) for x in v['features'][:48:6]]" | while read -r u; do
+  curl -sS -m 20 -A "$UA" -o /dev/null -w "%{http_code} %{size_download} %{content_type} $u\n" "$u"
+done
+python3 -c "import json;v=json.load(open('/tmp/move/nl-cams'));print(json.dumps(v['features'][-1]))"
+for u in "https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence" https://www.york.ca/york-region/statistics-and-data/open-data https://www.gov.nl.ca/ti/roads/home/; do
+  curl -sS -L -m 30 -A "$UA" -o /tmp/move/page -w "PAGE %{http_code} %{url_effective}\n" "$u"
+  python3 - <<'PY2'
+import re, html
+t = open('/tmp/move/page', encoding='utf-8', errors='replace').read()
+t = re.sub(r'(?s)<(script|style)[^>]*>.*?</\1>', ' ', t)
+t = ' '.join(html.unescape(re.sub('<[^>]+>', ' ', t)).split())
+for m in re.finditer(r'(?i)licen[cs]e|camera|attribut|commercial', t):
+    print('  ...', t[max(0, m.start()-200):m.start()+300])
+    break
+i = t.lower().find('you are free')
+if i >= 0: print('  FREE:', t[i:i+1500])
+i = t.lower().find('camera')
+if i >= 0: print('  CAM:', t[max(0,i-300):i+400])
+PY2
 done
 echo "##### done (fail=$fail)"
 exit $fail

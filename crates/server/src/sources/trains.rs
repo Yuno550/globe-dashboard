@@ -24,10 +24,12 @@ pub const NL_TERMS: &str = "https://gtfs.ovapi.nl/README";
 const MAX_AGE_MS: f64 = 15.0 * 60_000.0;
 
 /// Train number -> (type such as "IC", commuter line letter).
-static FI_META: Mutex<(f64, Option<HashMap<String, (String, String)>>)> = Mutex::new((0.0, None));
+type FiMeta = HashMap<String, (String, String)>;
+/// When the train list was last read, and what it said.
+static FI_META: Mutex<(f64, Option<FiMeta>)> = Mutex::new((0.0, None));
 
 /// "IC", "R" and the like for each train running today, from the live train list.
-pub fn parse_fi_trains(v: &Value) -> HashMap<String, (String, String)> {
+pub fn parse_fi_trains(v: &Value) -> FiMeta {
     v.as_array()
         .map(Vec::as_slice)
         .unwrap_or(&[])
@@ -39,7 +41,7 @@ pub fn parse_fi_trains(v: &Value) -> HashMap<String, (String, String)> {
         .collect()
 }
 
-pub fn parse_fi(v: &Value, meta: &HashMap<String, (String, String)>, now: f64) -> Vec<Vehicle> {
+pub fn parse_fi(v: &Value, meta: &FiMeta, now: f64) -> Vec<Vehicle> {
     v.as_array()
         .map(Vec::as_slice)
         .unwrap_or(&[])
