@@ -424,7 +424,6 @@ jobs:
     name: Windows build
     runs-on: windows-latest
     needs: linux
-    if: ${{ !cancelled() }}  # TEMP (release helper): run even when the Linux feature test fails; revert before merge
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -619,7 +618,6 @@ jobs:
     name: Full build (voice + ask, Windows)
     runs-on: windows-latest
     needs: linux
-    if: ${{ !cancelled() }}  # TEMP (release helper): run even when the Linux feature test fails; revert before merge
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
