@@ -90,6 +90,30 @@ models download inside the app only when you press their button.
   - GDACS: its terms name no license.
   - Dutch PDOK 3D tiles and Swiss swissBUILDINGS3D: only packed tile formats (zip or 3D
     Tiles), and the Swiss terms weren't checked. 3DBAG covers the Netherlands instead.
+- European weather warnings (round 5, alerts builder). In place of MeteoAlarm, six national
+  weather services' own warnings, each under an open license confirmed on its own page, all
+  on by default (`EUROPE_ALERTS=true`) and pinned as "wxalert" like Canada's (one pin per
+  warned area; yellow 1, orange 2, red 3): MET Norway MetAlerts (NLOD 2.0 / CC BY 4.0),
+  SMHI Sweden (CC BY 4.0), FMI Finland CAP feed (CC BY 4.0), DWD Germany CAP files from
+  opendata.dwd.de (GeoNutzV), GeoSphere Austria Warn API (CC BY 4.0, Austria Lambert turned
+  into degrees in `wxwarn::austria_lambert`) and AEMET Spain CAP archive (reuse with AEMET
+  named). The CAP reader is `sources/cap.rs`; the feeds are in `sources/wxwarn.rs`. Left out:
+  - Met Éireann (Ireland): CC BY 4.0 plus "don't alter, keep up to date", but its JSON and
+    CAP name areas only by code (EI01, EMMA_ID), with no polygons, so there is nowhere to pin.
+  - UK Met Office (NSWWS): its open licence allows reuse, but the warnings API needs a key
+    from a request form.
+  - Australia (BoM): no open license stated for warnings, and its copyright page forbids
+    scraping or automated extraction.
+  - Hong Kong Observatory: the HKO site's terms forbid commercial use without written
+    permission; the DATA.GOV.HK terms for the same data weren't confirmed here.
+  - MetService New Zealand: no open license found for its CAP warnings.
+  - Japan (JMA): the warning JSON names areas by code only, with no shapes in the feed.
+  - KNMI, Météo-France Vigilance, AEMET OpenData API: need a key or account (AEMET's
+    key-free CAP channel is used instead).
+  - DMI, MeteoSwiss, Iceland, Brazil (INMET): no open warnings feed with a license
+    confirmed from an official page this round.
+  - DWD's GeoServer WFS (maps.dwd.de): its robots rules refuse automated reading, so the
+    open data file server is used instead.
 - Moving things and more cameras (Dec 17). Added: every train in Finland from Fintraffic
   Digitraffic (CC BY 4.0, on), and public road cameras from Iowa DOT (CC BY 4.0), Illinois
   DOT through Travel Midwest (CC BY-SA 2.0), York Region (York Region Open Data Licence),

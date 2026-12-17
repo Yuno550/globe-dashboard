@@ -72,6 +72,9 @@ pub struct Config {
     pub typhoons: bool,
     pub tsunami: bool,
     pub air: bool,
+    /// Official weather warnings from European weather services under open licenses
+    /// (MET Norway, SMHI, FMI, DWD, GeoSphere Austria, AEMET).
+    pub europe_alerts: bool,
     /// Ships off Norway from Kystverket's open AIS stream (SHIPS_NORWAY).
     pub ships_norway: bool,
     /// Finland's trains from Digitraffic (TRAINS, on by default).
@@ -297,6 +300,7 @@ impl Config {
             typhoons: flag("TYPHOONS", true),
             tsunami: flag("TSUNAMI", true),
             air: flag("AIR_QUALITY", true),
+            europe_alerts: flag("EUROPE_ALERTS", true),
             ships_norway: flag("SHIPS_NORWAY", false),
             trains: flag("TRAINS", true),
             nl_transit: flag("NL_TRANSIT", false),

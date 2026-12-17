@@ -133,6 +133,7 @@ const LAYERS: &[(&str, &str)] = &[
     ("weather alerts", "wxalert"),
     ("weather warnings", "wxalert"),
     ("canada alerts", "wxalert"),
+    ("europe alerts", "wxalert"),
     ("air quality", "air"),
     ("pollution", "air"),
     ("river floods", "river"),
