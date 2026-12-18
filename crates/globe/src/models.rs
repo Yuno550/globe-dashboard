@@ -491,6 +491,18 @@ pub fn for_vehicle(system: &str, label: &str) -> &'static str {
             _ => "city_bus",
         };
     }
+    if s.contains("helsinki") {
+        // HSL route ids: the metro lines are 31M1 and 31M2, commuter trains 3001 or 3002
+        // and the line letter (3001I, 3002U); numbered routes are buses and trams.
+        let train = route.len() == 5 && route.starts_with("300") && route.as_bytes()[4].is_ascii_alphabetic();
+        return if route.contains('M') && route.starts_with("31") {
+            "metro"
+        } else if train {
+            "commuter_emu"
+        } else {
+            "city_bus"
+        };
+    }
     if s.contains("subway") || s.contains("metro") || s.contains("mta") || s.contains("train") {
         "metro"
     } else {
@@ -626,6 +638,11 @@ mod tests {
         assert_eq!(for_vehicle("Norway transit", "Route FLT:Line:FLY1"), "high_speed");
         assert_eq!(for_vehicle("Norway transit", "Route VYX:Line:200"), "coach");
         assert_eq!(for_vehicle("Norway transit", "Route ATB:Line:2_3"), "city_bus");
+        assert_eq!(for_vehicle("Helsinki transit", "Route 31M2 · 40/104"), "metro");
+        assert_eq!(for_vehicle("Helsinki transit", "Route 3001I · 90/6012"), "commuter_emu");
+        assert_eq!(for_vehicle("Helsinki transit", "Route 2165 · 18/1206"), "city_bus");
+        assert_eq!(for_vehicle("Netherlands transit (NDOV)", "GVB line 2"), "city_bus");
+        assert_eq!(for_vehicle("Calgary transit", "Vehicle"), "city_bus");
     }
 
     #[test]

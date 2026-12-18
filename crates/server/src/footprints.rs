@@ -41,7 +41,7 @@ pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option
 }
 
 /// A number that Socrata may send as text ("100.04") or as a number.
-fn num(v: Option<&Value>) -> Option<f64> {
+pub(crate) fn num(v: Option<&Value>) -> Option<f64> {
     match v? {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => s.trim().parse().ok(),
@@ -136,7 +136,7 @@ fn ring(v: &Value) -> Vec<[f64; 2]> {
 }
 
 /// Every polygon (rings of longitude, latitude) of a GeoJSON Polygon or MultiPolygon.
-fn polygons(g: &Value) -> Vec<Vec<Vec<[f64; 2]>>> {
+pub(crate) fn polygons(g: &Value) -> Vec<Vec<Vec<[f64; 2]>>> {
     let c = g.get("coordinates");
     let polys: Vec<&Value> = match g.get("type").and_then(Value::as_str) {
         Some("Polygon") => c.into_iter().collect(),

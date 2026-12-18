@@ -85,9 +85,12 @@ export function assistant() {
   // On a phone the button's corner is the search bar's; it moves to the nearest free spot.
   stayClear(launch, { want: 40, least: 24, near: true });
 
-  function line(cls, text) {
+  // `still` lines show at once, with no slide-in: the greeting appears in the same
+  // moment as the console, and a slide-in that starts on a busy frame (the globe
+  // drawing while the console opens) left it at its first, see-through step.
+  function line(cls, text, still = false) {
     const l = mk("div", "al " + cls, text);
-    if (!reduced && !document.body.classList.contains("fxlow")) l.classList.add("in");
+    if (!still && !reduced && !document.body.classList.contains("fxlow")) l.classList.add("in");
     log.append(l);
     while (log.children.length > 60) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
@@ -104,7 +107,7 @@ export function assistant() {
     store(OPEN_KEY, on ? "1" : "0");
     if (on) {
       refresh();
-      if (!log.children.length) line("sys", "NORTHERN LIGHTS ONLINE. ASK ABOUT WHAT'S ON THE GLOBE, OR SAY WHERE TO GO.");
+      if (!log.children.length) line("sys greet", "NORTHERN LIGHTS ONLINE. ASK ABOUT WHAT'S ON THE GLOBE, OR SAY WHERE TO GO.", true);
     }
   }
   launch.addEventListener("click", () => setOpen(box.classList.contains("hidden")));

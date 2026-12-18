@@ -12,12 +12,14 @@
 //! Round 1 added Luxembourg's CITA (CC0), the Canton of Geneva (opendata.swiss,
 //! open use with source) and the Métropole de Lyon (Licence Ouverte 2.0), and
 //! Nebraska DOT as opt-in; their parsers live in cameras2.rs.
-//! Opt-in: Caltrans, WSDOT, Austin and Nebraska (public, but no data license stated;
+//! Round 6 added GeoNet's volcano cameras in New Zealand (CC BY 3.0 NZ) and
+//! USGS Ashcam's volcano and FAA weather cameras as opt-in; see cameras3.rs.
+//! Opt-in: Caltrans, WSDOT, Austin, Nebraska and USGS Ashcam (public, but no data license stated;
 //! CAMERAS_EXTRA=true) and NYC DOT (its feed needs a data-sharing agreement;
 //! NYC_DOT_CAMERAS=true only if you have one).
 
 use crate::http::{host, looks_like_html, Fetcher};
-use crate::sources::{cameras2, Id, Out};
+use crate::sources::{cameras2, cameras3, Id, Out};
 use crate::util::{f, s, valid_lat_lon};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -353,6 +355,30 @@ pub const FEEDS: &[Feed] = &[
         page: "https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServer",
         gate: Gate::Extra,
     },
+    Feed {
+        id: Id::CamGeonet,
+        key: "cam-nz-volc",
+        label: "Cameras, New Zealand volcanoes (GeoNet)",
+        credit: "GeoNet (Earth Sciences New Zealand), CC BY 3.0 NZ. We acknowledge the New Zealand GeoNet programme and its sponsors NHC, Earth Sciences NZ, LINZ, NEMA and MBIE for providing data used here. Webcam images doi:10.21420/VQ6S-W222.",
+        license: "CC BY 3.0 NZ, GeoNet (Earth Sciences New Zealand)",
+        license_url: "https://www.geonet.org.nz/data/types/camera",
+        list: "https://images.geonet.org.nz/volcano/cameras/all.json",
+        hosts: &["images.geonet.org.nz"],
+        page: "https://www.geonet.org.nz/data/types/camera",
+        gate: Gate::Open,
+    },
+    Feed {
+        id: Id::CamUsgs,
+        key: "cam-usgs",
+        label: "Cameras, Alaska and US volcanoes (USGS Ashcam, opt-in)",
+        credit: "U.S. Geological Survey Volcano Hazards Program (Ashcam); some cameras are FAA weather cameras",
+        license: "USGS-made pictures are US public domain, but the list mixes in FAA and partner cameras with no stated license, so opt-in (CAMERAS_EXTRA)",
+        license_url: "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+        list: "https://avo-volcview.wr.usgs.gov/ashcam-api/webcamApi/webcams",
+        hosts: &["avo-volcview.wr.usgs.gov"],
+        page: "https://avo-volcview.wr.usgs.gov/ashcam-api/webcamApi",
+        gate: Gate::Extra,
+    },
 ];
 
 pub fn feed(id: Id) -> Option<&'static Feed> {
@@ -381,6 +407,8 @@ pub fn allowed(feed: &Feed, url: &str) -> bool {
         && (feed.id != Id::CamNewfoundland || url[8 + h.len()..].starts_with("/ti/highway-cams/"))
         // Feeds added in round 1 name their image folder in cameras2.
         && cameras2::folder(feed.id).is_none_or(|d| url[8 + h.len()..].starts_with(d))
+        // Feeds added in round 6 name theirs in cameras3.
+        && cameras3::folder(feed.id).is_none_or(|d| url[8 + h.len()..].starts_with(d))
 }
 
 /// The host exactly as written (the shared helper drops "www.", which these lists keep).
@@ -823,7 +851,7 @@ fn done(cams: Vec<Camera>, url: &str) -> Result<Out, String> {
 }
 
 /// JSON read leniently (a byte-order mark or a wrapper around it), saying what came back when it isn't.
-fn loose_json(t: &str, url: &str) -> Result<Value, String> {
+pub(super) fn loose_json(t: &str, url: &str) -> Result<Value, String> {
     let t = t.trim_start_matches('\u{feff}').trim();
     let (Some(a), Some(b)) = (t.find(['{', '[']), t.rfind(['}', ']'])) else {
         return Err(format!("{} sent no JSON (starting \"{}\")", host(url), t.chars().take(40).collect::<String>()));
@@ -870,6 +898,8 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         Id::CamGeneva => cameras2::parse_geneva(&esri_all(fx, url).await?),
         Id::CamLyon => cameras2::parse_lyon(&loose_json(&text(fx, url).await?, url)?),
         Id::CamNebraska => cameras2::parse_nebraska(&esri_all(fx, url).await?),
+        Id::CamGeonet => cameras3::parse_geonet(&loose_json(&text(fx, url).await?, url)?),
+        Id::CamUsgs => cameras3::parse_usgs(&loose_json(&text(fx, url).await?, url)?, chrono::Utc::now().timestamp()),
         Id::CamCaltrans => {
             // One list per district; a district that fails doesn't darken the rest.
             let (mut all, mut errs) = (Vec::new(), Vec::new());
@@ -899,10 +929,11 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
 /// Feeds whose lists name pictures that are sometimes gone. Live Traffic NSW's
 /// picture links (the only ones its open list gives; its other API needs a key)
 /// answer with a "temporarily unavailable" web page from here, and some of
-/// Surrey's answer "not found". Their pictures are checked each time the list is
+/// Surrey's answer "not found"; USGS Ashcam's list names cameras whose
+/// picture can be missing. Their pictures are checked each time the list is
 /// read, and cameras without a working picture are left off the globe.
 pub fn checks_pictures(id: Id) -> bool {
-    matches!(id, Id::CamNsw | Id::CamSurrey)
+    matches!(id, Id::CamNsw | Id::CamSurrey | Id::CamUsgs)
 }
 
 /// What a HEAD check of one picture link said.

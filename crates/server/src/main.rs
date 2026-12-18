@@ -13,6 +13,7 @@ mod config;
 mod dossier;
 mod embed;
 mod footprints;
+mod footprints_world;
 mod gibs;
 mod history;
 mod http;
@@ -854,10 +855,19 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
     let Some(img) = img.filter(|u| cameras::allowed(feed, u)) else {
         return (StatusCode::NOT_FOUND, "no picture for this camera").into_response();
     };
-    let b = match app.fx.bytes(&img, "image/jpeg, image/png, image/gif, image/webp", 4 * 1024 * 1024).await {
+    const PIC_ACCEPT: &str = "image/jpeg, image/png, image/gif, image/webp";
+    let mut b = match app.fx.bytes(&img, PIC_ACCEPT, 4 * 1024 * 1024).await {
         Ok(b) => b,
         Err(e) => return (StatusCode::BAD_GATEWAY, e).into_response(),
     };
+    // Some agencies (Geneva, for one) rewrite their pictures in place every
+    // minute, so a read can land mid-write and come back empty: ask once more.
+    if b.is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        if let Ok(again) = app.fx.bytes(&img, PIC_ACCEPT, 4 * 1024 * 1024).await {
+            b = again;
+        }
+    }
     let Some(kind) = cameras::image_type(&b) else {
         let start: String = b.iter().take(24).map(|&c| if c.is_ascii_graphic() || c == b' ' { c as char } else { '.' }).collect();
         return (

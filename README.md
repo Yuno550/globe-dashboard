@@ -74,7 +74,8 @@ A recording holds only what the feeds sent at that moment.
   Austria (GeoSphere Austria) and Spain (AEMET).
 - Aurora forecast and Kp (NOAA SWPC), ocean buoys (NOAA NDBC), volcano alerts (USGS, GeoNet),
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
-  and live buses, trains and ferries in South East Queensland (Translink) and Norway (Entur).
+  and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
+  region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
@@ -97,7 +98,8 @@ A recording holds only what the feeds sent at that moment.
   FMI and DMI over Northern Europe), wind, cloud pictures you
   can scrub through time, hurricane forecast cones, airports, power plants and hospitals near
   home, satellite passes over home, place dossiers, and a "while you were away" replay. Ships
-  off Norway (Kystverket AIS), Dutch buses and trains (OVapi), NYC subway trains, Boston buses
+  off Norway (Kystverket AIS), Dutch buses and trains (OVapi, or every operator's KV6 stream
+  from the NDOV loket), NYC subway trains, Boston buses
   and world radio stations are opt-in.
 - Close-up 3D: fly in low and the globe turns into ground with height, OpenFreeMap streets
   and buildings, NASA ground colour, and planes, ships, trains and buses drawn as 3D models
@@ -108,13 +110,16 @@ A recording holds only what the feeds sent at that moment.
   Japan (PLATEAU), Germany's North Rhine-Westphalia (Geobasis NRW), Berlin (Geoportal Berlin) and
   Bavaria (Bayerische Vermessungsverwaltung), Brandenburg (GeoBasis-DE/LGB) and Mecklenburg-Vorpommern
   (GeoBasis-DE/M-V), the Netherlands (3DBAG), and building blocks from official footprints with
-  heights in New York City (NYC Open Data), San Francisco (DataSF) and Hong Kong (the Lands
-  Department's footprints and heights, through the CSDI Portal).
+  heights in New York City (NYC Open Data), San Francisco (DataSF), Hong Kong (the Lands
+  Department's footprints and heights, through the CSDI Portal), all of France (IGN BD TOPO),
+  Melbourne (City of Melbourne), Boston (City of Boston) and Edmonton (City of Edmonton).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
   Iowa, Illinois, York Region (Ontario), Surrey (British Columbia), Newfoundland and Labrador,
-  Luxembourg, Geneva and Lyon. Caltrans, WSDOT, Austin, Nebraska and NYC DOT are opt-in. Pictures come through your own server.
+  Luxembourg, Geneva and Lyon, plus GeoNet's volcano cameras in New Zealand. Caltrans, WSDOT,
+  Austin, Nebraska, USGS Ashcam (Alaska volcano and FAA weather cameras) and NYC DOT are opt-in.
+  Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
   "how many flights near NYC".
 - Ask box (off until you turn it on): answers country questions like "how many people are
@@ -203,7 +208,7 @@ loud with Kokoro (or the browser's voice). There is no wake word.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0) and Hong Kong (Lands Department through the CSDI Portal, free reuse with credit); 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0), Hong Kong (Lands Department through the CSDI Portal, free reuse with credit), France (IGN BD TOPO, Licence Ouverte 2.0), Melbourne (City of Melbourne, CC BY 4.0), Boston (City of Boston, PDDL 1.0) and Edmonton (City of Edmonton Open Data Terms of Use); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.
 

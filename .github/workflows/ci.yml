@@ -350,12 +350,28 @@ jobs:
           cmp city.bin city2.bin && echo "same bytes"
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
-          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (none)"
-          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532; do
-            r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
+          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (IGN BD TOPO), Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), London (none)"
+          # A square whose city server is out (the app answers 502 "couldn't reach ..." or
+          # "... answered 429/5xx") is asked once more after 30 s, then printed as SKIP: that
+          # says nothing about this app. Anything else that isn't a good square fails, and so
+          # does more than a third of the squares being out at once.
+          out=0; n=0
+          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532 E1666214587 E0626225997 E1588308715 E1722505320; do
+            n=$((n+1))
+            for try in 1 2; do
+              r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
+              if [ "${r%% *}" = 502 ] && grep -Eq "couldn't reach|answered (429|5[0-9][0-9])|broke off" sq.bin; then
+                echo "  the city server was out: $(head -c 160 sq.bin)"
+                [ $try = 1 ] && { sleep 30; continue; }
+                echo "SKIP $c: the city server was out twice"; out=$((out+1)); continue 2
+              fi
+              break
+            done
             python3 tools/ci/city_summary.py sq.bin
           done
-          s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1666214588); echo "Paris square: $s"; [ "$s" = 204 ]
+          echo "city squares: $n asked, $out skipped (city server out)"
+          [ $((out * 3)) -le "$n" ] || { echo "more than a third of the city servers were out at once"; exit 1; }
+          s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1698014389); echo "London square: $s"; [ "$s" = 204 ]
           curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id'].startswith('citymodels')])"
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6590,139.7010,22000.00,0,30.0,76.0" shots/live-3d-shibuya-low.png 60 || true
@@ -364,6 +380,15 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.7484,-73.9857,12000.00,0,200.0,60.0" shots/live-3d-nyc.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=37.7952,-122.4028,12000.00,0,200.0,60.0" shots/live-3d-sf.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=22.2814,114.1592,12000.00,0,200.0,60.0" shots/live-3d-hk.png 90 || true
+          # Round 6 footprint cities (their squares were fetched above).
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=48.8530,2.3470,12000.00,0,200.0,60.0" shots/live-3d-paris.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=42.3601,-71.0589,12000.00,0,200.0,60.0" shots/live-3d-boston.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=53.5444,-113.4909,6000.00,0,200.0,55.0" shots/live-3d-edmonton.png 90 || true
+          # Round 6 transit feeds: buses and trams over central Adelaide and Calgary, seen from
+          # about 20 km up (one of the two is in daytime whenever CI runs).
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-34.9285,138.6007,700.00,0,0.0,0.0" shots/live-transit-adelaide.png 60 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=51.0447,-114.0719,700.00,0,0.0,0.0" shots/live-transit-calgary.png 60 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))
@@ -389,6 +414,20 @@ jobs:
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \
             --screenshot=shots/live-camera.png "http://127.0.0.1:8791/$camhash" 2>/dev/null || true
+          # A GeoNet volcano camera card (round 6), with its picture and credit.
+          volhash=$(python3 -c "import json;c=json.load(open('cams.json'));x=next((x for x in c['cams'] if x[0].startswith('cam-nz-volc-')),None);print(f'#v={x[2]:.4f},{x[3]:.4f},14.00,0,0.0,0.0&inspect=cam:{x[0]}' if x else '')")
+          echo "volcano camera link: $volhash"
+          if [ -n "$volhash" ]; then
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \
+              --screenshot=shots/live-camera-volcano.png "http://127.0.0.1:8791/$volhash" 2>/dev/null || true
+            # The card must say what it is and carry GeoNet's credit and license.
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --window-size=1600,900 --virtual-time-budget=25000 --dump-dom "http://127.0.0.1:8791/$volhash" > vol.html 2>/dev/null || true
+            for want in "VOLCANO CAMERA" "CC BY 3.0 NZ" "GeoNet"; do
+              grep -q "$want" vol.html && echo "volcano card has: $want" || { echo "the volcano camera card is missing: $want"; exit 1; }
+            done
+          fi
           kill %1 || true
           # Print the pictures into the log, for reviewers who can't download artifacts.
           for f in shots/*.png; do
@@ -436,6 +475,15 @@ jobs:
       - name: What the FMI and DMI lightning feeds send now (round 5)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b4-optin.sh
+      - name: What the round 6 camera catalogs send now (b7-cams)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b7-cams.sh
+      - name: What the round 6 transit vehicle feeds send now
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b6-transit.sh
+      - name: What the round 6 city footprint sources send now (b5-cities)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b5-cities.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
@@ -596,6 +644,11 @@ jobs:
           H='x-requested-with: globe'
           U=http://127.0.0.1:8791
           curl -sf $U/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d; print(d["hardware"], "recommended:", d["recommended"])'
+          # Which CPU this runner has: the int8 speech models' maths differ between CPU types
+          # (Parakeet has twice heard Kokoro's clear clip as "Flicht tofje af" on one kind), so
+          # a miss below can be matched to the CPU it happened on.
+          CPU="$(lscpu | sed -n 's/^Model name: *//p' | head -1) [$(grep -o -w -E 'avx2|avx512f|avx512_vnni|avx_vnni|amx_int8' /proc/cpuinfo | sort -u | tr '\n' ' ')]"
+          echo "runner CPU: $CPU"
           # A test sentence, spoken by espeak-ng (a CI tool only, not shipped), as 16 kHz float samples.
           espeak-ng -v en-us -s 120 -w say.wav "Fly to Tokyo."
           sox say.wav -r 16000 -c 1 -e floating-point -b 32 -t raw say.f32
@@ -642,7 +695,7 @@ jobs:
               if ! ID=$id CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); (t.strip() or c!="say") or print("::warning::%s heard no words in the espeak clip" % os.environ["ID"]); assert ok or c=="say", "missed Tokyo in a clear clip"'; then
                 code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @kokoro2.f32 "$U/api/voice/stt?lang=en")
                 echo "stt $id kokoro2 (second chance) -> $code $(cat heard.json)"
-                ID=$id python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips"; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
+                ID=$id CPU="$CPU" python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips on " + os.environ["CPU"]; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
               fi
             done
             curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"

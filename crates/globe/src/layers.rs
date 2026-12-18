@@ -3,7 +3,7 @@
 //! get a colour per type.
 
 use crate::motion;
-use crate::render::{Painter, MONO};
+use crate::render::{overlaps, Painter, MONO};
 use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
 use globe_core::model::{Cone, Poi, Radio, Ship, Vehicle, Wind};
 
@@ -171,6 +171,17 @@ fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, c
     true
 }
 
+/// The room a place's name `w` px wide takes beside its symbol (x, y, w, h), with a little air.
+fn poi_name_box(x: f64, y: f64, w: f64) -> [f64; 4] {
+    [x + 5.0, y - 7.0, w + 4.0, 14.0]
+}
+
+/// A name's width when the canvas can't measure it: 9 px monospace is about 5.6 px a
+/// letter, and a wide (CJK) letter about a full 9 px.
+fn poi_name_w(name: &str) -> f64 {
+    name.chars().map(|ch| if (ch as u32) >= 0x1100 { 9.0 } else { 5.6 }).sum()
+}
+
 fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
     z > 0.05 && x > -20.0 && y > -20.0 && x < p.view.w + 20.0 && y < p.view.h + 20.0
 }
@@ -314,11 +325,18 @@ impl Painter<'_> {
         c.set_font(&format!("600 9px {MONO}"));
         c.set_text_align("left");
         c.set_text_baseline("middle");
-        for p in list {
-            let (x, y, z) = self.view.project(to_vec(p.lat, p.lon));
-            if !on_screen(self, x, y, z) {
-                continue;
-            }
+        let mut shown: Vec<(f64, f64, &Poi)> = list
+            .iter()
+            .filter_map(|p| {
+                let (x, y, z) = self.view.project(to_vec(p.lat, p.lon));
+                on_screen(self, x, y, z).then_some((x, y, p))
+            })
+            .collect();
+        // Lowest on the screen first: in a tilted close-up those are the nearest,
+        // so they keep their names when the far ones crowd toward the horizon.
+        shown.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let named = self.view.zoom >= 7.0;
+        for (x, y, p) in shown {
             let (sym, col) = match p.kind.as_str() {
                 "airport" => ("✈", "#9fe6ff"),
                 "power" => ("⚡", "#ffd36b"),
@@ -327,9 +345,17 @@ impl Painter<'_> {
             };
             c.set_fill_style_str(col);
             c.fill_text(sym, x - 4.0, y).ok();
-            if self.view.zoom >= 7.0 && !p.name.is_empty() {
-                c.set_fill_style_str("rgba(220,240,248,0.8)");
-                c.fill_text(&p.name, x + 7.0, y).ok();
+            if named && !p.name.is_empty() {
+                // A name only where no place name, plane tag or other name already is.
+                // Measured, so names in Chinese or Japanese (twice as wide a letter) keep apart too.
+                let w = c.measure_text(&p.name).map(|m| m.width()).unwrap_or_else(|_| poi_name_w(&p.name));
+                let r = poi_name_box(x, y, w);
+                let free = !self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&t| overlaps(t, r));
+                if free {
+                    self.names.borrow_mut().push(r);
+                    c.set_fill_style_str("rgba(220,240,248,0.8)");
+                    c.fill_text(&p.name, x + 7.0, y).ok();
+                }
             }
         }
     }
@@ -490,6 +516,21 @@ impl Painter<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn place_names_side_by_side_overlap_only_when_close() {
+        use super::{poi_name_box, poi_name_w};
+        use crate::render::overlaps;
+        let at = |x: f64, y: f64, name: &str| poi_name_box(x, y, poi_name_w(name));
+        let a = at(100.0, 100.0, "Holy Name Medical Center");
+        // The same row a few px on: the second name would sit on the first.
+        assert!(overlaps(a, at(140.0, 104.0, "Generating Station")));
+        // A line lower, or past the end of the first name: room for both.
+        assert!(!overlaps(a, at(100.0, 116.0, "Generating Station")));
+        assert!(!overlaps(a, at(100.0 + a[2] + 8.0, 100.0, "Generating Station")));
+        // A wide-letter name takes about a full letter height per letter.
+        assert!(poi_name_w("香港國際機場") > poi_name_w("HKGAIR") * 1.5);
+    }
+
     #[test]
     fn lettered_vehicles_never_overlap() {
         let mut taken = std::collections::HashSet::new();

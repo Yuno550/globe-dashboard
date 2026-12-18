@@ -188,6 +188,56 @@ models download inside the app only when you press their button.
     cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
     throttled square shows the map's buildings and is asked again later.
 
+- Real buildings from more official footprints with heights (round 6, b5-cities), all on under
+  `CITY_MODELS`, stood up as blocks like New York (`crates/server/src/footprints_world.rs`), in
+  Feed Health and Credits; live check `tools/ci/probe-b5-cities.sh` (one landmark square each,
+  the app's own addresses, plus each catalogue's license):
+  - France, mainland, Corsica and five overseas regions: IGN BD TOPO `batiment` from the
+    Géoplateforme WFS (data.geopf.fr, no key, 5000 per page, sorted by `cleabs`). Ground is
+    `altitude_minimale_sol`; top is `altitude_maximale_toit` where IGN records it, otherwise ground
+    plus `hauteur` (IGN's height is to the gutter, so pitched roofs come out a little low).
+    Licence Ouverte 2.0 (data.gouv.fr record by IGN); the licence asks for the date of the data's
+    last update, so the credit names IGN, BD TOPO and the newest `date_modification` (or
+    `date_creation`) among the square's buildings (checker change; the fetch day only when none). Squares over Belgium, Switzerland, Italy, Spain and
+    Germany inside the boxes find nothing and are not asked again for two weeks.
+  - Melbourne: City of Melbourne 2023 Building Footprints (CC BY 4.0, Opendatasoft export, one
+    answer per square). Parts are stacked; each stands from the building's lowest ground to its
+    own top, so towers sit on podiums. Bridges left out.
+  - Boston: City of Boston "Boston Buildings with Roof Breaks" (PDDL 1.0 on Analyze Boston, which
+    lists the ArcGIS feature service gis.bostonplans.org .../Boston_Building_Roofprints/FeatureServer/15).
+    Ground and roof elevations in feet, per roof part. Note: the older gis.boston.gov
+    OPEN_DATA/MapServer/1 "Buildings" layer answered "Service not found".
+  - Edmonton: City of Edmonton "Rooflines (as of 2019)" (Socrata, metres). Terms: City of Edmonton
+    Open Data Terms of Use 2.1 (any lawful purpose, commercial included, credit optional, no
+    implied endorsement; whoever redistributes the data must pass the terms on; also an
+    indemnity clause). Its own terms; on by default as "similar terms that allow reuse".
+    The lead may prefer to make it opt-in. The answer has no row id, so a hash of all corners and
+    the rooftop names each roofline (two roof parts can start at the same corner).
+  - Checker notes (round 6): paging goes by what each service says (ArcGIS `exceededTransferLimit`,
+    the WFS's `numberMatched`, a full Socrata page) and the next page starts after the features
+    already read: Boston's first page for the City Hall square held 1986 features with the flag
+    set, which the first version took as the last page. The on-screen credit names IGN, the City
+    of Melbourne, Boston and Edmonton (it fell back to PLATEAU's). A square keeps footprint parts
+    that share a centre and ground but not a top (a tower centred on its podium). Edmonton's
+    terms were read again (v2.1, Jan 2016): use, modify and distribute for any lawful purpose,
+    commercial included; kept on by default under "similar terms that allow reuse with credit".
+  Left out this round:
+  - Vancouver: Building Footprints 2015 (OGL-Vancouver) has no heights.
+  - Toronto: 3D Massing (OGL-Toronto) only as citywide shapefile and multipatch zips, no per-area API.
+  - Calgary: "3D Buildings - Citywide" has heights, but the shapes are roof edge line strings in a
+    WKT text column (no polygons), and the Open Calgary Terms of Use page renders by script and
+    couldn't be read.
+  - Cambridge, MA (PDDL, heights): the City's data dictionary doesn't state the units of the
+    elevation fields, so they would be guessed.
+  - Baton Rouge: the portal says Public Domain, but the City-Parish's own metadata lists
+    "copyright" as its access constraint.
+  - Boulder County (CC0 copy on Colorado's state portal): height units not stated, last updated 2022.
+  - Austin's 2013 footprints: no license on the dataset. Chicago: stories only, no heights.
+  - Helsinki: its WFS building layers carry no heights (3D only as KMZ, as before).
+  - Vienna: its site was again unreachable for checking. Brisbane: no building footprint dataset
+    on its portal. Sydney, Auckland, Los Angeles County, Zurich, Hamburg: not checked this round.
+  - Washington, DC and Philadelphia: as round 5.
+
 - Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
   view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no
   key; each footprint carries a base and a top height in metres above Principal Datum). The app
@@ -241,6 +291,81 @@ models download inside the app only when you press their button.
     MarineCadastre is historic only. Digitraffic (already on) covers the Baltic. Kystverket's open
     TCP stream still gave no answer from GitHub's servers on 2026-12-17, so `SHIPS_NORWAY` stays
     opt-in.
+- Round 6, live transit (b6-transit). Added, on by default: GTFS-realtime vehicle positions with no key
+  from HSL (Helsinki region, CC BY 4.0), Adelaide Metro (CC BY 4.0 on data.sa.gov.au; the
+  answer is the protobuf written out as base64 text, which the app decodes), Calgary Transit
+  (Open Calgary, Open Government Licence – City of Calgary; its vehicles move from one update
+  to the next but most carry times from early 2025, so the file's own time, refreshed every
+  30 s, stands for those while a fresh vehicle time is kept; a file over 15 minutes old, dated
+  ahead or with no time is refused) and Halifax Transit (Open Government
+  Licence – Halifax; its server answers 406 unless the request also accepts `*/*`), all in
+  sources/transit_world.rs behind `TRANSIT_WORLD`. And, opt-in (`TRANSIT_NDOV=true`), every
+  Dutch bus, tram and metro from the NDOV loket best-effort KV6 stream (ND-OV data is CC0, see
+  the `NL_TRANSIT` note below) in sources/ndov.rs. It is opt-in because no license line sits on
+  the best-effort stream itself and GOVI's FAQ (govi.nu/faq.html, "Hoe krijg ik toegang tot
+  data?") says access to its data streams comes after signing up and signing its user
+  agreement (checker, 2026-12-18). It is a small ZeroMQ 3.0 subscriber (NULL security, SUB socket, one topic per
+  operator group as GOVI lists them), gzip-packed KV6 XML, RD New metres turned into degrees
+  with the published polynomial, Dutch local times read as CET/CEST. Each fetch holds one
+  connection for 30 s, at most every 90 s while the page is open (GOVI: fair use, one
+  connection per stream); the server keeps each vehicle's last position for 15 minutes and its
+  heading from its last move (at most 20,000 vehicles, 100,000 positions per listen; frames
+  over 8 MB, reserved flag bits, a ZMTP ERROR command or a non-NULL server stop the listen).
+  KV6 times come three ways on the stream: local time with no offset (Arriva ONROUTE),
+  `+00:00` UTC (Arriva DEPARTURE) and `+01:00` with seven decimals (GVB); all are read. The stream answers from GitHub's servers (about 190 KV6 messages
+  and 1,000 positions in 25 s late at night). `NDOV_OPTIN` in sources/mod.rs turns it
+  on by default with one change, if GOVI ever states that the best-effort streams need no
+  agreement. With `NL_TRANSIT` (OVapi) also on, Dutch vehicles show twice.
+  `tools/ci/probe-b6-transit.sh` checks all five live. Left out:
+  - Grand River Transit (Waterloo Region, open licence): its vehicle feed answered with the same
+    48 buses at the same places twice, a header time from February 2026 and no vehicle times, so
+    it looks frozen.
+  - Edmonton (ETS): the feed works over https, but no official page was found that ties it to
+    the City's Open Data Terms of Use (only the Mobility Database links them).
+  - MiWay (Mississauga), Saskatoon Transit and Föli (Turku): keyless, but no license named on
+    their pages. BC Transit, RTD Denver and the MBTA: their own developer terms (checked the
+    MBTA again: still the MassDOT Developers License Agreement, so `BOSTON_BUSES` stays opt-in).
+  - Need a key or account: Digitransit's other APIs, Transport Canberra (MuleSoft account),
+    TransLink Vancouver, STM Montréal, STO Gatineau, Transport for NSW, PTV Victoria, TFI
+    Ireland, SPTrans, Trafiklab, Rejseplanen, opentransportdata.swiss, Golemio Prague.
+
+- Round 6 cameras (b7-cams). Added, on (`CAMERAS`): GeoNet's volcano cameras in New Zealand
+  (about 10, CC BY 3.0 NZ, Earth Sciences New Zealand; GeoNet's acknowledgement is in the
+  credit). Its list (`volcano/cameras/all.json`) is one FeatureCollection per volcano, points
+  written [lat, lon], pictures relative (`latest/<id>.jpg`), refreshed about every 10 minutes.
+  Opt-in (`CAMERAS_EXTRA`): USGS Ashcam (about 190 cameras with a picture from the last two
+  days, most in Alaska); USGS's own pictures are public domain, but the list also carries FAA
+  weather cameras and partner cameras with no stated license. Ashcam's pictures get the HEAD
+  check, and cameras whose last picture is over two days old are left off. Code:
+  `crates/server/src/sources/cameras3.rs`; live check: `tools/ci/probe-b7-cams.sh`. Left out:
+  - Denmark (Vejdirektoratet): public access to its traffic cameras was stopped in Feb 2026.
+  - New Zealand road cameras (NZTA): terms still forbid commercial use and need registration.
+  - Norway: Statens vegvesen is already in (NLOD).
+  - Taiwan: Taichung's and Tainan's camera lists name the Open Government Data License 1.0,
+    but both servers timed out from GitHub's runners; Chiayi and the Freeway Bureau give video
+    streams only; Taipei needs an application; New Taipei and Hsinchu lists have no pictures.
+  - Italy: South Tyrol's Open Data Hub licenses the webcam list (CC0) but says the pictures
+    behind it are not covered; Valle d'Aosta's open layer has no camera pictures.
+  - Austria (Tirol webcams: no license stated; ASFINAG: not open), Slovenia (promet.si: no
+    license stated), Czechia, Poland, Croatia (Zagreb), Portugal (Porto's CC0 list has places
+    only, no pictures; Lisbon's portal refused reading), Hamburg (dl-de/by-2.0 list, no picture
+    addresses), Estonia (pictures, but no license stated), Latvia and Lithuania: no open list
+    with https still pictures.
+  - Japan: Shizuoka's river cameras (CC BY list) link to script-built web pages, Tokyo's river
+    cameras are YouTube videos, MLIT's coast cameras are web pages only.
+  - Australia: VicRoads, South Australia, WA Main Roads, Tasmania, ACT and NT publish no open
+    camera picture list; WA's CoastCam list (CC BY 4.0) links to web pages only; Queensland's
+    open dataset has no working link and its API needs a key.
+  - Korea (key), Thailand and Mexico (portals refused reading, 403), India, Brazil, Argentina,
+    Chile (only a non-commercial Valdivia list), South Africa (portal did not resolve), Kenya:
+    no official open list with https still pictures was found.
+  - Geneva (checked 2026-12-18): main's camera check failed once on an HTTP 406 for the list and
+    once on an empty picture. A diagnosis from GitHub's runners found the list and all 18
+    pictures answer the app's own Accept headers, `*/*` and no Accept alike; the pictures are all
+    rewritten in place each minute (one Last-Modified for all), so a read can land mid-write and
+    come back empty. The 406 was a passing refusal on Geneva's side. The picture proxy now asks
+    once more when a picture comes back empty, and the probes report a 406 or a twice-empty
+    picture as SKIP instead of failing.
 
 ## First-run setup (round 2)
 
@@ -289,7 +414,9 @@ licenses the spec allows (non-commercial, account-based or no license stated).
   messages, fair use: one connection per stream). OVapi's own GTFS-realtime copy still names
   no license, so it stays opt-in. Reading the CC0 stream directly would need a ZeroMQ reader and
   a check that the port answers from outside the Netherlands; `tools/ci/probe-b4-optin.sh`
-  tries the port.
+  tries the port. Round 6 reads that stream directly (`TRANSIT_NDOV`, opt-in: GOVI's page that
+  gives the stream says ND-OV data is available under CC0, but its FAQ asks for a sign-up and
+  a signed user agreement before its data streams), and OVapi's copy stays opt-in too.
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
 Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS
