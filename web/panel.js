@@ -350,7 +350,10 @@ export function panel() {
     headRow.append(icon(p.kind === "plane" ? "plane" : p.kind === "ship" ? "ship" : p.kind === "sat" ? "sat" : p.kind === "cam" ? "cam" : p.kind === "city" ? "building" : "bell"), tag);
     spot.append(headRow, mk("div", "nlp-sptitle", p.title || ""));
     if (p.sub) spot.append(mk("div", "nlp-spsub", p.sub));
-    if (p.img) {
+    if (p.img && s.recorded > 0) {
+      // The server sends camera pictures only live, never from a recording.
+      spot.append(mk("p", "nlp-imgnote", "Camera pictures come live only; this is a recording."));
+    } else if (p.img) {
       const wrap = mk("figure", "nlp-imgwrap");
       let img = keepImg;
       if (!img) {
@@ -358,10 +361,12 @@ export function panel() {
         img.className = "nlp-img";
         img.alt = `Latest picture from ${p.img_note || p.title || "a public camera"}`;
         img.decoding = "async";
-        img.loading = "lazy";
-        img.addEventListener("error", () => wrap.classList.add("noimg"));
+        img.addEventListener("error", () => img.closest("figure")?.classList.add("noimg"));
+        img.addEventListener("load", () => img.closest("figure")?.classList.remove("noimg"));
         img.src = p.img;
         imgAt = Date.now();
+      } else if (keepImg.closest("figure")?.classList.contains("noimg")) {
+        wrap.classList.add("noimg");
       }
       wrap.append(img, mk("figcaption", "", (p.img_note ? p.img_note + " · " : "") + "latest still"));
       spot.append(wrap);

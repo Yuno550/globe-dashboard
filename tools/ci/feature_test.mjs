@@ -889,6 +889,11 @@ await check('Cities spotlight: nearest public camera (London, TfL)', async () =>
   const i = await panelInfo();
   const cam = i.fields.find((f) => f.startsWith('NEAREST CAMERA='));
   if (!cam) return `${i.spotTitle}: no camera within 5 km in this recording`;
+  const note = await page.evaluate(() => document.querySelector('.nlp-spot .nlp-imgnote')?.textContent || '');
+  if (note) {
+    await shot('mode-cities-cam');
+    return `${i.spotTitle}: ${cam} · ${note}`;
+  }
   if (!i.img) throw new Error('a camera is near but the spotlight shows no picture');
   const pic = await until(() => {
     const im = document.querySelector('.nlp-spot img.nlp-img');
