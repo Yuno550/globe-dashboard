@@ -173,7 +173,9 @@ void main() {
     // A slightly darker edge, then a pale rim, so the ball reads on the paper.
     colA *= 0.9 + 0.1 * z;
     colA = mix(colA, vec3(0.86, 0.9, 0.94), pow(1.0 - z, 4.0) * 0.5);
-    o = vec4(grade(colA, f), 1.0);
+    // The rim is smoothed over about a pixel and a half, so it doesn't stair-step on the paper.
+    float cover = 1.0 - smoothstep(1.0 - 1.5 / u_r, 1.0, sqrt(d));
+    o = vec4(grade(colA, f) * cover, cover);
     return;
   }
   // Relief shading fades in only where the sun is up, so the terminator stays where it is.

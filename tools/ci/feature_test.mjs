@@ -875,6 +875,13 @@ await check('Atlas look: menu switch, light paper, readable text, remembered', a
   await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^atlas look$/i.test(b.textContent.trim()))?.click());
   await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the Atlas look');
   await until(() => { const c = document.querySelector('.opsview .opscell span'); return c && /°[NS]/.test(c.textContent); }, null, 10000, 'the view position');
+  // The layers list open too, so its rows are in the picture and the contrast check.
+  const opened = await page.evaluate(() => {
+    const l = document.querySelector('.panel.left');
+    if (!l || !l.classList.contains('shut')) return false;
+    [...document.querySelectorAll('.menu button')].find((b) => /^layers panel$/i.test(b.textContent.trim()))?.click();
+    return true;
+  });
   await sleep(2500);
   await shot('atlas');
   const card = await page.evaluate(() => {
@@ -884,6 +891,7 @@ await check('Atlas look: menu switch, light paper, readable text, remembered', a
   if (!/255, 255, 255/.test(card)) throw new Error('cards are not white: ' + card);
   const c = await atlasContrast();
   if (c.bg !== '244,242,237') throw new Error('page background is ' + c.bg);
+  if (opened) await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^layers panel$/i.test(b.textContent.trim()))?.click());
   if (c.bad) throw new Error('text below WCAG AA: ' + c.bad);
   // Remembered between visits, and the menu offers the command look back.
   await fresh('/?setup=0');
@@ -894,9 +902,12 @@ await check('Atlas look: menu switch, light paper, readable text, remembered', a
   return `${c.n} text parts at AA or better`;
 });
 
-await check('Atlas look: City 3D tab', async () => {
-  await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /city/i.test(b.textContent))?.click());
-  await sleep(3500);
+await check('Atlas look: City 3D over lower Manhattan', async () => {
+  if (!(await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].some((b) => /city/i.test(b.textContent))))) throw new Error('no City 3D tab');
+  // The same close-up link the other 3D checks use, so the picture shows buildings.
+  await fresh('/?setup=0#v=40.706,-74.011,8000.00,0,30.0,70.0');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await sleep(3000);
   const loaded = await mapLoaded(60000);
   await shot('atlas-city3d');
   const c = await atlasContrast();
