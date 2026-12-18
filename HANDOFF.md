@@ -608,6 +608,23 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   shortcut sheet (two columns) and the Setup button fit; the "Loading 3D map" line sits
   above the time bar; HUD text keeps a dark edge over the light 3D city; the name fits a phone.
 
+## Round 7: the Atlas look (light theme)
+
+- Optional light paper theme on top of the command look, off by default. Menu: COMMAND row,
+  "Atlas look" (and "Command look" back); first-run setup LOOK: ATLAS; or `?look=atlas`
+  for one visit. Saved as `atlas: true` in the browser's `globe.mix.v1`, like the other looks.
+- Shared theme tokens in `web/theme.css`: `--nl-bg`, `--nl-surface`, `--nl-border`,
+  `--nl-text`, `--nl-muted`, `--nl-accent`, `--nl-alert`, `--nl-ok` and more, with command
+  values on `:root` and Atlas values on `html.atlas`. New panels should use these only.
+  The command look's `--ops-*` variables now read them (same colours as before).
+- `web/atlas.css` recolours the HUD; `web/atlas.js` sets the class and the switches. The
+  app's canvas reads the `atlas` class once at start (`crates/globe/src/theme.rs`): pale
+  land and blue sea from the same NASA GIBS / Natural Earth data, dark labels with a white
+  halo, layer colours darkened until they read (WCAG AA for text), City 3D as white and grey
+  blocks on the OpenFreeMap map (aerial photos are not used in Atlas). No new data source.
+- The radar scope beside a locked plane stays a dark instrument in Atlas.
+- Feature test: "Atlas look ..." checks, pictures ft-atlas, ft-atlas-city3d, ft-atlas-phone.
+
 ## Not tested yet
 
 - A real Windows PC: double-click start, the browser opening, SmartScreen warning text.

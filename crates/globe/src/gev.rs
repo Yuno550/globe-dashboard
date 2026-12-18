@@ -38,6 +38,8 @@ pub const SHIP_KINDS: [&str; 10] =
 
 /// Plane colours: everyone, military (flagged in the open aircraft database), picked.
 const PLANE_TINTS: [&str; 3] = ["#ffb547", "#ff6b4a", "#ffffff"];
+/// The same in the light Atlas look: blue, red, navy (dark enough for the pale map).
+const PLANE_TINTS_ATLAS: [&str; 3] = ["#1f5fa8", "#b3261e", "#0b2545"];
 
 #[derive(Default)]
 struct State {
@@ -107,14 +109,18 @@ async fn load_sheets() {
         crate::net::image_of(s, p).await.ok()
     };
     if let Some(img) = get("/models/plane-sprites.png").await {
-        let tints: Vec<HtmlCanvasElement> = PLANE_TINTS.iter().filter_map(|c| tinted(&img, &[c])).collect();
+        let list = if crate::theme::atlas() { PLANE_TINTS_ATLAS } else { PLANE_TINTS };
+        let tints: Vec<HtmlCanvasElement> = list.iter().filter_map(|c| tinted(&img, &[c])).collect();
         if tints.len() == PLANE_TINTS.len() {
             ST.with(|s| s.borrow_mut().planes = tints);
         }
     }
     if let Some(img) = get("/models/ship-sprites.png").await {
-        let kinds: Vec<&str> = SHIP_KINDS.iter().map(|k| layers::ship_color(k)).collect();
-        if let (Some(a), Some(b)) = (tinted(&img, &kinds), tinted(&img, &["#ffffff"])) {
+        // Atlas: each kind's colour darkened to read on the pale map, and the picked one in ink.
+        let kinds: Vec<String> = SHIP_KINDS.iter().map(|k| crate::theme::deepen(layers::ship_color(k), 3.0)).collect();
+        let kinds: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
+        let picked = crate::theme::pick("#ffffff", crate::theme::INK);
+        if let (Some(a), Some(b)) = (tinted(&img, &kinds), tinted(&img, &[picked])) {
             ST.with(|s| s.borrow_mut().ships = vec![a, b]);
         }
     }
@@ -183,8 +189,10 @@ pub fn planes(p: &Painter, pts: &[(f64, f64, f64, &Plane)], marked: &dyn Fn(&str
             let mut size = (base * 3.0 * (len / 38.0).sqrt()).clamp(9.0, 30.0);
             if mark {
                 size *= 1.5;
-                c.set_shadow_color("rgba(255,200,120,0.9)");
-                c.set_shadow_blur(10.0);
+                if !crate::theme::atlas() {
+                    c.set_shadow_color("rgba(255,200,120,0.9)");
+                    c.set_shadow_blur(10.0);
+                }
             }
             let tint = if mark {
                 2
@@ -271,9 +279,11 @@ pub fn sat_footprint(p: &Painter, lat: f64, lon: f64, alt_km: f64, calm: bool) {
     let horizon = footprint_km(alt_km, 0.0);
     let usable = footprint_km(alt_km, 10.0);
     let pulse = if calm { 0.0 } else { (p.t / 900.0).sin() * 0.08 };
+    // Atlas: a dark green that reads on the pale map.
+    let rgb = crate::theme::pick("125,255,176", "20,110,70");
     for (km, dash, alpha) in [(horizon, true, 0.45), (usable, false, 0.75 + pulse)] {
         let ring = crate::motion::ring(lat, lon, km, 96);
-        c.set_stroke_style_str(&format!("rgba(125,255,176,{alpha:.2})"));
+        c.set_stroke_style_str(&format!("rgba({rgb},{alpha:.2})"));
         c.set_line_width(1.0);
         if dash {
             c.set_line_dash(&js_sys::Array::of2(&3.0.into(), &5.0.into())).ok();
@@ -297,7 +307,7 @@ pub fn sat_footprint(p: &Painter, lat: f64, lon: f64, alt_km: f64, calm: bool) {
         c.set_line_dash(&js_sys::Array::new()).ok();
         // The cone: eight edges from the satellite down to the usable ring.
         if !dash {
-            c.set_stroke_style_str("rgba(125,255,176,0.22)");
+            c.set_stroke_style_str(&format!("rgba({rgb},0.22)"));
             for i in (0..96).step_by(12) {
                 let (la, lo) = ring[i];
                 let (x, y, z) = v.project(to_vec(la, lo));
@@ -312,7 +322,7 @@ pub fn sat_footprint(p: &Painter, lat: f64, lon: f64, alt_km: f64, calm: bool) {
     }
     // The nadir line and the satellite up at its height.
     if sz > 0.0 {
-        c.set_stroke_style_str("rgba(125,255,176,0.7)");
+        c.set_stroke_style_str(&format!("rgba({rgb},0.7)"));
         c.set_line_dash(&js_sys::Array::of2(&1.0.into(), &3.0.into())).ok();
         c.begin_path();
         c.move_to(ax, ay);
@@ -320,7 +330,7 @@ pub fn sat_footprint(p: &Painter, lat: f64, lon: f64, alt_km: f64, calm: bool) {
         c.stroke();
         c.set_line_dash(&js_sys::Array::new()).ok();
     }
-    c.set_fill_style_str("#7dffb0");
+    c.set_fill_style_str(crate::theme::pick("#7dffb0", "#146e46"));
     c.begin_path();
     c.move_to(ax, ay - 5.0);
     c.line_to(ax + 5.0, ay);
@@ -381,7 +391,7 @@ pub fn sky_ring(p: &Painter, clock: f64) {
     }
     let c = p.ctx;
     let rr = v.r() * 1.09;
-    c.set_stroke_style_str("rgba(140,200,230,0.22)");
+    c.set_stroke_style_str(crate::theme::pick("rgba(140,200,230,0.22)", "rgba(40,60,80,0.25)"));
     c.set_line_width(1.0);
     c.begin_path();
     c.arc(v.gx, v.gy, rr, 0.0, std::f64::consts::TAU).ok();
@@ -400,7 +410,8 @@ pub fn sky_ring(p: &Painter, clock: f64) {
     let moon = sublunar_point(clock);
     let lit = moon_lit(sun, moon);
     c.set_font(&format!("600 10px {MONO}"));
-    for (pt, label, col) in [(sun, "SUN".to_string(), "#ffd36b"), (moon, format!("MOON {:.0}%", lit * 100.0), "#d8e6f0")] {
+    let (sun_col, moon_col) = if crate::theme::atlas() { ("#8a5a00", crate::theme::INK_2) } else { ("#ffd36b", "#d8e6f0") };
+    for (pt, label, col) in [(sun, "SUN".to_string(), sun_col), (moon, format!("MOON {:.0}%", lit * 100.0), moon_col)] {
         let q = mul(&v.m, to_vec(pt.0, pt.1));
         let (dx, dy) = (q[0], -q[1]);
         let n = (dx * dx + dy * dy).sqrt();

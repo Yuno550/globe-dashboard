@@ -830,6 +830,101 @@ await check('Classic look on a phone and a small laptop: top row parts apart', a
   if (bad) throw new Error(bad);
 });
 
+// The optional Atlas look (round 7): light paper map, white cards, dark text.
+// Every text on the HUD it checks has to read at WCAG AA (4.5:1, or 3:1 for big text).
+const atlasContrast = () => page.evaluate(() => {
+  const rgba = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(',').map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const over = (top, bot) => [0, 1, 2].map((i) => top[i] * top[3] + bot[i] * (1 - top[3]));
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const page = rgba(getComputedStyle(document.body).backgroundColor) || [244, 242, 237, 1];
+  const behind = (e) => {
+    const stack = [];
+    for (let n = e; n && n !== document.documentElement; n = n.parentElement) {
+      const b = rgba(getComputedStyle(n).backgroundColor);
+      if (b && b[3] > 0) { stack.push(b); if (b[3] >= 1) break; }
+    }
+    let c = page.slice(0, 3);
+    for (const b of stack.reverse()) c = over(b, c);
+    return c;
+  };
+  const sels = ['.mixname', '.mixbrand .clock', '.mixside .coords', '.mixkick', '.mixnum', '.mixtab', '.mixtab.on', '.chip.live', '.lrow', '.lrow.on', '.lcount', '.ptitle', '.mixmore', '.opscell b', '.opscell span', '.opstk', '.opsti', '.mixcredit', '.attrib', '.bar .search', '.asstlaunch', '.tk', '.tv'];
+  const out = [];
+  let n = 0;
+  for (const sel of sels) {
+    for (const e of [...document.querySelectorAll(sel)].slice(0, 4)) {
+      if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || !(e.textContent || e.placeholder || '').trim()) continue;
+      const cs = getComputedStyle(e);
+      const fg = rgba(cs.color);
+      if (!fg) continue;
+      const bg = behind(e);
+      const r = ratio(over(fg, bg), bg);
+      const big = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
+      n++;
+      if (r < (big ? 3 : 4.5)) out.push(`${sel} ${r.toFixed(2)}:1`);
+    }
+  }
+  return { n, bad: out.slice(0, 8).join(', '), bg: page.slice(0, 3).join(',') };
+});
+
+await check('Atlas look: menu switch, light paper, readable text, remembered', async () => {
+  await page.setViewport({ width: 1600, height: 900 });
+  await fresh('/?setup=0');
+  await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the command look');
+  if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('Atlas was on before it was picked');
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^atlas look$/i.test(b.textContent.trim()))?.click());
+  await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the Atlas look');
+  await until(() => { const c = document.querySelector('.opsview .opscell span'); return c && /°[NS]/.test(c.textContent); }, null, 10000, 'the view position');
+  await sleep(2500);
+  await shot('atlas');
+  const card = await page.evaluate(() => {
+    const p = document.querySelector('.panel.left') || document.querySelector('.mixtabs');
+    return p ? getComputedStyle(p).backgroundColor : '';
+  });
+  if (!/255, 255, 255/.test(card)) throw new Error('cards are not white: ' + card);
+  const c = await atlasContrast();
+  if (c.bg !== '244,242,237') throw new Error('page background is ' + c.bg);
+  if (c.bad) throw new Error('text below WCAG AA: ' + c.bad);
+  // Remembered between visits, and the menu offers the command look back.
+  await fresh('/?setup=0');
+  await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the page again');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not remembered');
+  const back = await page.evaluate(() => !![...document.querySelectorAll('.menu button')].find((b) => /^command look$/i.test(b.textContent.trim())));
+  if (!back) throw new Error('no Command look switch in the Atlas menu');
+  return `${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look: City 3D tab', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].find((b) => /city/i.test(b.textContent))?.click());
+  await sleep(3500);
+  const loaded = await mapLoaded(60000);
+  await shot('atlas-city3d');
+  const c = await atlasContrast();
+  await key('r');
+  if (c.bad) throw new Error('text below WCAG AA over the 3D city: ' + c.bad);
+  return loaded;
+});
+
+await check('Atlas look on a phone (?look=atlas), then back to the command look', async () => {
+  // Back to the command look by the menu, so ?look=atlas alone has to turn Atlas on.
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^command look$/i.test(b.textContent.trim()))?.click());
+  await until(() => !document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the command look');
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await fresh('/?setup=0&look=atlas');
+  await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 20000, 'the Atlas look from the address');
+  await sleep(2000);
+  await shot('atlas-phone');
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  if (w > 392) throw new Error('page is ' + w + ' px wide');
+  const c = await atlasContrast();
+  if (c.bad) throw new Error('text below WCAG AA: ' + c.bad);
+  // The address only asks for this visit; without it the saved command look shows.
+  await fresh('/?setup=0');
+  if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('?look=atlas was kept after it was gone from the address');
+  await page.setViewport({ width: 1600, height: 900 });
+  return `${c.n} text parts at AA or better`;
+});
+
 await check('No script errors on the page', async () => {
   if (errors.length) throw new Error(errors.slice(0, 5).join(' | '));
 });

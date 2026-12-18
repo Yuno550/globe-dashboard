@@ -5,6 +5,7 @@
 use crate::fmt;
 use crate::labels::{font_px, Kind, Label};
 use crate::motion;
+use crate::theme::{self, pick};
 use crate::view::View;
 use globe_core::geo::{to_vec, Vec3, RAD};
 use globe_core::model::Event;
@@ -93,7 +94,7 @@ impl Painter<'_> {
     pub fn land_dots(&self, land: &[Vec3]) {
         let c = self.ctx;
         let s = (self.view.r() / 260.0).clamp(0.8, 3.0);
-        c.set_fill_style_str("rgba(54,220,255,0.55)");
+        c.set_fill_style_str(pick("rgba(54,220,255,0.55)", "rgba(70,100,130,0.55)"));
         for v in land {
             let (x, y, z) = self.view.project(*v);
             if z > 0.0 && x > -5.0 && y > -5.0 && x < self.view.w + 5.0 && y < self.view.h + 5.0 {
@@ -106,7 +107,7 @@ impl Painter<'_> {
 
     pub fn graticule(&self) {
         let c = self.ctx;
-        c.set_stroke_style_str("rgba(54,220,255,0.07)");
+        c.set_stroke_style_str(pick("rgba(54,220,255,0.07)", "rgba(70,105,140,0.2)"));
         c.set_line_width(0.6);
         for lat in (-60..=60).step_by(30) {
             let pts: Vec<Vec3> = (0..=72).map(|i| to_vec(lat as f64, -180.0 + i as f64 * 5.0)).collect();
@@ -147,8 +148,20 @@ impl Painter<'_> {
         }
     }
 
+    /// Atlas: a white edge round text drawn on the map, so dark names read on the sea too.
+    pub(crate) fn halo(&self, text: &str, x: f64, y: f64) {
+        if theme::atlas() {
+            let c = self.ctx;
+            c.set_stroke_style_str(theme::HALO);
+            c.set_line_width(3.0);
+            c.set_line_join("round");
+            c.stroke_text(text, x, y).ok();
+        }
+    }
+
     pub fn labels(&self, labels: &[Label]) {
         let c = self.ctx;
+        let atlas = theme::atlas();
         c.set_text_baseline("middle");
         for l in labels {
             c.set_global_alpha(l.alpha);
@@ -156,15 +169,19 @@ impl Painter<'_> {
                 Kind::Country => {
                     self.font(font_px(Kind::Country), "600");
                     c.set_text_align("left");
-                    c.set_fill_style_str("rgba(232,251,255,0.85)");
+                    c.set_fill_style_str(pick("rgba(232,251,255,0.85)", theme::INK_2));
                     c.set_shadow_color("rgba(0,212,255,0.6)");
-                    self.glow(6.0);
+                    if !atlas {
+                        self.glow(6.0);
+                    }
                     // Spaced-out capitals, one letter at a time.
                     let step = font_px(Kind::Country) * 0.8;
                     let n = l.text.chars().count() as f64;
                     let mut x = l.x - n * step / 2.0;
                     for ch in l.text.chars() {
-                        c.fill_text(&ch.to_string(), x, l.y).ok();
+                        let ch = ch.to_string();
+                        self.halo(&ch, x, l.y);
+                        c.fill_text(&ch, x, l.y).ok();
                         x += step;
                     }
                     c.set_shadow_blur(0.0);
@@ -172,15 +189,17 @@ impl Painter<'_> {
                 Kind::State => {
                     self.font(font_px(Kind::State), "400");
                     c.set_text_align("center");
-                    c.set_fill_style_str("rgba(150,215,235,0.7)");
+                    c.set_fill_style_str(pick("rgba(150,215,235,0.7)", theme::INK_2));
+                    self.halo(&l.text, l.x, l.y);
                     c.fill_text(&l.text, l.x, l.y).ok();
                 }
                 Kind::City => {
-                    c.set_fill_style_str("rgba(255,255,255,0.9)");
+                    c.set_fill_style_str(pick("rgba(255,255,255,0.9)", theme::INK));
                     c.fill_rect(l.x - 1.5, l.y - 1.5, 3.0, 3.0);
                     self.font(font_px(Kind::City), "500");
                     c.set_text_align("left");
-                    c.set_fill_style_str("rgba(232,251,255,0.92)");
+                    c.set_fill_style_str(pick("rgba(232,251,255,0.92)", theme::INK));
+                    self.halo(&l.text, l.x + 6.0, l.y);
                     c.fill_text(&l.text, l.x + 6.0, l.y).ok();
                 }
             }
@@ -221,8 +240,13 @@ impl Painter<'_> {
             }
             let a = self.screen_bearing(lat, lon, hdg).unwrap_or(hdg * RAD);
             let s = if mark { base * 1.7 } else { base };
-            c.set_fill_style_str(if mark { "#ffffff" } else { "rgba(255,181,71,0.85)" });
-            if mark {
+            c.set_fill_style_str(match (mark, theme::atlas()) {
+                (true, false) => "#ffffff",
+                (false, false) => "rgba(255,181,71,0.85)",
+                (true, true) => "#0b2545",
+                (false, true) => "rgba(31,95,168,0.9)",
+            });
+            if mark && !theme::atlas() {
                 c.set_shadow_color("rgba(255,200,120,0.95)");
                 c.set_shadow_blur(10.0);
             }
@@ -250,6 +274,8 @@ impl Painter<'_> {
         }
         c.set_line_width(width);
         c.set_line_cap("round");
+        // Atlas: every trail in the accent blue, which reads on the pale map.
+        let rgb = if theme::atlas() { theme::ACCENT_RGB } else { rgb };
         let mut prev: Option<(f64, f64)> = None;
         for (i, (lat, lon)) in pts.iter().enumerate() {
             let (x, y, z) = self.view.project(to_vec(*lat, *lon));
@@ -273,7 +299,7 @@ impl Painter<'_> {
     /// The Nearby circle: a dashed ring with its size written on it.
     pub fn ring(&self, pts: &[(f64, f64)], caption: &str) {
         let c = self.ctx;
-        c.set_stroke_style_str("rgba(54,220,255,0.7)");
+        c.set_stroke_style_str(pick("rgba(54,220,255,0.7)", theme::ACCENT));
         c.set_line_width(1.2);
         c.set_line_dash(&js_sys::Array::of2(&6.0.into(), &5.0.into())).ok();
         let v: Vec<Vec3> = pts.iter().map(|p| to_vec(p.0, p.1)).collect();
@@ -291,7 +317,8 @@ impl Painter<'_> {
             self.font(9.5, "600");
             c.set_text_align("center");
             c.set_text_baseline("bottom");
-            c.set_fill_style_str(CYAN);
+            c.set_fill_style_str(pick(CYAN, theme::ACCENT));
+            self.halo(caption, x, y - 4.0);
             c.fill_text(caption, x, y - 4.0).ok();
             c.set_text_baseline("middle");
         }
@@ -302,6 +329,9 @@ impl Painter<'_> {
     #[allow(clippy::too_many_arguments)]
     pub fn tag_box(&self, x: f64, y: f64, s: f64, col: &str, line1: &str, line2: &str, lock: bool) {
         let c = self.ctx;
+        // Atlas: the same hue, dark enough for text on the white chip and the map.
+        let deep = theme::deepen(col, 4.5);
+        let col = deep.as_str();
         let s = if lock && !self.calm {
             let k = ((self.t / 1000.0) * 1.6).sin() * 0.5 + 0.5;
             s + 3.0 * k
@@ -365,7 +395,7 @@ impl Painter<'_> {
         c.move_to(ax, ay);
         c.line_to(bx + edge, ly);
         c.stroke();
-        c.set_fill_style_str("rgba(2,10,16,0.78)");
+        c.set_fill_style_str(pick("rgba(2,10,16,0.78)", theme::CHIP));
         c.fill_rect(bx, by, w, h);
         c.stroke_rect(bx, by, w, h);
         c.set_text_align("left");
@@ -375,7 +405,7 @@ impl Painter<'_> {
         c.fill_text(line1, bx + 5.0, by + 8.5).ok();
         if !line2.is_empty() {
             self.font(9.0, "400");
-            c.set_fill_style_str("rgba(220,240,248,0.85)");
+            c.set_fill_style_str(pick("rgba(220,240,248,0.85)", theme::INK_2));
             c.fill_text(line2, bx + 5.0, by + 20.5).ok();
         }
     }
@@ -388,7 +418,7 @@ impl Painter<'_> {
             // Where it has been in the last half hour, fading; where it goes next, dashed.
             let past: Vec<(f64, f64)> = tr.iter().filter(|p| p[0] < self.t && p[0] > self.t - 1_800_000.0).map(|p| (p[1], p[2])).collect();
             self.trail(&past, "54,220,255", 1.6);
-            c.set_stroke_style_str("rgba(54,220,255,0.5)");
+            c.set_stroke_style_str(pick("rgba(54,220,255,0.5)", "rgba(31,95,168,0.6)"));
             c.set_line_width(1.0);
             c.set_line_dash(&js_sys::Array::of2(&4.0.into(), &4.0.into())).ok();
             let pts: Vec<Vec3> = tr.iter().filter(|p| p[0] >= self.t).map(|p| to_vec(p[1], p[2])).collect();
@@ -406,9 +436,13 @@ impl Painter<'_> {
             if z <= 0.0 {
                 continue;
             }
-            c.set_fill_style_str(if *station { "#e8fbff" } else { col });
-            c.set_shadow_color("rgba(0,212,255,0.9)");
-            self.glow(if *station { 10.0 } else { 4.0 });
+            if theme::atlas() {
+                c.set_fill_style_str(&if *station { theme::INK.to_string() } else { theme::deepen(col, 3.0) });
+            } else {
+                c.set_fill_style_str(if *station { "#e8fbff" } else { col });
+                c.set_shadow_color("rgba(0,212,255,0.9)");
+                self.glow(if *station { 10.0 } else { 4.0 });
+            }
             c.begin_path();
             c.arc(x, y, if *station { 3.0 } else { 1.7 }, 0.0, std::f64::consts::TAU).ok();
             c.fill();
@@ -419,8 +453,10 @@ impl Painter<'_> {
             let crowded = named.iter().any(|&t| overlaps(t, rect));
             let off_screen = rect[0] + rect[2] > self.view.w - 4.0;
             if (*station || self.view.zoom > 2.5) && !crowded && !off_screen && !under_hud() {
-                c.set_fill_style_str("rgba(180,236,250,0.8)");
-                c.fill_text(&name.to_uppercase(), x + 6.0, y).ok();
+                c.set_fill_style_str(pick("rgba(180,236,250,0.8)", theme::INK));
+                let up = name.to_uppercase();
+                self.halo(&up, x + 6.0, y);
+                c.fill_text(&up, x + 6.0, y).ok();
                 named.push(rect);
             }
         }
@@ -437,6 +473,9 @@ impl Painter<'_> {
                 continue;
             }
             let col = fmt::kind_color(&e.kind).unwrap_or_else(|| fmt::mood_color(&e.mood));
+            // Atlas: bright pins darkened to read on the pale land (3:1 for marks).
+            let deep = theme::deepen(col, 3.0);
+            let col = deep.as_str();
             let r = if e.kind == "buoy" { 1.8 + e.level as f64 } else { 2.5 + e.level as f64 * 1.3 };
             c.set_global_alpha((0.35 + z).min(1.0));
             if e.level >= 2 {
@@ -450,8 +489,8 @@ impl Painter<'_> {
             }
             c.set_fill_style_str(col);
             c.set_shadow_color(col);
-            // Hundreds of buoys: no glow keeps the frame cheap.
-            self.glow(if e.kind == "buoy" { 0.0 } else { 8.0 });
+            // Hundreds of buoys: no glow keeps the frame cheap. No glow on the light map.
+            self.glow(if e.kind == "buoy" || theme::atlas() { 0.0 } else { 8.0 });
             c.begin_path();
             if e.kind == "weather" {
                 c.rect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
@@ -472,7 +511,7 @@ impl Painter<'_> {
             c.fill();
             c.set_shadow_blur(0.0);
             if selected == Some(e.id.as_str()) {
-                self.brackets(x, y, r + 9.0, CYAN);
+                self.brackets(x, y, r + 9.0, pick(CYAN, theme::ACCENT));
             }
         }
         c.set_global_alpha(1.0);
@@ -484,7 +523,8 @@ impl Painter<'_> {
             return;
         }
         let c = self.ctx;
-        c.set_stroke_style_str(CYAN);
+        let col = pick(CYAN, theme::ACCENT);
+        c.set_stroke_style_str(col);
         c.set_line_width(1.4);
         c.begin_path();
         c.move_to(x, y - 7.0);
@@ -494,8 +534,9 @@ impl Painter<'_> {
         c.close_path();
         c.stroke();
         self.font(9.0, "600");
-        c.set_fill_style_str(CYAN);
+        c.set_fill_style_str(col);
         c.set_text_align("left");
+        self.halo("HOME", x + 10.0, y);
         c.fill_text("HOME", x + 10.0, y).ok();
     }
 
@@ -522,16 +563,16 @@ impl Painter<'_> {
         let r = (v.r() + 26.0).min(v.w.min(v.h) * 0.47).max(60.0);
         // The ring sits on the globe; the crosshair stays on the point you look at.
         let (cx, cy) = (v.cx, v.gy.min(v.h * 0.5 + r * 0.6));
-        c.set_stroke_style_str("rgba(200,236,248,0.28)");
+        c.set_stroke_style_str(pick("rgba(200,236,248,0.28)", "rgba(40,60,80,0.22)"));
         c.set_line_width(1.0);
         c.begin_path();
         c.arc(cx, cy, r, 0.0, std::f64::consts::TAU).ok();
         c.stroke();
-        c.set_stroke_style_str("rgba(200,236,248,0.12)");
+        c.set_stroke_style_str(pick("rgba(200,236,248,0.12)", "rgba(40,60,80,0.1)"));
         c.begin_path();
         c.arc(cx, cy, r + 10.0, 0.0, std::f64::consts::TAU).ok();
         c.stroke();
-        c.set_stroke_style_str("rgba(200,236,248,0.45)");
+        c.set_stroke_style_str(pick("rgba(200,236,248,0.45)", "rgba(40,60,80,0.38)"));
         for i in 0..72 {
             let a = i as f64 * 5.0 * RAD;
             let len = if i % 6 == 0 { 9.0 } else { 4.0 };
@@ -542,7 +583,7 @@ impl Painter<'_> {
         }
         // Caption running round the ring.
         self.font(9.0, "600");
-        c.set_fill_style_str("rgba(54,220,255,0.75)");
+        c.set_fill_style_str(pick("rgba(54,220,255,0.75)", theme::ACCENT));
         c.set_text_align("center");
         c.set_text_baseline("middle");
         // It turns slowly; on the lower half the letters run the other way so they never read upside down.
@@ -568,7 +609,7 @@ impl Painter<'_> {
         if let Some(a) = self.screen_bearing(v.lat, v.lon, 0.0) {
             let (sx, sy) = (a.sin(), -a.cos());
             let (px, py) = (cx + sx * (r - 2.0), cy + sy * (r - 2.0));
-            c.set_fill_style_str("#ff5a4e");
+            c.set_fill_style_str(pick("#ff5a4e", theme::ALERT));
             c.begin_path();
             c.move_to(px + sx * 12.0, py + sy * 12.0);
             c.line_to(px - sy * 5.0, py + sx * 5.0);
@@ -581,7 +622,7 @@ impl Painter<'_> {
         }
         // Crosshair.
         let (hx, hy) = (v.cx, v.cy);
-        c.set_stroke_style_str("rgba(54,220,255,0.55)");
+        c.set_stroke_style_str(pick("rgba(54,220,255,0.55)", "rgba(31,95,168,0.6)"));
         c.set_line_width(1.0);
         for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
             c.begin_path();
@@ -618,7 +659,11 @@ impl Painter<'_> {
         let k = if calm { 1.0 } else { ease_out_back(snap.clamp(0.0, 1.0)) };
         let fade = if calm { 1.0 } else { snap.clamp(0.0, 1.0).sqrt() };
         let s = r.size * (1.0 + 2.4 * (1.0 - k)).max(0.6);
-        let col = r.color;
+        // Atlas: white and pale reticle colours darkened so they show on the light map.
+        let deep = theme::deepen(r.color, 4.5);
+        let col = deep.as_str();
+        // Text on a solid bar of `col`: dark on the bright dark-look colours, white in Atlas.
+        let on_col = pick("#05080b", "#ffffff");
         c.save();
         c.set_global_alpha(0.35 + 0.65 * fade);
         // While it snaps on, two faint lines cross the screen at the target.
@@ -675,7 +720,7 @@ impl Painter<'_> {
             let tw = c.measure_text(tab).map(|m| m.width()).unwrap_or(24.0) + 8.0;
             c.set_fill_style_str(col);
             c.fill_rect(x - tw / 2.0, y - s - 14.0, tw, 11.0);
-            c.set_fill_style_str("#05080b");
+            c.set_fill_style_str(on_col);
             c.set_text_align("center");
             c.set_text_baseline("middle");
             c.fill_text(tab, x, y - s - 8.5).ok();
@@ -733,7 +778,7 @@ impl Painter<'_> {
         c.line_to(lx, by + head / 2.0);
         c.stroke();
         // Header: the name on a solid bar; rows under it on dark glass.
-        c.set_fill_style_str("rgba(3,6,10,0.84)");
+        c.set_fill_style_str(pick("rgba(3,6,10,0.84)", theme::CHIP));
         c.fill_rect(bx, by, w, h);
         c.set_fill_style_str(col);
         c.fill_rect(bx, by, w, head);
@@ -746,16 +791,16 @@ impl Painter<'_> {
         c.set_text_align("left");
         c.set_text_baseline("middle");
         self.font(10.5, "700");
-        c.set_fill_style_str("#05080b");
+        c.set_fill_style_str(on_col);
         c.fill_text(&clip(c, r.title, w - 12.0), bx + 6.0, by + head / 2.0 + 0.5).ok();
         self.font(9.5, "400");
         for (i, row) in rows.iter().enumerate() {
-            c.set_fill_style_str("rgba(236,242,246,0.92)");
+            c.set_fill_style_str(pick("rgba(236,242,246,0.92)", theme::INK));
             c.fill_text(&clip(c, row, w - 12.0), bx + 6.0, by + head + 3.0 + line * (i as f64 + 0.5)).ok();
         }
         if foot > 0.0 {
             self.font(8.5, "400");
-            c.set_fill_style_str("rgba(236,242,246,0.5)");
+            c.set_fill_style_str(pick("rgba(236,242,246,0.5)", theme::INK_2));
             c.fill_text(&clip(c, r.foot, w - 12.0), bx + 6.0, by + h - 9.0).ok();
         }
         c.restore();

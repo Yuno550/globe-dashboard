@@ -738,25 +738,26 @@ body.mixed .dhead { color: var(--ink-2); border-bottom-color: var(--g-line); let
 .bskip { margin-top: 18px; color: rgba(233, 238, 242, 0.32); font-size: 9px; letter-spacing: 0.3em; }
 @keyframes opsRow { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 
+/* The command look's colours come from the shared --nl-* tokens (web/theme.css). */
 body.ops {
-  --ops-ink: #e9eef2;
-  --ops-dim: rgba(233, 238, 242, 0.6);
-  --ops-faint: rgba(233, 238, 242, 0.34);
-  --ops-line: rgba(233, 238, 242, 0.14);
-  --ops-line-2: rgba(233, 238, 242, 0.3);
-  --ops-amber: #ffbf3c;
-  --ops-red: #ff4d5e;
-  --ops-green: #5be3a1;
-  --ops-bg: rgba(5, 8, 11, 0.8);
-  --cyan: #e9eef2;
-  --amber: #ffbf3c;
-  --red: #ff4d5e;
-  --green: #5be3a1;
-  --g-bg: rgba(5, 8, 11, 0.8);
-  --g-line: rgba(233, 238, 242, 0.14);
+  --ops-ink: var(--nl-text);
+  --ops-dim: var(--nl-muted);
+  --ops-faint: var(--nl-faint);
+  --ops-line: var(--nl-border);
+  --ops-line-2: var(--nl-border-strong);
+  --ops-amber: var(--nl-accent);
+  --ops-red: var(--nl-alert);
+  --ops-green: var(--nl-ok);
+  --ops-bg: var(--nl-surface);
+  --cyan: var(--nl-text);
+  --amber: var(--nl-warn);
+  --red: var(--nl-alert);
+  --green: var(--nl-ok);
+  --g-bg: var(--nl-surface);
+  --g-line: var(--nl-border);
   --g-hi: none;
-  --g-drop: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --g-blur: blur(10px);
+  --g-drop: var(--nl-shadow);
+  --g-blur: var(--nl-blur);
 }
 body.ops .ccvignette { background: radial-gradient(ellipse at 50% 48%, transparent 50%, rgba(1, 3, 5, 0.7) 100%); }
 

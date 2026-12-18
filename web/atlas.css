@@ -1,0 +1,218 @@
+/* The Atlas look (round 7): light paper map, white cards with thin grey
+   borders, dark text, blue accents, red for alerts, a green LIVE pill and a
+   monospace clock and coordinates. Optional, off by default; web/atlas.js
+   puts the class "atlas" on <html> when it is picked. It sits on top of the
+   command look and only recolours it, so every control keeps working.
+   Colours come from the --nl-* tokens in web/theme.css. Text colours are
+   WCAG AA (4.5:1 or more) on white and on the paper background. */
+
+html.atlas, html.atlas body { background: var(--nl-bg); color: var(--nl-text); }
+html.atlas body {
+  --bg: var(--nl-bg); --text: var(--nl-text); --dim: var(--nl-muted); --line: var(--nl-border);
+  --panel: var(--nl-surface); --glow: none; --glass: var(--nl-surface); --edge: var(--nl-border); --hi: none;
+}
+html.atlas body.mixed {
+  --ink: var(--nl-text); --ink-2: var(--nl-muted); --ink-3: var(--nl-faint);
+  --g-bg: var(--nl-surface); --g-line: var(--nl-border); --g-hi: none; --g-drop: var(--nl-shadow); --g-blur: none;
+}
+
+/* Loading screen. */
+html.atlas .boot { background: var(--nl-bg); color: var(--nl-accent); text-shadow: none; font-family: var(--nl-sans); letter-spacing: 0.12em; }
+html.atlas .boot-ring { border-color: var(--nl-border); border-top-color: var(--nl-accent); }
+html.atlas .boot.failed { color: var(--nl-alert); }
+
+/* No dark frame, vignette or scrim on paper; a soft white fade keeps the top bar readable. */
+html.atlas :is(.opsframe, .ccvignette, .ccframe, .ccreticle) { display: none !important; }
+html.atlas .hud-root.mix .mixscrim {
+  background:
+    linear-gradient(to bottom, rgba(244, 242, 237, 0.92) 0, rgba(244, 242, 237, 0.6) 64px, rgba(244, 242, 237, 0) 120px),
+    radial-gradient(ellipse 340px 240px at 0 110px, rgba(244, 242, 237, 0.85), rgba(244, 242, 237, 0) 100%);
+}
+html.atlas .mixring { color: #47515c; opacity: 0.55; }
+html.atlas .mixring .mixnorth { fill: var(--nl-alert); }
+html.atlas .nlmark { filter: none !important; }
+
+/* Type: labels stay short and uppercase, in the sans face; numbers stay mono. */
+html.atlas .hud-root.calm.mix.ops { font-family: var(--nl-sans); color: var(--nl-text); }
+html.atlas .hud-root.mix.ops :is(.btn, .mbtn, .lname, .ptitle, .plink, .chip:not(.track), .tk, .fk, .rawbtn, .toast.note, .toast.more, .mixtab, .mixmore, .mixkick, .ckind, .tkind) {
+  font-family: var(--nl-sans); letter-spacing: var(--nl-label-track);
+}
+html.atlas .hud-root.mix.ops :is(.mixhero, .opsbar, .attrib, .mixcredit, .mixside .coords, .mixbrand) { text-shadow: var(--nl-halo); }
+
+/* Every floating piece: a white card, a thin grey border, a soft shadow, no corner brackets. */
+html.atlas .hud-root.calm.mix.ops :is(.panel, .card, .menu, .answer, .toast, .results, .mixtabs, .rail, .mixrecent, .mixnote, .railtip) {
+  background: var(--nl-surface); border: 1px solid var(--nl-border); border-radius: var(--nl-radius-lg);
+  box-shadow: var(--nl-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--nl-text);
+}
+html.atlas .hud-root.calm.mix.ops :is(.panel, .card, .menu)::before,
+html.atlas .hud-root.calm.mix.ops :is(.panel, .card, .menu)::after { content: none; }
+html.atlas .hud-root.calm.mix.ops :is(.btn, .chip, .mbtn) {
+  background: var(--nl-surface); border: 1px solid var(--nl-border-strong); border-radius: var(--nl-radius); color: var(--nl-text);
+}
+html.atlas .hud-root.calm.mix.ops :is(.btn, .mbtn):hover { background: var(--nl-surface-2); border-color: var(--nl-accent); color: var(--nl-text); }
+html.atlas .hud-root.calm.mix.ops :is(.btn, .mbtn).on { background: var(--nl-accent); border-color: var(--nl-accent); color: var(--nl-accent-ink); }
+html.atlas .hud-root.calm.mix.ops .ptitle { color: var(--nl-muted); font-weight: 600; }
+html.atlas .hud-root.calm.mix.ops .menu .inspired { color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops :is(button, a, input):focus-visible { outline: 2px solid var(--nl-accent); outline-offset: 2px; }
+
+/* Top bar. */
+html.atlas .hud-root.mix.ops .mixname { font: 700 15px var(--nl-sans); letter-spacing: 0.01em; color: var(--nl-text); }
+html.atlas .hud-root.calm.mix.ops .mixbrand .clock { font: 600 12px var(--nl-mono); color: var(--nl-text); }
+html.atlas .hud-root.calm.mix.ops .mixside .coords { font: 12px var(--nl-mono); color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops .mixtab { color: var(--nl-muted); font: 600 12px var(--nl-sans); border-radius: var(--nl-radius); }
+html.atlas .hud-root.mix.ops .mixtab:hover { color: var(--nl-text); background: var(--nl-surface-2); }
+html.atlas .hud-root.mix.ops .mixtab.on { background: var(--nl-accent-soft); color: var(--nl-accent); box-shadow: inset 0 -2px 0 var(--nl-accent); }
+html.atlas .hud-root.calm.mix.ops .mixtabs { padding: 3px; border-radius: var(--nl-radius-lg) !important; }
+html.atlas .hud-root.calm.mix.ops .mixmenu { background: var(--nl-surface); border-color: var(--nl-border); color: var(--nl-text); border-radius: var(--nl-radius); box-shadow: var(--nl-shadow); }
+html.atlas .hud-root.calm.mix.ops .mixmenu.on { border-color: var(--nl-accent); color: var(--nl-accent); }
+html.atlas .hud-root.mix.ops .mixfeeds { color: var(--nl-muted); }
+
+/* The big number and its pills. */
+html.atlas .hud-root.mix.ops .mixkick { color: var(--nl-muted); font-weight: 600; }
+html.atlas .hud-root.mix.ops .mixnum { color: var(--nl-text); font-weight: 400; }
+html.atlas .opsstats { color: var(--nl-muted); }
+html.atlas .hud-root.calm.mix.ops .chip.live { color: var(--nl-ok); background: var(--nl-ok-soft); border-color: rgba(30, 122, 69, 0.35); border-radius: 999px; font-family: var(--nl-sans); font-weight: 700; }
+html.atlas .hud-root.calm.mix.ops .chip.live::before { content: "● "; }
+html.atlas .hud-root.calm.mix.ops .chip.track { color: var(--nl-accent-ink); background: var(--nl-accent); border-color: var(--nl-accent); border-radius: 999px; }
+html.atlas .hud-root.calm.mix.ops .chip.track.free { color: var(--nl-accent); background: var(--nl-surface); }
+
+/* Layers list. */
+html.atlas .hud-root.mix.ops .lrow { color: var(--nl-faint); border-radius: var(--nl-radius); font-family: var(--nl-sans); }
+html.atlas .hud-root.mix.ops .lrow.on { color: var(--nl-text); }
+html.atlas .hud-root.mix.ops .lrow:hover { background: var(--nl-surface-2); }
+html.atlas .hud-root.mix.ops .lrow .dot { border-radius: 50%; }
+html.atlas .hud-root.mix.ops .lrow:not(.on) .dot { border-color: var(--nl-faint); }
+html.atlas .hud-root.mix.ops .lcount { color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops .mixmore { color: var(--nl-accent); }
+
+/* Info panel, detail card and alerts. */
+html.atlas .hud-root.mix.ops .tk, html.atlas .hud-root.mix.ops .fk, html.atlas .hud-root.mix.ops .tkind { color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops :is(.tv, .fv, .ctitle, .ttitle) { color: var(--nl-text); }
+html.atlas .hud-root.mix :is(.cplace, .ctime, .rsub, .tlabel) { color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops .ckind { color: var(--nl-accent); }
+html.atlas .hud-root.mix.ops .crow { background: var(--nl-surface-2); border-left-color: var(--nl-border-strong); }
+html.atlas .hud-root.mix.ops .fcell { border-left-color: var(--nl-border); }
+html.atlas .hud-root.mix .word { border-color: var(--nl-border); color: var(--nl-text); }
+html.atlas .hud-root.mix.ops .toast.bad .tkind { color: var(--nl-alert); }
+html.atlas .hud-root.calm.mix.ops .toast { border-left-width: 3px; }
+
+/* Right-edge view buttons. */
+html.atlas .hud-root.calm.mix.ops .rail .rbtn { color: var(--nl-text); border-radius: var(--nl-radius); }
+html.atlas .hud-root.calm.mix.ops .rail .rbtn:nth-child(3) { color: var(--nl-accent); }
+html.atlas .hud-root.calm.mix.ops .rail .rbtn:hover, html.atlas .hud-root.calm.mix.ops .rail .rbtn.on { background: var(--nl-accent-soft); color: var(--nl-accent); }
+
+/* Search bar, time bar and results. */
+html.atlas .hud-root.calm.mix.ops .bar { background: var(--nl-surface); border-color: var(--nl-border); border-radius: var(--nl-radius-lg); box-shadow: var(--nl-shadow); backdrop-filter: none; }
+html.atlas .hud-root.calm.mix.ops .bar:focus-within { border-color: var(--nl-accent); }
+html.atlas .hud-root.calm.mix .bar::before { background: var(--nl-muted); }
+html.atlas .hud-root.calm.mix.ops .bar .search { color: var(--nl-text); font-family: var(--nl-sans); }
+html.atlas .hud-root.calm.mix.ops .bar .search::placeholder { color: var(--nl-faint); font-family: var(--nl-sans); }
+html.atlas .hud-root.calm.mix.ops .mix3d { color: var(--nl-text); border-color: var(--nl-border-strong); border-radius: var(--nl-radius); }
+html.atlas .hud-root.calm.mix.ops .mix3d:hover { background: var(--nl-surface-2); }
+html.atlas .hud-root.calm.mix.ops .bar .mic { background: var(--nl-accent); border-radius: var(--nl-radius); }
+html.atlas .hud-root.calm.mix .bar .mic::before { background: #ffffff; }
+html.atlas .hud-root.calm.mix.ops .bar .mic.on { background: var(--nl-alert); }
+html.atlas .hud-root.calm.mix .timebar { color: var(--nl-muted); text-shadow: var(--nl-halo); }
+html.atlas .hud-root.mix .trange { accent-color: var(--nl-accent); }
+html.atlas .hud-root.mix .res { color: var(--nl-text); }
+html.atlas .hud-root.mix .res:hover { background: var(--nl-surface-2); }
+html.atlas .hud-root.calm.mix.ops .answer { border-left: 3px solid var(--nl-accent); }
+html.atlas .hud-root.mix.ops .mixcredit { color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops .mixcredit:hover { color: var(--nl-accent); }
+html.atlas .hud-root.mix.ops .attrib { color: var(--nl-muted); }
+html.atlas .hud-root.mix.ops .attrib a { color: var(--nl-accent); }
+html.atlas .hud-root.mix.ops .load3d { background: var(--nl-surface); border-color: var(--nl-accent); color: var(--nl-text); border-radius: 999px; box-shadow: var(--nl-shadow); font-family: var(--nl-sans); }
+
+/* The bottom edge: view readout and event ticker. */
+html.atlas .opsbar { color: var(--nl-muted); background: linear-gradient(to top, rgba(244, 242, 237, 0.96), rgba(244, 242, 237, 0)); font-family: var(--nl-mono); }
+html.atlas .opscell b { color: var(--nl-faint); }
+html.atlas .opscell span, html.atlas .opsti { color: var(--nl-text); }
+html.atlas .opsti:disabled, html.atlas .opsttime { color: var(--nl-faint); }
+html.atlas .opstk { color: var(--nl-accent-ink); background: var(--nl-accent); border-radius: 4px; }
+html.atlas .opstkind.bad { color: var(--nl-alert); }
+html.atlas .opstkind.weather { color: var(--nl-warn); }
+html.atlas .opstkind.good { color: var(--nl-ok); }
+html.atlas .opsti.fresh { animation-name: atlasFresh; }
+@keyframes atlasFresh { 0%, 30% { background: var(--nl-accent-soft); } 100% { background: transparent; } }
+
+/* The ACQUIRING line while the camera flies. */
+html.atlas .acquire { background: rgba(255, 255, 255, 0.94); border-color: var(--nl-border-strong); color: var(--nl-text); border-radius: var(--nl-radius); box-shadow: var(--nl-shadow); }
+html.atlas .acquire::before, html.atlas .acquire.done.gevflapping::before { color: var(--nl-accent); }
+html.atlas .acquire::after { background: var(--nl-accent); }
+html.atlas .acquire.done { border-color: var(--nl-accent); color: var(--nl-accent); }
+
+/* Drawers and pop-ups. */
+html.atlas body :is(.drawer, .mbox) { background: var(--nl-surface); color: var(--nl-text); border-color: var(--nl-border); box-shadow: var(--nl-shadow); backdrop-filter: none; }
+html.atlas body .mbox { border-radius: var(--nl-radius-lg); }
+html.atlas body .modal { background: rgba(29, 35, 42, 0.32); backdrop-filter: none; }
+html.atlas body .dhead { color: var(--nl-muted); border-bottom-color: var(--nl-border); }
+html.atlas body :is(.drawer, .mbox) :is(a, .plink) { color: var(--nl-accent); }
+html.atlas body .drawer p.bad { color: var(--nl-alert); }
+html.atlas body.ops .mixkgrid kbd { background: var(--nl-surface-2); border-color: var(--nl-border-strong); color: var(--nl-text); }
+html.atlas .hud-root :is(input, select, textarea):not([type="range"]):not([type="checkbox"]) { color: var(--nl-text); }
+
+/* Reduce effects keeps the white cards (the dark rule there is !important). */
+html.atlas body.fxlow .hud-root :is(.panel, .card, .menu, .answer, .toast, .results, .mixtabs, .rail, .bar, .mixnote, .mixrecent) { background: var(--nl-surface) !important; }
+
+/* First-run setup. */
+html.atlas .gsetup { background: rgba(244, 242, 237, 0.78); color: var(--nl-text); font-family: var(--nl-sans); }
+html.atlas .gsbox { background: var(--nl-surface); border-color: var(--nl-border); border-radius: var(--nl-radius-lg); box-shadow: 0 20px 50px rgba(29, 35, 42, 0.18); }
+html.atlas .gsbox::before, html.atlas .gsbox::after { content: none; }
+html.atlas .gskick { color: var(--nl-accent); }
+html.atlas .gsdots i { background: var(--nl-border); }
+html.atlas .gsdots i.done { background: var(--nl-faint); }
+html.atlas .gsdots i.on { background: var(--nl-accent); }
+html.atlas .gstitle { font-family: var(--nl-sans); letter-spacing: 0.04em; }
+html.atlas :is(.gsskip, .gslead, .gsrsub, .gsnone, .gsnote, .gsdim, .gscur b, .gsoptl, .gscard b, .gscard p) { color: var(--nl-muted); }
+html.atlas .gsskip:hover { color: var(--nl-text); }
+html.atlas .gscur { border-left-color: var(--nl-accent); background: var(--nl-accent-soft); }
+html.atlas .gsinput { background: var(--nl-surface); color: var(--nl-text); border-color: var(--nl-border-strong); border-radius: var(--nl-radius); }
+html.atlas .gsinput:focus { border-color: var(--nl-accent); }
+html.atlas .gsresult { background: var(--nl-surface-2); border-radius: var(--nl-radius); }
+html.atlas .gsresult:hover, html.atlas .gsresult:focus-visible { border-color: var(--nl-accent); background: var(--nl-accent-soft); }
+html.atlas .gsbtn { border-color: var(--nl-border-strong); border-radius: var(--nl-radius); }
+html.atlas .gsbtn:hover { border-color: var(--nl-text); background: var(--nl-surface-2); }
+html.atlas .gsbtn.main { background: var(--nl-accent); color: var(--nl-accent-ink) !important; border-color: var(--nl-accent); }
+html.atlas .gsbtn.main:hover { background: #174a85; border-color: #174a85; }
+html.atlas .gsbtn.ghost { border-color: transparent; color: var(--nl-muted) !important; }
+html.atlas .gsetup :is(button, input):focus-visible { outline: 2px solid var(--nl-accent); }
+html.atlas .gschip { background: var(--nl-surface-2); border-color: var(--nl-border); color: var(--nl-muted) !important; border-radius: var(--nl-radius); }
+html.atlas .gschip.on { color: var(--nl-text) !important; border-color: var(--nl-accent); background: var(--nl-accent-soft); }
+html.atlas .gsled { border-color: var(--nl-faint); border-radius: 50%; }
+html.atlas .gschip.on .gsled { background: var(--nl-ok); border-color: var(--nl-ok); box-shadow: none; }
+html.atlas .gsmore { color: var(--nl-accent) !important; }
+html.atlas .gsopt { border-bottom-color: var(--nl-border); }
+html.atlas .gsseg { border-color: var(--nl-border-strong); border-radius: var(--nl-radius); overflow: hidden; }
+html.atlas .gsseg-b { color: var(--nl-muted) !important; }
+html.atlas .gsseg-b + .gsseg-b { border-left-color: var(--nl-border-strong); }
+html.atlas .gsseg-b.on { background: var(--nl-accent); color: var(--nl-accent-ink) !important; }
+html.atlas .gscard { border-color: var(--nl-border); border-radius: var(--nl-radius); }
+html.atlas .gsstatus { color: var(--nl-ok); }
+html.atlas .gsstatus.bad { color: var(--nl-alert); }
+html.atlas .gsfoot { border-top-color: var(--nl-border); }
+
+/* The assistant console. */
+html.atlas body.ops .asst { background: var(--nl-surface); color: var(--nl-text); border-color: var(--nl-border); border-radius: var(--nl-radius-lg); box-shadow: var(--nl-shadow); backdrop-filter: none; }
+html.atlas body.ops .asst::before, html.atlas body.ops .asst::after { content: none; }
+html.atlas body.ops .asstlaunch { background: var(--nl-surface); color: var(--nl-accent); border-color: var(--nl-border-strong); border-radius: 999px; box-shadow: var(--nl-shadow); }
+html.atlas body.ops .asstlaunch::before { background: var(--nl-accent); box-shadow: none; }
+html.atlas body.ops :is(.asstlaunch:hover, .asstlaunch:focus-visible, .asstlaunch.on) { background: var(--nl-accent); color: var(--nl-accent-ink); border-color: var(--nl-accent); }
+html.atlas body.ops .asstlaunch.on::before { background: var(--nl-accent-ink); }
+html.atlas body.ops :is(.astbtn, .astin, .astsel) { background: var(--nl-surface-2); color: var(--nl-text); border-color: var(--nl-border-strong); border-radius: var(--nl-radius); }
+html.atlas body.ops :is(.astbtn:hover, .astbtn:focus-visible, .astbtn.on) { background: var(--nl-accent); color: var(--nl-accent-ink); }
+html.atlas body.ops .astmic.on { background: var(--nl-alert); color: #ffffff; }
+html.atlas body.ops :is(.astitle, .astsec, .al.act, .astp a) { color: var(--nl-accent); text-shadow: none; }
+html.atlas body.ops :is(.astdot, .asst.busy .astdot, .asst.listening .astdot) { box-shadow: none; }
+html.atlas body.ops .al.sys { color: var(--nl-ok); }
+html.atlas body.ops :is(.al.err, .astnote) { color: var(--nl-warn); }
+
+/* The update note. */
+html.atlas body.ops .updnote { background: var(--nl-surface); border-color: var(--nl-border); border-radius: var(--nl-radius-lg); box-shadow: var(--nl-shadow); color: var(--nl-text); }
+html.atlas body.ops .updnote::before { content: none; }
+html.atlas body .updnotes { background: var(--nl-surface-2); border-color: var(--nl-border); color: var(--nl-text); }
+
+/* Extras after God's Eye View: frame rate, camera chips, the pointer readout. The radar scope stays a dark instrument. */
+html.atlas .gevradar { background: rgba(29, 35, 42, 0.88); border-color: transparent; border-radius: var(--nl-radius-lg); }
+html.atlas .gevfps { color: var(--nl-ok); background: var(--nl-surface); border-color: rgba(30, 122, 69, 0.4); border-radius: var(--nl-radius); }
+html.atlas .gevchip { color: var(--nl-accent); background: var(--nl-surface); border-color: var(--nl-accent); border-radius: 999px; }
+html.atlas .gevcursor.gevalone { color: var(--nl-muted); }
