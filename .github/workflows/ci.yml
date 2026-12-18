@@ -350,12 +350,12 @@ jobs:
           cmp city.bin city2.bin && echo "same bytes"
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
-          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (none)"
-          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532; do
+          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (IGN BD TOPO), Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), London (none)"
+          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532 E1666214587 E0626225997 E1588308715 E1722505320; do
             r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
             python3 tools/ci/city_summary.py sq.bin
           done
-          s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1666214588); echo "Paris square: $s"; [ "$s" = 204 ]
+          s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1698014389); echo "London square: $s"; [ "$s" = 204 ]
           curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id'].startswith('citymodels')])"
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6590,139.7010,22000.00,0,30.0,76.0" shots/live-3d-shibuya-low.png 60 || true
@@ -364,6 +364,11 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.7484,-73.9857,12000.00,0,200.0,60.0" shots/live-3d-nyc.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=37.7952,-122.4028,12000.00,0,200.0,60.0" shots/live-3d-sf.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=22.2814,114.1592,12000.00,0,200.0,60.0" shots/live-3d-hk.png 90 || true
+          # Round 6 footprint cities (their squares were fetched above).
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=48.8530,2.3470,12000.00,0,200.0,60.0" shots/live-3d-paris.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=42.3601,-71.0589,12000.00,0,200.0,60.0" shots/live-3d-boston.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=53.5444,-113.4909,6000.00,0,200.0,55.0" shots/live-3d-edmonton.png 90 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))
@@ -442,6 +447,9 @@ jobs:
       - name: What the round 6 transit vehicle feeds send now
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b6-transit.sh
+      - name: What the round 6 city footprint sources send now (b5-cities)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b5-cities.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh

@@ -1,7 +1,7 @@
 //! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW,
 //! Berlin, Bavaria, Brandenburg and Mecklenburg-Vorpommern in Germany, 3DBAG in the Netherlands,
-//! footprints with heights in New York City and San Francisco, and the Lands Department in Hong
-//! Kong), served by our own server one 1 km grid
+//! footprints with heights in New York City and San Francisco, the Lands Department in Hong
+//! Kong, IGN's BD TOPO in France and the City of Melbourne), served by our own server one 1 km grid
 //! square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
 
 use crate::cam3::Frame;
@@ -11,8 +11,9 @@ use crate::mesh::BUILDING_STRIDE;
 /// North Rhine-Westphalia (Geobasis NRW), the Netherlands (3DBAG), Berlin,
 /// Bavaria (four boxes), Brandenburg (two) and Mecklenburg-Vorpommern (two),
 /// New York City (two, from NYC Open Data footprints), San Francisco (DataSF)
-/// and Hong Kong (Lands Department). The server keeps the same list (opencity.rs).
-const OPEN_AREAS: [[f64; 4]; 16] = [
+/// Hong Kong (Lands Department), France (IGN BD TOPO: seven boxes for the mainland,
+/// Corsica and five overseas regions), Melbourne, Boston and Edmonton. The server keeps the same list (opencity.rs).
+const OPEN_AREAS: [[f64; 4]; 32] = [
     [50.32, 5.86, 52.54, 9.47],
     [50.75, 3.35, 51.5, 6.23],
     [51.5, 3.35, 53.56, 7.23],
@@ -29,6 +30,22 @@ const OPEN_AREAS: [[f64; 4]; 16] = [
     [40.49, -74.26, 40.65, -74.03],
     [37.70, -122.52, 37.84, -122.35],
     [22.13, 113.82, 22.57, 114.45],
+    [42.3, -1.8, 51.1, 2.6],
+    [47.2, -5.2, 49.75, -1.8],
+    [46.1, -2.6, 47.2, -1.8],
+    [42.3, 2.6, 49.0, 7.75],
+    [49.0, 2.6, 50.2, 8.25],
+    [47.4, 7.75, 49.0, 8.25],
+    [50.2, 2.6, 51.1, 4.25],
+    [41.33, 8.5, 43.05, 9.6],
+    [14.38, -61.25, 14.9, -60.8],
+    [15.83, -61.82, 16.52, -60.98],
+    [3.7, -54.6, 5.8, -51.6],
+    [-21.4, 55.2, -20.85, 55.85],
+    [-13.0, 45.0, -12.63, 45.32],
+    [-37.86, 144.89, -37.77, 145.0],
+    [42.22, -71.2, 42.4, -70.98],
+    [53.39, -113.72, 53.72, -113.27],
 ];
 
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
@@ -323,13 +340,18 @@ mod tests {
             (40.6437, -74.0736),
             (37.7952, -122.4028),
             (22.2814, 114.1592),
+            (48.8566, 2.3522),
+            (43.2965, 5.3698),
+            (-37.8136, 144.9631),
+            (42.3601, -71.0589),
+            (53.5444, -113.4909),
         ] {
             let c = mesh_code(la, lo).unwrap();
             assert!(c.starts_with('E') && c.len() == 11, "{c}");
             let (s, w, dh, dw) = mesh_box(&c).unwrap();
             assert!(s <= la && la < s + dh && w <= lo && lo < w + dw, "{c}");
         }
-        assert!(mesh_code(48.8566, 2.3522).is_none());
+        assert!(mesh_code(51.5074, -0.1278).is_none(), "London has no open model");
         assert!(mesh_box("E123").is_none() && mesh_box("E1234567890x").is_none());
         let near = squares_near(35.6580, 139.7016, 600.0);
         assert_eq!(near[0], "53393586", "the square under the spot comes first");

@@ -12,7 +12,8 @@
 //! (Germany) and 3DBAG (the Netherlands), read through their own APIs (see
 //! opencity.rs), and Berlin and Bavaria, read from their CityGML tiles (see
 //! opentiles.rs), and Hong Kong, raised from the Lands Department's footprints
-//! and heights (see opencity_hk.rs).
+//! and heights (see opencity_hk.rs), and France and Melbourne, raised from
+//! footprints with heights (see footprints_world.rs).
 //!
 //! The page asks /city/<square code>; the answer is a "GCM1" mesh or 204 when no
 //! open model covers that square.
@@ -301,8 +302,10 @@ impl CityModels {
         let mut all: HashMap<String, Building> = HashMap::new();
         let mut used: Vec<&'static opencity::ProviderInfo> = Vec::new();
         let mut errs = Vec::new();
-        // M-V's credit names the year of its data, read from the tiles.
+        // M-V's credit names the year of its data, read from the tiles; France's the day of
+        // the newest change among the square's buildings, as Licence Ouverte asks.
         let mut mv_year: Option<u32> = None;
+        let mut fr_day: Option<String> = None;
         for p in opencity::providers_for(code) {
             let info = opencity::info(p);
             let r = match p {
@@ -310,6 +313,12 @@ impl CityModels {
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
                 Provider::Nyc | Provider::Sf => self.fetch_footprints(p, s, w, dh, dw).await,
                 Provider::Hk => self.fetch_hk(s, w, dh, dw).await,
+                Provider::France | Provider::Melbourne | Provider::Boston | Provider::Edmonton => {
+                    self.fetch_world(p, s, w, dh, dw).await.map(|(b, day)| {
+                        fr_day = fr_day.clone().max(day);
+                        b
+                    })
+                }
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -344,6 +353,18 @@ impl CityModels {
         let (mut tags, mut credits) = (Vec::new(), Vec::new());
         for p in &used {
             match (p.provider, mv_year) {
+                // France's licence asks for the date of the data's last update ("FR2025-10-12");
+                // with no dates in the answer the credit says when it was fetched instead.
+                (Provider::France, _) => match &fr_day {
+                    Some(day) => {
+                        tags.push(format!("{}{day}", p.source));
+                        credits.push(p.credit.replace("(update date)", &format!("last updated {day}")));
+                    }
+                    None => {
+                        tags.push(p.source.to_string());
+                        credits.push(p.credit.replace("(update date)", &format!("fetched on {}", ymd(crate::util::now_ms()))));
+                    }
+                },
                 // NYC asks for the source, version and changes to be named: the version is the day it was fetched ("NYC2026-12-17").
                 (Provider::Nyc, _) => {
                     let day = ymd(crate::util::now_ms());
@@ -537,6 +558,50 @@ impl CityModels {
             }
         }
         Ok(out)
+    }
+
+    /// The footprints of round 6 (France, Melbourne, Boston, Edmonton) in a box a little bigger than
+    /// the square, page after page (footprints_world.rs).
+    /// Also the newest change day among France's buildings (None elsewhere).
+    async fn fetch_world(
+        &self,
+        p: Provider,
+        s: f64,
+        w: f64,
+        dh: f64,
+        dw: f64,
+    ) -> Result<(Vec<(String, Building)>, Option<String>), String> {
+        use footprints::PAD;
+        let who = match p {
+            Provider::France => "IGN's Géoplateforme",
+            Provider::Boston => "the City of Boston's map service",
+            Provider::Edmonton => "City of Edmonton Open Data",
+            _ => "City of Melbourne Open Data",
+        };
+        let mut out = Vec::new();
+        // The next page starts after the features already read: a service that sends fewer
+        // than asked (its own cap) is neither skipped over nor taken as finished.
+        let mut offset = 0;
+        let mut newest: Option<String> = None;
+        for _ in 0..20 {
+            let Some(url) = crate::footprints_world::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, offset) else {
+                break;
+            };
+            let v = self.get_json(&url, "application/geo+json, application/json", who).await?;
+            let (b, n, more, day) = tokio::task::spawn_blocking(move || {
+                let (b, n) = crate::footprints_world::parse(p, &v);
+                (b, n, crate::footprints_world::more(p, &v, n, offset), crate::footprints_world::newest_change(p, &v))
+            })
+            .await
+            .map_err(|_| String::from("the conversion stopped"))?;
+            out.extend(b);
+            newest = newest.max(day);
+            offset += n;
+            if !more {
+                break;
+            }
+        }
+        Ok((out, newest))
     }
 
     /// The buildings of every tile (Berlin, Bavaria, Brandenburg, M-V) a square
@@ -1304,12 +1369,20 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
     let (s, w, dh, dw) = square_box(code)?;
     let (lat0, lon0) = (s + dh / 2.0, w + dw / 2.0);
     // Next to a city line both cities' files can carry the same building: keep it once.
-    let mut placed: HashSet<[i64; 3]> = HashSet::new();
+    let mut placed: HashSet<[i64; 4]> = HashSet::new();
     let shapes: Vec<Shape> = buildings
         .iter()
         .filter_map(|b| shape(b, lat0, lon0))
         .filter(|sh| {
-            placed.insert([(sh.centre[0] * 2.0).round() as i64, (sh.centre[1] * 2.0).round() as i64, (sh.base * 2.0).round() as i64])
+            // The top is part of the key too: footprint parts stacked on one ground (a tower
+            // centred on its podium) share a centre and a base but not a top.
+            let top = sh.pts.iter().map(|p| p[2]).fold(0.0f32, f32::max) as f64;
+            placed.insert([
+                (sh.centre[0] * 2.0).round() as i64,
+                (sh.centre[1] * 2.0).round() as i64,
+                (sh.base * 2.0).round() as i64,
+                (top * 2.0).round() as i64,
+            ])
         })
         .collect();
     if shapes.is_empty() {
