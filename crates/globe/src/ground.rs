@@ -654,6 +654,10 @@ impl Ground {
             return None;
         }
         srcs.sort_unstable();
+        // France's squares each carry their own last-update day: name IGN once, with the newest.
+        if let Some(fr) = srcs.iter().rev().find(|s| s.starts_with("FR")).copied() {
+            srcs.retain(|s| !s.starts_with("FR") || *s == fr);
+        }
         // Latin first: the Japanese credit only draws where a Japanese font is installed.
         let names: Vec<String> = srcs.iter().map(|s| source_credit(s)).collect();
         Some(format!("3D BUILDINGS: {}, CONVERTED BY THIS APP", names.join(" / ")))

@@ -368,7 +368,7 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=48.8530,2.3470,12000.00,0,200.0,60.0" shots/live-3d-paris.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=42.3601,-71.0589,12000.00,0,200.0,60.0" shots/live-3d-boston.png 90 || true
-          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=53.5444,-113.4909,12000.00,0,200.0,60.0" shots/live-3d-edmonton.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=53.5444,-113.4909,6000.00,0,200.0,55.0" shots/live-3d-edmonton.png 90 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))
