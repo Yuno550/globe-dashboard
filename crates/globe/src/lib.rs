@@ -3736,7 +3736,7 @@ fn vehicle_source(system: &str) -> (&'static str, &'static str) {
     } else if s.contains("adelaide") {
         ("ADELAIDE TRANSIT · ADELAIDE METRO", "Adelaide Metro – Department for Infrastructure and Transport, South Australia, CC BY 4.0")
     } else if s.contains("calgary") {
-        ("CALGARY TRANSIT", "City of Calgary, Open Government Licence – City of Calgary")
+        ("CALGARY TRANSIT", "Contains information licensed under the Open Government Licence – City of Calgary")
     } else if s.contains("halifax") {
         ("HALIFAX TRANSIT", "Halifax Regional Municipality, Open Government Licence – Halifax")
     } else {
