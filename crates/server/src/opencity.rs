@@ -23,6 +23,8 @@
 //!   2023 Building Footprints, CC BY 4.0): footprints with heights stood up as
 //!   blocks; and Boston (City of Boston, PDDL 1.0) and Edmonton (City of
 //!   Edmonton Open Data Terms of Use), the same way; see footprints_world.rs.
+//! - Vienna (City of Vienna Baukörpermodell building parts with eaves heights,
+//!   CC BY 4.0): stood up as blocks the same way; see footprints_eu.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -46,6 +48,7 @@ pub enum Provider {
     Melbourne,
     Boston,
     Edmonton,
+    Vienna,
 }
 
 pub struct ProviderInfo {
@@ -231,6 +234,18 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         license_url: "https://www.edmonton.ca/sites/default/files/public-files/assets/Web-version2.1-OpenDataAgreement.pdf",
         url: "https://data.edmonton.ca/d/jpxi-a9a5",
         area: &[[53.39, -113.72, 53.72, -113.27]],
+    },
+    ProviderInfo {
+        provider: Provider::Vienna,
+        key: "citymodels-vienna",
+        label: "3D buildings (City of Vienna Baukörpermodell, Austria)",
+        source: "WIEN",
+        credit: "Datenquelle: Stadt Wien – data.wien.gv.at (Baukörpermodell, Flächen-Mehrzweckkarte, MA 41 Stadtvermessung), CC BY 4.0. Changed by this app: each building part stood up as a simple block from its lowest ground to its eaves height.",
+        license: "CC BY 4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+        url: "https://www.data.gv.at/katalog/dataset/76c2e577-268f-4a93-bccd-7d5b43b14efd",
+        // The City of Vienna (squares over Lower Austria around it find no buildings).
+        area: &[[48.11, 16.18, 48.33, 16.58]],
     },
 ];
 
@@ -515,7 +530,9 @@ mod tests {
         let munich = square_code(48.1374, 11.5755).expect("Marienplatz");
         assert_eq!(providers_for(&munich), vec![Provider::Bavaria]);
         assert_eq!(providers_for(&square_code(49.4521, 11.0767).expect("Nuremberg")), vec![Provider::Bavaria]);
-        assert!(square_code(48.2082, 16.3738).is_none(), "Vienna is outside Bavaria");
+        // Vienna is outside Bavaria, and has its own provider.
+        assert_eq!(providers_for(&square_code(48.2082, 16.3738).expect("Vienna")), vec![Provider::Vienna]);
+        assert!(square_code(48.1486, 17.1077).is_none(), "Bratislava has no provider");
         let potsdam = square_code(52.3906, 13.0645).expect("Potsdam");
         assert_eq!(providers_for(&potsdam), vec![Provider::Brandenburg]);
         assert_eq!(providers_for(&square_code(51.7563, 14.3329).expect("Cottbus")), vec![Provider::Brandenburg]);
