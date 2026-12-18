@@ -241,23 +241,31 @@ models download inside the app only when you press their button.
     MarineCadastre is historic only. Digitraffic (already on) covers the Baltic. Kystverket's open
     TCP stream still gave no answer from GitHub's servers on 2026-12-17, so `SHIPS_NORWAY` stays
     opt-in.
-- Round 6, live transit (b6-transit). Added, on: GTFS-realtime vehicle positions with no key
+- Round 6, live transit (b6-transit). Added, on by default: GTFS-realtime vehicle positions with no key
   from HSL (Helsinki region, CC BY 4.0), Adelaide Metro (CC BY 4.0 on data.sa.gov.au; the
   answer is the protobuf written out as base64 text, which the app decodes), Calgary Transit
   (Open Calgary, Open Government Licence – City of Calgary; its vehicles move from one update
   to the next but most carry times from early 2025, so the file's own time, refreshed every
-  30 s, stands for all of them, and a file over 15 minutes old is refused) and Halifax Transit (Open Government
+  30 s, stands for those while a fresh vehicle time is kept; a file over 15 minutes old, dated
+  ahead or with no time is refused) and Halifax Transit (Open Government
   Licence – Halifax; its server answers 406 unless the request also accepts `*/*`), all in
-  sources/transit_world.rs behind `TRANSIT_WORLD`. And every Dutch bus, tram and metro from the
-  NDOV loket best-effort KV6 stream (CC0, see the `NL_TRANSIT` note below) in sources/ndov.rs
-  behind `TRANSIT_NDOV`: a small ZeroMQ 3.0 subscriber (NULL security, SUB socket, one topic per
+  sources/transit_world.rs behind `TRANSIT_WORLD`. And, opt-in (`TRANSIT_NDOV=true`), every
+  Dutch bus, tram and metro from the NDOV loket best-effort KV6 stream (ND-OV data is CC0, see
+  the `NL_TRANSIT` note below) in sources/ndov.rs. It is opt-in because no license line sits on
+  the best-effort stream itself and GOVI's FAQ (govi.nu/faq.html, "Hoe krijg ik toegang tot
+  data?") says access to its data streams comes after signing up and signing its user
+  agreement (checker, 2026-12-18). It is a small ZeroMQ 3.0 subscriber (NULL security, SUB socket, one topic per
   operator group as GOVI lists them), gzip-packed KV6 XML, RD New metres turned into degrees
   with the published polynomial, Dutch local times read as CET/CEST. Each fetch holds one
   connection for 30 s, at most every 90 s while the page is open (GOVI: fair use, one
   connection per stream); the server keeps each vehicle's last position for 15 minutes and its
-  heading from its last move. The stream answers from GitHub's servers (about 190 KV6 messages
-  and 1,000 positions in 25 s late at night). `NDOV_OPTIN` in sources/mod.rs turns it into an
-  opt-in with one change. With `NL_TRANSIT` (OVapi) also on, Dutch vehicles show twice.
+  heading from its last move (at most 20,000 vehicles, 100,000 positions per listen; frames
+  over 8 MB, reserved flag bits, a ZMTP ERROR command or a non-NULL server stop the listen).
+  KV6 times come three ways on the stream: local time with no offset (Arriva ONROUTE),
+  `+00:00` UTC (Arriva DEPARTURE) and `+01:00` with seven decimals (GVB); all are read. The stream answers from GitHub's servers (about 190 KV6 messages
+  and 1,000 positions in 25 s late at night). `NDOV_OPTIN` in sources/mod.rs turns it
+  on by default with one change, if GOVI ever states that the best-effort streams need no
+  agreement. With `NL_TRANSIT` (OVapi) also on, Dutch vehicles show twice.
   `tools/ci/probe-b6-transit.sh` checks all five live. Left out:
   - Grand River Transit (Waterloo Region, open licence): its vehicle feed answered with the same
     48 buses at the same places twice, a header time from February 2026 and no vehicle times, so
@@ -318,8 +326,9 @@ licenses the spec allows (non-commercial, account-based or no license stated).
   messages, fair use: one connection per stream). OVapi's own GTFS-realtime copy still names
   no license, so it stays opt-in. Reading the CC0 stream directly would need a ZeroMQ reader and
   a check that the port answers from outside the Netherlands; `tools/ci/probe-b4-optin.sh`
-  tries the port. Round 6 reads that stream directly (`TRANSIT_NDOV`, on: GOVI's page that
-  gives the stream says ND-OV data is available under CC0), so OVapi's copy stays opt-in.
+  tries the port. Round 6 reads that stream directly (`TRANSIT_NDOV`, opt-in: GOVI's page that
+  gives the stream says ND-OV data is available under CC0, but its FAQ asks for a sign-up and
+  a signed user agreement before its data streams), and OVapi's copy stays opt-in too.
 - Ask box: off until you turn it on in the page; its model downloads only on request.
 
 Open-Meteo weather, wind and air quality (CC BY 4.0, free API is non-commercial) and publisher RSS

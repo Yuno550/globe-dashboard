@@ -97,7 +97,7 @@ pub struct Config {
     pub transit_norway: bool,
     /// Helsinki, Adelaide, Calgary and Halifax vehicles (TRANSIT_WORLD).
     pub transit_world: bool,
-    /// Dutch buses, trams and metros from the NDOV KV6 stream, CC0 (TRANSIT_NDOV).
+    /// Dutch buses, trams and metros from the NDOV KV6 stream, CC0, opt-in (TRANSIT_NDOV).
     pub transit_ndov: bool,
     /// Close-up 3D view tiles (terrain, streets, buildings).
     pub city3d: bool,
@@ -316,7 +316,7 @@ impl Config {
             transit_qld: flag("TRANSIT_QLD", true),
             transit_norway: flag("TRANSIT_NORWAY", true),
             transit_world: flag("TRANSIT_WORLD", true),
-            transit_ndov: flag("TRANSIT_NDOV", true),
+            transit_ndov: flag("TRANSIT_NDOV", false),
             city3d: flag("CITY_3D", true),
             city_models: flag("CITY_MODELS", true),
             fetch_ahead: flag("FETCH_AHEAD", true),

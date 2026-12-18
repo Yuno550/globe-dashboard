@@ -2,7 +2,10 @@
 //! every operator's vehicle positions (KV6posinfo), published by the NDOV loket and
 //! GOVI, who state that ND-OV data is available under CC0 (https://govi.nu/realtime.html);
 //! DOVA's concession terms ("Concessiebijlage Datasets OV") release the data the
-//! operators deliver as open data under CC0. The stream is ZeroMQ over plain TCP
+//! operators deliver as open data under CC0. Opt-in (TRANSIT_NDOV=true): no license line
+//! sits on the best-effort stream itself, and GOVI's FAQ (https://govi.nu/faq.html) says
+//! access to its data streams comes after signing up and signing its user agreement.
+//! The stream is ZeroMQ over plain TCP
 //! (pubsub.besteffort.ndovloket.nl:7658), fair use, one connection per stream. Each
 //! fetch opens one connection, subscribes to the operators' KV6 topics, listens for a
 //! while and closes; the server keeps the last position of each vehicle for 15 minutes.
@@ -44,6 +47,8 @@ const MAX_XML: u64 = 8 * 1024 * 1024;
 const MAX_VEHICLES: usize = 8000;
 /// The server never remembers more vehicles than this, whatever the stream sends.
 const MAX_KEPT: usize = 20_000;
+/// At most this many positions are held from one listen before they're merged.
+const MAX_HEARD: usize = 100_000;
 const MAX_AGE_MS: f64 = 15.0 * 60_000.0;
 
 /// One vehicle position from a KV6 message.
@@ -286,12 +291,19 @@ enum Stop {
 
 struct Conn {
     s: TcpStream,
+    /// Bytes read and not yet used start at `at`.
     buf: Vec<u8>,
+    at: usize,
+    tmp: Box<[u8]>,
     end: Instant,
     total: usize,
 }
 
 impl Conn {
+    fn new(s: TcpStream, listen: Duration) -> Conn {
+        Conn { s, buf: Vec::new(), at: 0, tmp: vec![0u8; 64 * 1024].into_boxed_slice(), end: Instant::now() + listen, total: 0 }
+    }
+
     async fn write(&mut self, b: &[u8]) -> Result<(), String> {
         let mut i = 0;
         while i < b.len() {
@@ -309,54 +321,73 @@ impl Conn {
         Ok(())
     }
 
+    /// The next `n` bytes, waiting for them until the listening time is up.
     async fn need(&mut self, n: usize) -> Result<Vec<u8>, Stop> {
-        let mut tmp = vec![0u8; 64 * 1024];
-        while self.buf.len() < n {
+        while self.buf.len() - self.at < n {
             if self.total >= MAX_READ {
                 return Err(Stop::Done);
+            }
+            // Drop what was used, so the buffer holds at most one frame and one read.
+            if self.at > 0 {
+                self.buf.drain(..self.at);
+                self.at = 0;
             }
             match tokio::time::timeout_at(self.end, self.s.readable()).await {
                 Err(_) => return Err(Stop::Done),
                 Ok(Err(e)) => return Err(Stop::Err(format!("the NDOV stream broke off ({e})"))),
                 Ok(Ok(())) => {}
             }
-            match self.s.try_read(&mut tmp) {
+            match self.s.try_read(&mut self.tmp) {
                 Ok(0) => return Err(Stop::Err("the NDOV stream closed the connection".into())),
                 Ok(k) => {
                     self.total += k;
-                    self.buf.extend_from_slice(&tmp[..k]);
+                    self.buf.extend_from_slice(&self.tmp[..k]);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
                 Err(e) => return Err(Stop::Err(format!("the NDOV stream broke off ({e})"))),
             }
         }
-        Ok(self.buf.drain(..n).collect())
+        let out = self.buf[self.at..self.at + n].to_vec();
+        self.at += n;
+        Ok(out)
     }
 
-    /// One frame: (flags, body).
+    /// One frame: (flags, body). Flags other than more (1), long (2) and command (4)
+    /// mean the stream is out of step, so the listen stops there.
     async fn frame(&mut self) -> Result<(u8, Vec<u8>), Stop> {
         let flags = self.need(1).await?[0];
+        if flags & !7 != 0 || flags & 5 == 5 {
+            return Err(Stop::Err("the NDOV stream sent a frame the app can't read".into()));
+        }
         let len = if flags & 2 != 0 {
             let b = self.need(8).await?;
-            u64::from_be_bytes(b.try_into().map_err(|_| Stop::Err("bad frame".into()))?) as usize
+            u64::from_be_bytes(b.try_into().map_err(|_| Stop::Err("bad frame".into()))?)
         } else {
-            self.need(1).await?[0] as usize
+            u64::from(self.need(1).await?[0])
         };
-        if len > MAX_FRAME {
+        if len > MAX_FRAME as u64 {
             return Err(Stop::Err("the NDOV stream sent a frame that is too big".into()));
         }
-        Ok((flags, self.need(len).await?))
+        Ok((flags, self.need(len as usize).await?))
     }
 
     /// One whole message (all its frames), or None for a command.
     async fn message(&mut self) -> Result<Option<Vec<Vec<u8>>>, Stop> {
         let (mut flags, body) = self.frame().await?;
         if flags & 4 != 0 {
+            // ZMTP's ERROR command says why the peer is closing the connection.
+            if let Some(why) = body.strip_prefix(b"\x05ERROR").and_then(|r| r.get(1..)) {
+                let why: String = String::from_utf8_lossy(why).chars().filter(|c| !c.is_control()).take(80).collect();
+                return Err(Stop::Err(format!("the NDOV stream refused us ({why})")));
+            }
             return Ok(None);
         }
         let mut parts = vec![body];
         while flags & 1 != 0 && parts.len() < 8 {
             let (f, b) = self.frame().await?;
+            if f & 4 != 0 {
+                return Err(Stop::Err("the NDOV stream sent a command inside a message".into()));
+            }
             flags = f;
             parts.push(b);
         }
@@ -375,13 +406,14 @@ pub fn unpack(body: &[u8]) -> Option<String> {
     Some(s)
 }
 
-/// Listens to the operators' KV6 topics for `LISTEN`, handing each message's XML to `each`.
-async fn listen(mut each: impl FnMut(&str)) -> Result<usize, String> {
-    let s = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect(ADDR))
+/// Listens to the operators' KV6 topics at `addr` for `dur` on one connection, handing
+/// each message's XML to `each`. The connection closes when this returns.
+async fn listen(addr: &str, dur: Duration, mut each: impl FnMut(&str)) -> Result<usize, String> {
+    let s = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect(addr))
         .await
         .map_err(|_| "the NDOV stream didn't answer in 15 seconds".to_string())?
         .map_err(|e| format!("the NDOV stream refused the connection ({e})"))?;
-    let mut c = Conn { s, buf: Vec::new(), end: Instant::now() + LISTEN, total: 0 };
+    let mut c = Conn::new(s, dur);
     let stop = |e: Stop| match e {
         Stop::Done => "the NDOV stream sent nothing in time".to_string(),
         Stop::Err(e) => e,
@@ -390,6 +422,9 @@ async fn listen(mut each: impl FnMut(&str)) -> Result<usize, String> {
     let g = c.need(64).await.map_err(stop)?;
     if g[0] != 0xff || g[9] != 0x7f || g[10] < 3 {
         return Err("the NDOV address did not answer as a ZeroMQ 3 stream".into());
+    }
+    if &g[12..17] != b"NULL\0" {
+        return Err("the NDOV stream asks for a sign-in the app doesn't do".into());
     }
     c.write(&frame(4, &ready())).await?;
     for t in TOPICS {
@@ -422,7 +457,12 @@ async fn listen(mut each: impl FnMut(&str)) -> Result<usize, String> {
 
 pub async fn fetch() -> Result<Out, String> {
     let mut got: Vec<Pos> = Vec::new();
-    let msgs = listen(|xml| got.extend(parse_kv6(xml))).await?;
+    let msgs = listen(ADDR, LISTEN, |xml| {
+        if got.len() < MAX_HEARD {
+            got.extend(parse_kv6(xml).into_iter().take(MAX_HEARD - got.len()));
+        }
+    })
+    .await?;
     if msgs == 0 {
         return Err(format!("the NDOV stream sent no vehicle messages in {} s", LISTEN.as_secs()));
     }
@@ -466,14 +506,21 @@ mod tests {
         assert_eq!(nl_time("not a time"), None);
     }
 
-    /// A KV6 message as the stream sends it (real ONROUTE block, Arriva, 17 Dec 2026),
-    /// with an ARRIVAL that has no position.
-    const KV6: &str = "<VV_TM_PUSH><KV6posinfo><ARRIVAL><dataownercode>ARR</dataownercode><lineplanningnumber>23371</lineplanningnumber><userstopcode>72200760</userstopcode><timestamp>2026-12-17T23:20:01</timestamp><source>VEHICLE</source><vehiclenumber>9447</vehiclenumber><punctuality>120</punctuality></ARRIVAL><ONROUTE><dataownercode>ARR</dataownercode><lineplanningnumber>23371</lineplanningnumber><operatingday>2026-12-17</operatingday><journeynumber>1286</journeynumber><reinforcementnumber>0</reinforcementnumber><userstopcode>72200760</userstopcode><passagesequencenumber>0</passagesequencenumber><timestamp>2026-12-17T23:21:01</timestamp><source>VEHICLE</source><vehiclenumber>9447</vehiclenumber><punctuality>158</punctuality><distancesincelastuserstop>0</distancesincelastuserstop><rd-x>104661</rd-x><rd-y>399022</rd-y></ONROUTE><ONROUTE><dataownercode>GVB</dataownercode><vehiclenumber>2001</vehiclenumber><timestamp>2026-12-17T23:21:00</timestamp><rd-x>-1</rd-x><rd-y>-1</rd-y></ONROUTE></KV6posinfo></VV_TM_PUSH>";
+    /// KV6 blocks as the stream sent them to GitHub's servers on 17 Dec 2026: an Arriva
+    /// ONROUTE in local time with no offset, an Arriva DEPARTURE (no position) in UTC
+    /// with +00:00, and a GVB ONROUTE with seven decimals and +01:00. Only the
+    /// <VV_TM_PUSH><KV6posinfo> wrapper around them is added here.
+    const KV6: &str = "<VV_TM_PUSH><KV6posinfo><ONROUTE><dataownercode>ARR</dataownercode><lineplanningnumber>23371</lineplanningnumber><operatingday>2026-12-17</operatingday><journeynumber>1286</journeynumber><reinforcementnumber>0</reinforcementnumber><userstopcode>72200760</userstopcode><passagesequencenumber>0</passagesequencenumber><timestamp>2026-12-17T23:21:01</timestamp><source>VEHICLE</source><vehiclenumber>9447</vehiclenumber><punctuality>158</punctuality><distancesincelastuserstop>0</distancesincelastuserstop><rd-x>104661</rd-x><rd-y>399022</rd-y></ONROUTE><DEPARTURE><dataownercode>ARR</dataownercode><lineplanningnumber>8428</lineplanningnumber><operatingday>2026-12-17</operatingday><journeynumber>1017</journeynumber><reinforcementnumber>0</reinforcementnumber><userstopcode>42020100</userstopcode><passagesequencenumber>0</passagesequencenumber><timestamp>2026-12-17T23:02:24+00:00</timestamp><source>VEHICLE</source><vehiclenumber>8953</vehiclenumber><punctuality>84</punctuality></DEPARTURE><ONROUTE><dataownercode>GVB</dataownercode><lineplanningnumber>4</lineplanningnumber><operatingday>2026-12-17</operatingday><journeynumber>9752</journeynumber><reinforcementnumber>0</reinforcementnumber><userstopcode>08062</userstopcode><passagesequencenumber>0</passagesequencenumber><timestamp>2026-12-17T23:33:24.7647071+01:00</timestamp><source>SERVER</source><vehiclenumber>2056</vehiclenumber><punctuality>-40</punctuality><distancesincelastuserstop>321</distancesincelastuserstop><rd-x>121728</rd-x><rd-y>485829</rd-y></ONROUTE></KV6posinfo></VV_TM_PUSH>";
 
     #[test]
     fn reads_kv6_positions() {
         let p = parse_kv6(KV6);
-        assert_eq!(p.len(), 1, "blocks with no fix are left off");
+        assert_eq!(p.len(), 2, "the DEPARTURE has no position and is left off");
+        let g = &p[1];
+        assert_eq!((g.owner.as_str(), g.line.as_str(), g.vehicle.as_str(), g.punctuality), ("GVB", "4", "2056", Some(-40)));
+        // GVB tram 4 in Amsterdam; its time carries its own offset.
+        assert!((52.33..52.40).contains(&g.lat) && (4.85..4.95).contains(&g.lon), "{} {}", g.lat, g.lon);
+        assert!((g.t - parse_time("2026-12-17T22:33:24.764Z").unwrap()).abs() < 1.0, "{}", g.t);
         let a = &p[0];
         assert_eq!((a.owner.as_str(), a.line.as_str(), a.vehicle.as_str(), a.punctuality), ("ARR", "23371", "9447", Some(158)));
         assert!((51.4..51.6).contains(&a.lat) && (4.5..4.8).contains(&a.lon), "{} {}", a.lat, a.lon);
@@ -505,5 +552,105 @@ mod tests {
         assert_eq!((long[0], long.len()), (3, 309));
         assert!(ready().ends_with(b"\x00\x00\x00\x03SUB"));
         assert_eq!(unpack(b"<a/>").as_deref(), Some("<a/>"));
+    }
+
+    /// What a ZeroMQ 3 PUB/XPUB server sends first: its greeting (as the stream's began:
+    /// ff 00..01 7f 03 01, NULL) and its READY command (the stream's: Socket-Type XPUB).
+    fn server_hello() -> Vec<u8> {
+        let mut g = vec![0xff, 0, 0, 0, 0, 0, 0, 0, 1, 0x7f, 3, 1];
+        let mut mech = b"NULL".to_vec();
+        mech.resize(20, 0);
+        g.extend(mech);
+        g.push(1);
+        g.extend([0u8; 31]);
+        let mut ready = b"\x05READY\x0bSocket-Type".to_vec();
+        ready.extend(4u32.to_be_bytes());
+        ready.extend(b"XPUB");
+        g.extend(frame(4, &ready));
+        g
+    }
+
+    /// Serves `bytes` to one subscriber on a local port and keeps the connection open
+    /// for a while; returns the address and how many bytes the subscriber sent.
+    async fn serve(bytes: Vec<u8>) -> (String, tokio::task::JoinHandle<usize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let h = tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            s.write_all(&bytes).await.unwrap();
+            let mut got = vec![0u8; 4096];
+            let mut n = 0;
+            let end = tokio::time::Instant::now() + Duration::from_millis(1500);
+            while let Ok(Ok(k)) = tokio::time::timeout_at(end, s.read(&mut got[n.min(4000)..])).await {
+                if k == 0 {
+                    break;
+                }
+                n += k;
+            }
+            n
+        });
+        (addr, h)
+    }
+
+    fn gz(s: &str) -> Vec<u8> {
+        use std::io::Write;
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        e.write_all(s.as_bytes()).unwrap();
+        e.finish().unwrap()
+    }
+
+    #[tokio::test]
+    async fn listens_on_one_connection() {
+        let mut b = server_hello();
+        b.extend(frame(1, b"/ARR/KV6posinfo"));
+        b.extend(frame(0, &gz(KV6)));
+        // A topic we didn't ask for, and a long frame, are read past.
+        b.extend(frame(1, b"/ARR/KV17cvlinfo"));
+        b.extend(frame(0, &[b'x'; 300]));
+        let (addr, h) = serve(b).await;
+        let mut seen = Vec::new();
+        let n = listen(&addr, Duration::from_millis(800), |x| seen.extend(parse_kv6(x))).await.unwrap();
+        assert_eq!((n, seen.len()), (1, 2));
+        let sent = h.await.unwrap();
+        // Our greeting, READY and the nine subscriptions.
+        let want = 64 + frame(4, &ready()).len() + TOPICS.iter().map(|t| t.len() + 3).sum::<usize>();
+        assert_eq!(sent, want);
+    }
+
+    #[tokio::test]
+    async fn odd_streams_stop_cleanly() {
+        // Reserved flag bits set: out of step.
+        let mut b = server_hello();
+        b.extend([0x80, 1, 0]);
+        let (addr, _h) = serve(b).await;
+        assert!(listen(&addr, Duration::from_millis(800), |_| {}).await.unwrap_err().contains("can't read"));
+
+        // A frame that says it is a terabyte long.
+        let mut b = server_hello();
+        b.push(2);
+        b.extend((1u64 << 40).to_be_bytes());
+        let (addr, _h) = serve(b).await;
+        assert!(listen(&addr, Duration::from_millis(800), |_| {}).await.unwrap_err().contains("too big"));
+
+        // The ERROR command, with its reason shown as plain text.
+        let mut b = server_hello();
+        b.extend(frame(4, b"\x05ERROR\x07blocked"));
+        let (addr, _h) = serve(b).await;
+        assert!(listen(&addr, Duration::from_millis(800), |_| {}).await.unwrap_err().contains("(blocked)"));
+
+        // A server that wants a password (the PLAIN mechanism).
+        let mut b = server_hello();
+        b[12..17].copy_from_slice(b"PLAIN");
+        let (addr, _h) = serve(b).await;
+        assert!(listen(&addr, Duration::from_millis(800), |_| {}).await.unwrap_err().contains("sign-in"));
+
+        // Nothing after READY: the listen ends at its time with no messages, no error.
+        let (addr, _h) = serve(server_hello()).await;
+        assert_eq!(listen(&addr, Duration::from_millis(500), |_| {}).await, Ok(0));
+
+        // Half a greeting: the listen gives up at its time.
+        let (addr, _h) = serve(server_hello()[..20].to_vec()).await;
+        assert!(listen(&addr, Duration::from_millis(800), |_| {}).await.is_err());
     }
 }

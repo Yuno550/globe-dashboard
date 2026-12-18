@@ -97,6 +97,74 @@ probe adelaide-pb Australia/Adelaide "https://gtfs.adelaidemetro.com.au/v1/realt
 probe waterloo America/Toronto "https://webapps.regionofwaterloo.ca/api/grt-routes/api/vehiclepositions" || true
 probe edmonton America/Edmonton "https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePositions.pb" || true
 
+echo "##### Calgary: do the vehicles with early-2025 times move? (two reads 35 s apart)"
+python3 -I - <<'PY' || true
+import struct, time, urllib.request
+URL = "https://data.calgary.ca/download/am7c-qe3u/application%2Foctet-stream"
+def varint(b, i):
+    v = s = 0
+    while True:
+        c = b[i]; i += 1
+        v |= (c & 0x7f) << s; s += 7
+        if c < 0x80: return v, i
+def fields(b):
+    i = 0
+    while i < len(b):
+        k, i = varint(b, i)
+        f, w = k >> 3, k & 7
+        if w == 0: v, i = varint(b, i)
+        elif w == 1: v = b[i:i+8]; i += 8
+        elif w == 5: v = b[i:i+4]; i += 4
+        elif w == 2:
+            n, i = varint(b, i); v = b[i:i+n]; i += n
+        else: raise ValueError(w)
+        yield f, v
+def read():
+    req = urllib.request.Request(URL, headers={"User-Agent": "northern-lights (+https://github.com/Yuno550/globe-dashboard)"})
+    raw = urllib.request.urlopen(req, timeout=60).read()
+    out = {}
+    for f, e in fields(raw):
+        if f != 2: continue
+        for ff, vp in fields(e):
+            if ff != 4: continue
+            d = {"t": 0}
+            for g, v in fields(vp):
+                if g == 2: d["pos"] = tuple(round(struct.unpack("<f", x)[0], 5) for h, x in fields(v) if h in (1, 2))
+                if g == 5: d["t"] = v
+                if g == 8: d["id"] = [x.decode("utf-8", "replace") for h, x in fields(v) if h == 1][:1]
+            if d.get("id") and d.get("pos"): out[d["id"][0]] = d
+    return out
+try:
+    a = read(); time.sleep(35); b = read()
+except Exception as e:
+    print("SKIP calgary twice:", e); raise SystemExit(0)
+now = time.time()
+for name, pick in (("stale time", lambda d: now - d["t"] > 900), ("fresh time", lambda d: now - d["t"] <= 900)):
+    ids = [k for k in a if k in b and pick(b[k])]
+    moved = sum(1 for k in ids if a[k]["pos"] != b[k]["pos"])
+    print(f"calgary {name}: {len(ids)} vehicles in both reads, {moved} moved")
+PY
+
+echo "##### Licence pages (printed for the checker)"
+python3 -I - <<'PY' || true
+import html, re, urllib.request
+for url in ["https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa",
+            "https://data-hrm.hub.arcgis.com/pages/open-data-licence"]:
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "northern-lights (+https://github.com/Yuno550/globe-dashboard)"})
+        t = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+    except Exception as e:
+        print("SKIP", url, e); continue
+    t = html.unescape(re.sub(r"\\u003c", "<", re.sub(r"\\u003e", ">", t)))
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
+    print("=====", url, len(t), "characters")
+    shown = 0
+    for k in ["Open Government Licence", "commercial", "Attribution", "Contains information", "free to", "lawful purpose"]:
+        for m in list(re.finditer(re.escape(k), t, re.I))[:2]:
+            print(" ..", t[max(0, m.start() - 200):m.start() + 300]); shown += 1
+    if not shown: print(" no licence words found; first 600:", t[:600])
+PY
+
 echo "##### NDOV best-effort KV6 stream (CC0, ZeroMQ over TCP), 25 s"
 python3 -I - <<'PY' || fail=1
 import socket, struct, zlib, time, re, sys

@@ -71,7 +71,7 @@ pub const FEEDS: &[Feed] = &[
         terms: "https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa",
         what: "buses and CTrains in Calgary",
         // Calgary's vehicles move from one update to the next, but most carry times from
-        // early 2025; the feed's own time (every 30 s) stands for all of them.
+        // early 2025; the feed's own time (every 30 s) stands for those.
         vehicle_times: false,
     },
     Feed {
@@ -107,13 +107,13 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
     let now = now_ms();
     let mut rt = read(&b);
     if !f.vehicle_times {
-        // A feed time from the future or over 15 minutes old isn't believed.
-        let t = header_time(&b).filter(|t| *t <= now + 60_000.0).unwrap_or(0.0);
-        if now - t > 15.0 * 60_000.0 {
-            return Err("the agency's file is over 15 minutes old".into());
-        }
+        let t = feed_time(header_time(&b), now)?;
         for r in &mut rt {
-            r.t = t;
+            // A vehicle's own time is kept when it is fresh; a stale or future one gives
+            // way to the file's time.
+            if !fresh(r.t, now) {
+                r.t = t;
+            }
         }
     }
     let mut vehicles = vehicles(rt, f.prefix, f.system, now);
@@ -122,6 +122,21 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         v.label = format!("Vehicle {}", v.id.strip_prefix(f.prefix).unwrap_or(&v.id).trim_start_matches('-'));
     }
     Ok(Out { note: format!("{} {}", vehicles.len(), f.what), vehicles, ..Default::default() })
+}
+
+/// Within the last 15 minutes, and not over a minute ahead of this computer's clock.
+fn fresh(t: f64, now: f64) -> bool {
+    t > 0.0 && t <= now + 60_000.0 && now - t <= 15.0 * 60_000.0
+}
+
+/// The file's own time, when it can stand for its vehicles' times.
+pub fn feed_time(t: Option<f64>, now: f64) -> Result<f64, String> {
+    match t {
+        Some(t) if fresh(t, now) => Ok(t),
+        Some(t) if t > now => Err("the agency's file is dated in the future, so its vehicles' times can't be told".into()),
+        Some(_) => Err("the agency's file is over 15 minutes old".into()),
+        None => Err("the agency's file carries no time, so its vehicles' times can't be told".into()),
+    }
 }
 
 /// The feed's own time (FeedMessage.header.timestamp), in ms.
@@ -193,6 +208,14 @@ mod tests {
         assert_eq!(b.len(), 13);
         assert_eq!(header_time(&b), Some(1_797_547_134_000.0));
         assert_eq!(header_time(&[]), None);
+        // The CI check of 17 Dec 2026: header 1797548527, read at 1797548546.
+        let now = 1_797_548_546_000.0;
+        assert_eq!(feed_time(Some(1_797_548_527_000.0), now), Ok(1_797_548_527_000.0));
+        assert!(feed_time(Some(1_797_548_527_000.0), now + 20.0 * 60_000.0).unwrap_err().contains("15 minutes"));
+        assert!(feed_time(Some(now + 10.0 * 60_000.0), now).unwrap_err().contains("future"));
+        assert!(feed_time(None, now).is_err());
+        // Calgary's vehicles carried 1736979200 (Jan 2025), or a fresh time such as 1797548513.
+        assert!(!fresh(1_736_979_200_000.0, now) && fresh(1_797_548_513_000.0, now));
     }
 
     #[test]

@@ -279,9 +279,11 @@ const NWS_TERMS: &str = "https://www.weather.gov/disclaimer";
 const PUBLISHER: &str = "Publisher's own terms; headline and link only";
 /// Kystverket's open AIS stream did not answer from CI, so it waits for SHIPS_NORWAY=true.
 const SHIPS_NORWAY_OPTIN: bool = true;
-/// The NDOV KV6 stream answers from outside the Netherlands and GOVI names CC0 for it,
-/// so it is on; set this to true to make it wait for TRANSIT_NDOV=true instead.
-const NDOV_OPTIN: bool = false;
+/// The NDOV KV6 stream answers from outside the Netherlands and GOVI names CC0 for ND-OV
+/// data, but no license line sits on the best-effort stream itself and GOVI's FAQ says its
+/// data streams come after signing up and signing its user agreement, so it waits for
+/// TRANSIT_NDOV=true.
+const NDOV_OPTIN: bool = true;
 
 impl Id {
     pub fn info(self) -> Info {
@@ -788,7 +790,7 @@ impl Id {
             },
             Id::TransitNdov => Info {
                 key: "transit-nl-ndov",
-                label: "Buses, trams and metros, Netherlands (NDOV KV6, CC0)",
+                label: "Buses, trams and metros, Netherlands (NDOV KV6, CC0, opt-in)",
                 group: "home",
                 ttl_s: 90,
                 retry_s: 300,
@@ -1021,6 +1023,7 @@ mod tests {
             assert!(!id.info().optin, "{} is open data, on by default", id.key());
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
+        assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [
             Id::Aurora,
@@ -1032,7 +1035,6 @@ mod tests {
             Id::FloodsUk,
             Id::TransitSeq,
             Id::TransitNorway,
-            Id::TransitNdov,
         ] {
             assert!(ALL.contains(&id) && !id.info().optin, "{} is open data, listed and on by default", id.key());
         }
