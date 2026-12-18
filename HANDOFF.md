@@ -242,6 +242,44 @@ models download inside the app only when you press their button.
     TCP stream still gave no answer from GitHub's servers on 2026-12-17, so `SHIPS_NORWAY` stays
     opt-in.
 
+- Round 6 cameras (b7-cams). Added, on (`CAMERAS`): GeoNet's volcano cameras in New Zealand
+  (about 10, CC BY 3.0 NZ, Earth Sciences New Zealand; GeoNet's acknowledgement is in the
+  credit). Its list (`volcano/cameras/all.json`) is one FeatureCollection per volcano, points
+  written [lat, lon], pictures relative (`latest/<id>.jpg`), refreshed about every 10 minutes.
+  Opt-in (`CAMERAS_EXTRA`): USGS Ashcam (about 190 cameras with a picture from the last two
+  days, most in Alaska); USGS's own pictures are public domain, but the list also carries FAA
+  weather cameras and partner cameras with no stated license. Ashcam's pictures get the HEAD
+  check, and cameras whose last picture is over two days old are left off. Code:
+  `crates/server/src/sources/cameras3.rs`; live check: `tools/ci/probe-b7-cams.sh`. Left out:
+  - Denmark (Vejdirektoratet): public access to its traffic cameras was stopped in Feb 2026.
+  - New Zealand road cameras (NZTA): terms still forbid commercial use and need registration.
+  - Norway: Statens vegvesen is already in (NLOD).
+  - Taiwan: Taichung's and Tainan's camera lists name the Open Government Data License 1.0,
+    but both servers timed out from GitHub's runners; Chiayi and the Freeway Bureau give video
+    streams only; Taipei needs an application; New Taipei and Hsinchu lists have no pictures.
+  - Italy: South Tyrol's Open Data Hub licenses the webcam list (CC0) but says the pictures
+    behind it are not covered; Valle d'Aosta's open layer has no camera pictures.
+  - Austria (Tirol webcams: no license stated; ASFINAG: not open), Slovenia (promet.si: no
+    license stated), Czechia, Poland, Croatia (Zagreb), Portugal (Porto's CC0 list has places
+    only, no pictures; Lisbon's portal refused reading), Hamburg (dl-de/by-2.0 list, no picture
+    addresses), Estonia (pictures, but no license stated), Latvia and Lithuania: no open list
+    with https still pictures.
+  - Japan: Shizuoka's river cameras (CC BY list) link to script-built web pages, Tokyo's river
+    cameras are YouTube videos, MLIT's coast cameras are web pages only.
+  - Australia: VicRoads, South Australia, WA Main Roads, Tasmania, ACT and NT publish no open
+    camera picture list; WA's CoastCam list (CC BY 4.0) links to web pages only; Queensland's
+    open dataset has no working link and its API needs a key.
+  - Korea (key), Thailand and Mexico (portals refused reading, 403), India, Brazil, Argentina,
+    Chile (only a non-commercial Valdivia list), South Africa (portal did not resolve), Kenya:
+    no official open list with https still pictures was found.
+  - Geneva (checked 2026-12-18): main's camera check failed once on an HTTP 406 for the list and
+    once on an empty picture. A diagnosis from GitHub's runners found the list and all 18
+    pictures answer the app's own Accept headers, `*/*` and no Accept alike; the pictures are all
+    rewritten in place each minute (one Last-Modified for all), so a read can land mid-write and
+    come back empty. The 406 was a passing refusal on Geneva's side. The picture proxy now asks
+    once more when a picture comes back empty, and the probes report a 406 or a twice-empty
+    picture as SKIP instead of failing.
+
 ## First-run setup (round 2)
 
 - The first visit opens a four-step setup over the globe (web/setup.js): home base (the
