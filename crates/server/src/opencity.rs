@@ -173,7 +173,7 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         key: "citymodels-france",
         label: "3D buildings (IGN BD TOPO, France)",
         source: "FR",
-        credit: "Source : IGN – BD TOPO® (bâtiments), Licence Ouverte / Open Licence 2.0, data as fetched (fetch date). Changed by this app: each building stood up as a simple block from its lowest ground to its height.",
+        credit: "Source : IGN – BD TOPO® (bâtiments), Licence Ouverte / Open Licence 2.0, (update date). Changed by this app: each building stood up as a simple block from its lowest ground to its height.",
         license: "Licence Ouverte / Open Licence 2.0 (Etalab)",
         license_url: "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
         url: "https://www.data.gouv.fr/datasets/bd-topo",

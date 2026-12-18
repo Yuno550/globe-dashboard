@@ -196,8 +196,9 @@ models download inside the app only when you press their button.
     Géoplateforme WFS (data.geopf.fr, no key, 5000 per page, sorted by `cleabs`). Ground is
     `altitude_minimale_sol`; top is `altitude_maximale_toit` where IGN records it, otherwise ground
     plus `hauteur` (IGN's height is to the gutter, so pitched roofs come out a little low).
-    Licence Ouverte 2.0 (data.gouv.fr record by IGN); the credit names IGN, BD TOPO and the fetch
-    day, as the licence asks for the date. Squares over Belgium, Switzerland, Italy, Spain and
+    Licence Ouverte 2.0 (data.gouv.fr record by IGN); the licence asks for the date of the data's
+    last update, so the credit names IGN, BD TOPO and the newest `date_modification` (or
+    `date_creation`) among the square's buildings (checker change; the fetch day only when none). Squares over Belgium, Switzerland, Italy, Spain and
     Germany inside the boxes find nothing and are not asked again for two weeks.
   - Melbourne: City of Melbourne 2023 Building Footprints (CC BY 4.0, Opendatasoft export, one
     answer per square). Parts are stacked; each stands from the building's lowest ground to its

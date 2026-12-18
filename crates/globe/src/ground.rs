@@ -1539,11 +1539,11 @@ fn source_credit(s: &str) -> String {
             }
         }
         "SF" => "DATASF, CITY AND COUNTY OF SAN FRANCISCO (PDDL 1.0)",
-        // France's carries the day it was fetched ("FR2026-12-18"), the date the licence asks for.
+        // France's carries the day of the newest change in the square ("FR2025-10-12"), the date the licence asks for.
         m if m.starts_with("FR") => {
             return match &m[2..] {
                 "" => "IGN – BD TOPO® (LICENCE OUVERTE 2.0), STOOD UP AS BLOCKS".to_string(),
-                day => format!("IGN – BD TOPO® (LICENCE OUVERTE 2.0), FETCHED {day}, STOOD UP AS BLOCKS"),
+                day => format!("IGN – BD TOPO® (LICENCE OUVERTE 2.0), LAST UPDATED {day}, STOOD UP AS BLOCKS"),
             }
         }
         "MEL" => "CITY OF MELBOURNE, 2023 BUILDING FOOTPRINTS (CC BY 4.0), STOOD UP AS BLOCKS",
@@ -1560,7 +1560,7 @@ mod tests {
 
     #[test]
     fn each_city_source_has_its_own_credit() {
-        assert!(source_credit("FR2026-12-18").contains("IGN – BD TOPO® (LICENCE OUVERTE 2.0), FETCHED 2026-12-18"));
+        assert!(source_credit("FR2026-12-18").contains("IGN – BD TOPO® (LICENCE OUVERTE 2.0), LAST UPDATED 2026-12-18"));
         assert!(source_credit("MEL").contains("CITY OF MELBOURNE") && source_credit("MEL").contains("CC BY 4.0"));
         assert!(source_credit("BOS").contains("CITY OF BOSTON"));
         assert!(source_credit("EDM").contains("CITY OF EDMONTON"));

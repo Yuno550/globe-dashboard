@@ -70,12 +70,34 @@ pub fn more(p: Provider, v: &Value, n: usize, offset: usize) -> bool {
     }
 }
 
+/// The day of the newest change among a French page's buildings ("2025-10-12"), from
+/// BD TOPO's own `date_modification` (or `date_creation` where a building never changed):
+/// the date of the data's last update that Licence Ouverte asks the credit to name.
+pub fn newest_change(p: Provider, v: &Value) -> Option<String> {
+    if p != Provider::France {
+        return None;
+    }
+    v.get("features")?
+        .as_array()?
+        .iter()
+        .filter_map(|f| {
+            let pr = f.get("properties")?;
+            ["date_modification", "date_creation"].iter().find_map(|k| pr.get(*k).and_then(Value::as_str))
+        })
+        .filter_map(|d| {
+            let d = d.get(..10)?;
+            let ok = d.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+            ok.then(|| d.to_string())
+        })
+        .max()
+}
+
 /// One page of buildings in a box (south, west, north, east).
 pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option<String> {
     match p {
         Provider::France => Some(format!(
             "{IGN_WFS}SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&outputFormat=application/json&srsName=EPSG:4326\
-             &BBOX={w:.6},{s:.6},{e:.6},{n:.6},urn:ogc:def:crs:OGC:1.3:CRS84&PROPERTYNAME=cleabs,hauteur,altitude_minimale_sol,altitude_maximale_toit,etat_de_l_objet,geometrie\
+             &BBOX={w:.6},{s:.6},{e:.6},{n:.6},urn:ogc:def:crs:OGC:1.3:CRS84&PROPERTYNAME=cleabs,hauteur,altitude_minimale_sol,altitude_maximale_toit,etat_de_l_objet,date_creation,date_modification,geometrie\
              &SORTBY=cleabs&COUNT=5000&STARTINDEX={offset}"
         )),
         // Any two corners make the box; the point is each part's centre.
@@ -246,10 +268,19 @@ mod tests {
 
     #[test]
     fn boston_feet_and_edmonton_metres() {
-        let p = serde_json::json!({"OBJECTID": 7, "Gnd_Elev_Ft": 20.0, "Roof_Elev_Ft": 120.0, "Status": "Existing"});
-        let (g, t) = boston_heights(&p).unwrap();
-        assert!((g - 6.096).abs() < 1e-9 && (t - 36.576).abs() < 1e-9);
-        assert!(boston_heights(&serde_json::json!({"Gnd_Elev_Ft": 20.0, "Roof_Elev_Ft": 120.0, "Status": "Demolished"})).is_none());
+        // A real Boston roof part (Dec 2026), with the cut flag its page carried: feet in, metres out.
+        const BOS: &str = r#"{"type":"FeatureCollection","features":[{"type":"Feature","id":301756,"geometry":{"type":"Polygon","coordinates":[[[-71.0618145579072,42.367015668369014],[-71.0619259706022,42.36695662056721],[-71.06138432341861,42.36656924619466],[-71.0618145579072,42.367015668369014]]]},"properties":{"OBJECTID":301756,"Gnd_Elev_Ft":7.61305237,"Roof_Elev_Ft":128.84448944,"Status":"Existing"}}],"exceededTransferLimit":true}"#;
+        let v: Value = serde_json::from_str(BOS).unwrap();
+        let (b, n) = parse(Provider::Boston, &v);
+        assert_eq!((b.len(), n), (1, 1));
+        assert_eq!(b[0].0, "301756-0");
+        let (lo, hi) = z_range(&b[0].1);
+        assert!((lo - 7.61305237 * 0.3048).abs() < 1e-9 && (hi - 128.84448944 * 0.3048).abs() < 1e-9, "{lo} {hi}");
+        assert!(more(Provider::Boston, &v, n, 0));
+        let p = &v["features"][0]["properties"];
+        let mut gone = p.clone();
+        gone["Status"] = Value::from("Demolished");
+        assert!(boston_heights(&gone).is_none());
         assert!(boston_heights(&serde_json::json!({"Gnd_Elev_Ft": 20.0})).is_none());
         // Two real Edmonton rooflines (Dec 2026); Socrata sends numbers as text.
         assert_eq!(
@@ -305,6 +336,19 @@ mod tests {
             let u = url(p, s - pad, w - pad, s + dh + pad, w + dw + pad, 0).unwrap();
             assert!(probe.contains(&u), "the probe lacks {u}");
         }
+    }
+
+    #[test]
+    fn france_names_the_newest_change() {
+        // The newest date_modification and date_creation in the Paris square (Dec 2026).
+        let v = serde_json::json!({"features": [
+            {"properties": {"date_creation": "2006-05-22T11:18:11.781Z", "date_modification": "2025-10-12T12:10:50.125Z"}},
+            {"properties": {"date_creation": "2025-11-29T18:38:13.694Z", "date_modification": null}},
+            {"properties": {"date_creation": "2010-11-23T07:55:11.427Z", "date_modification": "not a date"}}
+        ]});
+        assert_eq!(newest_change(Provider::France, &v).as_deref(), Some("2025-11-29"));
+        assert_eq!(newest_change(Provider::Boston, &v), None);
+        assert_eq!(newest_change(Provider::France, &serde_json::json!({"features": []})), None);
     }
 
     #[test]
