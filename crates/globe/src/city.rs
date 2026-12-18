@@ -152,6 +152,8 @@ pub struct Square {
     grid: usize,
     bits: Vec<u8>,
     pub blds: Vec<Bld>,
+    /// How many buildings the square holds (kept after `blds` goes to the GPU).
+    pub count: usize,
 }
 
 struct Rd<'a> {
@@ -230,7 +232,8 @@ pub fn decode(b: &[u8]) -> Option<Square> {
         }
         blds.push(Bld { centre: [cx, cy], base, pts, tris });
     }
-    Some(Square { south, west, dlat, dlon, lat0, lon0, cities, source, grid, bits, blds })
+    let count = blds.len();
+    Some(Square { south, west, dlat, dlon, lat0, lon0, cities, source, grid, bits, blds, count })
 }
 
 impl Square {

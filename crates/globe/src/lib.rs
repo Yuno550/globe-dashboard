@@ -15,6 +15,7 @@ mod models;
 mod motion;
 mod mvt;
 mod net;
+mod panel;
 mod prof;
 mod render;
 mod search;

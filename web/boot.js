@@ -135,6 +135,8 @@ try {
   // The command-center look sits on top of the mixed look.
   try { ops(); } catch (e) { console.warn("command look off:", e); }
   mark("ops");
+  // The mode tabs and side panel (panel.js, round 7); its own file, so if it fails the rest runs as before.
+  import("./panel.js").then((m) => m.panel()).catch((e) => console.warn("side panel off:", e));
   // The update note and its menu switch (update.js); only adds to the page.
   try { update(); } catch (e) { console.warn("update note off:", e); }
   // The talk-to-the-app assistant: its own file, loaded last; if it fails, the rest runs as before.

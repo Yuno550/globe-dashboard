@@ -159,6 +159,11 @@ tilts the camera. `/` search, `1`-`5` sensor looks (normal, NVG, thermal, CRT, t
 `PageUp`/`PageDown` tilt it, `T` tilt on or off, `N` north up, `B` Nearby around the
 centre, `F` follow the tracked item again, `Esc` closes cards.
 
+Mode tabs (ATLAS, AIR, ORBIT, SEA, CITIES) in the top bar pick which layers are on and
+what the side panel shows; the choice is remembered, and ATLAS brings back your own mix.
+`J` opens or folds the side panel (overview counts, spotlight of what you picked, layer
+switches, event feed). Links can carry `?mode=air` and `?panel=1` or `?panel=0`.
+
 Shared links keep the view, heading, tilt, what is tracked, the open card and the Nearby
 circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
 

@@ -499,6 +499,20 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Not tested yet: real calls to each provider and a real ChatGPT sign-in (CI makes no
   calls with keys), the key store on a real Windows, Mac and Linux desktop.
 
+## Mode tabs and side panel (round 7)
+
+- `web/panel.js` and `web/panel.css` (own files, loaded from `boot.js`; if they fail the
+  rest runs as before) and `crates/globe/src/panel.rs` (`panel_state(mode)`, one JSON
+  snapshot of real counts, events, passes and the spotlight).
+- Modes ATLAS/AIR/ORBIT/SEA/CITIES switch the existing layer switches; ATLAS keeps the
+  owner's own mix (saved when leaving it). Stored in `globe.panel.v1`.
+- Sparklines come from the counts sampled this session (ring buffer in sessionStorage),
+  so they start flat and fill as the feeds change. No new data source.
+- Spotlight shows only fields the feed gives (squawk and type only when present). City:
+  model credit and buildings in the squares on screen, nearest live public camera within 5 km.
+- At 1101 px and wider the HUD shrinks by the panel width; 901-1100 it floats; on a phone
+  it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
