@@ -171,11 +171,15 @@ fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, c
     true
 }
 
-/// The room a place's name takes beside its symbol (x, y, w, h), with a little air:
-/// 9 px monospace is about 5.6 px a letter.
-fn poi_name_box(x: f64, y: f64, name: &str) -> [f64; 4] {
-    let w = name.chars().count() as f64 * 5.6;
+/// The room a place's name `w` px wide takes beside its symbol (x, y, w, h), with a little air.
+fn poi_name_box(x: f64, y: f64, w: f64) -> [f64; 4] {
     [x + 5.0, y - 7.0, w + 4.0, 14.0]
+}
+
+/// A name's width when the canvas can't measure it: 9 px monospace is about 5.6 px a
+/// letter, and a wide (CJK) letter about a full 9 px.
+fn poi_name_w(name: &str) -> f64 {
+    name.chars().map(|ch| if (ch as u32) >= 0x1100 { 9.0 } else { 5.6 }).sum()
 }
 
 fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
@@ -343,7 +347,9 @@ impl Painter<'_> {
             c.fill_text(sym, x - 4.0, y).ok();
             if named && !p.name.is_empty() {
                 // A name only where no place name, plane tag or other name already is.
-                let r = poi_name_box(x, y, &p.name);
+                // Measured, so names in Chinese or Japanese (twice as wide a letter) keep apart too.
+                let w = c.measure_text(&p.name).map(|m| m.width()).unwrap_or_else(|_| poi_name_w(&p.name));
+                let r = poi_name_box(x, y, w);
                 let free = !self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&t| overlaps(t, r));
                 if free {
                     self.names.borrow_mut().push(r);
@@ -512,13 +518,17 @@ impl Painter<'_> {
 mod tests {
     #[test]
     fn place_names_side_by_side_overlap_only_when_close() {
+        use super::{poi_name_box, poi_name_w};
         use crate::render::overlaps;
-        let a = super::poi_name_box(100.0, 100.0, "Holy Name Medical Center");
+        let at = |x: f64, y: f64, name: &str| poi_name_box(x, y, poi_name_w(name));
+        let a = at(100.0, 100.0, "Holy Name Medical Center");
         // The same row a few px on: the second name would sit on the first.
-        assert!(overlaps(a, super::poi_name_box(140.0, 104.0, "Generating Station")));
+        assert!(overlaps(a, at(140.0, 104.0, "Generating Station")));
         // A line lower, or past the end of the first name: room for both.
-        assert!(!overlaps(a, super::poi_name_box(100.0, 116.0, "Generating Station")));
-        assert!(!overlaps(a, super::poi_name_box(100.0 + a[2] + 8.0, 100.0, "Generating Station")));
+        assert!(!overlaps(a, at(100.0, 116.0, "Generating Station")));
+        assert!(!overlaps(a, at(100.0 + a[2] + 8.0, 100.0, "Generating Station")));
+        // A wide-letter name takes about a full letter height per letter.
+        assert!(poi_name_w("香港國際機場") > poi_name_w("HKGAIR") * 1.5);
     }
 
     #[test]
