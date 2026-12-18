@@ -655,31 +655,7 @@ impl Ground {
         }
         srcs.sort_unstable();
         // Latin first: the Japanese credit only draws where a Japanese font is installed.
-        let names: Vec<String> = srcs
-            .iter()
-            .map(|s| {
-                match *s {
-                    "NRW" => "GEOBASIS NRW (DL-DE/ZERO-2-0)",
-                    "3DBAG" => "3DBAG, TU DELFT AND 3DGI (CC BY 4.0)",
-                    "BERLIN" => "GEOPORTAL BERLIN (DL-DE/ZERO-2-0)",
-                    "BAYERN" => "BAYERISCHE VERMESSUNGSVERWALTUNG, WWW.GEODATEN.BAYERN.DE (CC BY 4.0)",
-                    "BRANDENBURG" => "© GEOBASIS-DE/LGB, DL-DE/BY-2-0 (DATEN GEÄNDERT)",
-                    "HK" => "LANDS DEPARTMENT, HKSAR GOVERNMENT, CSDI PORTAL (HEIGHTS RAISED AS BLOCKS)",
-                    // M-V's credit carries the year of its data ("MV2025").
-                    m if m.starts_with("MV") => return format!("© GEOBASIS-DE/M-V {} (CC BY 4.0)", &m[2..]).replace("  ", " "),
-                    // New York's carries the day it was fetched ("NYC2026-12-17"), its version.
-                    m if m.starts_with("NYC") => {
-                        return match &m[3..] {
-                            "" => "NYC OPEN DATA, BUILDING FOOTPRINTS BY NYC OTI, STOOD UP AS BLOCKS".to_string(),
-                            day => format!("NYC OPEN DATA, BUILDING FOOTPRINTS BY NYC OTI, VERSION {day}, STOOD UP AS BLOCKS"),
-                        }
-                    }
-                    "SF" => "DATASF, CITY AND COUNTY OF SAN FRANCISCO (PDDL 1.0)",
-                    _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
-                }
-                .to_string()
-            })
-            .collect();
+        let names: Vec<String> = srcs.iter().map(|s| source_credit(s)).collect();
         Some(format!("3D BUILDINGS: {}, CONVERTED BY THIS APP", names.join(" / ")))
     }
 
@@ -1544,9 +1520,56 @@ async fn load_square(code: &str) -> Result<Option<(city::Square, Vec<f32>)>, Str
     Ok(Some((sq, v)))
 }
 
+/// The on-screen credit for one city model source tag ("NRW", "NYC2026-12-17", "MEL", ...).
+fn source_credit(s: &str) -> String {
+    match s {
+        "NRW" => "GEOBASIS NRW (DL-DE/ZERO-2-0)",
+        "3DBAG" => "3DBAG, TU DELFT AND 3DGI (CC BY 4.0)",
+        "BERLIN" => "GEOPORTAL BERLIN (DL-DE/ZERO-2-0)",
+        "BAYERN" => "BAYERISCHE VERMESSUNGSVERWALTUNG, WWW.GEODATEN.BAYERN.DE (CC BY 4.0)",
+        "BRANDENBURG" => "© GEOBASIS-DE/LGB, DL-DE/BY-2-0 (DATEN GEÄNDERT)",
+        "HK" => "LANDS DEPARTMENT, HKSAR GOVERNMENT, CSDI PORTAL (HEIGHTS RAISED AS BLOCKS)",
+        // M-V's credit carries the year of its data ("MV2025").
+        m if m.starts_with("MV") => return format!("© GEOBASIS-DE/M-V {} (CC BY 4.0)", &m[2..]).replace("  ", " "),
+        // New York's carries the day it was fetched ("NYC2026-12-17"), its version.
+        m if m.starts_with("NYC") => {
+            return match &m[3..] {
+                "" => "NYC OPEN DATA, BUILDING FOOTPRINTS BY NYC OTI, STOOD UP AS BLOCKS".to_string(),
+                day => format!("NYC OPEN DATA, BUILDING FOOTPRINTS BY NYC OTI, VERSION {day}, STOOD UP AS BLOCKS"),
+            }
+        }
+        "SF" => "DATASF, CITY AND COUNTY OF SAN FRANCISCO (PDDL 1.0)",
+        // France's carries the day it was fetched ("FR2026-12-18"), the date the licence asks for.
+        m if m.starts_with("FR") => {
+            return match &m[2..] {
+                "" => "IGN – BD TOPO® (LICENCE OUVERTE 2.0), STOOD UP AS BLOCKS".to_string(),
+                day => format!("IGN – BD TOPO® (LICENCE OUVERTE 2.0), DATA AS OF {day}, STOOD UP AS BLOCKS"),
+            }
+        }
+        "MEL" => "CITY OF MELBOURNE, 2023 BUILDING FOOTPRINTS (CC BY 4.0), STOOD UP AS BLOCKS",
+        "BOS" => "CITY OF BOSTON PLANNING DEPARTMENT, ANALYZE BOSTON (PDDL 1.0), STOOD UP AS BLOCKS",
+        "EDM" => "CITY OF EDMONTON, OPEN DATA TERMS OF USE, STOOD UP AS BLOCKS",
+        _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
+    }
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_city_source_has_its_own_credit() {
+        assert!(source_credit("FR2026-12-18").contains("IGN – BD TOPO® (LICENCE OUVERTE 2.0), DATA AS OF 2026-12-18"));
+        assert!(source_credit("MEL").contains("CITY OF MELBOURNE") && source_credit("MEL").contains("CC BY 4.0"));
+        assert!(source_credit("BOS").contains("CITY OF BOSTON"));
+        assert!(source_credit("EDM").contains("CITY OF EDMONTON"));
+        assert!(source_credit("NYC2026-12-17").contains("VERSION 2026-12-17"));
+        assert!(source_credit("PLATEAU").starts_with("PLATEAU"));
+        for s in ["FR2026-12-18", "MEL", "BOS", "EDM", "NYC", "SF", "HK", "NRW"] {
+            assert!(!source_credit(s).contains("PLATEAU"), "{s}");
+        }
+    }
 
     #[test]
     fn heights_on_the_grid_and_between() {

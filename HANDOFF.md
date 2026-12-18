@@ -210,8 +210,16 @@ models download inside the app only when you press their button.
     Open Data Terms of Use 2.1 (any lawful purpose, commercial included, credit optional, no
     implied endorsement; whoever redistributes the data must pass the terms on; also an
     indemnity clause). Its own terms; on by default as "similar terms that allow reuse".
-    The lead may prefer to make it opt-in. The answer has no row id, so the first corner names
-    each roofline.
+    The lead may prefer to make it opt-in. The answer has no row id, so a hash of all corners and
+    the rooftop names each roofline (two roof parts can start at the same corner).
+  - Checker notes (round 6): paging goes by what each service says (ArcGIS `exceededTransferLimit`,
+    the WFS's `numberMatched`, a full Socrata page) and the next page starts after the features
+    already read: Boston's first page for the City Hall square held 1986 features with the flag
+    set, which the first version took as the last page. The on-screen credit names IGN, the City
+    of Melbourne, Boston and Edmonton (it fell back to PLATEAU's). A square keeps footprint parts
+    that share a centre and ground but not a top (a tower centred on its podium). Edmonton's
+    terms were read again (v2.1, Jan 2016): use, modify and distribute for any lawful purpose,
+    commercial included; kept on by default under "similar terms that allow reuse with credit".
   Left out this round:
   - Vancouver: Building Footprints 2015 (OGL-Vancouver) has no heights.
   - Toronto: 3D Massing (OGL-Toronto) only as citywide shapefile and multipatch zips, no per-area API.

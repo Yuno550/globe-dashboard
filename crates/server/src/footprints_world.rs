@@ -48,6 +48,28 @@ pub fn page_size(p: Provider) -> usize {
     }
 }
 
+/// Whether another page follows one that held `n` features from `offset` on. Each
+/// service says so its own way: ArcGIS flags a cut answer, the WFS counts every match,
+/// and Socrata sends a full page.
+pub fn more(p: Provider, v: &Value, n: usize, offset: usize) -> bool {
+    if n == 0 {
+        return false;
+    }
+    match p {
+        // At the top of an ArcGIS GeoJSON answer, or in its properties.
+        Provider::Boston => [v.get("exceededTransferLimit"), v.pointer("/properties/exceededTransferLimit")]
+            .into_iter()
+            .flatten()
+            .any(|x| x.as_bool() == Some(true)),
+        Provider::France => match v.get("numberMatched").and_then(Value::as_u64) {
+            Some(m) => ((offset + n) as u64) < m,
+            None => n >= page_size(p),
+        },
+        Provider::Edmonton => n >= page_size(p),
+        _ => false,
+    }
+}
+
 /// One page of buildings in a box (south, west, north, east).
 pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option<String> {
     match p {
@@ -142,11 +164,19 @@ pub fn parse(p: Provider, v: &Value) -> (Vec<(String, Building)>, usize) {
         let id: String = match id {
             Some(Value::String(s)) => s.chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect(),
             Some(Value::Number(n)) => n.to_string(),
-            // No id in the answer (Edmonton): the first corner names it, the same on every page.
-            _ => match polys.first().and_then(|r| r.first()).and_then(|r| r.first()) {
-                Some(c) => format!("{:.7}_{:.7}", c[0], c[1]),
-                None => format!("row{k}"),
-            },
+            // No id in the answer (Edmonton): every corner and the rooftop name it, the same on
+            // every page; two roof parts of one building can start at the same corner.
+            _ if polys.is_empty() => format!("row{k}"),
+            _ => {
+                let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+                let corners = polys.iter().flatten().flatten().flat_map(|c| [c[0], c[1]]);
+                for x in corners.chain([top]) {
+                    for b in ((x * 1e7).round() as i64).to_le_bytes() {
+                        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+                    }
+                }
+                format!("{h:016x}")
+            }
         };
         for (j, rings) in polys.iter().enumerate() {
             if let Some(b) = extrude(rings, ground, top) {
@@ -229,12 +259,33 @@ mod tests {
             Some((672.33, 675.46))
         );
         assert!(edmonton_heights(&serde_json::json!({"elevation_rooftop": "675.46"})).is_none());
-        // Edmonton's answer has no id: the first corner names each roofline.
-        let v = serde_json::json!({"features": [{"geometry": {"type": "MultiPolygon", "coordinates": [[[[-113.49, 53.54], [-113.4899, 53.54], [-113.4899, 53.5401], [-113.49, 53.54]]]]},
-            "properties": {"elevation_ground": "670", "elevation_rooftop": "700"}}]});
+        // Edmonton's answer has no id: the corners and the rooftop name each roofline. A real
+        // roofline from the answer for the downtown square (Dec 2026), 84 m tall.
+        const EDM: &str = r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-113.4908844398448,53.543193950830684],[-113.49081604144376,53.542827337373964],[-113.49218950892501,53.542736414889696],[-113.49226625442608,53.54314760371913],[-113.4909561251878,53.54323433535233],[-113.4908844398448,53.543193950830684]]]]},"properties":{"layer":"Building","elevation_ground":"667.1","elevation_rooftop":"751.13"}}]}"#;
+        let v: Value = serde_json::from_str(EDM).unwrap();
         let (b, n) = parse(Provider::Edmonton, &v);
         assert_eq!((b.len(), n), (1, 1));
-        assert_eq!(b[0].0, "-113.4900000_53.5400000-0");
+        assert!(b[0].0.len() == 18 && b[0].0.ends_with("-0"), "{}", b[0].0);
+        assert_eq!(parse(Provider::Edmonton, &v).0[0].0, b[0].0, "the same name on every page");
+        let (lo, hi) = z_range(&b[0].1);
+        assert!((lo - 667.1).abs() < 1e-9 && (hi - 751.13).abs() < 1e-9, "{lo} {hi}");
+        let sh = crate::citymodels::shape(&b[0].1, 53.543, -113.4915).expect("a mesh");
+        let top = sh.pts.iter().map(|p| p[2]).fold(0.0f32, f32::max);
+        assert!((top - 84.03).abs() < 0.01, "{top}");
+        // Edmonton's outer ring runs clockwise: the roof must still face up, and every
+        // triangle at the top is a roof facing up.
+        let up: Vec<f32> = sh
+            .tris
+            .iter()
+            .map(|t| t.map(|i| sh.pts[i as usize]))
+            .filter(|p| p.iter().all(|q| (q[2] - top).abs() < 1e-3))
+            .map(|[a, b, c]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+            .collect();
+        assert!(!up.is_empty() && up.iter().all(|z| *z > 0.0), "{up:?}");
+        // The same outline with another rooftop is another roof part, with another name.
+        let mut v2 = v.clone();
+        v2["features"][0]["properties"]["elevation_rooftop"] = Value::from("700.0");
+        assert_ne!(parse(Provider::Edmonton, &v2).0[0].0, b[0].0);
     }
 
     #[test]
@@ -254,6 +305,24 @@ mod tests {
             let u = url(p, s - pad, w - pad, s + dh + pad, w + dw + pad, 0).unwrap();
             assert!(probe.contains(&u), "the probe lacks {u}");
         }
+    }
+
+    #[test]
+    fn each_service_says_when_another_page_follows() {
+        // The Boston City Hall square's first page (Dec 2026): 1986 features and the cut flag,
+        // fewer than the 2000 asked, so "fewer than asked" can't mean "the last page".
+        let bos = serde_json::json!({"type": "FeatureCollection", "features": [], "exceededTransferLimit": true});
+        assert!(more(Provider::Boston, &bos, 1986, 0));
+        assert!(!more(Provider::Boston, &serde_json::json!({"type": "FeatureCollection", "features": []}), 1986, 0));
+        assert!(more(Provider::Boston, &serde_json::json!({"properties": {"exceededTransferLimit": true}}), 10, 0));
+        assert!(!more(Provider::Boston, &bos, 0, 2000), "an empty page ends it");
+        // The Paris square (Dec 2026): IGN counts every match.
+        let fr = serde_json::json!({"type": "FeatureCollection", "features": [], "numberMatched": 2936, "numberReturned": 2936});
+        assert!(!more(Provider::France, &fr, 2936, 0));
+        assert!(more(Provider::France, &fr, 1000, 0), "a server cap of 1000 still pages on");
+        assert!(!more(Provider::France, &fr, 936, 2000));
+        assert!(more(Provider::Edmonton, &Value::Null, 5000, 0) && !more(Provider::Edmonton, &Value::Null, 393, 0));
+        assert!(!more(Provider::Melbourne, &Value::Null, 3446, 0));
     }
 
     #[test]

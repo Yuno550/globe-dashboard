@@ -551,18 +551,24 @@ impl CityModels {
             Provider::Edmonton => "City of Edmonton Open Data",
             _ => "City of Melbourne Open Data",
         };
-        let size = crate::footprints_world::page_size(p);
         let mut out = Vec::new();
-        for page in 0..20 {
-            let Some(url) = crate::footprints_world::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, page * size.min(1 << 20)) else {
+        // The next page starts after the features already read: a service that sends fewer
+        // than asked (its own cap) is neither skipped over nor taken as finished.
+        let mut offset = 0;
+        for _ in 0..20 {
+            let Some(url) = crate::footprints_world::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, offset) else {
                 break;
             };
             let v = self.get_json(&url, "application/geo+json, application/json", who).await?;
-            let (b, n) = tokio::task::spawn_blocking(move || crate::footprints_world::parse(p, &v))
-                .await
-                .map_err(|_| String::from("the conversion stopped"))?;
+            let (b, n, more) = tokio::task::spawn_blocking(move || {
+                let (b, n) = crate::footprints_world::parse(p, &v);
+                (b, n, crate::footprints_world::more(p, &v, n, offset))
+            })
+            .await
+            .map_err(|_| String::from("the conversion stopped"))?;
             out.extend(b);
-            if n < size {
+            offset += n;
+            if !more {
                 break;
             }
         }
@@ -1334,12 +1340,20 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
     let (s, w, dh, dw) = square_box(code)?;
     let (lat0, lon0) = (s + dh / 2.0, w + dw / 2.0);
     // Next to a city line both cities' files can carry the same building: keep it once.
-    let mut placed: HashSet<[i64; 3]> = HashSet::new();
+    let mut placed: HashSet<[i64; 4]> = HashSet::new();
     let shapes: Vec<Shape> = buildings
         .iter()
         .filter_map(|b| shape(b, lat0, lon0))
         .filter(|sh| {
-            placed.insert([(sh.centre[0] * 2.0).round() as i64, (sh.centre[1] * 2.0).round() as i64, (sh.base * 2.0).round() as i64])
+            // The top is part of the key too: footprint parts stacked on one ground (a tower
+            // centred on its podium) share a centre and a base but not a top.
+            let top = sh.pts.iter().map(|p| p[2]).fold(0.0f32, f32::max) as f64;
+            placed.insert([
+                (sh.centre[0] * 2.0).round() as i64,
+                (sh.centre[1] * 2.0).round() as i64,
+                (sh.base * 2.0).round() as i64,
+                (top * 2.0).round() as i64,
+            ])
         })
         .collect();
     if shapes.is_empty() {

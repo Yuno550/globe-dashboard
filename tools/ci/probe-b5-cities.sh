@@ -88,6 +88,25 @@ if ok:
 if rule == 'bos':
     from collections import Counter
     print('  Status values:', dict(Counter(str((x.get('properties') or {}).get('Status')) for x in feats)))
+if rule == 'edm':
+    from collections import Counter
+    print('  layer values:', dict(Counter(str((x.get('properties') or {}).get('layer')) for x in feats)))
+if feats:
+    # The smallest whole feature, printed in full (a real snippet for the unit tests).
+    small = min(feats, key=lambda x: len(json.dumps(x.get('geometry'))))
+    print('  smallest:', json.dumps(small, ensure_ascii=False, separators=(',', ':'))[:1500])
+    # The largest outline, roughly in square metres, to catch a block or a whole site drawn as one building.
+    import math
+    def area(r):
+        k = 111195.0
+        c = math.cos(math.radians(r[0][1])) if r else 1
+        return abs(sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(r, r[1:] + r[:1]))) / 2 * k * k * c
+    def rings(g):
+        t, c = (g or {}).get('type'), (g or {}).get('coordinates') or []
+        return [p[0] for p in c if p] if t == 'MultiPolygon' else ([c[0]] if t == 'Polygon' and c else [])
+    areas = sorted(area([q[:2] for q in r]) for x in feats for r in rings(x.get('geometry')) if len(r) > 2)
+    if areas:
+        print(f'  outline areas: largest {areas[-1]:.0f} m2, median {areas[len(areas) // 2]:.0f} m2, over 20000 m2: {sum(a > 20000 for a in areas)}')
 if feats:
     print('  first:', json.dumps(feats[0].get('properties'), ensure_ascii=False)[:400])
     print('  first geometry:', json.dumps(feats[0].get('geometry'))[:300])
