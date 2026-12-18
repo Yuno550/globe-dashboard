@@ -5,7 +5,7 @@ set -u
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 D=$(mktemp -d)
 show() { # label url bytes
-  out_get "$D/a" "$1" -sSL -m 120 -A "$UA" "$2" || return 0
+  OUT_SLEEP=2 out_get "$D/a" "$1" -sSL -m 45 -A "$UA" "$2" || return 0
   echo "  --- first $3 bytes:"; head -c "$3" "$D/a"; echo
 }
 VIE="https://data.wien.gv.at/daten/geo"
