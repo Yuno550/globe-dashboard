@@ -117,6 +117,16 @@ struct CamList {
     cams: Vec<Cam>,
 }
 
+/// The feed a camera belongs to: the longest feed key that, followed by "-", starts its id
+/// (as the server's cameras::feed_of does), so "cam-nz-volc-ngauruhoe" finds "cam-nz-volc".
+fn cam_feed<'a>(feeds: &'a HashMap<String, CamFeed>, id: &str) -> Option<&'a CamFeed> {
+    feeds
+        .iter()
+        .filter(|(k, _)| id.strip_prefix(k.as_str()).is_some_and(|rest| rest.starts_with('-')))
+        .max_by_key(|(k, _)| k.len())
+        .map(|(_, f)| f)
+}
+
 /// Playing back what showed up over a stretch of time.
 struct Replay {
     events: Vec<(f64, Event)>,
@@ -976,8 +986,8 @@ impl App {
             self.note("THAT CAMERA IS NOT IN THE CAMERA LIST NOW");
             return;
         };
-        let key = id.split('-').take(2).collect::<Vec<_>>().join("-");
-        let feed = self.cams.feeds.get(&key).cloned().unwrap_or_default();
+        let feed = cam_feed(&self.cams.feeds, id).cloned().unwrap_or_default();
+        let volcano = feed.label.to_ascii_lowercase().contains("volcano");
         let who =
             feed.label.split('(').nth(1).map(|x| x.trim_end_matches(')').replace(", opt-in", "")).unwrap_or_else(|| feed.label.clone());
         let mut links = vec![];
@@ -988,14 +998,18 @@ impl App {
             links.push((feed.license_url.clone(), "LICENSE ↗".to_string()));
         }
         let info = ui::Inspect {
-            kind: format!("ROAD CAMERA · {}", who.to_uppercase()),
+            kind: format!("{} · {}", if volcano { "VOLCANO CAMERA" } else { "ROAD CAMERA" }, who.to_uppercase()),
             mood: "neutral".into(),
             title: c.1.clone(),
             fields: vec![
                 ("POSITION".to_string(), globe_core::geo::format_lat_lon(c.2, c.3)),
                 ("LICENSE".to_string(), short(&feed.license, 60)),
             ],
-            note: format!("{}. A public camera that a road agency publishes; the picture is a still, not video.", feed.credit),
+            note: if volcano {
+                format!("{}. A public camera that a volcano observatory publishes; the picture is a still, not video.", feed.credit)
+            } else {
+                format!("{}. A public camera that a road agency publishes; the picture is a still, not video.", feed.credit)
+            },
             prov: format!("{who} · OPEN DATA"),
             lat: c.2,
             lon: c.3,
@@ -2463,7 +2477,9 @@ impl App {
                     (v.lat, v.lon, 0.0, 9.0, RET_AMBER, title, rows, src(who))
                 } else if let Some(id) = key.strip_prefix("cam:") {
                     let c = self.cams.cams.iter().find(|c| c.0 == id)?;
-                    let rows = vec!["ROAD CAMERA · STILL PICTURE".to_string(), globe_core::geo::format_lat_lon(c.2, c.3)];
+                    let volcano = cam_feed(&self.cams.feeds, id).is_some_and(|f| f.label.to_ascii_lowercase().contains("volcano"));
+                    let what = if volcano { "VOLCANO CAMERA · STILL PICTURE" } else { "ROAD CAMERA · STILL PICTURE" };
+                    let rows = vec![what.to_string(), globe_core::geo::format_lat_lon(c.2, c.3)];
                     (c.2, c.3, 0.0, 9.0, RET_WHITE, short(&c.1, 32).to_uppercase(), rows, String::new())
                 } else {
                     return None;
@@ -3665,6 +3681,18 @@ mod tests {
         assert_eq!(load3d_line((46, 50, 4, 0)), "");
         assert_eq!(load3d_line((0, 50, 0, 50)), "3D map isn't available for this spot right now");
         assert!(load3d_line((20, 50, 0, 30)).contains("20 of 50"));
+    }
+
+    #[test]
+    fn a_camera_finds_its_feed_by_the_longest_key() {
+        let mut feeds = std::collections::HashMap::new();
+        for k in ["cam-nz", "cam-nz-volc", "cam-usgs"] {
+            feeds.insert(k.to_string(), crate::CamFeed { label: k.to_string(), ..Default::default() });
+        }
+        assert_eq!(crate::cam_feed(&feeds, "cam-nz-volc-ngauruhoe").map(|f| f.label.as_str()), Some("cam-nz-volc"));
+        assert_eq!(crate::cam_feed(&feeds, "cam-nz-00123").map(|f| f.label.as_str()), Some("cam-nz"));
+        assert_eq!(crate::cam_feed(&feeds, "cam-usgs-akutan_aksd").map(|f| f.label.as_str()), Some("cam-usgs"));
+        assert!(crate::cam_feed(&feeds, "cam-nzx-1").is_none());
     }
 
     #[test]

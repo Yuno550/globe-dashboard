@@ -421,6 +421,12 @@ jobs:
             google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
               --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \
               --screenshot=shots/live-camera-volcano.png "http://127.0.0.1:8791/$volhash" 2>/dev/null || true
+            # The card must say what it is and carry GeoNet's credit and license.
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --window-size=1600,900 --virtual-time-budget=25000 --dump-dom "http://127.0.0.1:8791/$volhash" > vol.html 2>/dev/null || true
+            for want in "VOLCANO CAMERA" "CC BY 3.0 NZ" "GeoNet"; do
+              grep -q "$want" vol.html && echo "volcano card has: $want" || { echo "the volcano camera card is missing: $want"; exit 1; }
+            done
           fi
           kill %1 || true
           # Print the pictures into the log, for reviewers who can't download artifacts.
