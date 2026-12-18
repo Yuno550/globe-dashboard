@@ -122,6 +122,20 @@ square "Boston City Hall (City of Boston), square E1588308715" bos "https://gis.
 EDM='https://data.edmonton.ca/resource/jpxi-a9a5.geojson?$select=the_geom,layer,elevation_ground,elevation_rooftop&$where=within_box(the_geom,53.552000,-113.502000,53.539667,-113.485500)&$order=:id&$limit=5000&$offset=0'
 square "Downtown Edmonton (City of Edmonton), square E1722505320" edm "$EDM"
 
+echo "--- BD TOPO dates and fields (the licence asks for the date of the data's last update)"
+if get "BD TOPO batiment fields" "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=DescribeFeatureType&TYPENAMES=BDTOPO_V3:batiment&outputFormat=application/json"; then
+  python3 -c "import json;v=json.load(open('$D/a'));print('  ', [p.get('name') for t in v.get('featureTypes',[]) for p in t.get('properties',[])])" || head -c 600 "$D/a"
+fi
+if get "Paris square, dates only" "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&outputFormat=application/json&srsName=EPSG:4326&BBOX=2.335500,48.848000,2.352000,48.860333,urn:ogc:def:crs:OGC:1.3:CRS84&PROPERTYNAME=cleabs,date_creation,date_modification,date_d_apparition,date_de_confirmation&SORTBY=cleabs&COUNT=5000&STARTINDEX=0"; then
+  python3 -c "
+import json
+v=json.load(open('$D/a'))
+f=[x.get('properties') or {} for x in v.get('features',[])]
+for k in ('date_creation','date_modification','date_d_apparition','date_de_confirmation'):
+    d=sorted(str(x.get(k)) for x in f if x.get(k))
+    print('   ', k, len(d), 'set; newest', d[-1] if d else None, '| oldest', d[0] if d else None)
+" || head -c 600 "$D/a"
+fi
 echo "--- licenses as each publisher's catalogue states them now"
 if get "data.gouv.fr record for BD TOPO" "https://www.data.gouv.fr/api/1/datasets/bd-topo/"; then
   python3 -c "import json;v=json.load(open('$D/a'));print('  ', v.get('title'), '|', (v.get('organization') or {}).get('name'), '| license:', v.get('license'), '| last update:', v.get('last_update'))" || true
