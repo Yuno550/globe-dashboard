@@ -4,6 +4,7 @@
 # Prints status, size and the start of each answer, checks each looks like the
 # data the parsers expect, and exits non-zero if any feed is down or changed shape.
 set -u
+. "$(dirname "$0")/outside.sh"
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 dir=$(mktemp -d)
 fail=0
@@ -14,12 +15,12 @@ get() { # name url
   local out="$dir/$1"
   local info
   info=$(curl -sS -L -m 60 -A "$UA" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$2" 2>&1)
-  # A server that doesn't answer at all (time-out, no connection) is asked once more.
-  if [ ! -s "$out" ] && [[ "$info" == *000* ]]; then
-    echo "===== $1 no answer ($info), asking again in 15 s" >&2
-    sleep 15
+  # A server that is out (no answer, 429 or 5xx) is asked once more, then skipped.
+  if out_now "$info"; then
+    echo "===== $1 out ($(printf '%s' "$info" | tr '\n' ' ')), asking again in 15 s" >&2
+    sleep ${OUT_SLEEP:-15}
     info=$(curl -sS -L -m 90 -A "$UA" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$2" 2>&1)
-    if [ ! -s "$out" ] && [[ "$info" == *000* ]]; then touch "$out.silent"; fi
+    if out_now "$info"; then touch "$out.silent"; fi
   fi
   echo "===== $1 $info" >&2
   echo "$out"
@@ -29,7 +30,7 @@ check() { # name file python-check
   local name=$1 file=$2
   # A feed that didn't answer twice is a skip, not a change of shape; more than one fails.
   if [ -e "$file.silent" ]; then
-    echo "SKIP $name: the server did not answer twice"
+    echo "SKIP $name: the server was out twice (no answer, 429 or 5xx)"
     skipped=$((skipped + 1))
     return
   fi

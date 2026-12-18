@@ -6,8 +6,10 @@
 # its creation dates (M-V's credit carries the year), checks the license both
 # providers state, and shows what each host answers for a tile that doesn't
 # exist and for a byte-range request (the app asks for one first).
-# Exits non-zero when a tile can't be fetched or holds no buildings.
+# Exits non-zero when a tile that answered holds no buildings or isn't readable.
+# A server that is out (no answer, 429 or 5xx, twice) is a SKIP; see outside.sh.
 set -u
+. "$(dirname "$0")/outside.sh"
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 D=$(mktemp -d)
 fail=0
@@ -35,7 +37,7 @@ PY
 
 tile() {
   # $1 url, $2 name, $3 label: fetch, unzip, count
-  curl -sS -m 300 -A "$UA" -D "$D/$2.h" -o "$D/$2.zip" -w 'status %{http_code} bytes %{size_download} type %{content_type} time %{time_total}s\n' "$1" || { fail=1; return; }
+  out_get "$D/$2.zip" "$3 tile" -m 300 -A "$UA" -D "$D/$2.h" "$1" || return 0
   grep -i '^last-modified\|^content-length\|^accept-ranges' "$D/$2.h"
   if python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); [print('  member', i.filename, i.file_size) for i in z.infolist()]; z.extractall(sys.argv[2])" "$D/$2.zip" "$D/$2"; then
     find "$D/$2" \( -iname '*.gml' -o -iname '*.xml' \) -print0 | xargs -0 cat > "$D/$2.gml"
@@ -69,8 +71,7 @@ ranged "$BB/lod2_33368-5806.zip" "Brandenburg"
 
 MV="https://www.geodaten-mv.de/dienste/gebaeude_download?index=0&dataset=8397b554-5cb9-4274-8be8-c20490d9a6e8&file="
 echo "===== M-V: ATOM dataset feed"
-curl -sS -m 120 -A "$UA" -o "$D/mv.atom" -w 'status %{http_code} bytes %{size_download}\n' \
-  "https://www.geodaten-mv.de/dienste/gebaeude_atom?type=dataset&id=8397b554-5cb9-4274-8be8-c20490d9a6e8" || fail=1
+out_get "$D/mv.atom" "M-V ATOM" -m 120 -A "$UA" "https://www.geodaten-mv.de/dienste/gebaeude_atom?type=dataset&id=8397b554-5cb9-4274-8be8-c20490d9a6e8"
 grep -o 'lod2_33_[0-9]*_[0-9]*_2_gml\.zip' "$D/mv.atom" | sort -u | wc -l | xargs echo "tiles listed:"
 grep -c 'lod2_33_312_5996_2_gml.zip' "$D/mv.atom" | xargs echo "Rostock tile 312_5996 listed:"
 grep -o '<updated>[^<]*' "$D/mv.atom" | head -2
@@ -81,4 +82,5 @@ missing "${MV}lod2_33_330_6100_2_gml.zip" "M-V tile in the Baltic Sea (none expe
 ranged "${MV}lod2_33_312_5996_2_gml.zip" "M-V"
 
 rm -rf "$D"
+out_verdict probe-cities2 || fail=1
 exit $fail

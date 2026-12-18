@@ -351,10 +351,26 @@ jobs:
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
           echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (IGN BD TOPO), Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), London (none)"
+          # A square whose city server is out (the app answers 502 "couldn't reach ..." or
+          # "... answered 429/5xx") is asked once more after 30 s, then printed as SKIP: that
+          # says nothing about this app. Anything else that isn't a good square fails, and so
+          # does more than a third of the squares being out at once.
+          out=0; n=0
           for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532 E1666214587 E0626225997 E1588308715 E1722505320; do
-            r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
+            n=$((n+1))
+            for try in 1 2; do
+              r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
+              if [ "${r%% *}" = 502 ] && grep -Eq "couldn't reach|answered (429|5[0-9][0-9])|broke off" sq.bin; then
+                echo "  the city server was out: $(head -c 160 sq.bin)"
+                [ $try = 1 ] && { sleep 30; continue; }
+                echo "SKIP $c: the city server was out twice"; out=$((out+1)); continue 2
+              fi
+              break
+            done
             python3 tools/ci/city_summary.py sq.bin
           done
+          echo "city squares: $n asked, $out skipped (city server out)"
+          [ $((out * 3)) -le "$n" ] || { echo "more than a third of the city servers were out at once"; exit 1; }
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1698014389); echo "London square: $s"; [ "$s" = 204 ]
           curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id'].startswith('citymodels')])"
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=35.6595,139.7005,12000.00,0,200.0,60.0" shots/live-3d-shibuya.png 120 || true
@@ -610,6 +626,11 @@ jobs:
           H='x-requested-with: globe'
           U=http://127.0.0.1:8791
           curl -sf $U/api/voice/status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["built"] is True, d; print(d["hardware"], "recommended:", d["recommended"])'
+          # Which CPU this runner has: the int8 speech models' maths differ between CPU types
+          # (Parakeet has twice heard Kokoro's clear clip as "Flicht tofje af" on one kind), so
+          # a miss below can be matched to the CPU it happened on.
+          CPU="$(lscpu | sed -n 's/^Model name: *//p' | head -1) [$(grep -o -w -E 'avx2|avx512f|avx512_vnni|avx_vnni|amx_int8' /proc/cpuinfo | sort -u | tr '\n' ' ')]"
+          echo "runner CPU: $CPU"
           # A test sentence, spoken by espeak-ng (a CI tool only, not shipped), as 16 kHz float samples.
           espeak-ng -v en-us -s 120 -w say.wav "Fly to Tokyo."
           sox say.wav -r 16000 -c 1 -e floating-point -b 32 -t raw say.f32
@@ -656,7 +677,7 @@ jobs:
               if ! ID=$id CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); (t.strip() or c!="say") or print("::warning::%s heard no words in the espeak clip" % os.environ["ID"]); assert ok or c=="say", "missed Tokyo in a clear clip"'; then
                 code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @kokoro2.f32 "$U/api/voice/stt?lang=en")
                 echo "stt $id kokoro2 (second chance) -> $code $(cat heard.json)"
-                ID=$id python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips"; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
+                ID=$id CPU="$CPU" python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips on " + os.environ["CPU"]; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
               fi
             done
             curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"

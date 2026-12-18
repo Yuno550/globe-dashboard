@@ -4,8 +4,10 @@
 # gauges in flood, Environment Agency flood warnings (England), Translink
 # (South East Queensland) and Entur (Norway) vehicle positions.
 # Prints status, size and item counts for each, checks each looks like the data
-# the parsers expect, and exits non-zero if any feed is down or changed shape.
+# the parsers expect, and exits non-zero if any feed changed shape. A feed whose
+# server is out (no answer, 429 or 5xx, twice) is a SKIP; see outside.sh.
 set -u
+. "$(dirname "$0")/outside.sh"
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 dir=$(mktemp -d)
 fail=0
@@ -14,14 +16,22 @@ get() { # name url [extra curl args...]
   local name=$1 url=$2
   shift 2
   local out="$dir/$name"
-  local info
-  info=$(curl -sS -L --compressed -m 90 -A "$UA" "$@" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$url" 2>&1)
+  local info try
+  rm -f "$out.silent"
+  for try in 1 2; do
+    info=$(curl -sS -L --compressed -m 90 -A "$UA" "$@" -o "$out" -w '%{http_code} %{size_download} %{content_type}' "$url" 2>&1)
+    out_now "$info" || break
+    if [ "$try" = 1 ]; then echo "===== $name out ($(printf '%s' "$info" | tr '\n' ' ')), asking again in 15 s" >&2; sleep ${OUT_SLEEP:-15}; fi
+  done
+  out_now "$info" && printf '%s' "$info" > "$out.silent"
   echo "===== $name $info" >&2
   echo "$out"
 }
 
 check() { # name file python-check
   local name=$1 file=$2
+  out_checked
+  if [ -e "$file.silent" ]; then out_skip "$name" "$(cat "$file.silent")"; return; fi
   if python3 -I - "$file" <<PY
 import json, sys
 raw = open(sys.argv[1], 'rb').read()
@@ -161,5 +171,6 @@ NIGHT_TZ=Australia/Brisbane check transit-seq "$f" "$GTFS"
 f=$(get transit-no "https://api.entur.io/realtime/v1/gtfs-rt/vehicle-positions" -H "Accept: application/x-protobuf" -H "ET-Client-Name: personal-globedashboard")
 check transit-no "$f" "$GTFS"
 
+out_verdict probe-feeds || fail=1
 echo "probe-feeds: done, fail=$fail"
 exit $fail

@@ -6,7 +6,7 @@
 # picture. A server that does not answer (twice), or answers 406/429/5xx twice, is
 # reported as SKIP, and so is a picture that comes back empty twice (Geneva rewrites
 # all its pictures in place each minute, so a read can land mid-write); the run fails
-# only if every server is out, which says the runner's own network is down.
+# only if most servers are out at once, which says the runner's own network is down.
 set -u
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
 dir=$(mktemp -d)
@@ -85,6 +85,7 @@ PY
     *) if [ ! -s "$pic" ]; then
          # Empty twice, or no answer: the agency's camera host is out or mid-write.
          echo "SKIP $name: the picture came back empty twice ($meta)"
+         skipped=$((skipped+1))
        else
          echo "FAIL $name: picture is not a JPEG or PNG"; fail=1
        fi ;;
@@ -97,12 +98,16 @@ nebraska-optin|https://giscat.ne.gov/dot/rest/services/HighwayCamerasDOT/MapServ
 LIST
 
 rm -rf "$dir"
-if [ "$skipped" -ge 4 ]; then
-  echo "probe-cams2: no server answered: treating that as a network problem here"
+if [ "$skipped" -ge 3 ]; then
+  echo "probe-cams2: $skipped of 4 servers were out at once: treating that as a network problem here"
   fail=1
 fi
 if [ "$fail" -ne 0 ]; then
   echo "probe-cams2: at least one catalog failed"
   exit 1
 fi
-echo "probe-cams2: all catalogs answered with cameras and a picture"
+if [ "$skipped" -gt 0 ]; then
+  echo "probe-cams2: $((4 - skipped)) of 4 catalogs answered with cameras and a picture; $skipped skipped (server out from here, see SKIP above)"
+else
+  echo "probe-cams2: all 4 catalogs answered with cameras and a picture"
+fi
