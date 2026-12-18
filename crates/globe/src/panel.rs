@@ -16,6 +16,8 @@ const CAM_KM: f64 = 5.0;
 const CITY_KM: f64 = 40.0;
 /// Events sent to the page, newest first.
 const EVENTS: usize = 80;
+/// How far (km) from the view centre an event counts as near it (Cities mode feed).
+const NEAR_KM: f64 = 500.0;
 
 /// The panel's state as JSON, for the mode the page shows ("atlas", "air",
 /// "orbit", "sea" or "cities"). "{}" before the first data arrives.
@@ -51,11 +53,15 @@ fn state(a: &App, mode: &str, t: f64) -> Value {
     let mut events: Vec<&globe_core::model::Event> =
         d.events.iter().filter(|e| e.t > 0.0 && !matches!(e.kind.as_str(), "weather" | "air")).collect();
     events.sort_by(|x, y| y.t.partial_cmp(&x.t).unwrap_or(std::cmp::Ordering::Equal));
-    let events: Vec<Value> = events
-        .into_iter()
-        .take(EVENTS)
-        .map(|e| json!({"id": e.id, "t": e.t, "kind": e.kind, "mood": e.mood, "level": e.level, "title": e.title, "place": e.place}))
-        .collect();
+    let ev_json = |e: &globe_core::model::Event| json!({"id": e.id, "t": e.t, "kind": e.kind, "mood": e.mood, "level": e.level, "title": e.title, "place": e.place});
+    // Cities mode lists what happened near the view first (newest first), not the world.
+    let near: Vec<Value> = if mode == "cities" {
+        let (lat, lon) = view_centre(a);
+        events.iter().filter(|e| distance_km(lat, lon, e.lat, e.lon) <= NEAR_KM).take(EVENTS).map(|e| ev_json(e)).collect()
+    } else {
+        vec![]
+    };
+    let events: Vec<Value> = events.into_iter().take(EVENTS).map(ev_json).collect();
     let passes: Vec<Value> = ahead
         .iter()
         .take(12)
@@ -79,6 +85,8 @@ fn state(a: &App, mode: &str, t: f64) -> Value {
         "home": d.home.name,
         "counts": counts,
         "events": events,
+        "near_events": near,
+        "near_km": NEAR_KM,
         "passes": passes,
         "spot": spot,
         "lock": a.target.as_ref().map(|g| g.key()).unwrap_or_default(),
@@ -86,6 +94,14 @@ fn state(a: &App, mode: &str, t: f64) -> Value {
         "three_d": in_3d(a),
         "city_model": in_3d(a) && a.ground.as_ref().is_some_and(|g| g.city_credit().is_some()),
     })
+}
+
+/// The spot the view looks at: the 3D close-up's centre, or the globe's.
+fn view_centre(a: &App) -> (f64, f64) {
+    match a.view.c3.as_ref() {
+        Some(c) if a.view.is_3d() => (c.lat, c.lon),
+        _ => (a.view.lat, a.view.lon),
+    }
 }
 
 fn in_3d(a: &App) -> bool {
@@ -242,10 +258,7 @@ fn sat_spot(a: &App, id: u64, t: f64) -> Option<Value> {
 /// close-up's buildings come from, how many buildings are loaded, and the nearest
 /// public camera within a few km.
 fn city_spot(a: &App, _t: f64) -> Value {
-    let (lat, lon) = match a.view.c3.as_ref() {
-        Some(c) if a.view.is_3d() => (c.lat, c.lon),
-        _ => (a.view.lat, a.view.lon),
-    };
+    let (lat, lon) = view_centre(a);
     let near = a
         .cities
         .iter()

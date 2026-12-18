@@ -774,6 +774,10 @@ const panelInfo = () => page.evaluate(() => {
     switches: txt('.nlp-sw .nlp-swname'),
     feed: txt('.nlp-ev').slice(0, 3),
     feedRows: document.querySelectorAll('.nlp-ev').length,
+    feedNote: document.querySelector('.nlp-hnote')?.textContent || '',
+    feedEmpty: document.querySelector('.nlp-none')?.textContent || '',
+    // A count shown as a dash must not carry a trend line.
+    dashLine: [...document.querySelectorAll('.nlp-stat')].filter((t) => t.querySelector('.nlp-sv')?.textContent === '–' && t.querySelector('.nlp-sparkline')).map((t) => t.getAttribute('data-stat')),
   };
 });
 const layerOn = (k) => page.evaluate((k) => !!document.querySelector(`.lrow[data-key="${k}"]`)?.classList.contains('on'), k);
@@ -854,7 +858,8 @@ await check('Air mode: planes on, the rest of the picture off', async () => {
   await shot('mode-air');
   const clash = await panelClash();
   if (clash) throw new Error('the panel sits on: ' + clash);
-  return `${i.stats.join(' · ')} · ${i.spotTitle ? 'spotlight ' + i.spotTitle : 'no plane picked'} · ${i.feedRows} feed rows`;
+  if (!i.feedRows && !/squawk/i.test(i.feedEmpty)) throw new Error('the empty Air feed does not say what it lists: ' + i.feedEmpty);
+  return `${i.stats.join(' · ')} · ${i.spotTitle ? 'spotlight ' + i.spotTitle : 'no plane picked'} · ${i.feedRows} feed rows${i.feedRows ? '' : ' (' + i.feedEmpty + ')'}`;
 });
 
 await check('Orbit mode: satellites, passes over home, ISS spotlight', async () => {
@@ -878,7 +883,9 @@ await check('Cities mode: 3D city spotlight with its source and license', async 
   await shot('mode-cities');
   if (!i.spotTitle) throw new Error('no city in the spotlight');
   if (/3D/.test(i.spotKind) && !i.credit) throw new Error('the 3D city spotlight names no source');
-  return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.credit.slice(0, 120)} · camera picture: ${i.img} · ${loaded}`;
+  if (i.dashLine.length) throw new Error('a trend line under a count with no value: ' + i.dashLine.join(', '));
+  if (!/within|worldwide/.test(i.feedNote)) throw new Error('the Cities feed does not say how far it reaches: ' + i.feedNote);
+  return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.credit.slice(0, 120)} · camera picture: ${i.img} · ${loaded} · feed ${i.feedNote}: ${i.feedRows} rows`;
 });
 
 await check('Cities spotlight: nearest public camera (London, TfL)', async () => {

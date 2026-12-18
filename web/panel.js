@@ -83,30 +83,35 @@ const MODES = {
     stats: [["planes", "Airborne"], ["ships", "Maritime"], ["alerts", "Alerts", "alert"]],
     grid: ["planes", "ships", "sats", "cams", "quake", "wxalert"],
     feed: null, empty: "Pick a plane, ship, satellite or pin on the globe to see it here.",
+    none: "No events in the feeds right now.",
   },
   air: {
     name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "lightning", "storm", "cones", "wind", "places"],
     stats: [["planes", "Airborne"], ["squawk", "Emergency", "alert"], ["mil", "Military"]],
     grid: ["planes", "squawk", "lightning", "storm", "wind", "places"],
     feed: ["squawk", "storm", "volcano"], empty: "Pick a plane on the globe, or press G to follow a random one.",
+    none: "No emergency squawks, storms or volcano alerts in the feeds right now.",
   },
   orbit: {
     name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora"],
     stats: [["sats", "Tracked"], ["passes", "Passes 24 h"], ["up", "Up now", "ok"]],
     grid: ["sats", "aurora", "clouds", "labels", "borders", "grid"],
     feed: ["aurora"], passes: true, empty: "Pick a satellite on the globe to see it here.",
+    none: "No passes over home or aurora alerts right now. Set a home spot to get passes.",
   },
   sea: {
     name: "Sea", title: "Maritime overview", layers: ["ships", "buoy", "tsunami", "storm", "cones", "wxalert"],
     stats: [["ships", "Ships"], ["buoys", "Buoys"], ["tsunami", "Tsunami", "alert"]],
     grid: ["ships", "buoy", "tsunami", "storm", "wxalert", "cones"],
     feed: ["tsunami", "buoy", "storm", "wxalert", "flood"], empty: "Pick a ship on the globe to see it here.",
+    none: "No tsunami, buoy, storm, flood or weather warnings in the feeds right now.",
   },
   cities: {
     name: "Cities", title: "City overview", layers: ["cams", "transit", "places", "alert", "wxalert"],
     stats: [["cams", "Cameras"], ["transit", "Transit"], ["buildings", "Model bldgs"]],
     grid: ["cams", "transit", "places", "alert", "labels", "borders"],
     feed: ["alert", "wxalert", "river", "flood", "hazard"], empty: "",
+    none: "No alerts, warnings or floods in the feeds right now.",
   },
 };
 const ORDER = ["atlas", "air", "orbit", "sea", "cities"];
@@ -270,7 +275,8 @@ export function panel() {
     lastGen = s.gen;
     for (const k of STAT_KEYS) {
       const v = Number(s.counts?.[k]);
-      if (!Number.isFinite(v)) continue;
+      // Buildings count only inside an open city model; elsewhere there is nothing to count.
+      if (!Number.isFinite(v) || (k === "buildings" && !s.city_model)) continue;
       const list = (spark.series[k] = spark.series[k] || []);
       const last = list[list.length - 1];
       if (!last || (fresh && t - last[0] > 2000) || t - last[0] >= SPARK_EVERY) {
@@ -280,9 +286,14 @@ export function panel() {
     }
     save(sessionStorage, SPARK, spark);
   }
-  function sparkline(k, tone) {
+  function sparkline(k, tone, missing) {
     const list = spark.series[k] || [];
     const s = svg("svg", { class: `nlp-spark ${tone || ""}`, viewBox: "0 0 80 24", preserveAspectRatio: "none", role: "img" });
+    if (missing) {
+      s.setAttribute("aria-label", "No count here, so no trend line");
+      s.append(svg("line", { x1: 0, y1: 22, x2: 80, y2: 22, class: "nlp-sparkbase" }));
+      return s;
+    }
     if (list.length < 2) {
       s.setAttribute("aria-label", "Trend line starts after the next update");
       const t = svg("title");
@@ -323,7 +334,7 @@ export function panel() {
       tile.setAttribute("data-stat", k);
       tile.append(mk("span", "nlp-sk", label));
       const row = mk("div", "nlp-srow");
-      row.append(mk("span", "nlp-sv", Number.isFinite(v) ? v.toLocaleString() : "–"), sparkline(k, tone));
+      row.append(mk("span", "nlp-sv", Number.isFinite(v) ? v.toLocaleString() : "–"), sparkline(k, tone, !Number.isFinite(v)));
       tile.append(row);
       stats.append(tile);
     }
@@ -429,7 +440,10 @@ export function panel() {
   function renderFeed(s, force) {
     const m = MODES[st.mode];
     const rows = [];
-    for (const e of s.events || []) {
+    // Cities: what happened near the view when there is any, else the whole world.
+    const nearOnly = st.mode === "cities" && (s.near_events || []).some((e) => m.feed.includes(e.kind));
+    feedNote.textContent = st.mode === "cities" ? (nearOnly ? `UTC · within ${s.near_km} km of the view` : "UTC · worldwide") : "UTC";
+    for (const e of (nearOnly ? s.near_events : s.events) || []) {
       if (m.feed && !m.feed.includes(e.kind)) continue;
       rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place: e.place, id: e.id, level: e.level });
     }
@@ -441,12 +455,12 @@ export function panel() {
     for (const l of locks) if (st.mode === "atlas" || l.mode === st.mode || !l.mode) rows.push(l);
     rows.sort((a, b) => b.t - a.t);
     const list = rows.slice(0, FEED_MAX);
-    const key = st.mode + ":" + list.map((r) => `${r.kind}${r.id || r.sat || ""}${r.t}`).join("|");
+    const key = st.mode + ":" + feedNote.textContent + ":" + list.map((r) => `${r.kind}${r.id || r.sat || ""}${r.t}`).join("|");
     if (!force && key === sig.feed) return;
     sig.feed = key;
     feed.replaceChildren();
     if (!list.length) {
-      feed.append(mk("li", "nlp-none", "No events of this kind in the feeds right now."));
+      feed.append(mk("li", "nlp-none", m.none || "No events of this kind in the feeds right now."));
       return;
     }
     for (const r of list) {

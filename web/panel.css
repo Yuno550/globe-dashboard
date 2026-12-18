@@ -99,10 +99,10 @@
 }
 .nlp-sk { display: block; font: 500 9px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nlp-srow { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; margin-top: 2px; }
-.nlp-sv { font: 500 17px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--nl-text, #e9eef2); }
+.nlp-sv { flex: none; font: 500 17px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--nl-text, #e9eef2); }
 .nlp-stat.alert .nlp-sv { color: var(--nl-alert, #ff4d5e); }
 .nlp-stat.ok .nlp-sv { color: var(--nl-ok, #5be3a1); }
-.nlp-spark { width: 44px; height: 18px; flex: none; overflow: visible; }
+.nlp-spark { flex: 1 1 0; min-width: 14px; max-width: 44px; height: 18px; overflow: visible; }
 .nlp-sparkline { fill: none; stroke: var(--nl-accent, #36dcff); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .nlp-spark.alert .nlp-sparkline { stroke: var(--nl-alert, #ff4d5e); }
 .nlp-spark.ok .nlp-sparkline { stroke: var(--nl-ok, #5be3a1); }
