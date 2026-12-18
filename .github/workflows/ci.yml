@@ -385,6 +385,10 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=42.3601,-71.0589,12000.00,0,200.0,60.0" shots/live-3d-boston.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=53.5444,-113.4909,6000.00,0,200.0,55.0" shots/live-3d-edmonton.png 90 || true
+          # Round 6 transit feeds: buses and trams over central Adelaide and Calgary, seen from
+          # about 20 km up (one of the two is in daytime whenever CI runs).
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-34.9285,138.6007,700.00,0,0.0,0.0" shots/live-transit-adelaide.png 60 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=51.0447,-114.0719,700.00,0,0.0,0.0" shots/live-transit-calgary.png 60 || true
           hash=$(python3 - <<'PY'
           import json, math
           d = json.load(open("live.json"))
@@ -410,6 +414,14 @@ jobs:
           google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
             --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \
             --screenshot=shots/live-camera.png "http://127.0.0.1:8791/$camhash" 2>/dev/null || true
+          # A GeoNet volcano camera card (round 6), with its picture and credit.
+          volhash=$(python3 -c "import json;c=json.load(open('cams.json'));x=next((x for x in c['cams'] if x[0].startswith('cam-nz-volc-')),None);print(f'#v={x[2]:.4f},{x[3]:.4f},14.00,0,0.0,0.0&inspect=cam:{x[0]}' if x else '')")
+          echo "volcano camera link: $volhash"
+          if [ -n "$volhash" ]; then
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --hide-scrollbars --window-size=1600,900 --virtual-time-budget=25000 \
+              --screenshot=shots/live-camera-volcano.png "http://127.0.0.1:8791/$volhash" 2>/dev/null || true
+          fi
           kill %1 || true
           # Print the pictures into the log, for reviewers who can't download artifacts.
           for f in shots/*.png; do
