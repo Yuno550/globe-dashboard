@@ -623,7 +623,11 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   halo, layer colours darkened until they read (WCAG AA for text), City 3D as white and grey
   blocks on the OpenFreeMap map (aerial photos are not used in Atlas). No new data source.
 - The radar scope beside a locked plane stays a dark instrument in Atlas.
-- Feature test: "Atlas look ..." checks, pictures ft-atlas, ft-atlas-city3d, ft-atlas-phone.
+- The app has no separate flat world map: the close-up map (City 3D and the street map under
+  it, `ground.rs`) is the 2D map, and it draws light in Atlas (`paint_atlas`).
+- Feature test: "Atlas look ..." checks (menu switch, City 3D, phone with `?look=atlas`, and
+  picking ATLAS then COMMAND in first-run setup), pictures ft-atlas, ft-atlas-city3d,
+  ft-atlas-phone, ft-atlas-setup.
 
 ## Not tested yet
 

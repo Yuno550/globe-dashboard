@@ -832,7 +832,7 @@ await check('Classic look on a phone and a small laptop: top row parts apart', a
 
 // The optional Atlas look (round 7): light paper map, white cards, dark text.
 // Every text on the HUD it checks has to read at WCAG AA (4.5:1, or 3:1 for big text).
-const atlasContrast = () => page.evaluate(() => {
+const atlasContrast = (extra = []) => page.evaluate((extra) => {
   const rgba = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(',').map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
   const over = (top, bot) => [0, 1, 2].map((i) => top[i] * top[3] + bot[i] * (1 - top[3]));
   const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
@@ -848,7 +848,7 @@ const atlasContrast = () => page.evaluate(() => {
     for (const b of stack.reverse()) c = over(b, c);
     return c;
   };
-  const sels = ['.mixname', '.mixbrand .clock', '.mixside .coords', '.mixkick', '.mixnum', '.mixtab', '.mixtab.on', '.chip.live', '.lrow', '.lrow.on', '.lcount', '.ptitle', '.mixmore', '.opscell b', '.opscell span', '.opstk', '.opsti', '.mixcredit', '.attrib', '.bar .search', '.asstlaunch', '.tk', '.tv'];
+  const sels = ['.mixname', '.mixbrand .clock', '.mixside .coords', '.mixkick', '.mixnum', '.mixtab', '.mixtab.on', '.chip.live', '.lrow', '.lrow.on', '.lcount', '.ptitle', '.mixmore', '.opscell b', '.opscell span', '.opstk', '.opsti', '.mixcredit', '.attrib', '.bar .search', '.asstlaunch', '.tk', '.tv', ...extra];
   const out = [];
   let n = 0;
   for (const sel of sels) {
@@ -865,7 +865,7 @@ const atlasContrast = () => page.evaluate(() => {
     }
   }
   return { n, bad: out.slice(0, 8).join(', '), bg: page.slice(0, 3).join(',') };
-});
+}, extra);
 
 await check('Atlas look: menu switch, light paper, readable text, remembered', async () => {
   await page.setViewport({ width: 1600, height: 900 });
@@ -933,6 +933,46 @@ await check('Atlas look on a phone (?look=atlas), then back to the command look'
   await fresh('/?setup=0');
   if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('?look=atlas was kept after it was gone from the address');
   await page.setViewport({ width: 1600, height: 900 });
+  return `${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look picked in first-run setup, then the command look again', async () => {
+  await fresh('/?setup=0');
+  // Opens the setup from the menu and steps on to the LOOK row (NEXT only moves on).
+  const toLook = async () => {
+    await page.evaluate(() => document.querySelector('.setupbtn').click());
+    await until(() => document.querySelector('.gsetup .gsbox'), null, 8000, 'the setup from the menu');
+    for (let i = 0; i < 2; i++) { await click('.gsfoot .gsbtn.main'); await sleep(250); }
+    await until(() => [...document.querySelectorAll('.gsopt')].some((o) => /^LOOK/.test(o.textContent) && o.querySelector('[data-val="atlas"]')), null, 5000, 'the LOOK row with ATLAS');
+  };
+  const pick = (v) => page.evaluate((v) => [...document.querySelectorAll('.gsopt')].find((o) => /^LOOK/.test(o.textContent)).querySelector(`[data-val="${v}"]`).click(), v);
+  const finish = async () => {
+    for (let i = 0; i < 6; i++) {
+      const t = await page.evaluate(() => document.querySelector('.gsfoot .gsbtn.main')?.textContent || '');
+      await click('.gsfoot .gsbtn.main');
+      if (t === 'FINISH') return;
+      await sleep(250);
+    }
+    throw new Error('no FINISH button in the setup');
+  };
+  if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('Atlas was on before setup picked it');
+  await toLook();
+  await pick('atlas');
+  await finish();
+  await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the Atlas look after setup');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('globe.mix.v1') || '{}'));
+  if (!saved.atlas || saved.glass || saved.classic) throw new Error('setup saved ' + JSON.stringify(saved));
+  await sleep(1500);
+  // The setup itself in Atlas: a white card, dark text, the ATLAS choice lit.
+  await toLook();
+  if (!(await page.evaluate(() => document.querySelector('.gsseg-b.on')?.getAttribute('data-val') === 'atlas'))) throw new Error('setup does not show ATLAS as the look in use');
+  await sleep(400);
+  await shot('atlas-setup');
+  const c = await atlasContrast(['.gskick', '.gstitle', '.gslead', '.gsoptl', '.gsseg-b', '.gsseg-b.on', '.gsbtn', '.gsbtn.main', '.gsbtn.ghost', '.gsskip']);
+  await pick('command');
+  await finish();
+  await until(() => !document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the command look after setup');
+  if (c.bad) throw new Error('setup text below WCAG AA in Atlas: ' + c.bad);
   return `${c.n} text parts at AA or better`;
 });
 
