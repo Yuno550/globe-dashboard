@@ -74,7 +74,8 @@ A recording holds only what the feeds sent at that moment.
   Austria (GeoSphere Austria) and Spain (AEMET).
 - Aurora forecast and Kp (NOAA SWPC), ocean buoys (NOAA NDBC), volcano alerts (USGS, GeoNet),
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
-  and live buses, trains and ferries in South East Queensland (Translink) and Norway (Entur).
+  and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
+  region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
@@ -97,7 +98,8 @@ A recording holds only what the feeds sent at that moment.
   FMI and DMI over Northern Europe), wind, cloud pictures you
   can scrub through time, hurricane forecast cones, airports, power plants and hospitals near
   home, satellite passes over home, place dossiers, and a "while you were away" replay. Ships
-  off Norway (Kystverket AIS), Dutch buses and trains (OVapi), NYC subway trains, Boston buses
+  off Norway (Kystverket AIS), Dutch buses and trains (OVapi, or every operator's KV6 stream
+  from the NDOV loket), NYC subway trains, Boston buses
   and world radio stations are opt-in.
 - Close-up 3D: fly in low and the globe turns into ground with height, OpenFreeMap streets
   and buildings, NASA ground colour, and planes, ships, trains and buses drawn as 3D models

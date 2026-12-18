@@ -439,6 +439,9 @@ jobs:
       - name: What the round 6 camera catalogs send now (b7-cams)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b7-cams.sh
+      - name: What the round 6 transit vehicle feeds send now
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b6-transit.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
