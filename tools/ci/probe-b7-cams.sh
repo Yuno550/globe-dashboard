@@ -4,7 +4,7 @@
 #   USGS Ashcam volcano and FAA weather cameras, Alaska and the US (opt-in)
 # Fetches each list, prints how many cameras it has and what one record holds,
 # then fetches one camera's still picture and checks it is a JPEG or PNG from the
-# agency's own host. A server that does not answer, or answers 429/5xx, is
+# agency's own host. A server that does not answer, or answers 406/429/5xx, is
 # reported as SKIP (the app shows that in Feed Health); a list with no cameras or
 # a picture that is not a picture fails the step.
 set -u
@@ -21,11 +21,11 @@ for spec in \
   "usgs-optin|https://avo-volcview.wr.usgs.gov/ashcam-api/webcamApi/webcams|avo-volcview.wr.usgs.gov"; do
   IFS='|' read -r name url host <<<"$spec"
   code=$(get "$name" "$url")
-  if [ "$code" = 000 ] || [ "$code" = 429 ] || [ "${code:0:1}" = 5 ]; then
+  if [ "$code" = 000 ] || [ "$code" = 406 ] || [ "$code" = 429 ] || [ "${code:0:1}" = 5 ]; then
     sleep 10; code=$(get "$name" "$url")
   fi
   echo "=====CAT $name http=$code bytes=$(stat -c %s "$d/$name" 2>/dev/null || echo 0)"
-  if [ "$code" = 000 ] || [ "$code" = 429 ] || [ "${code:0:1}" = 5 ]; then
+  if [ "$code" = 000 ] || [ "$code" = 406 ] || [ "$code" = 429 ] || [ "${code:0:1}" = 5 ]; then
     echo "SKIP $name: the server did not answer ($(head -c 160 "$d/$name.err" | tr '\n' ' '))"
     continue
   fi
@@ -65,12 +65,22 @@ PY
   if [ "${count:-0}" -lt 1 ] 2>/dev/null || [ "$img" = "-" ]; then
     echo "FAIL $name: no cameras with a picture ($res)"; fail=1; continue
   fi
-  meta=$(curl -sS -L -m 40 -A "$UA" -o "$d/$name.pic" -w '%{http_code} %{size_download} %{content_type}' "$img" 2>&1) || true
-  magic=$(head -c 4 "$d/$name.pic" 2>/dev/null | od -An -tx1 | tr -d ' \n')
-  head=$(curl -sS -I -m 30 -A "$UA" "$img" 2>/dev/null | head -1 | tr -d '\r')
-  echo "     picture $img -> $meta first=$magic (HEAD: $head)"
+  for try in 1 2; do
+    meta=$(curl -sS -L -m 40 -A "$UA" -o "$d/$name.pic" -w '%{http_code} %{size_download} %{content_type}' "$img" 2>&1) || true
+    magic=$(head -c 4 "$d/$name.pic" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+    head=$(curl -sS -I -m 30 -A "$UA" "$img" 2>/dev/null | head -1 | tr -d '\r')
+    echo "     picture $img -> $meta first=$magic (HEAD: $head)"
+    # Ask again only when nothing came back (a picture caught mid-write is empty).
+    [ -s "$d/$name.pic" ] && break
+    sleep 5
+  done
   case "$meta" in
-    000*|429*|5*) echo "SKIP $name: the picture host did not answer" ;;
+    000*|406*|429*|5*) echo "SKIP $name: the picture host did not answer" ;;
+    *) [ -s "$d/$name.pic" ] || meta="empty" ;;
+  esac
+  case "$meta" in
+    000*|406*|429*|5*) ;;
+    empty) echo "SKIP $name: the picture came back empty twice" ;;
     *) case "$magic" in
          ffd8ff*|89504e47) echo "OK $name" ;;
          *) echo "FAIL $name: picture is not a JPEG or PNG"; fail=1 ;;
@@ -78,8 +88,6 @@ PY
   esac
 done
 rm -rf "$d"
-# TEMPORARY (checker): Geneva diagnosis; prints only.
-bash "$(dirname "$0")/diag-geneva.sh" || true
 if [ "$fail" -ne 0 ]; then
   echo "probe-b7-cams: at least one catalog failed"; exit 1
 fi

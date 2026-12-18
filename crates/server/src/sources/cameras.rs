@@ -359,7 +359,7 @@ pub const FEEDS: &[Feed] = &[
         id: Id::CamGeonet,
         key: "cam-nz-volc",
         label: "Cameras, New Zealand volcanoes (GeoNet)",
-        credit: "GeoNet (Earth Sciences New Zealand), CC BY 3.0 NZ. We acknowledge the New Zealand GeoNet programme and its sponsors NHC, Earth Sciences NZ, LINZ, NEMA and MBIE for providing data used here.",
+        credit: "GeoNet (Earth Sciences New Zealand), CC BY 3.0 NZ. We acknowledge the New Zealand GeoNet programme and its sponsors NHC, Earth Sciences NZ, LINZ, NEMA and MBIE for providing data used here. Webcam images doi:10.21420/VQ6S-W222.",
         license: "CC BY 3.0 NZ, GeoNet (Earth Sciences New Zealand)",
         license_url: "https://www.geonet.org.nz/data/types/camera",
         list: "https://images.geonet.org.nz/volcano/cameras/all.json",

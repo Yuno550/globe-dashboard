@@ -272,6 +272,13 @@ models download inside the app only when you press their button.
   - Korea (key), Thailand and Mexico (portals refused reading, 403), India, Brazil, Argentina,
     Chile (only a non-commercial Valdivia list), South Africa (portal did not resolve), Kenya:
     no official open list with https still pictures was found.
+  - Geneva (checked 2026-12-18): main's camera check failed once on an HTTP 406 for the list and
+    once on an empty picture. A diagnosis from GitHub's runners found the list and all 18
+    pictures answer the app's own Accept headers, `*/*` and no Accept alike; the pictures are all
+    rewritten in place each minute (one Last-Modified for all), so a read can land mid-write and
+    come back empty. The 406 was a passing refusal on Geneva's side. The picture proxy now asks
+    once more when a picture comes back empty, and the probes report a 406 or a twice-empty
+    picture as SKIP instead of failing.
 
 ## First-run setup (round 2)
 
