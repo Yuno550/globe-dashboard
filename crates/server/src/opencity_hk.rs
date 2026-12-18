@@ -149,6 +149,57 @@ fn inside(pt: [f64; 2], r: &[[f64; 2]]) -> bool {
     c
 }
 
+/// Side of one cell of `Cells`, in degrees (about 55 m).
+const CELL: f64 = 0.0005;
+/// An outline wider than this many cells a side goes in every cell's list instead.
+const WIDE: i64 = 40;
+
+/// The footprints whose outer outline's box touches each cell of a CELL-degree grid.
+struct Cells {
+    map: std::collections::HashMap<(i64, i64), Vec<usize>>,
+    wide: Vec<usize>,
+    /// What `at` gives for a cell no outline reaches.
+    none: Vec<usize>,
+}
+
+impl Cells {
+    fn new(fps: &[Footprint]) -> Self {
+        let mut map: std::collections::HashMap<(i64, i64), Vec<usize>> = std::collections::HashMap::new();
+        let mut wide = Vec::new();
+        for (j, f) in fps.iter().enumerate() {
+            let pts = f.shapes.iter().filter_map(|s| s.first()).flatten();
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for p in pts {
+                (x0, y0, x1, y1) = (x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1]));
+            }
+            if x0 > x1 {
+                continue;
+            }
+            let (cx0, cy0, cx1, cy1) = (cell(x0), cell(y0), cell(x1), cell(y1));
+            if cx1 - cx0 > WIDE || cy1 - cy0 > WIDE {
+                wide.push(j);
+                continue;
+            }
+            for cx in cx0..=cx1 {
+                for cy in cy0..=cy1 {
+                    map.entry((cx, cy)).or_default().push(j);
+                }
+            }
+        }
+        Cells { map, wide, none: Vec::new() }
+    }
+
+    /// The footprints that may hold the point (lon, lat).
+    fn at(&self, pt: [f64; 2]) -> impl Iterator<Item = &usize> {
+        let here = self.map.get(&(cell(pt[0]), cell(pt[1]))).unwrap_or(&self.none);
+        here.iter().chain(self.wide.iter())
+    }
+}
+
+fn cell(d: f64) -> i64 {
+    (d / CELL).floor() as i64
+}
+
 /// A square's footprints as blocks. A tower's base height is the roof of the
 /// podium it stands on (One IFC starts at 33.9 m, its podium's top), but the
 /// page stands every block on the ground, so a block standing on another one
@@ -165,11 +216,16 @@ pub fn blocks(fps: Vec<Footprint>) -> Vec<(String, Building)> {
         })
         .collect();
     let mut low: Vec<f64> = fps.iter().map(|f| f.base).collect();
+    // Which footprints' outlines reach each small cell, so a block is only checked
+    // against the few near its middle, not every footprint in the square (a busy
+    // square holds thousands: every pair would be millions of checks a round).
+    let near = Cells::new(&fps);
     // A few rounds, for a tower on a podium on a podium.
     for _ in 0..4 {
         let mut changed = false;
         for (i, b) in fps.iter().enumerate() {
-            for (j, p) in fps.iter().enumerate() {
+            for &j in near.at(mid[i]) {
+                let p = &fps[j];
                 if i == j || p.top < b.base - 1.0 || p.base > b.base - 0.5 || low[j] >= low[i] {
                     continue;
                 }
@@ -472,6 +528,19 @@ mod tests {
         assert!(area2(&roof.iter().map(|p| [p[1], p[0]]).collect::<Vec<_>>()) > 0.0, "the roof faces up");
         let (s, w, dh, dw) = crate::opencity::square_box(&square_code(22.2851, 114.1569).unwrap()).unwrap();
         assert!(centred_in(tower, s, w, dh, dw));
+    }
+
+    #[test]
+    fn the_cell_index_finds_the_podium_under_a_tower_and_nothing_far_off() {
+        let fps = parse(&sample()).0;
+        let cells = Cells::new(&fps);
+        let r = &fps[0].shapes[0][0];
+        let n = r.len() as f64;
+        let mid = [r.iter().map(|p| p[0]).sum::<f64>() / n, r.iter().map(|p| p[1]).sum::<f64>() / n];
+        let here: Vec<usize> = cells.at(mid).copied().collect();
+        assert!(here.contains(&0) && here.contains(&1), "the tower and its podium: {here:?}");
+        // A kilometre east there is nothing to check.
+        assert_eq!(cells.at([mid[0] + 0.01, mid[1]]).count(), 0);
     }
 
     #[test]
