@@ -78,6 +78,8 @@ PY
   esac
 done
 rm -rf "$d"
+# TEMPORARY (checker): Geneva diagnosis; prints only.
+bash "$(dirname "$0")/diag-geneva.sh" || true
 if [ "$fail" -ne 0 ]; then
   echo "probe-b7-cams: at least one catalog failed"; exit 1
 fi
