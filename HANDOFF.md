@@ -270,7 +270,17 @@ models download inside the app only when you press their button.
   - Auckland: LINZ NZ Building Outlines and Auckland Council's outlines carry no heights.
   - Los Angeles County: LARIAC building outlines (HEIGHT, ELEV) on public.gis.lacounty.gov,
     but the units are not stated on the layer or the County's metadata page, and the County's
-    terms of use page renders by script and couldn't be read.
+    terms of use page renders by script and couldn't be read. Checked again (second pass): the
+    2023 "Building Outline" layer's own item info (GISNET_Public MapServer 434) gives its licence
+    as "LARIAC Members only", and the 2020 layer states no units and no terms. Not open; left out.
+  - Hamburg, second pass: the INSPIRE record "INSPIRE HH Gebäude LOD 2" (gdi-de catalogue) lists
+    only a CityGML download; the queryable WFS (HH_WFS_INSPIRE_Gebaeude_2D_ALKIS) is 2D.
+  - Zurich, second pass: three CI runs in a row timed out on every stadt-zuerich.ch host (the
+    city's own network, 194.56.34.x) while data.stadt-zuerich.ch (the CKAN catalogue, hosted
+    elsewhere) answered; the catalogue confirms CC0 for "Bauten - Blockmodell (inkl. 3D)"
+    (footprints with eaves "Traufe" and ridge "First" heights, layer BAUTEN_BLOCKMODELL_2D), so
+    it is ready to add once a later round can read the WFS's answer. The canton of Zurich has no
+    building layer with heights of its own (it points to swisstopo's swissBUILDINGS3D).
 
 - Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
   view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no
