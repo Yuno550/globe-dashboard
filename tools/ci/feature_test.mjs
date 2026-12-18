@@ -774,6 +774,7 @@ const panelInfo = () => page.evaluate(() => {
     switches: txt('.nlp-sw .nlp-swname'),
     feed: txt('.nlp-ev').slice(0, 3),
     feedRows: document.querySelectorAll('.nlp-ev').length,
+    sections: txt('.nlp-sec').map((t) => t + ' ' + [...document.querySelectorAll('.nlp-sec')].find((e) => e.textContent.trim() === t)?.nextElementSibling?.querySelector('time')?.textContent),
     feedNote: document.querySelector('.nlp-hnote')?.textContent || '',
     feedEmpty: document.querySelector('.nlp-none')?.textContent || '',
     // A count shown as a dash must not carry a trend line.
@@ -825,7 +826,7 @@ await check('Side panel: mode tabs, overview, layer switches, event feed', async
   await sleep(400);
   if (mid === was || (await layerOn(k)) !== was) throw new Error(`the ${k} switch did not turn the layer off and on`);
   const spark = await page.evaluate(() => Object.values(JSON.parse(sessionStorage.getItem('globe.panel.spark.v1') || '{}').series || {}).map((l) => l.length));
-  return `${i.stats.join(' · ')} · switches: ${i.switches.join(', ')} · ${i.feedRows} feed rows, newest: ${i.feed[0] || 'none'} · trend samples per count: ${spark.join(',')}`;
+  return `${i.stats.join(' · ')} · switches: ${i.switches.join(', ')} · ${i.feedRows} feed rows (${i.sections.join(', ') || 'one list'}), first: ${i.feed[0] || 'none'} · trend samples per count: ${spark.join(',')}`;
 });
 
 await check('Spotlight for a picked plane, and a lock-on in the feed', async () => {

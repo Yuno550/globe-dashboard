@@ -453,9 +453,17 @@ export function panel() {
       }
     }
     for (const l of locks) if (st.mode === "atlas" || l.mode === st.mode || !l.mode) rows.push(l);
-    rows.sort((a, b) => b.t - a.t);
-    const list = rows.slice(0, FEED_MAX);
-    const key = st.mode + ":" + feedNote.textContent + ":" + list.map((r) => `${r.kind}${r.id || r.sat || ""}${r.t}`).join("|");
+    // Some feeds give a start time ahead (a warning from tomorrow, a pass tonight): those
+    // go under "Coming up", soonest first, so the latest list holds only what has happened.
+    const soon = Number(s.now) + 60_000;
+    const past = rows.filter((r) => !(r.t > soon)).sort((a, b) => b.t - a.t);
+    const ahead = rows.filter((r) => r.t > soon).sort((a, b) => a.t - b.t);
+    for (const r of ahead) r.ahead = true;
+    const nAhead = Math.min(ahead.length, st.mode === "orbit" ? FEED_MAX : 12);
+    const groups = [past.slice(0, FEED_MAX - nAhead), ahead.slice(0, nAhead)];
+    if (st.mode === "orbit") groups.reverse();
+    const list = groups.flat();
+    const key = st.mode + ":" + feedNote.textContent + ":" + list.map((r) => `${r.kind}${r.id || r.sat || ""}${r.t}${r.ahead ? "+" : ""}`).join("|");
     if (!force && key === sig.feed) return;
     sig.feed = key;
     feed.replaceChildren();
@@ -463,8 +471,14 @@ export function panel() {
       feed.append(mk("li", "nlp-none", m.none || "No events of this kind in the feeds right now."));
       return;
     }
+    let sec = null;
     for (const r of list) {
-      const li = mk("li", `nlp-ev ${r.mood || ""} k-${r.kind}`);
+      const now = r.ahead ? "ahead" : "past";
+      if (now !== sec && (sec !== null || r.ahead || ahead.length)) {
+        feed.append(mk("li", "nlp-sec", r.ahead ? "Coming up" : "Latest"));
+      }
+      sec = now;
+      const li = mk("li", `nlp-ev ${r.mood || ""} k-${r.kind}${r.ahead ? " ahead" : ""}`);
       const b = mk("button", "nlp-evbtn");
       const when = mk("time", "nlp-evt", utc(r.t));
       // Another day than today (UTC) gets its date too, so 20:00 yesterday does not read as tonight.
