@@ -1006,9 +1006,15 @@ impl App {
                 ("LICENSE".to_string(), short(&feed.license, 60)),
             ],
             note: if volcano {
-                format!("{}. A public camera that a volcano observatory publishes; the picture is a still, not video.", feed.credit)
+                format!(
+                    "{}. A public camera that a volcano observatory publishes; the picture is a still, not video.",
+                    feed.credit.trim_end_matches('.')
+                )
             } else {
-                format!("{}. A public camera that a road agency publishes; the picture is a still, not video.", feed.credit)
+                format!(
+                    "{}. A public camera that a road agency publishes; the picture is a still, not video.",
+                    feed.credit.trim_end_matches('.')
+                )
             },
             prov: format!("{who} · OPEN DATA"),
             lat: c.2,
