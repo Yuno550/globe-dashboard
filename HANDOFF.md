@@ -510,6 +510,9 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   so they start flat and fill as the feeds change. No new data source.
 - Spotlight shows only fields the feed gives (squawk and type only when present). City:
   model credit and buildings in the squares on screen, nearest live public camera within 5 km.
+- Event feed: newest first under "Latest"; items whose time is ahead (a warning that starts
+  tomorrow, a satellite pass) go under "Coming up", soonest first (first in ORBIT). CITIES lists
+  events within 500 km of the view when there are any (the header says so), else worldwide.
 - At 1101 px and wider the HUD shrinks by the panel width; 901-1100 it floats; on a phone
   it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
 
