@@ -69,6 +69,10 @@
 @media (min-width: 901px) and (max-width: 1100px) {
   .hud-root > .nlpanel { top: 96px; right: 14px; bottom: 40px; width: min(var(--nlp-w), 46vw); border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
 }
+/* Below desktop width the panel sits where the ASSIST button is; the button comes back when it folds. */
+@media (max-width: 1100px) {
+  body.nlp-open .asstlaunch { visibility: hidden; }
+}
 /* Phone: a sheet between the top bar and the search box. */
 @media (max-width: 900px) {
   .hud-root > .nlpanel { top: 96px; left: 8px; right: 8px; bottom: 104px; z-index: 10; border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
@@ -153,7 +157,7 @@
 .nlp-sw:focus-visible { outline: 1px solid var(--nl-accent, #36dcff); outline-offset: 1px; }
 .nlp-swname { min-width: 0; font: 500 11.5px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: lowercase; }
 .nlp-swname::first-letter { text-transform: uppercase; }
-.nlp-swstate { font: 600 8.5px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--nl-accent, #36dcff); }
+.nlp-evday { display: block; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); }
 .nlp-knob {
   position: relative; width: 28px; height: 15px; border-radius: 999px;
   background: var(--nl-border, rgba(233, 238, 242, 0.14)); border: 1px solid var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3)));

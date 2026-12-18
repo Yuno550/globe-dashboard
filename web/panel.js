@@ -86,7 +86,7 @@ const MODES = {
   },
   air: {
     name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "lightning", "storm", "cones", "wind", "places"],
-    stats: [["planes", "Airborne"], ["squawk", "Emergency squawks", "alert"], ["mil", "Flagged military"]],
+    stats: [["planes", "Airborne"], ["squawk", "Emergency", "alert"], ["mil", "Military"]],
     grid: ["planes", "squawk", "lightning", "storm", "wind", "places"],
     feed: ["squawk", "storm", "volcano"], empty: "Pick a plane on the globe, or press G to follow a random one.",
   },
@@ -98,13 +98,13 @@ const MODES = {
   },
   sea: {
     name: "Sea", title: "Maritime overview", layers: ["ships", "buoy", "tsunami", "storm", "cones", "wxalert"],
-    stats: [["ships", "Ships"], ["buoys", "Buoy readings"], ["tsunami", "Tsunami messages", "alert"]],
+    stats: [["ships", "Ships"], ["buoys", "Buoys"], ["tsunami", "Tsunami", "alert"]],
     grid: ["ships", "buoy", "tsunami", "storm", "wxalert", "cones"],
     feed: ["tsunami", "buoy", "storm", "wxalert", "flood"], empty: "Pick a ship on the globe to see it here.",
   },
   cities: {
     name: "Cities", title: "City overview", layers: ["cams", "transit", "places", "alert", "wxalert"],
-    stats: [["cams", "Public cameras"], ["transit", "Transit vehicles"], ["buildings", "3D buildings loaded"]],
+    stats: [["cams", "Cameras"], ["transit", "Transit"], ["buildings", "Model bldgs"]],
     grid: ["cams", "transit", "places", "alert", "labels", "borders"],
     feed: ["alert", "wxalert", "river", "flood", "hazard"], empty: "",
   },
@@ -113,6 +113,8 @@ const ORDER = ["atlas", "air", "orbit", "sea", "cities"];
 const STAT_KEYS = [...new Set(ORDER.flatMap((m) => MODES[m].stats.map((s) => s[0])))];
 
 const utc = (ms) => new Date(ms).toISOString().slice(11, 19);
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayOf = (ms) => { const d = new Date(ms); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
 const isPhone = () => window.matchMedia("(max-width: 900px)").matches;
 const isWide = () => window.matchMedia("(min-width: 1280px)").matches;
 
@@ -310,12 +312,13 @@ export function panel() {
 
   function renderStats(s, force) {
     const m = MODES[st.mode];
-    const key = JSON.stringify(m.stats.map(([k]) => [k, s.counts?.[k], (spark.series[k] || []).length]));
+    const key = JSON.stringify([s.city_model, m.stats.map(([k]) => [k, s.counts?.[k], (spark.series[k] || []).length])]);
     if (!force && key === sig.stats) return;
     sig.stats = key;
     stats.replaceChildren();
     for (const [k, label, tone] of m.stats) {
-      const v = s.counts?.[k];
+      // Buildings are counted only in an open city model; OSM map shapes have no count.
+      const v = k === "buildings" && !s.city_model ? NaN : s.counts?.[k];
       const tile = mk("div", `nlp-stat ${tone || ""}`);
       tile.setAttribute("data-stat", k);
       tile.append(mk("span", "nlp-sk", label));
@@ -412,7 +415,7 @@ export function panel() {
       b.title = `${name}: ${on ? "on" : "off"}`;
       const label = mk("span", "nlp-swname", name);
       const knob = mk("span", "nlp-knob");
-      b.append(icon(ICON_OF[k] || "tag"), label, mk("span", "nlp-swstate", on ? "On" : ""), knob);
+      b.append(icon(ICON_OF[k] || "tag"), label, knob);
       b.addEventListener("click", () => { setLayer(k, !isOn(k)); renderGrid(true); });
       grid.append(b);
     }
@@ -444,7 +447,10 @@ export function panel() {
     for (const r of list) {
       const li = mk("li", `nlp-ev ${r.mood || ""} k-${r.kind}`);
       const b = mk("button", "nlp-evbtn");
-      b.append(mk("time", "nlp-evt", utc(r.t)), mk("i", "nlp-evdot"));
+      const when = mk("time", "nlp-evt", utc(r.t));
+      // Another day than today (UTC) gets its date too, so 20:00 yesterday does not read as tonight.
+      if (dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
+      b.append(when, mk("i", "nlp-evdot"));
       const txt = mk("span", "nlp-evtext");
       txt.append(mk("b", "", r.kind === "pass" ? (r.future ? "Pass" : "Pass now") : r.kind === "lock" ? "Lock on" : r.kind), document.createTextNode(" " + r.title + (r.place ? " · " + r.place : "")));
       b.append(txt);

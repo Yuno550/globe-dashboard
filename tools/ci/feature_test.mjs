@@ -881,6 +881,24 @@ await check('Cities mode: 3D city spotlight with its source and license', async 
   return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.credit.slice(0, 120)} · camera picture: ${i.img} · ${loaded}`;
 });
 
+await check('Cities spotlight: nearest public camera (London, TfL)', async () => {
+  await fresh('/?mode=cities#v=51.5081,-0.1281,60,0,0,0');
+  await until(() => document.querySelector('.hud-root')?.getAttribute('data-nlmode') === 'cities', null, 15000, 'the cities mode');
+  await until(() => document.querySelector('.nlp-spot .nlp-sptitle'), null, 15000, 'the city spotlight');
+  await sleep(2500);
+  const i = await panelInfo();
+  const cam = i.fields.find((f) => f.startsWith('NEAREST CAMERA='));
+  if (!cam) return `${i.spotTitle}: no camera within 5 km in this recording`;
+  if (!i.img) throw new Error('a camera is near but the spotlight shows no picture');
+  const pic = await until(() => {
+    const im = document.querySelector('.nlp-spot img.nlp-img');
+    const w = im?.closest('figure');
+    return w?.classList.contains('noimg') ? 'failed' : im?.complete && im.naturalWidth > 0 ? `${im.naturalWidth}x${im.naturalHeight}` : null;
+  }, null, 20000, 'the camera picture').catch(() => 'not loaded');
+  await shot('mode-cities-cam');
+  return `${i.spotTitle}: ${cam} · picture ${pic}`;
+});
+
 await check('Atlas mode brings back the layers you had', async () => {
   await fresh('/');
   await until(() => document.querySelector('.nlpanel'), null, 15000, 'the side panel');

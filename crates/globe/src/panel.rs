@@ -84,6 +84,7 @@ fn state(a: &App, mode: &str, t: f64) -> Value {
         "lock": a.target.as_ref().map(|g| g.key()).unwrap_or_default(),
         "lock_name": lock_name(a),
         "three_d": in_3d(a),
+        "city_model": in_3d(a) && a.ground.as_ref().is_some_and(|g| g.city_credit().is_some()),
     })
 }
 
@@ -129,7 +130,9 @@ fn picked(a: &App, t: f64) -> Option<Value> {
             f.push(field("TYPE", pl.typ.to_uppercase()));
         }
         if !pl.country.is_empty() {
-            f.push(field("REG. COUNTRY", pl.country.to_uppercase()));
+            // adsb.lol sends the registration here, OpenSky the country of registration.
+            let k = if d.planes_source.contains("OpenSky") { "REGISTERED" } else { "REGISTRATION" };
+            f.push(field(k, pl.country.to_uppercase()));
         }
         f.push(field("HEX", pl.id.to_uppercase()));
         if pl.mil {
