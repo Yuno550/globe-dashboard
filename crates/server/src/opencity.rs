@@ -578,6 +578,22 @@ mod tests {
     }
 
     #[test]
+    fn page_credits_every_source() {
+        // The page writes each square's credit from its source tag (ground.rs `source_credit`);
+        // a tag it doesn't know falls back to PLATEAU's credit, which would be wrong.
+        let page = include_str!("../../globe/src/ground.rs");
+        let start = page.find("fn source_credit").expect("the page's credit list");
+        let body = &page[start..start + page[start..].find("\n}\n").expect("its end")];
+        for p in PROVIDERS {
+            let tag = p.source;
+            assert!(
+                body.contains(&format!("\"{tag}\" =>")) || body.contains(&format!("starts_with(\"{tag}\")")),
+                "the page has no credit for {tag}"
+            );
+        }
+    }
+
+    #[test]
     fn rd_conversion_hits_known_places() {
         // Amersfoort's old tower is the origin of RD; PROJ gives 52.3698262, 4.8879708 for 121000, 487000.
         let (la, lo) = rd_to_wgs84(155_000.0, 463_000.0);

@@ -161,13 +161,12 @@ mod tests {
     fn landmark_squares_are_the_ones_the_ci_probe_asks_for() {
         // The probe (tools/ci/probe-b11-cities.sh) must ask for exactly the pages the app asks for.
         let probe = include_str!("../../../tools/ci/probe-b11-cities.sh");
-        for (la, lo, code, p) in [(48.2085, 16.3731, "E1658515709", Provider::Vienna)] {
-            assert_eq!(crate::opencity::square_code(la, lo).as_deref(), Some(code));
-            assert_eq!(crate::opencity::providers_for(code), vec![p]);
-            let (s, w, dh, dw) = crate::opencity::square_box(code).unwrap();
-            let pad = crate::footprints::PAD;
-            let u = url(p, s - pad, w - pad, s + dh + pad, w + dw + pad, 0).unwrap();
-            assert!(probe.contains(&u), "the probe lacks {u}");
-        }
+        let (la, lo, code, p) = (48.2085, 16.3731, "E1658515709", Provider::Vienna);
+        assert_eq!(crate::opencity::square_code(la, lo).as_deref(), Some(code));
+        assert_eq!(crate::opencity::providers_for(code), vec![p]);
+        let (s, w, dh, dw) = crate::opencity::square_box(code).unwrap();
+        let pad = crate::footprints::PAD;
+        let u = url(p, s - pad, w - pad, s + dh + pad, w + dw + pad, 0).unwrap();
+        assert!(probe.contains(&u), "the probe lacks {u}");
     }
 }
