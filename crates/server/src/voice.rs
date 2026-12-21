@@ -20,6 +20,9 @@ enum Engine {
     Moonshine(MoonshineModel),
 }
 
+/// Whisper's first use has been logged (it runs in a fresh helper each time).
+static WHISPER_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The loaded model and its id. Loading takes a few seconds, so it's kept.
 static LOADED: Mutex<Option<(String, Engine)>> = Mutex::new(None);
 
@@ -35,8 +38,17 @@ fn load(data: &Path, id: &str) -> Result<Engine, String> {
 
 /// Turns 16 kHz mono samples into text. Blocking: call from spawn_blocking.
 pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, String> {
-    let id = models::active(data).ok_or("No speech model is installed yet. Open Voice and Ask in Tools.")?;
+    let id = match models::speech_choice(data) {
+        models::Choice::None => return Err("No speech model is installed yet. Open Voice and Ask in Tools.".into()),
+        models::Choice::Use(id) => id,
+        // Parakeet's int8 files hear wrong words on x86 processors without VNNI (cpu.rs).
+        models::Choice::Instead { id, .. } => id,
+        models::Choice::Blocked(of) => return Err(models::find(&of).map(models::not_here).unwrap_or_default()),
+    };
     if id == "whisper" {
+        if !WHISPER_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            println!("Speech model in use: whisper (processor: {})", crate::cpu::describe());
+        }
         // The helper is a fresh process each time; one quick retry covers a start that went wrong.
         return whisper(data, samples, lang).or_else(|e| {
             eprintln!("whisper, trying once more: {e}");
@@ -48,6 +60,7 @@ pub fn transcribe(data: &Path, samples: &[f32], lang: &str) -> Result<String, St
     if slot.as_ref().map(|(i, _)| i != &id).unwrap_or(true) {
         *slot = None;
         *slot = Some((id.clone(), load(data, &id)?));
+        println!("Speech model loaded: {id} (processor: {})", crate::cpu::describe());
     }
     let (_, engine) = slot.as_mut().expect("loaded");
     let e = |e: transcribe_rs::TranscribeError| format!("speech model error: {e}");

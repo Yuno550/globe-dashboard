@@ -522,6 +522,18 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   natural voice and Parakeet stays the default. The Kokoro clip must contain "Tokyo"
   for every model or the build fails. Then the Ask model answered "The capital of
   France is Paris."
+  Round 7 (b12-voice): Parakeet's misses ("Flicht tofje af", or nothing) were all on
+  runners with an AMD EPYC 7763 (AVX2, no VNNI); every runner with VNNI (EPYC 9V74,
+  Xeon 8573C, Xeon 6975P-C) heard it right. ONNX Runtime's quantization guide warns that
+  its U8S8 int8 maths "might suffer from saturation issues" on AVX2/AVX512 without VNNI.
+  So `cpu.rs` checks for AVX512-VNNI or AVX-VNNI at run time; without it (x86 only; Arm
+  is unchanged) Parakeet can't be downloaded or chosen, the suggestion becomes Whisper
+  (Moonshine for English under 6 GB), a Parakeet chosen earlier gives way to an installed
+  Whisper or Moonshine, and the Voice and Ask drawer, Feed Health ("Speech to text", full
+  build only) and the log name the processor and the model used. CI checks that the app's
+  VNNI verdict matches /proc/cpuinfo, tests Parakeet only on VNNI runners, and on others
+  checks that its download and use are refused; Moonshine and Whisper must hear "Tokyo"
+  on every runner. A non-int8 Parakeet was not added (no new model download this round).
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
 - Installers (round 2, release helper): both Windows jobs build a per-user Inno Setup
   installer, install it quietly, check the program (with its icon and version details),

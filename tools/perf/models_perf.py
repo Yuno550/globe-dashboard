@@ -6,7 +6,8 @@ usage: models_perf.py --dir <folder with the full program> --out <folder> [--por
                       [--idle-s 45]
 
 Starts the program in <dir> (where earlier steps left the downloaded models),
-then: idle; speech to text with Parakeet (downloaded if missing); read aloud
+then: idle; speech to text with Parakeet (downloaded if missing; Moonshine on an
+x86 processor without VNNI, where the app keeps Parakeet's int8 files off); read aloud
 with Kokoro; one Ask answer with the local model. It measures the program
 (and the speech helper, if one runs) after each step, then waits for the
 models to be let go after MODEL_IDLE_S seconds without use, and finally asks
@@ -95,12 +96,17 @@ def ensure(kind, mid, path):
 try:
     time.sleep(20)
     note("idle, no model loaded")
-    ensure("voice", "parakeet", "/api/voice/download?id=parakeet")
-    call("/api/voice/use?id=parakeet", "POST")
+    # Parakeet where it fits this processor; the app keeps it off on x86 without VNNI.
+    vs = json.loads(call("/api/voice/status")[0])
+    print("processor:", vs.get("cpu", "?"))
+    fits = [m for m in vs.get("models", []) if m.get("id") == "parakeet" and m.get("fits", True)]
+    sid, sname = ("parakeet", "Parakeet") if fits else ("moonshine", "Moonshine")
+    ensure("voice", sid, f"/api/voice/download?id={sid}")
+    call(f"/api/voice/use?id={sid}", "POST")
     # Two seconds of quiet as 16 kHz samples: enough to load the model and run it.
     clip = b"\x00\x00\x00\x00" * 32000
     _, ms = call("/api/voice/stt?lang=en", "POST", clip, "application/octet-stream")
-    note("speech model loaded (Parakeet)", {"call_ms": ms})
+    note(f"speech model loaded ({sname})", {"call_ms": ms})
     try:
         ensure("speak", "kokoro", "/api/speak/download")
         _, ms = call("/api/speak", "POST", json.dumps({"text": "Fly to Tokyo."}).encode(), "application/json")
@@ -117,7 +123,7 @@ try:
         if procstat.snap_tree(proc.pid)["rss"] < max(x["rss_mb"] for x in steps) * 1048576 * 0.6:
             break
     note(f"after {round(time.time() - t0)} s unused", {"idle_s": a.idle_s})
-    call("/api/voice/delete?id=parakeet", "POST")
+    call(f"/api/voice/delete?id={sid}", "POST")
     time.sleep(5)
     note("after the speech model is deleted (everything let go)")
 finally:

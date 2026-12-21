@@ -129,6 +129,10 @@ A recording holds only what the feeds sent at that moment.
 - Voice (full download): speech to text on this computer with Parakeet (25 European
   languages) or Moonshine (English, low memory). Models download only when you ask, and each file is checked against a pinned
   fingerprint. The browser's own speech service is a fallback that asks first.
+  On x86 processors without VNNI (for example AMD Zen 3 and older, or Intel before Ice
+  Lake), Parakeet's int8 files hear wrong words, so the app keeps Parakeet off there and
+  suggests Whisper (or Moonshine for English on a small computer); Voice and Ask and Feed
+  Health say so and name the processor.
 - Alerts get quieter for kinds you keep ignoring (never louder), and open one to undo it.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
