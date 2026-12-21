@@ -249,7 +249,8 @@ models download inside the app only when you press their button.
     `SE_SDO_ROWID`, paged by `numberMatched` (checked in CI: the St. Stephen's square holds about
     4000 parts, two pages of 2000 met with no gap or overlap). Each building part stands from
     `T_KOTE` (lowest ground on its edges) to `O_KOTE` (absolute eaves height), metres above Wiener
-    Null; the cathedral's south tower comes out at about 136 m. Kept: F_KLASSE 11 (Gebäude),
+    Null, which MA 41 puts at 156.68 m above the Adriatic: the app adds that (`WIENER_NULL`), so a
+    building's base is metres above sea level like every other city's (checker, round 7); the cathedral's south tower comes out at about 136 m. Kept: F_KLASSE 11 (Gebäude),
     14 (Glashaus), 19 (sonstige Gebäudefläche); left out: 12 (Überbauung: passages over a street,
     with an underside `U_KOTE`), 13 (Flugdach), 16 (bridge piers) and the small street furniture
     classes (portals, phone boxes, kiosks). CC BY 4.0 per the dataset's data.gv.at record
