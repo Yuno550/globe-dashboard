@@ -7,7 +7,10 @@
 //!   layer `ogdwien:FMZKBKMOGD` on the city's own GeoServer WFS (data.wien.gv.at, GeoJSON,
 //!   no key). Each building part carries the absolute height of its eaves (`O_KOTE`) and the
 //!   lowest point of the ground along its edges (`T_KOTE`), in metres above the city's own
-//!   height datum (Wiener Null). CC BY 4.0, "Datenquelle: Stadt Wien – data.wien.gv.at",
+//!   height datum, Wiener Null, which the City puts at 156.68 m above the Adriatic zero
+//!   (MA 41's Gebäudehöhenplan). Both are moved up by that much here, so the ground height
+//!   the page falls back on without a terrain tile is metres above sea level like every other
+//!   city's. CC BY 4.0, "Datenquelle: Stadt Wien – data.wien.gv.at",
 //!   as stated in the dataset's record on data.gv.at. Eaves heights make pitched roofs come
 //!   out a little low (a flat block at the eaves).
 
@@ -17,6 +20,10 @@ use crate::opencity::Provider;
 use serde_json::Value;
 
 pub const VIE_WFS: &str = "https://data.wien.gv.at/daten/geo?";
+
+/// Wiener Null, the City of Vienna's height datum, in metres above the Adriatic zero
+/// ("Wiener Null (156.68 Meter über Adria Null)", MA 41 Stadtvermessung).
+pub const WIENER_NULL: f64 = 156.68;
 
 /// How many building parts one Vienna page asks for.
 pub const VIE_PAGE: usize = 5000;
@@ -51,7 +58,8 @@ pub fn more(p: Provider, v: &Value, n: usize, offset: usize) -> bool {
     }
 }
 
-/// Ground and eaves in metres (Wiener Null) for one Vienna building part, or None for
+/// Ground and eaves in metres above the Adriatic (the data's Wiener Null heights plus
+/// `WIENER_NULL`) for one Vienna building part, or None for
 /// parts that don't stand on the ground or have no height. Kept: buildings (F_KLASSE 11),
 /// glasshouses (14) and other building areas (19). Left out: built-over passages and
 /// skyways (12), which float over a street, open roofs on posts (13) and bridge piers (16).
@@ -62,7 +70,7 @@ pub fn vienna_heights(p: &Value) -> Option<(f64, f64)> {
     }
     let top = num(p.get("O_KOTE")).filter(|t| (-50.0..700.0).contains(t))?;
     let g = num(p.get("T_KOTE")).or_else(|| num(p.get("HOEHE_DGM"))).filter(|g| (-50.0..600.0).contains(g))?;
-    (top - g > 0.5 && top - g < 400.0).then_some((g, top))
+    (top - g > 0.5 && top - g < 400.0).then_some((g + WIENER_NULL, top + WIENER_NULL))
 }
 
 /// One page: its buildings and how many features it held.
@@ -109,14 +117,16 @@ mod tests {
         assert_eq!((b.len(), n), (2, 2));
         assert_eq!(b[0].0, "24790908-0");
         let (lo, hi) = z_range(&b[0].1);
-        assert!((lo - 14.404).abs() < 1e-9 && (hi - 39.5).abs() < 1e-9, "{lo} {hi}");
+        // Wiener Null heights moved to metres above the Adriatic: Stephansplatz is about 171 m.
+        assert!((lo - (14.404 + WIENER_NULL)).abs() < 1e-9 && (hi - (39.5 + WIENER_NULL)).abs() < 1e-9, "{lo} {hi}");
+        assert!((165.0..180.0).contains(&lo), "{lo}");
         // Latitude first in the block's points, and the roof runs anticlockwise (faces up).
         let roof = &b[0].1.polys[0][0];
         assert!((roof[0][0] - 48.20973467).abs() < 1e-9 && (roof[0][1] - 16.37316009).abs() < 1e-9, "{:?}", roof[0]);
         // The courtyard building keeps its hole: two rings in the roof.
         assert_eq!(b[1].1.polys[0].len(), 2);
         let sh = crate::citymodels::shape(&b[1].1, 48.2096, 16.373).expect("a mesh");
-        assert!((sh.base - 14.376).abs() < 1e-6);
+        assert!((sh.base - (14.376 + WIENER_NULL)).abs() < 1e-6);
         let top = sh.pts.iter().map(|p| p[2]).fold(0.0f32, f32::max);
         assert!((top as f64 - (45.3 - 14.376)).abs() < 0.01, "{top}");
         let up: Vec<f32> = sh
@@ -134,14 +144,17 @@ mod tests {
     #[test]
     fn vienna_keeps_only_parts_that_stand_on_the_ground() {
         let part = |class: i64| serde_json::json!({"F_KLASSE": class, "O_KOTE": 20.0, "U_KOTE": 8.0, "HOEHE_DGM": 2.1, "T_KOTE": 1.9});
-        assert_eq!(vienna_heights(&part(11)), Some((1.9, 20.0)));
-        assert_eq!(vienna_heights(&part(14)), Some((1.9, 20.0)));
-        assert_eq!(vienna_heights(&part(19)), Some((1.9, 20.0)));
+        let near = |got: Option<(f64, f64)>, g: f64, t: f64| {
+            got.is_some_and(|(a, b)| (a - g - WIENER_NULL).abs() < 1e-9 && (b - t - WIENER_NULL).abs() < 1e-9)
+        };
+        assert!(near(vienna_heights(&part(11)), 1.9, 20.0));
+        assert!(near(vienna_heights(&part(14)), 1.9, 20.0));
+        assert!(near(vienna_heights(&part(19)), 1.9, 20.0));
         for class in [12, 13, 16, 21, 0] {
             assert!(vienna_heights(&part(class)).is_none(), "{class}");
         }
         // No lowest ground point: the ground height under it is used.
-        assert_eq!(vienna_heights(&serde_json::json!({"F_KLASSE": 11, "O_KOTE": 4.7, "HOEHE_DGM": 1.6})), Some((1.6, 4.7)));
+        assert!(near(vienna_heights(&serde_json::json!({"F_KLASSE": 11, "O_KOTE": 4.7, "HOEHE_DGM": 1.6})), 1.6, 4.7));
         assert!(vienna_heights(&serde_json::json!({"F_KLASSE": 11, "O_KOTE": null, "T_KOTE": 1.3})).is_none());
         assert!(vienna_heights(&serde_json::json!({"F_KLASSE": 11, "O_KOTE": 1.5, "T_KOTE": 1.3})).is_none());
     }
