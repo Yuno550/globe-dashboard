@@ -234,9 +234,54 @@ models download inside the app only when you press their button.
   - Boulder County (CC0 copy on Colorado's state portal): height units not stated, last updated 2022.
   - Austin's 2013 footprints: no license on the dataset. Chicago: stories only, no heights.
   - Helsinki: its WFS building layers carry no heights (3D only as KMZ, as before).
-  - Vienna: its site was again unreachable for checking. Brisbane: no building footprint dataset
-    on its portal. Sydney, Auckland, Los Angeles County, Zurich, Hamburg: not checked this round.
+  - Vienna: its site was again unreachable for checking (added in round 7, below). Brisbane: no
+    building footprint dataset on its portal. Sydney, Auckland, Los Angeles County, Zurich,
+    Hamburg: not checked this round (see round 7).
   - Washington, DC and Philadelphia: as round 5.
+
+- Real buildings for Vienna (round 7, b11-cities), on under `CITY_MODELS`, stood up as blocks like
+  round 6 (`crates/server/src/footprints_eu.rs`, wired through footprints_world's `url`/`parse`/`more`),
+  in Feed Health and Credits; live check `tools/ci/probe-b11-cities.sh` (the St. Stephen's square
+  E1658515709 with the app's own address, plus the dataset's licence on data.gv.at):
+  - Vienna: City of Vienna "Baukörpermodell (LOD0.4) Grunddaten aus der Flächen-MZK" (MA 41),
+    GeoServer WFS layer `ogdwien:FMZKBKMOGD` on data.wien.gv.at, WFS 2.0, GeoJSON in EPSG:4326
+    (the box is latitude first, the answer longitude first), 5000 per page sorted by
+    `SE_SDO_ROWID`, paged by `numberMatched` (checked in CI: the St. Stephen's square holds about
+    4000 parts, two pages of 2000 met with no gap or overlap). Each building part stands from
+    `T_KOTE` (lowest ground on its edges) to `O_KOTE` (absolute eaves height), metres above Wiener
+    Null, which MA 41 puts at 156.68 m above the Adriatic: the app adds that (`WIENER_NULL`), so a
+    building's base is metres above sea level like every other city's (checker, round 7); the cathedral's south tower comes out at about 136 m. Kept: F_KLASSE 11 (Gebäude),
+    14 (Glashaus), 19 (sonstige Gebäudefläche); left out: 12 (Überbauung: passages over a street,
+    with an underside `U_KOTE`), 13 (Flugdach), 16 (bridge piers) and the small street furniture
+    classes (portals, phone boxes, kiosks). CC BY 4.0 per the dataset's data.gv.at record
+    (dataset 76c2e577-268f-4a93-bccd-7d5b43b14efd), credit "Datenquelle: Stadt Wien –
+    data.wien.gv.at". Eaves heights make pitched roofs a little low.
+  Left out this round:
+  - Zurich: Stadt Zürich "3D-Blockmodell" (CC0 per data.stadt-zuerich.ch, footprints with eaves
+    and ridge heights, WFS at www.ogd.stadt-zuerich.ch) is a strong candidate, but every
+    stadt-zuerich.ch host (www, www.ogd, www.gis) timed out from GitHub's runners (the catalogue
+    on data.stadt-zuerich.ch answered), so the WFS's layer names, fields and GeoJSON output
+    could not be checked. The probe prints what the WFS answers each run.
+  - Switzerland (swissBUILDINGS3D 3.0): its STAC collection on data.geo.admin.ch says
+    "proprietary" as its licence, and the tiles are large; not used.
+  - Hamburg: LGV's LoD1/LoD2 are still only a citywide download (INSPIRE "HH Gebäude LOD 2",
+    dl-de/by-2.0); the 2D ALKIS WFS has no heights.
+  - Sydney: City of Sydney and NSW publish height controls and an I3S scene layer, but no
+    footprint layer with measured heights was found.
+  - Auckland: LINZ NZ Building Outlines and Auckland Council's outlines carry no heights.
+  - Los Angeles County: LARIAC building outlines (HEIGHT, ELEV) on public.gis.lacounty.gov,
+    but the units are not stated on the layer or the County's metadata page, and the County's
+    terms of use page renders by script and couldn't be read. Checked again (second pass): the
+    2023 "Building Outline" layer's own item info (GISNET_Public MapServer 434) gives its licence
+    as "LARIAC Members only", and the 2020 layer states no units and no terms. Not open; left out.
+  - Hamburg, second pass: the INSPIRE record "INSPIRE HH Gebäude LOD 2" (gdi-de catalogue) lists
+    only a CityGML download; the queryable WFS (HH_WFS_INSPIRE_Gebaeude_2D_ALKIS) is 2D.
+  - Zurich, second pass: three CI runs in a row timed out on every stadt-zuerich.ch host (the
+    city's own network, 194.56.34.x) while data.stadt-zuerich.ch (the CKAN catalogue, hosted
+    elsewhere) answered; the catalogue confirms CC0 for "Bauten - Blockmodell (inkl. 3D)"
+    (footprints with eaves "Traufe" and ridge "First" heights, layer BAUTEN_BLOCKMODELL_2D), so
+    it is ready to add once a later round can read the WFS's answer. The canton of Zurich has no
+    building layer with heights of its own (it points to swisstopo's swissBUILDINGS3D).
 
 - Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
   view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no

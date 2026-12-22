@@ -1553,6 +1553,7 @@ fn source_credit(s: &str) -> String {
         "MEL" => "CITY OF MELBOURNE, 2023 BUILDING FOOTPRINTS (CC BY 4.0), STOOD UP AS BLOCKS",
         "BOS" => "CITY OF BOSTON PLANNING DEPARTMENT, ANALYZE BOSTON (PDDL 1.0), STOOD UP AS BLOCKS",
         "EDM" => "CITY OF EDMONTON, OPEN DATA TERMS OF USE, STOOD UP AS BLOCKS",
+        "WIEN" => "DATENQUELLE: STADT WIEN – DATA.WIEN.GV.AT (CC BY 4.0), STOOD UP AS BLOCKS",
         _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
     }
     .to_string()
@@ -1568,9 +1569,10 @@ mod tests {
         assert!(source_credit("MEL").contains("CITY OF MELBOURNE") && source_credit("MEL").contains("CC BY 4.0"));
         assert!(source_credit("BOS").contains("CITY OF BOSTON"));
         assert!(source_credit("EDM").contains("CITY OF EDMONTON"));
+        assert!(source_credit("WIEN").contains("STADT WIEN") && source_credit("WIEN").contains("CC BY 4.0"));
         assert!(source_credit("NYC2026-12-17").contains("VERSION 2026-12-17"));
         assert!(source_credit("PLATEAU").starts_with("PLATEAU"));
-        for s in ["FR2026-12-18", "MEL", "BOS", "EDM", "NYC", "SF", "HK", "NRW"] {
+        for s in ["FR2026-12-18", "MEL", "BOS", "EDM", "WIEN", "NYC", "SF", "HK", "NRW"] {
             assert!(!source_credit(s).contains("PLATEAU"), "{s}");
         }
     }
