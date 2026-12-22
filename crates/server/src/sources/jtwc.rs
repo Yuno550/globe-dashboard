@@ -19,6 +19,7 @@ const BASINS: &[&str] = &["wp", "io", "sh"];
 const MAX_STORMS: usize = 10;
 
 /// Warning-text links in the feed, like `.../products/wp2826web.txt`, once each.
+/// Invest numbers (90-99, formation alerts like `sh9427web.txt`) are left out.
 pub fn warning_links(rss: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut at = 0;
@@ -29,7 +30,9 @@ pub fn warning_links(rss: &str) -> Vec<String> {
         at = start + PRODUCTS.len();
         let lower = name.to_ascii_lowercase();
         let Some(stem) = lower.strip_suffix("web.txt") else { continue };
-        if stem.len() == 6 && BASINS.contains(&&stem[..2]) && stem[2..].chars().all(|c| c.is_ascii_digit()) {
+        // Numbers 90-99 are invests: a formation alert (TCFA) text with no warning position.
+        if stem.len() == 6 && BASINS.contains(&&stem[..2]) && stem[2..].chars().all(|c| c.is_ascii_digit()) && !stem[2..4].starts_with('9')
+        {
             let link = format!("{PRODUCTS}{lower}");
             if !out.contains(&link) {
                 out.push(link);
@@ -270,5 +273,17 @@ RMKS/\r
             warning_links(rss),
             vec!["https://www.metoc.navy.mil/jtwc/products/sh0527web.txt", "https://www.metoc.navy.mil/jtwc/products/sh0727web.txt"]
         );
+    }
+
+    #[test]
+    fn skips_invest_formation_alerts() {
+        // The feed on 21 Dec 2026 listed only a formation alert for invest 94P.
+        let rss = r#"<li><a href='https://www.metoc.navy.mil/jtwc/products/sh9427web.txt' target='newwin'>TCFA Text </a></li>
+<li><a href='https://www.metoc.navy.mil/jtwc/products/sh9427.gif' target='newwin'>TCFA Graphic</a></li>
+<li><a href='https://www.metoc.navy.mil/jtwc/products/sh9427fix.txt' target='newwin'>Satellite Fix Bulletin</a></li>
+<li><a href="https://www.metoc.navy.mil/jtwc/products/abpwweb.txt" target='newwin'>ABPW10 (Western/South Pacific Ocean)</a></li>"#;
+        assert!(warning_links(rss).is_empty());
+        let both = format!("{rss}<li><a href='https://www.metoc.navy.mil/jtwc/products/sh0527web.txt'>TC Warning Text </a></li>");
+        assert_eq!(warning_links(&both), vec!["https://www.metoc.navy.mil/jtwc/products/sh0527web.txt"]);
     }
 }

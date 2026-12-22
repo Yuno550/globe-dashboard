@@ -1178,6 +1178,69 @@ await check('Atlas look: City 3D over lower Manhattan', async () => {
   return loaded;
 });
 
+// The round 7 side panel in the Atlas look: white cards, thin grey borders, a blue accent,
+// red alerts, every panel text at WCAG AA, and nothing under the panel.
+const PANEL_TEXT = ['.nlmode', '.nlmode.on', '.nlp-kick', '.nlp-h', '.nlp-sk', '.nlp-sv', '.nlp-sptag', '.nlp-sptitle', '.nlp-spsub', '.nlp-hint', '.nlp-f dt', '.nlp-f dd', '.nlp-credit', '.nlp-act', '.nlp-swname', '.nlp-more', '.nlp-evt', '.nlp-evtext', '.nlp-none'];
+const atlasPanelLook = () => page.evaluate(() => {
+  const p = document.querySelector('.nlpanel.open');
+  const sp = document.querySelector('.nlp-spot');
+  const on = document.querySelector('.nlp-sw.on .nlp-knob');
+  return {
+    panel: p ? getComputedStyle(p).backgroundColor : '',
+    spot: sp ? getComputedStyle(sp).backgroundColor : '',
+    radius: sp ? getComputedStyle(sp).borderTopLeftRadius : '',
+    knob: on ? getComputedStyle(on).backgroundColor : '',
+  };
+});
+
+await check('Atlas look: side panel with a spotlight (desktop)', async () => {
+  await page.setViewport({ width: 1600, height: 900 });
+  const iss = (data.sats || []).find((s) => /^ISS/i.test(s.name));
+  // A plane from the recording, or else the ISS in Orbit mode.
+  await fresh(plane ? `/?setup=0&panel=1${at(plane)}&inspect=plane:${plane.id}` : '/?setup=0&panel=1&mode=orbit');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await until(() => document.querySelector('.nlpanel.open .nlp-spot .nlp-sptitle'), null, 15000, 'the spotlight');
+  await until(() => [...document.querySelectorAll('.nlp-stat .nlp-sv')].some((e) => /\d/.test(e.textContent)), null, 15000, 'a count');
+  await sleep(2500);
+  const i = await panelInfo();
+  await shot('atlas-panel');
+  const look = await atlasPanelLook();
+  if (!/255, 255, 255/.test(look.panel) || !/255, 255, 255/.test(look.spot)) throw new Error(`panel ${look.panel}, spotlight ${look.spot}: not white`);
+  if (parseFloat(look.radius) < 6) throw new Error('spotlight corners are square: ' + look.radius);
+  if (look.knob && !/31, 95, 168|179, 38, 30/.test(look.knob)) throw new Error('a switch that is on is ' + look.knob + ', not the Atlas blue or red');
+  const clash = await panelClash();
+  if (clash) throw new Error('the panel sits on: ' + clash);
+  const c = await atlasContrast(PANEL_TEXT);
+  if (c.bad) throw new Error('panel text below WCAG AA: ' + c.bad);
+  if (!plane && iss && !/ISS/i.test(i.spotTitle)) throw new Error('the spotlight shows ' + (i.spotTitle || 'nothing') + ', not the ISS');
+  await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+  return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.stats.join(' · ')} · ${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look: side panel on a phone (Orbit)', async () => {
+  try {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await fresh('/?setup=0&mode=orbit');
+    await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops .rail .nlpbtn'), null, 20000, 'the Atlas look on a phone');
+    if (!(await shown('.nlpanel'))) await click('.rail .nlpbtn');
+    await until(() => document.querySelector('.nlpanel.open .nlp-stat'), null, 8000, 'the sheet');
+    await sleep(2000);
+    const i = await panelInfo();
+    await shot('atlas-panel-phone');
+    const r = await page.evaluate(() => { const b = document.querySelector('.nlpanel').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom, innerWidth, innerHeight, document.documentElement.scrollWidth]; });
+    const look = await atlasPanelLook();
+    const c = await atlasContrast(PANEL_TEXT);
+    await click('.nlpanel .nlp-x');
+    if (r[0] < 0 || r[1] > r[4] + 1 || r[3] > r[5] + 1) throw new Error(`the sheet runs off the screen: ${r.map(Math.round).join(',')}`);
+    if (r[6] > r[4] + 2) throw new Error('page is ' + r[6] + ' px wide');
+    if (!/255, 255, 255/.test(look.panel)) throw new Error('the sheet is ' + look.panel + ', not white');
+    if (c.bad) throw new Error('panel text below WCAG AA: ' + c.bad);
+    return `${i.mode}: ${i.stats.join(' · ')} · spotlight ${i.spotTitle || 'none'} · ${c.n} text parts at AA or better`;
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
+  }
+});
+
 await check('Atlas look on a phone (?look=atlas), then back to the command look', async () => {
   // Back to the command look by the menu, so ?look=atlas alone has to turn Atlas on.
   await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^command look$/i.test(b.textContent.trim()))?.click());

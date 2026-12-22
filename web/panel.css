@@ -192,7 +192,7 @@
   background: var(--nl-muted, rgba(233, 238, 242, 0.6)); transition: left 0.15s;
 }
 .nlp-sw.on .nlp-knob { background: var(--nl-accent, #36dcff); border-color: var(--nl-accent, #36dcff); }
-.nlp-sw.on .nlp-knob::after { left: 15px; background: var(--nl-on-accent, var(--nl-bg, #05080b)); }
+.nlp-sw.on .nlp-knob::after { left: 15px; background: var(--nl-accent-ink, #05080b); }
 .nlp-more { align-self: flex-start; font: 600 9.5px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--nl-accent, #36dcff); padding: 2px 0; }
 
 /* Event feed, newest first. */
@@ -220,6 +220,104 @@
 .hud-root.mix:not(.ops) > .nlpanel { font-family: var(--sans); }
 .hud-root.mix:not(.ops) :is(.nlp-stat, .nlp-spot, .nlp-sw, .nlp-act, .nlp-imgwrap) { border-radius: 10px; }
 .hud-root.mix:not(.ops) .nlp-spot { border-left-width: 1px; }
+
+/* The glass look keeps the light-blue accent it had before the shared tokens (web/theme.css)
+   gave the command look its amber one. */
+html:not(.atlas) .hud-root.mix:not(.ops) { --nl-accent: #36dcff; --nl-accent-ink: #05080b; }
+html:not(.atlas) .hud-root.mix:not(.ops) .nlmode.on { background: rgba(127, 227, 255, 0.16); color: #bff1ff; }
+
+/* --- The Atlas look (html.atlas, web/theme.css and web/atlas.css): the same pieces as white
+   cards with thin grey borders and rounded corners, the sans face, a blue accent and red
+   for alerts. Labels in sentence case; times and numbers keep tabular figures. --- */
+html.atlas .hud-root > .nlpanel {
+  background: var(--nl-surface-solid); color: var(--nl-text); font-family: var(--nl-sans);
+  backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--nl-border);
+}
+@media (max-width: 1100px) {
+  html.atlas .hud-root > .nlpanel { border-radius: var(--nl-radius-lg); box-shadow: var(--nl-shadow); }
+}
+html.atlas .nlmodes {
+  padding: 3px; gap: 2px; background: var(--nl-surface); border: 1px solid var(--nl-border);
+  border-radius: var(--nl-radius-lg); box-shadow: var(--nl-shadow);
+}
+html.atlas .nlp-phonemodes { box-shadow: none; }
+html.atlas .nlmode {
+  position: relative; min-height: 30px; padding: 0 12px; border-radius: var(--nl-radius);
+  font: 500 13px var(--nl-sans); letter-spacing: 0; text-transform: none; color: var(--nl-muted);
+}
+html.atlas .nlmode:hover { color: var(--nl-text); background: var(--nl-surface-2); }
+html.atlas .nlmode.on { color: var(--nl-text); font-weight: 650; box-shadow: none; background: var(--nl-surface-2); }
+html.atlas .nlmode.on::after {
+  content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: var(--nl-accent);
+}
+html.atlas .nlmode:focus-visible, html.atlas .nlp-sw:focus-visible { outline: 2px solid var(--nl-accent); outline-offset: 2px; }
+html.atlas .nlpbtn { background: var(--nl-surface); color: var(--nl-text); border-color: var(--nl-border-strong); border-radius: var(--nl-radius); box-shadow: var(--nl-shadow); }
+html.atlas .nlpbtn:hover, html.atlas .nlpbtn.on { color: var(--nl-accent); border-color: var(--nl-accent); background: var(--nl-accent-soft); }
+html.atlas .rail .nlpbtn.inrail { box-shadow: none; background: transparent; }
+
+html.atlas :is(.nlp-kick, .nlp-h, .nlp-sec) { font: 600 11px var(--nl-sans); letter-spacing: 0.1em; color: var(--nl-faint); }
+html.atlas .nlp-x { color: var(--nl-muted); border-radius: var(--nl-radius); }
+html.atlas .nlp-x:hover { color: var(--nl-text); background: var(--nl-surface-2); }
+
+html.atlas .nlp-stat { background: var(--nl-surface); border-color: var(--nl-border); border-radius: var(--nl-radius); padding: 8px 10px 7px; }
+html.atlas .nlp-sk { font: 500 12px var(--nl-sans); letter-spacing: 0; text-transform: none; color: var(--nl-muted); }
+html.atlas .nlp-sv { font: 600 20px/1.15 var(--nl-sans); font-variant-numeric: tabular-nums; }
+html.atlas .nlp-sparkline { stroke-width: 1.6; }
+
+html.atlas .nlp-spot {
+  padding: 14px 16px; background: var(--nl-surface); border: 1px solid var(--nl-border);
+  border-radius: var(--nl-radius-lg); box-shadow: var(--nl-shadow);
+}
+html.atlas .nlp-spot.alert { border-color: var(--nl-alert); box-shadow: inset 3px 0 0 var(--nl-alert), var(--nl-shadow); }
+html.atlas .nlp-spot.empty { box-shadow: none; }
+html.atlas .nlp-sphead { color: var(--nl-muted); }
+html.atlas .nlp-sptag {
+  padding: 2px 9px; border: 1px solid var(--nl-border-strong); border-radius: 999px;
+  font: 600 10px var(--nl-sans); letter-spacing: 0.08em; color: var(--nl-muted);
+}
+html.atlas .nlp-spot.alert .nlp-sptag { color: var(--nl-alert); border-color: var(--nl-alert); background: var(--nl-alert-soft); }
+html.atlas .nlp-spot.empty .nlp-sptag { border: 0; padding: 0; color: var(--nl-faint); }
+html.atlas .nlp-sptitle { margin-top: 8px; font: 650 19px/1.25 var(--nl-sans); }
+html.atlas .nlp-spsub { font: 12px var(--nl-mono); color: var(--nl-muted); }
+html.atlas .nlp-hint { color: var(--nl-muted); font-size: 13px; }
+html.atlas .nlp-imgwrap { border-radius: var(--nl-radius); overflow: hidden; background: var(--nl-surface-2); border-color: var(--nl-border); }
+html.atlas .nlp-imgwrap figcaption { border-radius: 4px; font-family: var(--nl-sans); color: var(--nl-text); background: rgba(255, 255, 255, 0.92); }
+html.atlas .nlp-imgnote { font: 12px var(--nl-sans); color: var(--nl-muted); }
+html.atlas .nlp-fields { gap: 10px 14px; }
+html.atlas .nlp-f dt { font: 500 12px var(--nl-sans); letter-spacing: 0; text-transform: none; color: var(--nl-muted); }
+html.atlas .nlp-f dd { margin-top: 2px; font: 600 16px/1.25 var(--nl-sans); font-variant-numeric: tabular-nums; }
+html.atlas .nlp-credit { font: 11px/1.5 var(--nl-sans); letter-spacing: 0; color: var(--nl-muted); }
+html.atlas .nlp-act {
+  min-height: 34px; border-radius: var(--nl-radius); font: 600 12px var(--nl-sans); letter-spacing: 0.02em; text-transform: none;
+  color: var(--nl-text); background: var(--nl-surface); border-color: var(--nl-border-strong);
+}
+html.atlas .nlp-act:hover { color: var(--nl-accent); border-color: var(--nl-accent); background: var(--nl-accent-soft); }
+html.atlas .nlp-act.on { color: var(--nl-accent-ink); background: var(--nl-accent); border-color: var(--nl-accent); }
+
+html.atlas .nlp-grid { gap: 8px; }
+html.atlas .nlp-sw {
+  min-height: 42px; padding: 4px 10px; gap: 8px; grid-template-columns: 16px minmax(0, 1fr) 32px;
+  color: var(--nl-muted); background: var(--nl-surface); border-color: var(--nl-border); border-radius: var(--nl-radius);
+}
+html.atlas .nlp-sw:hover { border-color: var(--nl-border-strong); background: var(--nl-surface-2); }
+html.atlas .nlp-sw.on { color: var(--nl-text); }
+html.atlas .nlp-swname { font: 500 13px/1.25 var(--nl-sans); }
+html.atlas .nlp-knob { width: 32px; height: 18px; background: #e4e2dc; border-color: var(--nl-border-strong); }
+html.atlas .nlp-knob::after { top: 2px; left: 2px; width: 12px; height: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(29, 35, 42, 0.3); }
+html.atlas .nlp-sw.on .nlp-knob { background: var(--nl-accent); border-color: var(--nl-accent); }
+html.atlas .nlp-sw.on .nlp-knob::after { left: 16px; background: #ffffff; }
+/* Alert layers show red when on, as alerts do everywhere in Atlas. */
+html.atlas .nlp-sw.on:is([data-layer="squawk"], [data-layer="alert"], [data-layer="wxalert"], [data-layer="tsunami"]) .nlp-knob { background: var(--nl-alert); border-color: var(--nl-alert); }
+html.atlas .nlp-more { font: 600 12px var(--nl-sans); letter-spacing: 0.02em; text-transform: none; color: var(--nl-accent); }
+
+html.atlas .nlp-ev { border-color: var(--nl-border); }
+html.atlas .nlp-evbtn { grid-template-columns: 62px 8px 1fr; padding: 7px 0; color: var(--nl-text); }
+html.atlas .nlp-evt { font: 12px var(--nl-mono); color: var(--nl-muted); }
+html.atlas .nlp-evday { color: var(--nl-faint); }
+html.atlas .nlp-evtext { font: 13px/1.4 var(--nl-sans); }
+html.atlas .nlp-evtext b { font: 600 10.5px var(--nl-sans); letter-spacing: 0.06em; color: var(--nl-muted); }
+html.atlas .nlp-none { color: var(--nl-muted); font-size: 13px; }
 
 body.fxlow .hud-root > .nlpanel { backdrop-filter: none; background: var(--nl-surface, rgba(5, 8, 11, 0.96)); }
 @media (prefers-reduced-motion: reduce) { .nlp-knob::after { transition: none; } }
