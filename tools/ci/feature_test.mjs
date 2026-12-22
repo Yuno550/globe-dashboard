@@ -979,6 +979,15 @@ await check('Side panel on a small laptop: credits, dock, rail and card stay cle
       const p = await panelClash();
       if (p) out.push(`${w} px with a card: the panel sits on ${p}`);
       const t = await tabsClash();
+      // The ASSIST button keeps clear of the panel and the dock.
+      const as = await page.evaluate(() => {
+        const l = document.querySelector('.asstlaunch');
+        if (!l || getComputedStyle(l).visibility === 'hidden' || !l.getClientRects().length) return '';
+        const a = l.getBoundingClientRect();
+        const hit = (b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+        return ['.nlpanel.open', '.mixdock > *'].filter((s) => [...document.querySelectorAll(s)].some((e) => e.getBoundingClientRect().width > 1 && hit(e.getBoundingClientRect()))).join(', ');
+      });
+      if (as) out.push(`${w} px: the ASSIST button sits on ${as}`);
       if (t) out.push(`${w} px: the mode tabs sit on ${t}`);
       const c = await creditClash();
       if (c) out.push(`${w} px: ${c}`);
