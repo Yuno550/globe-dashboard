@@ -564,6 +564,11 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   on a phone it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
 - `panel_state(mode, full)`: once a second; while the panel is folded only the counts and the
   lock-on (for the trend lines and the feed's lock-on rows), no event sorting or spotlight.
+- In the Atlas look (`html.atlas` rules at the end of `web/panel.css`): white cards, thin grey
+  borders, rounded corners, sans labels in sentence case, blue accent, alert-layer switches red
+  when on. The command look's panel takes its amber accent from `web/theme.css`; the glass look
+  keeps light blue. One token for text on the accent: `--nl-accent-ink`. Feature test:
+  "Atlas look: side panel ..." checks, pictures ft-atlas-panel and ft-atlas-panel-phone.
 
 ## Checked in CI
 
@@ -709,6 +714,17 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Feature test: "Atlas look ..." checks (menu switch, City 3D, phone with `?look=atlas`, and
   picking ATLAS then COMMAND in first-run setup), pictures ft-atlas, ft-atlas-city3d,
   ft-atlas-phone, ft-atlas-setup.
+
+## Round 7 join fixes
+
+- JTWC: invest numbers 90-99 (formation alert texts such as `sh9427web.txt`, no warning
+  position) are skipped by `jtwc::warning_links` and print SKIP in `tools/ci/probe-alerts.sh`;
+  a numbered warning (01-89) with the wrong shape still fails the probe.
+- Satellite passes over home: every satellite's next pass is kept, then the soonest others,
+  120 in all at most (it was the 40 soonest, which could drop the ISS's next pass).
+- Voice: on x86 processors without VNNI Parakeet is off (b12, `crates/server/src/cpu.rs`);
+  a Parakeet already downloaded stays on disk (DELETE offered) and Whisper or Moonshine hears
+  the mic if installed, else Voice and Ask says to download one.
 
 ## Not tested yet
 
