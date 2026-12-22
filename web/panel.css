@@ -1,0 +1,225 @@
+/* Round 7 layout pieces (web/panel.js): the mode tabs and the side panel. Our own design.
+   Every colour and surface reads a --nl-* variable, with the command look's dark
+   values as fallbacks, so a theme (the Atlas paper look) can restyle it by setting them. */
+:root { --nlp-w: 360px; --nlp-float: min(360px, 46vw); }
+
+/* --- Mode tabs (Atlas, Air, Orbit, Sea, Cities). --- */
+.nlmodes {
+  display: flex; gap: 0; padding: 2px; flex: none;
+  background: var(--nl-surface, rgba(5, 8, 11, 0.8));
+  border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14));
+  border-radius: 2px; pointer-events: auto;
+}
+.nlmode {
+  min-height: 28px; padding: 0 12px; border-radius: 0;
+  font: 600 10.5px var(--mono); letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--nl-muted, rgba(233, 238, 242, 0.6));
+}
+.nlmode:hover { color: var(--nl-text, #e9eef2); background: var(--nl-surface-2, rgba(233, 238, 242, 0.06)); }
+.nlmode.on { color: var(--nl-text, #e9eef2); box-shadow: inset 0 -2px 0 var(--nl-accent, #36dcff); }
+.nlmode:focus-visible { outline: 1px solid var(--nl-accent, #36dcff); outline-offset: 1px; }
+.hud-root.mix:not(.ops) .nlmodes { border-radius: 12px; padding: 3px; }
+.hud-root.mix:not(.ops) .nlmode { border-radius: 9px; font: 500 12.5px var(--sans); letter-spacing: 0; text-transform: none; padding: 0 12px; min-height: 30px; }
+.hud-root.mix:not(.ops) .nlmode.on { box-shadow: none; background: var(--nl-surface-2, rgba(127, 227, 255, 0.16)); color: var(--nl-accent, #bff1ff); }
+
+/* The panel button: in the top bar, and in the zoom rail on a phone. */
+.nlpbtn {
+  width: 34px; height: 34px; display: grid; place-items: center; flex: none;
+  color: var(--nl-text, #e9eef2); background: var(--nl-surface, rgba(5, 8, 11, 0.8));
+  border: 1px solid var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3))); border-radius: 2px;
+}
+.hud-root.mix:not(.ops) .mixside .nlpbtn { width: 40px; height: 40px; border-radius: 10px; }
+.nlpbtn:hover, .nlpbtn.on { color: var(--nl-accent, #36dcff); border-color: var(--nl-accent, #36dcff); }
+.rail .nlpbtn.inrail { display: none; }
+
+/* Wide screens: the tabs sit in the top bar. Smaller: a row under it, in the middle. */
+@media (max-width: 1399px) {
+  .hud-root.mix .mixhead > .nlmodes { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); }
+  .hud-root.mix.nlp .mixnote, .hud-root.mix.ops.nlp .mixnote { top: 96px; }
+}
+/* That row would sit on the picked-item card and the right-hand list: they start under it. */
+@media (min-width: 901px) and (max-width: 1399px) {
+  .hud-root.calm.mix.nlp .card, .hud-root.calm.mix.nlp .panel.right { top: 112px; }
+  .hud-root.calm.mix.ops.nlp .card, .hud-root.calm.mix.ops.nlp .panel.right { top: 96px; }
+}
+/* Phones: the tabs move into the panel, and the panel button into the zoom rail. */
+@media (max-width: 900px) {
+  .hud-root.mix .mixhead > .nlmodes, .hud-root.mix .mixside .nlpbtn { display: none; }
+  .rail .nlpbtn.inrail { display: grid; width: 100%; height: 38px; border: 0; background: transparent; }
+  .hud-root.mix.nlp .mixnote, .hud-root.mix.ops.nlp .mixnote { top: 60px; }
+}
+
+/* --- The side panel. --- */
+.hud-root > .nlpanel {
+  display: none; position: absolute; z-index: 8; pointer-events: auto;
+  flex-direction: column; overflow: hidden;
+  color: var(--nl-text, #e9eef2); font: 12px/1.45 var(--sans);
+  background: var(--nl-surface, rgba(5, 8, 11, 0.92));
+  border-left: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14));
+  backdrop-filter: blur(14px);
+}
+.hud-root > .nlpanel.open { display: flex; }
+.nlp-phonemodes { display: none; }
+
+/* Wide: a column at the right edge; the rest of the page makes room for it. */
+@media (min-width: 1101px) {
+  .hud-root.mix.nlp-open { right: var(--nlp-w); }
+  .hud-root.mix.nlp-open > .mixhead { right: calc(-1 * var(--nlp-w)); }
+  .hud-root.mix.nlp-open > .nlpanel { top: 64px; bottom: 0; right: calc(-1 * var(--nlp-w)); width: var(--nlp-w); }
+  .hud-root.mix.ops.nlp-open > .nlpanel { top: 50px; }
+  body.nlp-open .opsframe { right: calc(var(--nlp-w) + 10px); }
+  body.nlp-open .asstlaunch { right: calc(var(--nlp-w) + 18px); }
+  /* The page is narrower now, so the search dock moves left: keep the map credits and the
+     God's Eye View credit at the bottom left clear of it. The dock stays centred while
+     there is room and otherwise starts right of the credits, leaving the ASSIST button
+     its place at the bottom right. */
+  .hud-root.mix.nlp-open .mixdock { left: max(calc(50% - 340px), 290px); transform: none; width: min(680px, calc(100% - 424px)); }
+  .hud-root.mix.nlp-open .attrib { max-width: max(230px, calc(50vw - 580px)); }
+}
+/* Mid-size: it floats over the right side. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .hud-root > .nlpanel { top: 96px; right: 14px; bottom: 40px; width: var(--nlp-float); border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
+  /* The zoom rail, the picked-item card and the alerts step left of the floating panel. */
+  .hud-root.calm.mix.nlp.nlp-open .rail { right: calc(var(--nlp-float) + 24px); }
+  .hud-root.calm.mix.nlp.nlp-open .card { right: calc(var(--nlp-float) + 96px); }
+  .hud-root.calm.mix.nlp.nlp-open .toasts { right: calc(var(--nlp-float) + 96px); }
+  /* The floating panel ends above the search dock. */
+  .hud-root.calm.mix.nlp > .nlpanel { bottom: 136px; }
+  /* At these widths a centred dock already covered the God's Eye View credit (also before
+     the panel): it starts right of the bottom-left credits instead. */
+  .hud-root.calm.mix.nlp .mixdock { left: max(calc(50% - 340px), 280px); transform: none; width: min(680px, calc(100% - 410px)); }
+}
+/* Below desktop width the panel sits where the ASSIST button is; the button comes back when it folds. */
+@media (max-width: 1100px) {
+  body.nlp-open .asstlaunch { visibility: hidden; }
+}
+/* Phone: a sheet between the top bar and the search box. */
+@media (max-width: 900px) {
+  .hud-root > .nlpanel { top: 96px; left: 8px; right: 8px; bottom: 104px; z-index: 10; border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
+  .nlp-phonemodes { display: flex; margin: 8px 10px 0; }
+  .nlp-phonemodes .nlmode { flex: 1; padding: 0 4px; letter-spacing: 0.08em; }
+}
+
+.nlp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 4px; }
+.nlp-kick, .nlp-h {
+  font: 600 9.5px var(--mono); letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5)));
+}
+.nlp-x { width: 26px; height: 26px; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); }
+.nlp-x:hover { color: var(--nl-text, #e9eef2); }
+.nlp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.nlp-h { display: flex; justify-content: space-between; margin-top: 6px; }
+.nlp-hnote { letter-spacing: 0.12em; }
+
+/* Overview row: three counts with their trend lines. */
+.nlp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nlp-stat {
+  min-width: 0; padding: 7px 8px 6px; border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14));
+  background: var(--nl-surface-2, rgba(233, 238, 242, 0.03));
+}
+.nlp-sk { display: block; font: 500 9px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nlp-srow { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; margin-top: 2px; }
+.nlp-sv { flex: none; font: 500 17px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--nl-text, #e9eef2); }
+.nlp-stat.alert .nlp-sv { color: var(--nl-alert, #ff4d5e); }
+.nlp-stat.ok .nlp-sv { color: var(--nl-ok, #5be3a1); }
+.nlp-spark { flex: 1 1 0; min-width: 14px; max-width: 44px; height: 18px; overflow: visible; }
+.nlp-sparkline { fill: none; stroke: var(--nl-accent, #36dcff); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.nlp-spark.alert .nlp-sparkline { stroke: var(--nl-alert, #ff4d5e); }
+.nlp-spark.ok .nlp-sparkline { stroke: var(--nl-ok, #5be3a1); }
+.nlp-sparkbase { stroke: var(--nl-border, rgba(233, 238, 242, 0.14)); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+
+/* Spotlight. */
+.nlp-spot {
+  padding: 12px 14px; border: 1px solid var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3)));
+  border-left: 2px solid var(--nl-accent, #36dcff);
+  background: var(--nl-surface-2, rgba(233, 238, 242, 0.03));
+}
+.nlp-spot.alert { border-left-color: var(--nl-alert, #ff4d5e); }
+.nlp-spot.empty { border-left-color: var(--nl-border, rgba(233, 238, 242, 0.14)); }
+.nlp-sphead { display: flex; align-items: center; gap: 8px; color: var(--nl-accent, #36dcff); }
+.nlp-spot.alert .nlp-sphead { color: var(--nl-alert, #ff4d5e); }
+.nlp-sptag { font: 600 9.5px var(--mono); letter-spacing: 0.18em; text-transform: uppercase; }
+.nlp-spot.empty .nlp-sptag { color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); }
+.nlp-sptitle { margin-top: 6px; font: 600 17px/1.25 var(--sans); color: var(--nl-text, #e9eef2); overflow-wrap: anywhere; }
+.nlp-spsub { margin-top: 2px; font: 11px var(--mono); color: var(--nl-muted, rgba(233, 238, 242, 0.6)); }
+.nlp-hint { margin: 6px 0 0; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); font-size: 12.5px; }
+.nlp-imgwrap { position: relative; margin: 10px 0 0; background: var(--nl-bg, #05080b); border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
+.nlp-img { display: block; width: 100%; max-height: 180px; object-fit: cover; }
+.nlp-imgwrap figcaption {
+  position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 6px;
+  font: 600 9px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--nl-text, #e9eef2); background: var(--nl-surface, rgba(5, 8, 11, 0.85));
+}
+.nlp-imgwrap.noimg .nlp-img { display: none; }
+.nlp-imgwrap.noimg { min-height: 34px; }
+.nlp-imgwrap.noimg figcaption::after { content: " · no picture right now"; }
+.nlp-imgnote { margin: 10px 0 0; font: 11px var(--mono); color: var(--nl-muted, rgba(233, 238, 242, 0.6)); }
+.nlp-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 12px 0 0; }
+.nlp-f { min-width: 0; }
+.nlp-f dt { font: 500 9px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); }
+.nlp-f dd { margin: 1px 0 0; font: 500 13px var(--mono); color: var(--nl-text, #e9eef2); overflow-wrap: anywhere; }
+.nlp-credit { margin-top: 10px; font: 9.5px/1.5 var(--mono); letter-spacing: 0.04em; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); overflow-wrap: anywhere; }
+.nlp-acts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.nlp-act {
+  flex: 1; min-height: 32px; padding: 0 10px; font: 600 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--nl-text, #e9eef2); border: 1px solid var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3)));
+}
+.nlp-act:hover { border-color: var(--nl-accent, #36dcff); color: var(--nl-accent, #36dcff); }
+.nlp-act.on { background: var(--nl-text, #e9eef2); color: var(--nl-bg, #05080b); border-color: var(--nl-text, #e9eef2); }
+
+/* Layer switches, two columns. */
+.nlp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.nlp-sw {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) 28px; align-items: center; gap: 7px; min-width: 0; min-height: 40px; padding: 3px 8px;
+  text-align: left; color: var(--nl-muted, rgba(233, 238, 242, 0.6));
+  border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); background: var(--nl-surface-2, rgba(233, 238, 242, 0.03));
+}
+.nlp-sw:hover { border-color: var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3))); }
+.nlp-sw.on { color: var(--nl-text, #e9eef2); }
+.nlp-sw:focus-visible { outline: 1px solid var(--nl-accent, #36dcff); outline-offset: 1px; }
+/* Up to two lines, so names like "Plane emergencies" or "Hurricanes & typhoons" show whole. */
+.nlp-swname {
+  min-width: 0; font: 500 11.5px/1.25 var(--sans); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nlp-evday { display: block; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); }
+.nlp-knob {
+  position: relative; width: 28px; height: 15px; border-radius: 999px;
+  background: var(--nl-border, rgba(233, 238, 242, 0.14)); border: 1px solid var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3)));
+}
+.nlp-knob::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--nl-muted, rgba(233, 238, 242, 0.6)); transition: left 0.15s;
+}
+.nlp-sw.on .nlp-knob { background: var(--nl-accent, #36dcff); border-color: var(--nl-accent, #36dcff); }
+.nlp-sw.on .nlp-knob::after { left: 15px; background: var(--nl-on-accent, var(--nl-bg, #05080b)); }
+.nlp-more { align-self: flex-start; font: 600 9.5px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--nl-accent, #36dcff); padding: 2px 0; }
+
+/* Event feed, newest first. */
+.nlp-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.nlp-ev { border-bottom: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
+.nlp-evbtn { display: grid; grid-template-columns: 58px 8px 1fr; align-items: baseline; gap: 8px; width: 100%; padding: 6px 0; text-align: left; color: var(--nl-text, #e9eef2); }
+.nlp-evbtn:disabled { cursor: default; }
+.nlp-evbtn:not(:disabled):hover .nlp-evtext { text-decoration: underline; }
+.nlp-evt { font: 11px var(--mono); font-variant-numeric: tabular-nums; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); }
+.nlp-evdot { width: 6px; height: 6px; border-radius: 50%; background: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); align-self: center; }
+.nlp-ev.bad .nlp-evdot { background: var(--nl-alert, #ff4d5e); }
+.nlp-ev.weather .nlp-evdot { background: var(--nl-warn, #ffbf3c); }
+.nlp-ev.good .nlp-evdot, .nlp-ev.k-pass .nlp-evdot, .nlp-ev.k-lock .nlp-evdot { background: var(--nl-accent, #36dcff); }
+.nlp-evtext { min-width: 0; font: 12px/1.4 var(--sans); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nlp-evtext b { font: 600 9px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); margin-right: 2px; }
+.nlp-ev.bad .nlp-evtext b { color: var(--nl-alert, #ff4d5e); }
+.nlp-sec {
+  padding: 8px 0 2px; font: 600 9px var(--mono); letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5)));
+}
+.nlp-ev.ahead .nlp-evdot { background: transparent; border: 1px solid var(--nl-accent, #36dcff); }
+.nlp-none { padding: 8px 0; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); font-size: 12px; }
+
+/* The glass look: softer corners. */
+.hud-root.mix:not(.ops) > .nlpanel { font-family: var(--sans); }
+.hud-root.mix:not(.ops) :is(.nlp-stat, .nlp-spot, .nlp-sw, .nlp-act, .nlp-imgwrap) { border-radius: 10px; }
+.hud-root.mix:not(.ops) .nlp-spot { border-left-width: 1px; }
+
+body.fxlow .hud-root > .nlpanel { backdrop-filter: none; background: var(--nl-surface, rgba(5, 8, 11, 0.96)); }
+@media (prefers-reduced-motion: reduce) { .nlp-knob::after { transition: none; } }

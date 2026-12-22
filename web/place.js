@@ -10,6 +10,7 @@ const PARTS = [
   ".mixhead > *", ".mixhero", ".mixdock > *", ".mixcredit", ".mixnote:not(.off)",
   ".hud.tl > *", ".hud.tr > *", ".hud.tc > *", ".panel:not(.shut)", ".card", ".rail", ".toasts",
   ".timebar", ".status", ".attrib", ".acquire", ".gevradar", ".asstlaunch", ".asst", ".updnote",
+  ".nlpanel.open",
 ];
 const GAP = 8;
 

@@ -544,6 +544,27 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Not tested yet: real calls to each provider and a real ChatGPT sign-in (CI makes no
   calls with keys), the key store on a real Windows, Mac and Linux desktop.
 
+## Mode tabs and side panel (round 7)
+
+- `web/panel.js` and `web/panel.css` (own files, loaded from `boot.js`; if they fail the
+  rest runs as before) and `crates/globe/src/panel.rs` (`panel_state(mode)`, one JSON
+  snapshot of real counts, events, passes and the spotlight).
+- Modes ATLAS/AIR/ORBIT/SEA/CITIES switch the existing layer switches; ATLAS keeps the
+  owner's own mix (saved when leaving it). Stored in `globe.panel.v1`.
+- Sparklines come from the counts sampled this session (ring buffer in sessionStorage),
+  so they start flat and fill as the feeds change. No new data source.
+- Spotlight shows only fields the feed gives (squawk and type only when present). City:
+  model credit and buildings in the squares on screen, nearest live public camera within 5 km.
+- Event feed: newest first under "Latest"; items whose time is ahead (a warning that starts
+  tomorrow, a satellite pass) go under "Coming up", soonest first (first in ORBIT). CITIES lists
+  events within 500 km of the view when there are any (the header says so), else worldwide.
+- At 1101 px and wider the HUD shrinks by the panel width (the search dock then moves right of
+  the bottom-left credits when there is no room to centre it); 901-1100 it floats and the zoom
+  rail, card and alerts step left of it; below 1400 px the card starts under the mode-tab row;
+  on a phone it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
+- `panel_state(mode, full)`: once a second; while the panel is folded only the counts and the
+  lock-on (for the trend lines and the feed's lock-on rows), no event sorting or spotlight.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page

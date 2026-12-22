@@ -888,6 +888,12 @@ impl Ground {
         }
     }
 
+    /// Open city model squares on screen now, and the buildings they hold (side panel).
+    pub fn squares_shown(&self) -> (usize, usize) {
+        let on: Vec<&Square> = self.squares.values().filter(|q| q.mesh.is_some() && q.used + 2 >= self.tick).collect();
+        (on.len(), on.iter().map(|q| q.info.count).sum())
+    }
+
     /// Lets go of every 3D tile and building square (their meshes and pictures
     /// on the GPU). The page calls this once the view has been back on the
     /// globe for a while; the vehicle models stay, as they are small.
