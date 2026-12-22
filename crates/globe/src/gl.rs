@@ -37,6 +37,7 @@ uniform int u_mode;
 uniform sampler2D u_relief;
 uniform float u_has_relief;
 uniform float u_fx;
+uniform float u_atlas;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -92,6 +93,13 @@ void main() {
   vec2 f = gl_FragCoord.xy;
   vec2 p = vec2(f.x - u_center.x, f.y - (u_res.y - u_center.y)) / u_r;
   float d = dot(p, p);
+  if (d > 1.0 && u_atlas > 0.5) {
+    // Atlas: the page shows through, with a soft shadow under the globe.
+    float sh = 1.0 - smoothstep(0.82, 1.32, length(vec2(p.x * 0.96, p.y + 0.1)));
+    float a = sh * 0.16;
+    o = vec4(vec3(0.16, 0.18, 0.2) * a, a);
+    return;
+  }
   if (d > 1.0) {
     // Space: the atmosphere's halo, bright on the sunlit side, and faint stars.
     float e = sqrt(d) - 1.0;
@@ -128,6 +136,7 @@ void main() {
   float sunN = sunD;
   float hgt = 0.0;
   float sea = colWater;
+  vec3 nrm = w;
   if (u_has_relief > 0.5) {
     vec4 rf = tex4(u_relief, uv);
     hgt = (rf.b * 255.0 - 128.0) * (8000.0 / 127.0);
@@ -137,8 +146,37 @@ void main() {
     vec2 sl = (rf.rg * 255.0 - 128.0) / 1000.0 * k;
     vec3 east = vec3(cos(lon), 0.0, -sin(lon));
     vec3 north = vec3(-sin(lat) * sin(lon), cos(lat), -sin(lat) * cos(lon));
-    vec3 nrm = normalize(w - sl.x * east - sl.y * north);
+    nrm = normalize(w - sl.x * east - sl.y * north);
     sunN = dot(nrm, u_sun);
+  }
+  if (u_atlas > 0.5) {
+    // Atlas: a paper map. Pale land, blue sea deeper offshore, shaded relief lit
+    // from the upper left of the screen (not the sun), no night side.
+    vec3 lw = normalize(-0.45 * u_row0 + 0.55 * u_row1 + 0.7 * u_row2);
+    float shade = clamp(1.0 + 1.8 * (dot(nrm, lw) - dot(w, lw)), 0.62, 1.3);
+    float lum = dot(src0, vec3(0.299, 0.587, 0.114));
+    // A whisper of the picture's own tones: greener where it is green, warmer in deserts, white ice.
+    float green = clamp((src0.g - max(src0.r, src0.b)) * 6.0, 0.0, 1.0);
+    vec3 land = mix(vec3(0.933, 0.925, 0.894), vec3(0.95, 0.925, 0.87), smoothstep(0.25, 0.5, lum));
+    land = mix(land, vec3(0.86, 0.885, 0.82), green * 0.8);
+    land = mix(land, vec3(0.985, 0.985, 0.98), smoothstep(0.6, 0.85, lum) * (1.0 - green));
+    float deep = u_has_relief > 0.5 ? sqrt(clamp(-hgt / 6000.0, 0.0, 1.0)) : 0.65;
+    vec3 seac = mix(vec3(0.47, 0.64, 0.78), vec3(0.18, 0.34, 0.5), deep);
+    float wet = u_has_day > 0.5 ? sea : 1.0;
+    vec3 colA = mix(land * shade, seac * mix(1.0, shade, 0.45), wet);
+    if (u_has_clouds > 0.5) {
+      vec4 cc = tex4(u_clouds, uv);
+      float reach = smoothstep(0.55, 1.0, textureLod(u_clouds, uv, 6.5).a);
+      float cl = smoothstep(0.38, 0.84, dot(cc.rgb, vec3(0.333))) * cc.a * reach;
+      colA = mix(colA, vec3(0.97, 0.975, 0.98), cl * 0.55);
+    }
+    // A slightly darker edge, then a pale rim, so the ball reads on the paper.
+    colA *= 0.9 + 0.1 * z;
+    colA = mix(colA, vec3(0.86, 0.9, 0.94), pow(1.0 - z, 4.0) * 0.5);
+    // The rim is smoothed over about a pixel and a half, so it doesn't stair-step on the paper.
+    float cover = 1.0 - smoothstep(1.0 - 1.5 / u_r, 1.0, sqrt(d));
+    o = vec4(grade(colA, f) * cover, cover);
+    return;
   }
   // Relief shading fades in only where the sun is up, so the terminator stays where it is.
   float diff = max(mix(sunD, sunN, smoothstep(-0.05, 0.12, sunD)), 0.0);
@@ -269,6 +307,7 @@ impl EarthGl {
             "u_relief",
             "u_has_relief",
             "u_fx",
+            "u_atlas",
         ];
         let u = names.iter().filter_map(|n| gl.get_uniform_location(&prog, n).map(|l| (n.to_string(), l))).collect();
         let vao = gl.create_vertex_array();
@@ -401,6 +440,7 @@ impl EarthGl {
         gl.uniform1i(self.loc("u_relief"), 3);
         gl.uniform1f(self.loc("u_has_relief"), if relief.is_some() { 1.0 } else { 0.0 });
         gl.uniform1f(self.loc("u_fx"), if low { 0.0 } else { 1.0 });
+        gl.uniform1f(self.loc("u_atlas"), if crate::theme::atlas() { 1.0 } else { 0.0 });
         gl.draw_arrays(GL::TRIANGLES, 0, 3);
         gl.active_texture(GL::TEXTURE0);
     }

@@ -22,6 +22,8 @@ your connection", and Feed Health shows each feed's error.
    Setup opens it again. Home and units are saved in `settings.env` next to the exe (only
    the program writes it; real environment variables win over it, and it wins over `.env`).
    Layers, look and sound stay in your browser. Open the page with `?setup=0` to keep it closed.
+   The looks are Command (dark, the default), Atlas (light paper map), Glass and Classic;
+   `?look=atlas` opens Atlas for one visit.
    Optional: copy `.env.example` to `.env` next to the exe for every other setting.
 4. To stop it, close its window (or press Ctrl+C in it).
 
@@ -112,7 +114,8 @@ A recording holds only what the feeds sent at that moment.
   (GeoBasis-DE/M-V), the Netherlands (3DBAG), and building blocks from official footprints with
   heights in New York City (NYC Open Data), San Francisco (DataSF), Hong Kong (the Lands
   Department's footprints and heights, through the CSDI Portal), all of France (IGN BD TOPO),
-  Melbourne (City of Melbourne), Boston (City of Boston) and Edmonton (City of Edmonton).
+  Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton) and Vienna
+  (City of Vienna).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
@@ -129,6 +132,10 @@ A recording holds only what the feeds sent at that moment.
 - Voice (full download): speech to text on this computer with Parakeet (25 European
   languages) or Moonshine (English, low memory). Models download only when you ask, and each file is checked against a pinned
   fingerprint. The browser's own speech service is a fallback that asks first.
+  On x86 processors without VNNI (for example AMD Zen 3 and older, or Intel before Ice
+  Lake), Parakeet's int8 files hear wrong words, so the app keeps Parakeet off there and
+  suggests Whisper (or Moonshine for English on a small computer); Voice and Ask and Feed
+  Health say so and name the processor.
 - Alerts get quieter for kinds you keep ignoring (never louder), and open one to undo it.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
@@ -158,6 +165,11 @@ tilts the camera. `/` search, `1`-`5` sensor looks (normal, NVG, thermal, CRT, t
 `Q` quiet, `R` reset, arrow keys and `+`/`-` move the camera, `,` and `.` turn it,
 `PageUp`/`PageDown` tilt it, `T` tilt on or off, `N` north up, `B` Nearby around the
 centre, `F` follow the tracked item again, `Esc` closes cards.
+
+Mode tabs (ATLAS, AIR, ORBIT, SEA, CITIES) in the top bar pick which layers are on and
+what the side panel shows; the choice is remembered, and ATLAS brings back your own mix.
+`J` opens or folds the side panel (overview counts, spotlight of what you picked, layer
+switches, event feed). Links can carry `?mode=air` and `?panel=1` or `?panel=0`.
 
 Shared links keep the view, heading, tilt, what is tracked, the open card and the Nearby
 circle, like `#v=40.700,-74.000,7.00,0,30.0,50.0&track=plane:HEX&near=250`.
@@ -208,7 +220,7 @@ loud with Kokoro (or the browser's voice). There is no wake word.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0), Hong Kong (Lands Department through the CSDI Portal, free reuse with credit), France (IGN BD TOPO, Licence Ouverte 2.0), Melbourne (City of Melbourne, CC BY 4.0), Boston (City of Boston, PDDL 1.0) and Edmonton (City of Edmonton Open Data Terms of Use); 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0), Hong Kong (Lands Department through the CSDI Portal, free reuse with credit), France (IGN BD TOPO, Licence Ouverte 2.0), Melbourne (City of Melbourne, CC BY 4.0), Boston (City of Boston, PDDL 1.0), Edmonton (City of Edmonton Open Data Terms of Use) and Vienna (City of Vienna, CC BY 4.0); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.
 

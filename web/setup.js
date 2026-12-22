@@ -137,6 +137,15 @@ export async function setup() {
 
 let shown = null;
 
+/** The look showing now: the address asks first, then the saved choice. */
+function lookNow(looks) {
+  const p = new URLSearchParams(location.search).get("look");
+  if (p === "classic" || p === "atlas") return p;
+  if (looks.classic) return "classic";
+  if (looks.glass) return "glass";
+  return looks.atlas ? "atlas" : "command";
+}
+
 /** Opens the setup (from the menu, or by itself on a first visit). */
 export async function open() {
   if (shown) return;
@@ -148,7 +157,7 @@ export async function open() {
     home: m.server ? m.home : local.home || null,
     units: (m.server ? m.units : local.units) || "imperial",
     look: "",
-    lookAtStart: new URLSearchParams(location.search).get("look") === "classic" || looks.classic ? "classic" : looks.glass ? "glass" : "command",
+    lookAtStart: lookNow(looks),
   };
   st.look = st.lookAtStart;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -320,7 +329,7 @@ export async function open() {
       row.append(seg);
       body.append(row);
     };
-    opt("LOOK", [["command", "COMMAND", "Sharp frame, live readouts and an event ticker"], ["glass", "GLASS", "Soft glass panels"], ["classic", "CLASSIC", "The first look, with every panel out"]],
+    opt("LOOK", [["command", "COMMAND", "Sharp frame, live readouts and an event ticker"], ["atlas", "ATLAS", "Light paper map, white cards and dark text"], ["glass", "GLASS", "Soft glass panels"], ["classic", "CLASSIC", "The first look, with every panel out"]],
       () => st.look, (v) => { st.look = v; say(v === st.lookAtStart ? "" : "THE NEW LOOK APPLIES WHEN SETUP CLOSES"); });
     const fxButton = () => [...document.querySelectorAll(".hud-root .menu button")].find((b) => /reduce effects/i.test(b.textContent));
     opt("EFFECTS", [["full", "FULL"], ["low", "REDUCED", "No blur, motion or snap-on boxes"]],
@@ -418,6 +427,7 @@ export async function open() {
       const l = load(LOOK);
       l.glass = st.look === "glass";
       l.classic = st.look === "classic";
+      l.atlas = st.look === "atlas";
       save(LOOK, l);
       const u = new URL(location.href);
       u.searchParams.delete("look");

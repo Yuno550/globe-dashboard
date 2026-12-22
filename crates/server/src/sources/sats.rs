@@ -142,9 +142,31 @@ pub fn passes(json_groups: &[String], home: (f64, f64), now_ms: f64, hours: f64)
         p.az_rise = p.az_rise.round();
         p.az_set = p.az_set.round();
     }
-    out.sort_by(|a, b| a.rise.total_cmp(&b.rise));
-    out.truncate(40);
-    out
+    keep_next(out, MAX_PASSES)
+}
+
+/// How many passes the list keeps in all (each satellite's next pass always stays).
+/// Room for a day of passes of the 60 satellites looked at; the page shows fewer.
+const MAX_PASSES: usize = 120;
+
+/// The soonest passes, soonest first: every satellite's next pass, so the ISS's is
+/// never cut by a crowd of brighter satellites, then later passes up to `cap` in all.
+/// Bounded: at most `cap` or one per satellite (60 at most), whichever is more.
+fn keep_next(mut all: Vec<Pass>, cap: usize) -> Vec<Pass> {
+    all.sort_by(|a, b| a.rise.total_cmp(&b.rise));
+    let mut seen = std::collections::HashSet::new();
+    let (mut next, mut later): (Vec<Pass>, Vec<Pass>) = (Vec::new(), Vec::new());
+    for p in all {
+        if seen.insert(p.sat) {
+            next.push(p);
+        } else {
+            later.push(p);
+        }
+    }
+    later.truncate(cap.saturating_sub(next.len()));
+    next.extend(later);
+    next.sort_by(|a, b| a.rise.total_cmp(&b.rise));
+    next
 }
 
 /// Compass word for a bearing.
@@ -272,6 +294,26 @@ mod tests {
         let p = passes(&[typed], (40.7, -74.0), now, 24.0);
         assert!(!p.is_empty(), "the ISS passes over New York at least once a day");
         assert!(p.iter().all(|x| x.max_el >= 10.0 && x.set >= x.rise && x.peak >= x.rise));
+    }
+
+    #[test]
+    fn keeps_each_satellites_next_pass() {
+        // Selection only: 50 early passes of one satellite must not push out the ISS's
+        // first pass, which comes last; the list stays within the cap otherwise.
+        let pass = |sat: u64, rise: f64| Pass { sat, rise, ..Default::default() };
+        let mut all: Vec<Pass> = (0..50).map(|i| pass(44_444, i as f64)).collect();
+        all.push(pass(25544, 1000.0));
+        all.push(pass(25544, 2000.0));
+        let kept = keep_next(all, 40);
+        assert_eq!(kept.len(), 40);
+        assert!(kept.iter().any(|p| p.sat == 25544 && p.rise == 1000.0), "the ISS's next pass is kept");
+        assert!(!kept.iter().any(|p| p.rise == 2000.0), "its later pass is not");
+        assert!(kept.windows(2).all(|w| w[0].rise <= w[1].rise), "soonest first");
+        // More satellites than the cap: one pass each, nothing more.
+        let many: Vec<Pass> = (0..60).flat_map(|s| [pass(s, s as f64), pass(s, 100.0 + s as f64)]).collect();
+        let kept = keep_next(many, 40);
+        assert_eq!(kept.len(), 60);
+        assert!(kept.iter().all(|p| p.rise < 100.0));
     }
 
     #[test]

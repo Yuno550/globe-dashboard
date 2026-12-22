@@ -10,9 +10,11 @@ mod build;
 mod cache;
 mod citymodels;
 mod config;
+mod cpu;
 mod dossier;
 mod embed;
 mod footprints;
+mod footprints_eu;
 mod footprints_world;
 mod gibs;
 mod history;
@@ -217,6 +219,12 @@ async fn main() {
     if !cfg.token.is_empty() {
         println!("Access token is on. Open {url}?token=<your DASH_TOKEN> once in each browser.");
     }
+    #[cfg(feature = "voice")]
+    println!(
+        "Local speech: processor {}; Parakeet int8 {}",
+        cpu::describe(),
+        if cpu::int8_speech_ok() { "on" } else { "off (it hears wrong words without VNNI; Whisper or Moonshine is used)" }
+    );
     println!("Press Ctrl+C to stop.");
     if cfg.open_browser {
         open_browser(&url);
@@ -278,6 +286,9 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
     data.clouds = gibs::cloud_ready(&app.cfg);
     data.city3d = app.tiles.on;
+    // Which speech model hears the mic, and why when it isn't the one chosen (cpu.rs).
+    #[cfg(feature = "voice")]
+    data.sources.insert("speech".into(), models::speech_status(&app.cfg.data_dir));
     if app.tiles.on {
         data.sources.insert("city3d".into(), app.tiles.status());
         data.sources.insert("citymodels".into(), app.city.status());
@@ -307,6 +318,8 @@ fn feed_statuses(app: &App) -> (std::collections::BTreeMap<String, globe_core::m
         .unwrap_or_default();
     out.insert("imagery".into(), gibs::status(&app.cfg));
     out.insert("clouds".into(), gibs::cloud_status(&app.cfg));
+    #[cfg(feature = "voice")]
+    out.insert("speech".into(), models::speech_status(&app.cfg.data_dir));
     if app.tiles.on {
         out.insert("city3d".into(), app.tiles.status());
         out.insert("citymodels".into(), app.city.status());

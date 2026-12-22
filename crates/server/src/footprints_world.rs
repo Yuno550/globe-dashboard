@@ -66,6 +66,8 @@ pub fn more(p: Provider, v: &Value, n: usize, offset: usize) -> bool {
             None => n >= page_size(p),
         },
         Provider::Edmonton => n >= page_size(p),
+        // Round 7 (footprints_eu.rs).
+        _ if crate::footprints_eu::handles(p) => crate::footprints_eu::more(p, v, n, offset),
         _ => false,
     }
 }
@@ -114,6 +116,7 @@ pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option
             "{EDM_ITEMS}$select=the_geom,layer,elevation_ground,elevation_rooftop&$where=within_box(the_geom,{n:.6},{w:.6},{s:.6},{e:.6})\
              &$order=:id&$limit=5000&$offset={offset}"
         )),
+        _ if crate::footprints_eu::handles(p) => crate::footprints_eu::url(p, s, w, n, e, offset),
         _ => None,
     }
 }
@@ -170,6 +173,9 @@ pub fn melbourne_heights(p: &Value) -> Option<(f64, f64)> {
 
 /// One page: its buildings and how many features it held.
 pub fn parse(p: Provider, v: &Value) -> (Vec<(String, Building)>, usize) {
+    if crate::footprints_eu::handles(p) {
+        return crate::footprints_eu::parse(p, v);
+    }
     let feats = v.get("features").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
     let mut out = Vec::new();
     for (k, f) in feats.iter().enumerate() {

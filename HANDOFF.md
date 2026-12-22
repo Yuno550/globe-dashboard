@@ -234,9 +234,54 @@ models download inside the app only when you press their button.
   - Boulder County (CC0 copy on Colorado's state portal): height units not stated, last updated 2022.
   - Austin's 2013 footprints: no license on the dataset. Chicago: stories only, no heights.
   - Helsinki: its WFS building layers carry no heights (3D only as KMZ, as before).
-  - Vienna: its site was again unreachable for checking. Brisbane: no building footprint dataset
-    on its portal. Sydney, Auckland, Los Angeles County, Zurich, Hamburg: not checked this round.
+  - Vienna: its site was again unreachable for checking (added in round 7, below). Brisbane: no
+    building footprint dataset on its portal. Sydney, Auckland, Los Angeles County, Zurich,
+    Hamburg: not checked this round (see round 7).
   - Washington, DC and Philadelphia: as round 5.
+
+- Real buildings for Vienna (round 7, b11-cities), on under `CITY_MODELS`, stood up as blocks like
+  round 6 (`crates/server/src/footprints_eu.rs`, wired through footprints_world's `url`/`parse`/`more`),
+  in Feed Health and Credits; live check `tools/ci/probe-b11-cities.sh` (the St. Stephen's square
+  E1658515709 with the app's own address, plus the dataset's licence on data.gv.at):
+  - Vienna: City of Vienna "Baukörpermodell (LOD0.4) Grunddaten aus der Flächen-MZK" (MA 41),
+    GeoServer WFS layer `ogdwien:FMZKBKMOGD` on data.wien.gv.at, WFS 2.0, GeoJSON in EPSG:4326
+    (the box is latitude first, the answer longitude first), 5000 per page sorted by
+    `SE_SDO_ROWID`, paged by `numberMatched` (checked in CI: the St. Stephen's square holds about
+    4000 parts, two pages of 2000 met with no gap or overlap). Each building part stands from
+    `T_KOTE` (lowest ground on its edges) to `O_KOTE` (absolute eaves height), metres above Wiener
+    Null, which MA 41 puts at 156.68 m above the Adriatic: the app adds that (`WIENER_NULL`), so a
+    building's base is metres above sea level like every other city's (checker, round 7); the cathedral's south tower comes out at about 136 m. Kept: F_KLASSE 11 (Gebäude),
+    14 (Glashaus), 19 (sonstige Gebäudefläche); left out: 12 (Überbauung: passages over a street,
+    with an underside `U_KOTE`), 13 (Flugdach), 16 (bridge piers) and the small street furniture
+    classes (portals, phone boxes, kiosks). CC BY 4.0 per the dataset's data.gv.at record
+    (dataset 76c2e577-268f-4a93-bccd-7d5b43b14efd), credit "Datenquelle: Stadt Wien –
+    data.wien.gv.at". Eaves heights make pitched roofs a little low.
+  Left out this round:
+  - Zurich: Stadt Zürich "3D-Blockmodell" (CC0 per data.stadt-zuerich.ch, footprints with eaves
+    and ridge heights, WFS at www.ogd.stadt-zuerich.ch) is a strong candidate, but every
+    stadt-zuerich.ch host (www, www.ogd, www.gis) timed out from GitHub's runners (the catalogue
+    on data.stadt-zuerich.ch answered), so the WFS's layer names, fields and GeoJSON output
+    could not be checked. The probe prints what the WFS answers each run.
+  - Switzerland (swissBUILDINGS3D 3.0): its STAC collection on data.geo.admin.ch says
+    "proprietary" as its licence, and the tiles are large; not used.
+  - Hamburg: LGV's LoD1/LoD2 are still only a citywide download (INSPIRE "HH Gebäude LOD 2",
+    dl-de/by-2.0); the 2D ALKIS WFS has no heights.
+  - Sydney: City of Sydney and NSW publish height controls and an I3S scene layer, but no
+    footprint layer with measured heights was found.
+  - Auckland: LINZ NZ Building Outlines and Auckland Council's outlines carry no heights.
+  - Los Angeles County: LARIAC building outlines (HEIGHT, ELEV) on public.gis.lacounty.gov,
+    but the units are not stated on the layer or the County's metadata page, and the County's
+    terms of use page renders by script and couldn't be read. Checked again (second pass): the
+    2023 "Building Outline" layer's own item info (GISNET_Public MapServer 434) gives its licence
+    as "LARIAC Members only", and the 2020 layer states no units and no terms. Not open; left out.
+  - Hamburg, second pass: the INSPIRE record "INSPIRE HH Gebäude LOD 2" (gdi-de catalogue) lists
+    only a CityGML download; the queryable WFS (HH_WFS_INSPIRE_Gebaeude_2D_ALKIS) is 2D.
+  - Zurich, second pass: three CI runs in a row timed out on every stadt-zuerich.ch host (the
+    city's own network, 194.56.34.x) while data.stadt-zuerich.ch (the CKAN catalogue, hosted
+    elsewhere) answered; the catalogue confirms CC0 for "Bauten - Blockmodell (inkl. 3D)"
+    (footprints with eaves "Traufe" and ridge "First" heights, layer BAUTEN_BLOCKMODELL_2D), so
+    it is ready to add once a later round can read the WFS's answer. The canton of Zurich has no
+    building layer with heights of its own (it points to swisstopo's swissBUILDINGS3D).
 
 - Africa, South America and Asia (round 5, b3-south). Added: Hong Kong's buildings in the close-up
   view, from the Lands Department's "Building" layer on the CSDI Portal (public WFS, GeoJSON, no
@@ -499,6 +544,32 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Not tested yet: real calls to each provider and a real ChatGPT sign-in (CI makes no
   calls with keys), the key store on a real Windows, Mac and Linux desktop.
 
+## Mode tabs and side panel (round 7)
+
+- `web/panel.js` and `web/panel.css` (own files, loaded from `boot.js`; if they fail the
+  rest runs as before) and `crates/globe/src/panel.rs` (`panel_state(mode)`, one JSON
+  snapshot of real counts, events, passes and the spotlight).
+- Modes ATLAS/AIR/ORBIT/SEA/CITIES switch the existing layer switches; ATLAS keeps the
+  owner's own mix (saved when leaving it). Stored in `globe.panel.v1`.
+- Sparklines come from the counts sampled this session (ring buffer in sessionStorage),
+  so they start flat and fill as the feeds change. No new data source.
+- Spotlight shows only fields the feed gives (squawk and type only when present). City:
+  model credit and buildings in the squares on screen, nearest live public camera within 5 km.
+- Event feed: newest first under "Latest"; items whose time is ahead (a warning that starts
+  tomorrow, a satellite pass) go under "Coming up", soonest first (first in ORBIT). CITIES lists
+  events within 500 km of the view when there are any (the header says so), else worldwide.
+- At 1101 px and wider the HUD shrinks by the panel width (the search dock then moves right of
+  the bottom-left credits when there is no room to centre it); 901-1100 it floats and the zoom
+  rail, card and alerts step left of it; below 1400 px the card starts under the mode-tab row;
+  on a phone it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
+- `panel_state(mode, full)`: once a second; while the panel is folded only the counts and the
+  lock-on (for the trend lines and the feed's lock-on rows), no event sorting or spotlight.
+- In the Atlas look (`html.atlas` rules at the end of `web/panel.css`): white cards, thin grey
+  borders, rounded corners, sans labels in sentence case, blue accent, alert-layer switches red
+  when on. The command look's panel takes its amber accent from `web/theme.css`; the glass look
+  keeps light blue. One token for text on the accent: `--nl-accent-ink`. Feature test:
+  "Atlas look: side panel ..." checks, pictures ft-atlas-panel and ft-atlas-panel-phone.
+
 ## Checked in CI
 
 - Linux: format, tests, clippy, shader compile, the one-file program with the page
@@ -522,6 +593,21 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   natural voice and Parakeet stays the default. The Kokoro clip must contain "Tokyo"
   for every model or the build fails. Then the Ask model answered "The capital of
   France is Paris."
+  Round 7 (b12-voice): Parakeet's misses ("Flicht tofje af", or nothing) were all on
+  runners with an AMD EPYC 7763 (AVX2, no VNNI); every runner with VNNI (EPYC 9V74,
+  Xeon 8573C, Xeon 6975P-C) heard it right. ONNX Runtime's quantization guide warns that
+  its U8S8 int8 maths "might suffer from saturation issues" on AVX2/AVX512 without VNNI.
+  So `cpu.rs` checks for AVX512-VNNI or AVX-VNNI at run time; without it (x86 only; Arm
+  is unchanged) Parakeet can't be downloaded or chosen, the suggestion becomes Whisper
+  (Moonshine for English under 6 GB), a Parakeet chosen earlier gives way to an installed
+  Whisper or Moonshine, and the Voice and Ask drawer, Feed Health ("Speech to text", full
+  build only) and the log name the processor and the model used. CI checks that the app's
+  VNNI verdict matches /proc/cpuinfo, tests Parakeet only on VNNI runners, and on others
+  checks that its download and use are refused; Moonshine and Whisper must hear "Tokyo"
+  on every runner. A second start with the test switch `NL_TEST_NO_VNNI=1` (real
+  environment only, not .env) checks the no-VNNI path on any runner: a chosen Parakeet
+  gives way to Whisper, which must still hear "Tokyo". A non-int8 Parakeet was not added
+  (no new model download this round).
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
 - Installers (round 2, release helper): both Windows jobs build a per-user Inno Setup
   installer, install it quietly, check the program (with its icon and version details),
@@ -607,6 +693,38 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   station and SUN/MOON names keep off each other and the bars; the credit, status line,
   shortcut sheet (two columns) and the Setup button fit; the "Loading 3D map" line sits
   above the time bar; HUD text keeps a dark edge over the light 3D city; the name fits a phone.
+
+## Round 7: the Atlas look (light theme)
+
+- Optional light paper theme on top of the command look, off by default. Menu: COMMAND row,
+  "Atlas look" (and "Command look" back); first-run setup LOOK: ATLAS; or `?look=atlas`
+  for one visit. Saved as `atlas: true` in the browser's `globe.mix.v1`, like the other looks.
+- Shared theme tokens in `web/theme.css`: `--nl-bg`, `--nl-surface`, `--nl-border`,
+  `--nl-text`, `--nl-muted`, `--nl-accent`, `--nl-alert`, `--nl-ok` and more, with command
+  values on `:root` and Atlas values on `html.atlas`. New panels should use these only.
+  The command look's `--ops-*` variables now read them (same colours as before).
+- `web/atlas.css` recolours the HUD; `web/atlas.js` sets the class and the switches. The
+  app's canvas reads the `atlas` class once at start (`crates/globe/src/theme.rs`): pale
+  land and blue sea from the same NASA GIBS / Natural Earth data, dark labels with a white
+  halo, layer colours darkened until they read (WCAG AA for text), City 3D as white and grey
+  blocks on the OpenFreeMap map (aerial photos are not used in Atlas). No new data source.
+- The radar scope beside a locked plane stays a dark instrument in Atlas.
+- The app has no separate flat world map: the close-up map (City 3D and the street map under
+  it, `ground.rs`) is the 2D map, and it draws light in Atlas (`paint_atlas`).
+- Feature test: "Atlas look ..." checks (menu switch, City 3D, phone with `?look=atlas`, and
+  picking ATLAS then COMMAND in first-run setup), pictures ft-atlas, ft-atlas-city3d,
+  ft-atlas-phone, ft-atlas-setup.
+
+## Round 7 join fixes
+
+- JTWC: invest numbers 90-99 (formation alert texts such as `sh9427web.txt`, no warning
+  position) are skipped by `jtwc::warning_links` and print SKIP in `tools/ci/probe-alerts.sh`;
+  a numbered warning (01-89) with the wrong shape still fails the probe.
+- Satellite passes over home: every satellite's next pass is kept, then the soonest others,
+  120 in all at most (it was the 40 soonest, which could drop the ISS's next pass).
+- Voice: on x86 processors without VNNI Parakeet is off (b12, `crates/server/src/cpu.rs`);
+  a Parakeet already downloaded stays on disk (DELETE offered) and Whisper or Moonshine hears
+  the mic if installed, else Voice and Ask says to download one.
 
 ## Not tested yet
 

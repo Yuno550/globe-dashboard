@@ -15,11 +15,13 @@ mod models;
 mod motion;
 mod mvt;
 mod net;
+mod panel;
 mod prof;
 mod render;
 mod search;
 mod setup;
 mod talk;
+mod theme;
 mod track;
 mod ui;
 mod view;
@@ -427,7 +429,7 @@ fn plane_flags(pl: &Plane) -> Vec<(String, String)> {
 
 /// What the live chip says, and whether it is a warning: live, a recording and
 /// when it was made, the last saved copies, or no live data at all. The map
-/// layers (Earth pictures, clouds, 3D tiles) don't count as live data.
+/// layers (Earth pictures, clouds, 3D tiles) and the local speech row don't count as live data.
 fn live_words(d: &GlobeData) -> (String, bool) {
     if d.recorded_at > 0.0 {
         return (format!("RECORDED {} · NOT LIVE", fmt::utc_stamp(d.recorded_at)), true);
@@ -435,7 +437,7 @@ fn live_words(d: &GlobeData) -> (String, bool) {
     let feeds: Vec<&str> = d
         .sources
         .iter()
-        .filter(|(k, s)| !matches!(k.as_str(), "imagery" | "clouds" | "city3d") && s.group != "Map" && s.status != "off")
+        .filter(|(k, s)| !matches!(k.as_str(), "imagery" | "clouds" | "city3d" | "speech") && s.group != "Map" && s.status != "off")
         .map(|(_, s)| s.status.as_str())
         .collect();
     if feeds.contains(&"ok") {
@@ -1943,7 +1945,7 @@ impl App {
         p.clear(self.dpr);
         let has_photo = self.earth.as_ref().is_some_and(|g| g.has_day());
         if self.earth.is_none() {
-            self.ctx.set_fill_style_str("#06121a");
+            self.ctx.set_fill_style_str(theme::pick("#06121a", "#a7bfd3"));
             self.ctx.begin_path();
             self.ctx.arc(self.view.gx, self.view.gy, self.view.r(), 0.0, std::f64::consts::TAU).ok();
             self.ctx.fill();
@@ -1956,9 +1958,9 @@ impl App {
             p.graticule();
         }
         if !self.off.contains("borders") {
-            p.lines(&self.borders, "rgba(54,220,255,0.38)", 0.8);
+            p.lines(&self.borders, theme::pick("rgba(54,220,255,0.38)", "rgba(55,65,78,0.5)"), 0.8);
             if self.view.zoom >= 2.6 {
-                p.lines(&self.state_lines, "rgba(54,220,255,0.18)", 0.6);
+                p.lines(&self.state_lines, theme::pick("rgba(54,220,255,0.18)", "rgba(55,65,78,0.22)"), 0.6);
             }
         }
         prof::mark("borders");

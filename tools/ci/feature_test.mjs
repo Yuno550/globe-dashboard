@@ -757,6 +757,249 @@ await check('Assistant console keeps clear of the card, rail and alerts', async 
   return plane ? 'with the card for ' + (plane.cs || plane.id) + ' open' : 'no plane to open a card for';
 });
 
+// Round 7 (b9-layout): the mode tabs and the side panel (web/panel.js). Every number
+// on it comes from the recording; the checks say what it showed, for the log.
+const panelInfo = () => page.evaluate(() => {
+  const p = document.querySelector('.nlpanel');
+  const txt = (s) => [...document.querySelectorAll(s)].map((e) => e.textContent.trim());
+  return {
+    open: !!p && p.classList.contains('open'),
+    mode: document.querySelector('.hud-root')?.getAttribute('data-nlmode') || '',
+    stats: [...document.querySelectorAll('.nlp-stat')].map((s) => `${s.querySelector('.nlp-sk')?.textContent}: ${s.querySelector('.nlp-sv')?.textContent}`),
+    spotKind: document.querySelector('.nlp-spot .nlp-sptag')?.textContent || '',
+    spotTitle: document.querySelector('.nlp-spot .nlp-sptitle')?.textContent || '',
+    fields: [...document.querySelectorAll('.nlp-spot .nlp-f')].map((f) => `${f.querySelector('dt')?.textContent}=${f.querySelector('dd')?.textContent}`),
+    credit: document.querySelector('.nlp-spot .nlp-credit')?.textContent || '',
+    img: !!document.querySelector('.nlp-spot img.nlp-img'),
+    switches: txt('.nlp-sw .nlp-swname'),
+    feed: txt('.nlp-ev').slice(0, 3),
+    feedRows: document.querySelectorAll('.nlp-ev').length,
+    sections: txt('.nlp-sec').map((t) => t + ' ' + [...document.querySelectorAll('.nlp-sec')].find((e) => e.textContent.trim() === t)?.nextElementSibling?.querySelector('time')?.textContent),
+    feedNote: document.querySelector('.nlp-hnote')?.textContent || '',
+    feedEmpty: document.querySelector('.nlp-none')?.textContent || '',
+    // A count shown as a dash must not carry a trend line.
+    dashLine: [...document.querySelectorAll('.nlp-stat')].filter((t) => t.querySelector('.nlp-sv')?.textContent === '–' && t.querySelector('.nlp-sparkline')).map((t) => t.getAttribute('data-stat')),
+  };
+});
+const layerOn = (k) => page.evaluate((k) => !!document.querySelector(`.lrow[data-key="${k}"]`)?.classList.contains('on'), k);
+const pickMode = async (m) => {
+  await page.evaluate((m) => document.querySelector(`.mixhead .nlmode[data-nlmode="${m}"]`)?.click(), m);
+  await until((m) => document.querySelector('.hud-root')?.getAttribute('data-nlmode') === m, m, 5000, `the ${m} mode`);
+  await sleep(1500);
+};
+// The panel must never sit on the rail, the card, the alerts or the search dock.
+const panelClash = () => page.evaluate(() => {
+  const p = document.querySelector('.nlpanel.open');
+  if (!p) return 'the panel is not open';
+  const a = p.getBoundingClientRect();
+  const out = [];
+  for (const sel of ['.rail', '.card', '.toasts > *', '.mixdock > *', '.mixhero', '.mixhead > *']) {
+    for (const e of document.querySelectorAll(sel)) {
+      if (e.classList.contains('hidden') || !e.getClientRects().length || getComputedStyle(e).display === 'none') continue;
+      const b = e.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(sel);
+    }
+  }
+  if (a.right > innerWidth + 1 || a.left < -1) out.push('runs off the screen');
+  return out.join(', ');
+});
+
+await check('Side panel: mode tabs, overview, layer switches, event feed', async () => {
+  await fresh('/');
+  await until(() => document.querySelector('.nlpanel.open .nlp-stat'), null, 15000, 'the side panel');
+  await until(() => [...document.querySelectorAll('.nlp-stat .nlp-sv')].some((e) => /\d/.test(e.textContent)), null, 15000, 'a count');
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.mixhead .nlmode')].map((b) => b.textContent.trim()).join(' '));
+  if (!/Atlas Air Orbit Sea Cities/i.test(tabs)) throw new Error('mode tabs: ' + tabs);
+  const i = await panelInfo();
+  if (i.stats.length !== 3) throw new Error('overview has ' + i.stats.length + ' counts');
+  if (i.switches.length < 4) throw new Error('only ' + i.switches.length + ' layer switches');
+  const clash = await panelClash();
+  if (clash) throw new Error('the panel sits on: ' + clash);
+  // A switch turns its layer off and on, through the app's own layer row.
+  const k = await page.evaluate(() => document.querySelector('.nlp-sw')?.getAttribute('data-layer'));
+  const was = await layerOn(k);
+  await click(`.nlp-sw[data-layer="${k}"]`);
+  await sleep(400);
+  const mid = await layerOn(k);
+  await click(`.nlp-sw[data-layer="${k}"]`);
+  await sleep(400);
+  if (mid === was || (await layerOn(k)) !== was) throw new Error(`the ${k} switch did not turn the layer off and on`);
+  const spark = await page.evaluate(() => Object.values(JSON.parse(sessionStorage.getItem('globe.panel.spark.v1') || '{}').series || {}).map((l) => l.length));
+  return `${i.stats.join(' · ')} · switches: ${i.switches.join(', ')} · ${i.feedRows} feed rows (${i.sections.join(', ') || 'one list'}), first: ${i.feed[0] || 'none'} · trend samples per count: ${spark.join(',')}`;
+});
+
+await check('Spotlight for a picked plane, and a lock-on in the feed', async () => {
+  if (!plane) return 'the recording has no planes to pick';
+  await fresh(`/${at(plane)}&inspect=plane:${plane.id}`);
+  await until(() => document.querySelector('.nlp-spot .nlp-sptitle'), null, 15000, 'the spotlight');
+  await sleep(1200);
+  const i = await panelInfo();
+  const want = (plane.cs || plane.id).toUpperCase().trim();
+  if (!i.spotTitle.toUpperCase().includes(want)) throw new Error(`spotlight says "${i.spotTitle}", not ${want}`);
+  for (const f of ['ALTITUDE', 'GROUND SPEED', 'HEADING']) if (!i.fields.some((x) => x.startsWith(f + '='))) throw new Error('no ' + f + ': ' + i.fields.join(' '));
+  if (!plane.sqk && i.fields.some((x) => x.startsWith('SQUAWK='))) throw new Error('a squawk the feed did not send');
+  if (!plane.typ && i.fields.some((x) => x.startsWith('TYPE='))) throw new Error('a type the feed did not send');
+  await page.evaluate(() => [...document.querySelectorAll('.nlp-spot .nlp-act')].find((b) => /lock/i.test(b.textContent))?.click());
+  const locked = await until(() => document.querySelector('.nlp-ev.k-lock')?.textContent, null, 6000, 'the lock-on line in the feed');
+  await sleep(600);
+  await shot('spotlight');
+  await page.evaluate(() => [...document.querySelectorAll('.nlp-spot .nlp-act')].find((b) => /lock/i.test(b.textContent))?.click());
+  await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+  return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · feed: ${locked.trim().slice(0, 60)}`;
+});
+
+await check('Air mode: planes on, the rest of the picture off', async () => {
+  await fresh('/');
+  await until(() => document.querySelector('.nlpanel.open'), null, 15000, 'the side panel');
+  await pickMode('air');
+  if (!(await layerOn('planes'))) throw new Error('planes are off in Air');
+  if (await layerOn('ships')) throw new Error('ships are still on in Air');
+  const i = await panelInfo();
+  await shot('mode-air');
+  const clash = await panelClash();
+  if (clash) throw new Error('the panel sits on: ' + clash);
+  if (!i.feedRows && !/squawk/i.test(i.feedEmpty)) throw new Error('the empty Air feed does not say what it lists: ' + i.feedEmpty);
+  return `${i.stats.join(' · ')} · ${i.spotTitle ? 'spotlight ' + i.spotTitle : 'no plane picked'} · ${i.feedRows} feed rows${i.feedRows ? '' : ' (' + i.feedEmpty + ')'}`;
+});
+
+await check('Orbit mode: satellites, passes over home, ISS spotlight', async () => {
+  await pickMode('orbit');
+  if (!(await layerOn('sats'))) throw new Error('satellites are off in Orbit');
+  if (await layerOn('planes')) throw new Error('planes are still on in Orbit');
+  const i = await panelInfo();
+  await shot('mode-orbit');
+  const iss = (data.sats || []).some((s) => /^ISS/i.test(s.name));
+  if (iss && !/ISS/i.test(i.spotTitle)) throw new Error('the recording has the ISS but the spotlight shows ' + (i.spotTitle || 'nothing'));
+  return `${i.stats.join(' · ')} · spotlight: ${i.spotTitle || 'none'} ${i.fields.join(' · ')} · ${i.feedRows} feed rows`;
+});
+
+await check('Cities mode: 3D city spotlight with its source and license', async () => {
+  await fresh('/?mode=cities#v=40.7075,-74.011,2600,0,20,58');
+  await until(() => document.querySelector('.hud-root')?.getAttribute('data-nlmode') === 'cities', null, 15000, 'the cities mode');
+  if (!(await layerOn('cams'))) throw new Error('cameras are off in Cities');
+  const loaded = await mapLoaded(45000);
+  await sleep(1500);
+  const i = await panelInfo();
+  await shot('mode-cities');
+  if (!i.spotTitle) throw new Error('no city in the spotlight');
+  if (/3D/.test(i.spotKind) && !i.credit) throw new Error('the 3D city spotlight names no source');
+  if (i.dashLine.length) throw new Error('a trend line under a count with no value: ' + i.dashLine.join(', '));
+  if (!/within|worldwide/.test(i.feedNote)) throw new Error('the Cities feed does not say how far it reaches: ' + i.feedNote);
+  return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.credit.slice(0, 120)} · camera picture: ${i.img} · ${loaded} · feed ${i.feedNote}: ${i.feedRows} rows`;
+});
+
+await check('Cities spotlight: nearest public camera (London, TfL)', async () => {
+  await fresh('/?mode=cities#v=51.5081,-0.1281,60,0,0,0');
+  await until(() => document.querySelector('.hud-root')?.getAttribute('data-nlmode') === 'cities', null, 15000, 'the cities mode');
+  await until(() => document.querySelector('.nlp-spot .nlp-sptitle'), null, 15000, 'the city spotlight');
+  await sleep(2500);
+  const i = await panelInfo();
+  const cam = i.fields.find((f) => f.startsWith('NEAREST CAMERA='));
+  if (!cam) return `${i.spotTitle}: no camera within 5 km in this recording`;
+  const note = await page.evaluate(() => document.querySelector('.nlp-spot .nlp-imgnote')?.textContent || '');
+  if (note) {
+    await shot('mode-cities-cam');
+    return `${i.spotTitle}: ${cam} · ${note}`;
+  }
+  if (!i.img) throw new Error('a camera is near but the spotlight shows no picture');
+  const pic = await until(() => {
+    const im = document.querySelector('.nlp-spot img.nlp-img');
+    const w = im?.closest('figure');
+    return w?.classList.contains('noimg') ? 'failed' : im?.complete && im.naturalWidth > 0 ? `${im.naturalWidth}x${im.naturalHeight}` : null;
+  }, null, 20000, 'the camera picture').catch(() => 'not loaded');
+  await shot('mode-cities-cam');
+  return `${i.spotTitle}: ${cam} · picture ${pic}`;
+});
+
+await check('Atlas mode brings back the layers you had', async () => {
+  await fresh('/');
+  await until(() => document.querySelector('.nlpanel'), null, 15000, 'the side panel');
+  await pickMode('atlas');
+  for (const k of ['planes', 'ships', 'quake']) if (!(await layerOn(k))) throw new Error(k + ' did not come back on');
+  // The panel folds away and comes back with J.
+  await key('j');
+  if (await shown('.nlpanel')) throw new Error('J did not fold the panel');
+  await key('j');
+  if (!(await shown('.nlpanel'))) throw new Error('J did not bring the panel back');
+});
+
+// With the panel open the page is narrower, and from 901 to 1100 px the panel floats over the
+// right side: the map credits, the God's Eye View credit, the search dock, the zoom rail and
+// the picked-item card must still sit apart.
+await check('Side panel on a small laptop: credits, dock, rail and card stay clear', async () => {
+  const out = [];
+  const notes = [];
+  const creditClash = () => page.evaluate(() => {
+    const shown = (e) => e && !e.classList.contains('hidden') && e.getClientRects().length && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    const dock = [...document.querySelectorAll('.mixdock > *')].filter((e) => shown(e) && e.getBoundingClientRect().width > 1);
+    const bad = [];
+    for (const sel of ['.attrib', '.mixcredit']) {
+      for (const e of document.querySelectorAll(sel)) {
+        if (!shown(e) || !e.textContent.trim()) continue;
+        if (dock.some((d) => hit(e.getBoundingClientRect(), d.getBoundingClientRect()))) bad.push(sel + ' under the search dock');
+      }
+    }
+    return bad.join(', ');
+  });
+  try {
+    for (const [w, h] of [[1280, 800], [1120, 760]]) {
+      await page.setViewport({ width: w, height: h });
+      await fresh('/?panel=1#v=40.7075,-74.011,2600,0,20,58');
+      await until(() => document.querySelector('.nlpanel.open .nlp-stat'), null, 15000, 'the side panel');
+      notes.push(`${w} px: ${await mapLoaded(45000)}`);
+      if (w === 1280) await shot('panel-1280-city3d');
+      const c = await creditClash();
+      if (c) out.push(`${w} px: ${c}`);
+      const p = await panelClash();
+      if (p) out.push(`${w} px: the panel sits on ${p}`);
+    }
+    // Below 1400 px the mode tabs are a row under the top bar: the card must start under it.
+    const tabsClash = () => page.evaluate(() => {
+      const t = document.querySelector('.mixhead > .nlmodes');
+      if (!t || !t.getClientRects().length) return '';
+      const a = t.getBoundingClientRect();
+      const bad = [];
+      for (const sel of ['.card', '.panel.right:not(.shut)']) {
+        for (const e of document.querySelectorAll(sel)) {
+          if (e.classList.contains('hidden') || getComputedStyle(e).display === 'none') continue;
+          const b = e.getBoundingClientRect();
+          if (b.width > 1 && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) bad.push(sel);
+        }
+      }
+      return bad.join(', ');
+    });
+    for (const [w, h] of plane ? [[1280, 800], [1024, 700]] : []) {
+      await page.setViewport({ width: w, height: h });
+      await fresh(`/?panel=1${at(plane)}&inspect=plane:${plane.id}`);
+      await until(() => document.querySelector('.nlpanel.open .nlp-spot .nlp-sptitle'), null, 15000, 'the spotlight');
+      await sleep(1200);
+      await shot(`panel-${w}`);
+      const p = await panelClash();
+      if (p) out.push(`${w} px with a card: the panel sits on ${p}`);
+      const t = await tabsClash();
+      // The ASSIST button keeps clear of the panel and the dock.
+      const as = await page.evaluate(() => {
+        const l = document.querySelector('.asstlaunch');
+        if (!l || getComputedStyle(l).visibility === 'hidden' || !l.getClientRects().length) return '';
+        const a = l.getBoundingClientRect();
+        const hit = (b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+        return ['.nlpanel.open', '.mixdock > *'].filter((s) => [...document.querySelectorAll(s)].some((e) => e.getBoundingClientRect().width > 1 && hit(e.getBoundingClientRect()))).join(', ');
+      });
+      if (as) out.push(`${w} px: the ASSIST button sits on ${as}`);
+      if (t) out.push(`${w} px: the mode tabs sit on ${t}`);
+      const c = await creditClash();
+      if (c) out.push(`${w} px: ${c}`);
+      await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+    }
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
+  }
+  if (out.length) throw new Error(out.join(' | '));
+  return notes.join(' · ');
+});
+
 await check('Phone size fits the screen', async () => {
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await fresh();
@@ -784,6 +1027,21 @@ await check('Assistant console on a phone keeps clear', async () => {
   const bad = [await covers('.asst'), await covers('.asstlaunch')].filter(Boolean).join('; ');
   await click('.asstlaunch');
   if (bad) throw new Error(bad);
+});
+
+await check('Side panel on a phone: opens from the rail as a sheet', async () => {
+  if (await shown('.nlpanel')) throw new Error('the panel starts open on a phone');
+  await click('.rail .nlpbtn');
+  await until(() => document.querySelector('.nlpanel.open'), null, 5000, 'the panel');
+  await sleep(800);
+  await shot('panel-phone');
+  const r = await page.evaluate(() => { const b = document.querySelector('.nlpanel').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom, innerWidth, innerHeight, document.documentElement.scrollWidth]; });
+  const tabs = await shown('.nlpanel .nlp-phonemodes');
+  await click('.nlpanel .nlp-x');
+  if (r[0] < 0 || r[1] > r[4] + 1 || r[3] > r[5] + 1) throw new Error(`the sheet runs off the screen: ${r.map(Math.round).join(',')}`);
+  if (r[6] > r[4] + 2) throw new Error('page is ' + r[6] + ' px wide');
+  if (!tabs) throw new Error('the mode tabs are not in the sheet');
+  if (await shown('.nlpanel')) throw new Error('the sheet did not close');
 });
 
 // The classic look's top row: brand, status chips, search, clock and buttons, side by side
@@ -828,6 +1086,222 @@ await check('Classic look on a phone and a small laptop: top row parts apart', a
   await until(() => document.querySelector('.hud-root.mix'), null, 30000, 'the new look again');
   const bad = [phone && 'phone: ' + phone, small && '1024 px: ' + small].filter(Boolean).join(' | ');
   if (bad) throw new Error(bad);
+});
+
+// The optional Atlas look (round 7): light paper map, white cards, dark text.
+// Every text on the HUD it checks has to read at WCAG AA (4.5:1, or 3:1 for big text).
+const atlasContrast = (extra = []) => page.evaluate((extra) => {
+  const rgba = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(',').map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const over = (top, bot) => [0, 1, 2].map((i) => top[i] * top[3] + bot[i] * (1 - top[3]));
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const page = rgba(getComputedStyle(document.body).backgroundColor) || [244, 242, 237, 1];
+  const behind = (e) => {
+    const stack = [];
+    for (let n = e; n && n !== document.documentElement; n = n.parentElement) {
+      const b = rgba(getComputedStyle(n).backgroundColor);
+      if (b && b[3] > 0) { stack.push(b); if (b[3] >= 1) break; }
+    }
+    let c = page.slice(0, 3);
+    for (const b of stack.reverse()) c = over(b, c);
+    return c;
+  };
+  const sels = ['.mixname', '.mixbrand .clock', '.mixside .coords', '.mixkick', '.mixnum', '.mixtab', '.mixtab.on', '.chip.live', '.lrow', '.lrow.on', '.lcount', '.ptitle', '.mixmore', '.opscell b', '.opscell span', '.opstk', '.opsti', '.mixcredit', '.attrib', '.bar .search', '.asstlaunch', '.tk', '.tv', '.timebar .tlabel', ...extra];
+  const out = [];
+  let n = 0;
+  for (const sel of sels) {
+    for (const e of [...document.querySelectorAll(sel)].slice(0, 4)) {
+      if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || !(e.textContent || e.placeholder || '').trim()) continue;
+      const cs = getComputedStyle(e);
+      const fg = rgba(cs.color);
+      if (!fg) continue;
+      // Opacity on the element or a parent fades the text too (gev.css dims the CURSOR label that way).
+      // Hidden on purpose (clean mode) and disabled controls are not text to read.
+      for (let q = e; q && q !== document.documentElement; q = q.parentElement) fg[3] *= Number(getComputedStyle(q).opacity);
+      if (fg[3] < 0.05 || e.disabled) continue;
+      const bg = behind(e);
+      const r = ratio(over(fg, bg), bg);
+      const big = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
+      n++;
+      if (r < (big ? 3 : 4.5)) out.push(`${sel} ${r.toFixed(2)}:1`);
+    }
+  }
+  return { n, bad: out.slice(0, 8).join(', '), bg: page.slice(0, 3).join(',') };
+}, extra);
+
+await check('Atlas look: menu switch, light paper, readable text, remembered', async () => {
+  await page.setViewport({ width: 1600, height: 900 });
+  await fresh('/?setup=0');
+  await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the command look');
+  if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('Atlas was on before it was picked');
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^atlas look$/i.test(b.textContent.trim()))?.click());
+  await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the Atlas look');
+  await until(() => { const c = document.querySelector('.opsview .opscell span'); return c && /°[NS]/.test(c.textContent); }, null, 10000, 'the view position');
+  // The layers list open too, so its rows are in the picture and the contrast check.
+  const opened = await page.evaluate(() => {
+    const l = document.querySelector('.panel.left');
+    if (!l || !l.classList.contains('shut')) return false;
+    [...document.querySelectorAll('.menu button')].find((b) => /^layers panel$/i.test(b.textContent.trim()))?.click();
+    return true;
+  });
+  await sleep(2500);
+  await shot('atlas');
+  const card = await page.evaluate(() => {
+    const p = document.querySelector('.panel.left') || document.querySelector('.mixtabs');
+    return p ? getComputedStyle(p).backgroundColor : '';
+  });
+  if (!/255, 255, 255/.test(card)) throw new Error('cards are not white: ' + card);
+  const c = await atlasContrast();
+  if (c.bg !== '244,242,237') throw new Error('page background is ' + c.bg);
+  if (opened) await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^layers panel$/i.test(b.textContent.trim()))?.click());
+  if (c.bad) throw new Error('text below WCAG AA: ' + c.bad);
+  // Remembered between visits, and the menu offers the command look back.
+  await fresh('/?setup=0');
+  await until(() => document.querySelector('.hud-root.ops'), null, 20000, 'the page again');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not remembered');
+  const back = await page.evaluate(() => !![...document.querySelectorAll('.menu button')].find((b) => /^command look$/i.test(b.textContent.trim())));
+  if (!back) throw new Error('no Command look switch in the Atlas menu');
+  return `${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look: City 3D over lower Manhattan', async () => {
+  if (!(await page.evaluate(() => [...document.querySelectorAll('.mixtabs button')].some((b) => /city/i.test(b.textContent))))) throw new Error('no City 3D tab');
+  // The same close-up link the other 3D checks use, so the picture shows buildings.
+  await fresh('/?setup=0#v=40.706,-74.011,8000.00,0,30.0,70.0');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await sleep(3000);
+  const loaded = await mapLoaded(60000);
+  await shot('atlas-city3d');
+  const c = await atlasContrast();
+  await key('r');
+  if (c.bad) throw new Error('text below WCAG AA over the 3D city: ' + c.bad);
+  return loaded;
+});
+
+// The round 7 side panel in the Atlas look: white cards, thin grey borders, a blue accent,
+// red alerts, every panel text at WCAG AA, and nothing under the panel.
+const PANEL_TEXT = ['.nlmode', '.nlmode.on', '.nlp-kick', '.nlp-h', '.nlp-sk', '.nlp-sv', '.nlp-sptag', '.nlp-sptitle', '.nlp-spsub', '.nlp-hint', '.nlp-f dt', '.nlp-f dd', '.nlp-credit', '.nlp-act', '.nlp-swname', '.nlp-more', '.nlp-evt', '.nlp-evtext', '.nlp-none'];
+const atlasPanelLook = () => page.evaluate(() => {
+  const p = document.querySelector('.nlpanel.open');
+  const sp = document.querySelector('.nlp-spot');
+  const on = document.querySelector('.nlp-sw.on .nlp-knob');
+  return {
+    panel: p ? getComputedStyle(p).backgroundColor : '',
+    spot: sp ? getComputedStyle(sp).backgroundColor : '',
+    radius: sp ? getComputedStyle(sp).borderTopLeftRadius : '',
+    knob: on ? getComputedStyle(on).backgroundColor : '',
+  };
+});
+
+await check('Atlas look: side panel with a spotlight (desktop)', async () => {
+  await page.setViewport({ width: 1600, height: 900 });
+  const iss = (data.sats || []).find((s) => /^ISS/i.test(s.name));
+  // A plane from the recording, or else the ISS in Orbit mode.
+  await fresh(plane ? `/?setup=0&panel=1${at(plane)}&inspect=plane:${plane.id}` : '/?setup=0&panel=1&mode=orbit');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await until(() => document.querySelector('.nlpanel.open .nlp-spot .nlp-sptitle'), null, 15000, 'the spotlight');
+  await until(() => [...document.querySelectorAll('.nlp-stat .nlp-sv')].some((e) => /\d/.test(e.textContent)), null, 15000, 'a count');
+  await sleep(2500);
+  const i = await panelInfo();
+  await shot('atlas-panel');
+  const look = await atlasPanelLook();
+  if (!/255, 255, 255/.test(look.panel) || !/255, 255, 255/.test(look.spot)) throw new Error(`panel ${look.panel}, spotlight ${look.spot}: not white`);
+  if (parseFloat(look.radius) < 6) throw new Error('spotlight corners are square: ' + look.radius);
+  if (look.knob && !/31, 95, 168|179, 38, 30/.test(look.knob)) throw new Error('a switch that is on is ' + look.knob + ', not the Atlas blue or red');
+  const clash = await panelClash();
+  if (clash) throw new Error('the panel sits on: ' + clash);
+  const c = await atlasContrast(PANEL_TEXT);
+  if (c.bad) throw new Error('panel text below WCAG AA: ' + c.bad);
+  if (!plane && iss && !/ISS/i.test(i.spotTitle)) throw new Error('the spotlight shows ' + (i.spotTitle || 'nothing') + ', not the ISS');
+  await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+  return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.stats.join(' · ')} · ${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look: side panel on a phone (Orbit)', async () => {
+  try {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await fresh('/?setup=0&mode=orbit');
+    await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops .rail .nlpbtn'), null, 20000, 'the Atlas look on a phone');
+    if (!(await shown('.nlpanel'))) await click('.rail .nlpbtn');
+    await until(() => document.querySelector('.nlpanel.open .nlp-stat'), null, 8000, 'the sheet');
+    await sleep(2000);
+    const i = await panelInfo();
+    await shot('atlas-panel-phone');
+    const r = await page.evaluate(() => { const b = document.querySelector('.nlpanel').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom, innerWidth, innerHeight, document.documentElement.scrollWidth]; });
+    const look = await atlasPanelLook();
+    const c = await atlasContrast(PANEL_TEXT);
+    await click('.nlpanel .nlp-x');
+    if (r[0] < 0 || r[1] > r[4] + 1 || r[3] > r[5] + 1) throw new Error(`the sheet runs off the screen: ${r.map(Math.round).join(',')}`);
+    if (r[6] > r[4] + 2) throw new Error('page is ' + r[6] + ' px wide');
+    if (!/255, 255, 255/.test(look.panel)) throw new Error('the sheet is ' + look.panel + ', not white');
+    if (c.bad) throw new Error('panel text below WCAG AA: ' + c.bad);
+    return `${i.mode}: ${i.stats.join(' · ')} · spotlight ${i.spotTitle || 'none'} · ${c.n} text parts at AA or better`;
+  } finally {
+    // Back to a desktop page in the Atlas mode, as the next check expects.
+    await page.setViewport({ width: 1600, height: 900 });
+    await fresh('/?setup=0&mode=atlas');
+    await until(() => document.querySelector('.hud-root.ops .menu'), null, 20000, 'the page again').catch(() => {});
+  }
+});
+
+await check('Atlas look on a phone (?look=atlas), then back to the command look', async () => {
+  // Back to the command look by the menu, so ?look=atlas alone has to turn Atlas on.
+  await page.evaluate(() => [...document.querySelectorAll('.menu button')].find((b) => /^command look$/i.test(b.textContent.trim()))?.click());
+  await until(() => !document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the command look');
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await fresh('/?setup=0&look=atlas');
+  await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 20000, 'the Atlas look from the address');
+  await sleep(2000);
+  await shot('atlas-phone');
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  if (w > 392) throw new Error('page is ' + w + ' px wide');
+  const c = await atlasContrast();
+  if (c.bad) throw new Error('text below WCAG AA: ' + c.bad);
+  // The address only asks for this visit; without it the saved command look shows.
+  await fresh('/?setup=0');
+  if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('?look=atlas was kept after it was gone from the address');
+  await page.setViewport({ width: 1600, height: 900 });
+  return `${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look picked in first-run setup, then the command look again', async () => {
+  await fresh('/?setup=0');
+  // Opens the setup from the menu and steps on to the LOOK row (NEXT only moves on).
+  const toLook = async () => {
+    await page.evaluate(() => document.querySelector('.setupbtn').click());
+    await until(() => document.querySelector('.gsetup .gsbox'), null, 8000, 'the setup from the menu');
+    for (let i = 0; i < 2; i++) { await click('.gsfoot .gsbtn.main'); await sleep(250); }
+    await until(() => [...document.querySelectorAll('.gsopt')].some((o) => /^LOOK/.test(o.textContent) && o.querySelector('[data-val="atlas"]')), null, 5000, 'the LOOK row with ATLAS');
+  };
+  const pick = (v) => page.evaluate((v) => [...document.querySelectorAll('.gsopt')].find((o) => /^LOOK/.test(o.textContent)).querySelector(`[data-val="${v}"]`).click(), v);
+  const finish = async () => {
+    for (let i = 0; i < 6; i++) {
+      const t = await page.evaluate(() => document.querySelector('.gsfoot .gsbtn.main')?.textContent || '');
+      await click('.gsfoot .gsbtn.main');
+      if (t === 'FINISH') return;
+      await sleep(250);
+    }
+    throw new Error('no FINISH button in the setup');
+  };
+  if (await page.evaluate(() => document.documentElement.classList.contains('atlas'))) throw new Error('Atlas was on before setup picked it');
+  await toLook();
+  await pick('atlas');
+  await finish();
+  await until(() => document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the Atlas look after setup');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('globe.mix.v1') || '{}'));
+  if (!saved.atlas || saved.glass || saved.classic) throw new Error('setup saved ' + JSON.stringify(saved));
+  await sleep(1500);
+  // The setup itself in Atlas: a white card, dark text, the ATLAS choice lit.
+  await toLook();
+  if (!(await page.evaluate(() => document.querySelector('.gsseg-b.on')?.getAttribute('data-val') === 'atlas'))) throw new Error('setup does not show ATLAS as the look in use');
+  await sleep(400);
+  await shot('atlas-setup');
+  const c = await atlasContrast(['.gskick', '.gstitle', '.gslead', '.gsoptl', '.gsseg-b', '.gsseg-b.on', '.gsbtn', '.gsbtn.main', '.gsbtn.ghost', '.gsskip']);
+  await pick('command');
+  await finish();
+  await until(() => !document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the command look after setup');
+  if (c.bad) throw new Error('setup text below WCAG AA in Atlas: ' + c.bad);
+  return `${c.n} text parts at AA or better`;
 });
 
 await check('No script errors on the page', async () => {

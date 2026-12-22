@@ -65,8 +65,14 @@ f=$(get jtwc "https://www.metoc.navy.mil/jtwc/rss/jtwc.rss")
 check jtwc "$f" '
 assert "<rss" in text or "<channel" in text, "not RSS"
 import re
-links = sorted(set(re.findall(r"https://www\.metoc\.navy\.mil/jtwc/products/[a-z]{2}[0-9]{4}web\.txt", text)))
+every = sorted(set(re.findall(r"https://www\.metoc\.navy\.mil/jtwc/products/[a-z]{2}[0-9]{4}web\.txt", text)))
+# Numbers 90-99 are invests: formation alert (TCFA) texts with no warning position.
+# The app skips them too (crates/server/src/sources/jtwc.rs warning_links).
+invest = [l for l in every if re.search(r"/[a-z]{2}9[0-9]{3}web\.txt$", l)]
+links = [l for l in every if l not in invest]
 print("warning texts:", links)
+if invest:
+    print("SKIP jtwc invest/formation texts (no warning position to check):", invest)
 open(sys.argv[1] + ".links", "w").write("\n".join(links))
 '
 if [ -s "$f.links" ]; then

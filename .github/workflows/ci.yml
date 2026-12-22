@@ -350,13 +350,13 @@ jobs:
           cmp city.bin city2.bin && echo "same bytes"
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 120 http://127.0.0.1:8791/city/52300000); echo "open sea square: $s"; [ "$s" = 204 ]
           echo "bad code: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/abc)"
-          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (IGN BD TOPO), Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), London (none)"
+          echo "--- open city models outside Japan: Cologne (Geobasis NRW), Amsterdam (3DBAG), Berlin (Geoportal Berlin), Munich (Bavaria), Midtown New York (NYC Open Data), San Francisco (DataSF), Central Hong Kong (Lands Department), Paris (IGN BD TOPO), Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), Vienna (City of Vienna), London (none)"
           # A square whose city server is out (the app answers 502 "couldn't reach ..." or
           # "... answered 429/5xx") is asked once more after 30 s, then printed as SKIP: that
           # says nothing about this app. Anything else that isn't a good square fails, and so
           # does more than a third of the squares being out at once.
           out=0; n=0
-          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532 E1666214587 E0626225997 E1588308715 E1722505320; do
+          for c in E1691214956 E1708414791 E1710115470 E1657615326 E1708615445 E1729015371 E1568908481 E1533504607 E1347323532 E1666214587 E0626225997 E1588308715 E1722505320 E1658515709; do
             n=$((n+1))
             for try in 1 2; do
               r=$(curl -s -o sq.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/$c); echo "$c: $r $(stat -c %s sq.bin) bytes"
@@ -385,6 +385,8 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=42.3601,-71.0589,12000.00,0,200.0,60.0" shots/live-3d-boston.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=53.5444,-113.4909,6000.00,0,200.0,55.0" shots/live-3d-edmonton.png 90 || true
+          # Round 7 footprint city: Vienna's inner city around St. Stephen's Cathedral (its square was fetched above).
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=48.2090,16.3720,12000.00,0,200.0,60.0" shots/live-3d-vienna.png 90 || true
           # Round 6 transit feeds: buses and trams over central Adelaide and Calgary, seen from
           # about 20 km up (one of the two is in daytime whenever CI runs).
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-34.9285,138.6007,700.00,0,0.0,0.0" shots/live-transit-adelaide.png 60 || true
@@ -484,6 +486,9 @@ jobs:
       - name: What the round 6 city footprint sources send now (b5-cities)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b5-cities.sh
+      - name: What the round 7 city building sources send now (b11-cities)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-b11-cities.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
@@ -649,6 +654,24 @@ jobs:
           # a miss below can be matched to the CPU it happened on.
           CPU="$(lscpu | sed -n 's/^Model name: *//p' | head -1) [$(grep -o -w -E 'avx2|avx512f|avx512_vnni|avx_vnni|amx_int8' /proc/cpuinfo | sort -u | tr '\n' ' ')]"
           echo "runner CPU: $CPU"
+          # Parakeet's int8 files hear wrong words on x86 without VNNI (AVX512-VNNI or AVX-VNNI),
+          # so the app keeps Parakeet off there and suggests Whisper or Moonshine (cpu.rs). Its own
+          # verdict has to match this runner's flags; Parakeet is tested only where it is on.
+          if grep -q -w -E 'avx512_vnni|avx_vnni' /proc/cpuinfo; then VNNI=true; else VNNI=false; fi
+          curl -sf "$U/api/voice/status?lang=en-US" | VNNI=$VNNI python3 -c 'import json,os,sys; d=json.load(sys.stdin); v=os.environ["VNNI"]=="true"; p=[m for m in d["models"] if m["id"]=="parakeet"][0]; print("app sees:", d["cpu"], "| Parakeet int8 on:", d["int8_ok"], "| recommended:", d["recommended"]); assert d["int8_ok"] is v and p["fits"] is v, "the app and /proc/cpuinfo disagree about VNNI"; assert v or d["recommended"]!="parakeet", d["recommended"]; assert v or "VNNI" in p["why"], p'
+          curl -sf $U/api/health | python3 -c 'import json,sys; f=[x for x in json.load(sys.stdin)["feeds"] if x["id"]=="speech"]; assert f and "rocessor" in f[0]["note"], f; print("feed health:", f[0]["status"], "|", f[0]["note"])'
+          if [ "$VNNI" = true ]; then
+            SPEECH="moonshine parakeet whisper"
+          else
+            SPEECH="moonshine whisper"
+            code=$(curl -s -o refused.txt -w '%{http_code}' -X POST -H "$H" "$U/api/voice/download?id=parakeet")
+            echo "parakeet download on this runner -> $code $(cat refused.txt)"
+            test "$code" = 409
+            grep -q VNNI refused.txt
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$H" "$U/api/voice/use?id=parakeet")
+            test "$code" = 400
+            echo "::notice::runner CPU without VNNI ($CPU): Parakeet is off as designed; Moonshine and Whisper are checked"
+          fi
           # A test sentence, spoken by espeak-ng (a CI tool only, not shipped), as 16 kHz float samples.
           espeak-ng -v en-us -s 120 -w say.wav "Fly to Tokyo."
           sox say.wav -r 16000 -c 1 -e floating-point -b 32 -t raw say.f32
@@ -673,7 +696,7 @@ jobs:
           # (see below), and a little silence around it.
           curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"text":"Please fly the camera to Tokyo, in Japan."}' -o said2.wav $U/api/speak
           sox said2.wav -r 16000 -c 1 -e floating-point -b 32 -t raw kokoro2.f32 pad 0.4 0.4
-          for id in moonshine parakeet whisper; do
+          for id in $SPEECH; do
             echo "== $id"
             curl -sf -X POST -H "$H" "$U/api/voice/download?id=$id"
             wait_model voice $id
@@ -684,28 +707,49 @@ jobs:
                 echo "stt $id $clip try $try -> $code $(cat heard.json)"
                 [ "$code" = 200 ] && break; sleep 3
               done
-              # espeak's flat robot voice is a stress test: how well a model hears it depends
-              # on the runner's CPU (int8 maths differ between CPU types), so a miss there is
-              # a warning. Kokoro's voice is clear, so there every model has to catch "Tokyo".
-              # Parakeet v3 picks the language itself from the sound, and on some runner CPUs it
-              # takes the two-word Kokoro clip for another language ("Flicht tofje af"). So a miss
-              # on the short clip gets one second chance with a longer, clear Kokoro sentence
-              # (more words to tell the language by), with a warning in the log. A model that is
-              # really broken misses both and the check fails.
+              # espeak's flat robot voice is a stress test (Moonshine hears "Fly Toto Kino"), so a
+              # miss there is a warning. Kokoro's voice is clear, so there every model has to catch
+              # "Tokyo". A miss on the short clip gets one second chance with a longer, clear Kokoro
+              # sentence, with a warning in the log. A model that is really broken misses both and
+              # the check fails, on any runner. (Parakeet's old misses, "Flicht tofje af", were all
+              # on CPUs without VNNI, where it no longer runs.)
               if ! ID=$id CLIP=$clip python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; c=os.environ["CLIP"]; ok="tokyo" in t.lower(); print("heard (%s): %s | Tokyo: %s" % (c, t, ok)); (t.strip() or c!="say") or print("::warning::%s heard no words in the espeak clip" % os.environ["ID"]); assert ok or c=="say", "missed Tokyo in a clear clip"'; then
                 code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @kokoro2.f32 "$U/api/voice/stt?lang=en")
                 echo "stt $id kokoro2 (second chance) -> $code $(cat heard.json)"
                 ID=$id CPU="$CPU" python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips on " + os.environ["CPU"]; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
               fi
             done
-            curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"
+            # Parakeet and Whisper stay for the no-VNNI check below.
+            case $id in parakeet|whisper) ;; *) curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id" ;; esac
           done
+          # Parakeet chosen (where it ran here), as a user would have it before moving to another computer.
+          [ "$VNNI" = true ] && curl -sf -X POST -H "$H" "$U/api/voice/use?id=parakeet"
           echo "== ask"
           curl -sf -X POST -H "$H" $U/api/ask/download
           wait_model ask qwen3-1.7b
           curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
           grep -qi paris answer.json
           kill %1
+          # The no-VNNI path on any runner: a second start that acts as a processor without VNNI
+          # (NL_TEST_NO_VNNI=1, a test switch). Where Parakeet is installed and chosen, Whisper
+          # must take its place and still hear "Tokyo"; Parakeet's download and use are refused.
+          echo "== no-VNNI fallback"
+          sleep 2
+          NL_TEST_NO_VNNI=1 ./northern-lights --no-browser --port 8792 > server2.log 2>&1 &
+          S2=$!
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health > /dev/null && break; sleep 1; done
+          U2=http://127.0.0.1:8792
+          grep -m1 "Local speech" server2.log
+          curl -sf "$U2/api/voice/status?lang=en-US" | VNNI=$VNNI python3 -c 'import json,os,sys; d=json.load(sys.stdin); print("no-VNNI start:", d["cpu"], "| active:", d["active"], "| instead of:", d["instead_of"], "| recommended:", d["recommended"]); assert d["int8_ok"] is False and d["recommended"]=="whisper", d; assert [m for m in d["models"] if m["id"]=="parakeet"][0]["fits"] is False; assert d["active"]=="whisper", d; assert os.environ["VNNI"]!="true" or d["instead_of"]=="parakeet", d'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$H" "$U2/api/voice/download?id=parakeet")" = 409
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$H" "$U2/api/voice/use?id=parakeet")" = 400
+          curl -sf $U2/api/health | VNNI=$VNNI python3 -c 'import json,os,sys; f=[x for x in json.load(sys.stdin)["feeds"] if x["id"]=="speech"][0]; print("feed health:", f["status"], "|", f["note"]); assert f["status"]=="ok", f; assert os.environ["VNNI"]!="true" or "instead of" in f["note"], f'
+          code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @kokoro.f32 "$U2/api/voice/stt?lang=en")
+          echo "stt fallback kokoro -> $code $(cat heard.json)"
+          python3 -c 'import json; t=json.load(open("heard.json"))["text"]; assert "tokyo" in t.lower(), t'
+          grep "Speech model in use" server2.log
+          for id in parakeet whisper; do curl -s -o /dev/null -X POST -H "$H" "$U2/api/voice/delete?id=$id"; done
+          kill $S2
       # Performance (tools/perf): memory with the local models loaded, and after they are let go.
       - name: Performance with the local models (speech, read aloud, Ask)
         if: ${{ !cancelled() }}

@@ -6,6 +6,7 @@
 // satellites, trains, storms and quakes. Things only, never people.
 // No HTML strings: every element is made with createElement and textContent.
 import { set_effects } from "./pkg/globe.js";
+import { atlasButton, lookParam, pickLook } from "./atlas.js";
 
 const KEY = "globe.mix.v1";
 
@@ -25,7 +26,9 @@ function mk(tag, cls, text) {
 /** The command-center look is on unless the classic or glass look was picked. */
 export function opsWanted() {
   const s = load();
-  const classic = new URLSearchParams(location.search).get("look") === "classic" || s.classic;
+  const p = lookParam();
+  if (p === "atlas") return true;
+  const classic = p === "classic" || s.classic;
   return !classic && !s.glass;
 }
 
@@ -72,7 +75,7 @@ export function ops() {
       back.title = "Switch to the command-center look";
       back.addEventListener("click", () => { state.glass = false; save(state); location.reload(); });
       const row = mk("div", "mixpanels");
-      row.append(back, fxBtn);
+      row.append(back, atlasButton(), fxBtn);
       fxBtn.classList.toggle("on", !!state.fxlow);
       const credit = menu.querySelector(".inspired");
       menu.insertBefore(mk("div", "ptitle", "COMMAND"), credit || null);
@@ -92,7 +95,7 @@ export function ops() {
 
   // The name in the top bar: capitals and the mono face in this look.
   const name = root.querySelector(".mixname .nlname");
-  if (name) name.textContent = "NORTHERN LIGHTS";
+  if (name) name.textContent = document.documentElement.classList.contains("atlas") ? "Northern Lights" : "NORTHERN LIGHTS";
 
   // The big number: one line, with the live counts per layer under it.
   const hero = root.querySelector(".mixhero");
@@ -132,10 +135,10 @@ export function ops() {
   if (menu && fxBtn) {
     const glass = mk("button", "btn", "Glass look");
     glass.title = "Go back to the plain glass look. The menu there switches back.";
-    glass.addEventListener("click", () => { state.glass = true; save(state); location.reload(); });
+    glass.addEventListener("click", () => pickLook("glass"));
     fxBtn.classList.toggle("on", !!state.fxlow);
     const row = mk("div", "mixpanels");
-    row.append(fxBtn, glass);
+    row.append(fxBtn, atlasButton(), glass);
     const credit = menu.querySelector(".inspired");
     menu.insertBefore(mk("div", "ptitle", "COMMAND"), credit || null);
     menu.insertBefore(row, credit || null);
