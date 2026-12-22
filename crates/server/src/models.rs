@@ -430,7 +430,7 @@ pub fn fits_cpu(id: &str, int8_ok: bool) -> bool {
 /// Why a model is off on this computer, in plain words.
 pub fn not_here(m: &Model) -> String {
     format!(
-        "{} is off on this computer: its int8 files hear wrong words on this processor ({}), which lacks the VNNI instructions they need. Use Whisper (about 100 languages) or Moonshine (English) instead.",
+        "{} is off on this computer: on this processor ({}) its int8 files hear wrong words. Use Whisper (about 100 languages) or Moonshine (English) instead.",
         m.name,
         crate::cpu::describe()
     )
@@ -541,7 +541,7 @@ pub fn status_json(data: &Path, kind: Kind, built: bool, ram_gb: f64, lang: &str
                 "cpu": crate::cpu::describe(),
                 "int8_ok": int8_ok,
                 "cpu_note": if int8_ok { String::new() } else {
-                    "THIS PROCESSOR LACKS VNNI, SO PARAKEET IS OFF HERE: ITS INT8 FILES HEAR WRONG WORDS ON SUCH PROCESSORS. WHISPER AND MOONSHINE WORK.".to_string()
+                    "PARAKEET IS OFF ON THIS PROCESSOR: WITHOUT VNNI ITS INT8 FILES HEAR WRONG WORDS. WHISPER AND MOONSHINE WORK HERE.".to_string()
                 },
                 "models": models,
                 "downloading": dl,

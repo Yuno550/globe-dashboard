@@ -1237,7 +1237,10 @@ await check('Atlas look: side panel on a phone (Orbit)', async () => {
     if (c.bad) throw new Error('panel text below WCAG AA: ' + c.bad);
     return `${i.mode}: ${i.stats.join(' · ')} · spotlight ${i.spotTitle || 'none'} · ${c.n} text parts at AA or better`;
   } finally {
+    // Back to a desktop page in the Atlas mode, as the next check expects.
     await page.setViewport({ width: 1600, height: 900 });
+    await fresh('/?setup=0&mode=atlas');
+    await until(() => document.querySelector('.hud-root.ops .menu'), null, 20000, 'the page again').catch(() => {});
   }
 });
 

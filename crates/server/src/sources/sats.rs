@@ -145,8 +145,9 @@ pub fn passes(json_groups: &[String], home: (f64, f64), now_ms: f64, hours: f64)
     keep_next(out, MAX_PASSES)
 }
 
-/// How many passes the list keeps beyond each satellite's next one.
-const MAX_PASSES: usize = 40;
+/// How many passes the list keeps in all (each satellite's next pass always stays).
+/// Room for a day of passes of the 60 satellites looked at; the page shows fewer.
+const MAX_PASSES: usize = 120;
 
 /// The soonest passes, soonest first: every satellite's next pass, so the ISS's is
 /// never cut by a crowd of brighter satellites, then later passes up to `cap` in all.

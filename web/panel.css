@@ -286,7 +286,7 @@ html.atlas .nlp-imgwrap figcaption { border-radius: 4px; font-family: var(--nl-s
 html.atlas .nlp-imgnote { font: 12px var(--nl-sans); color: var(--nl-muted); }
 html.atlas .nlp-fields { gap: 10px 14px; }
 html.atlas .nlp-f dt { font: 500 12px var(--nl-sans); letter-spacing: 0; text-transform: none; color: var(--nl-muted); }
-html.atlas .nlp-f dd { margin-top: 2px; font: 600 16px/1.25 var(--nl-sans); font-variant-numeric: tabular-nums; }
+html.atlas .nlp-f dd { margin-top: 2px; font: 600 14.5px/1.3 var(--nl-sans); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 html.atlas .nlp-credit { font: 11px/1.5 var(--nl-sans); letter-spacing: 0; color: var(--nl-muted); }
 html.atlas .nlp-act {
   min-height: 34px; border-radius: var(--nl-radius); font: 600 12px var(--nl-sans); letter-spacing: 0.02em; text-transform: none;
@@ -297,16 +297,17 @@ html.atlas .nlp-act.on { color: var(--nl-accent-ink); background: var(--nl-accen
 
 html.atlas .nlp-grid { gap: 8px; }
 html.atlas .nlp-sw {
-  min-height: 42px; padding: 4px 10px; gap: 8px; grid-template-columns: 16px minmax(0, 1fr) 32px;
+  min-height: 42px; padding: 4px 8px; gap: 7px; grid-template-columns: 16px minmax(0, 1fr) 30px;
   color: var(--nl-muted); background: var(--nl-surface); border-color: var(--nl-border); border-radius: var(--nl-radius);
 }
 html.atlas .nlp-sw:hover { border-color: var(--nl-border-strong); background: var(--nl-surface-2); }
 html.atlas .nlp-sw.on { color: var(--nl-text); }
-html.atlas .nlp-swname { font: 500 13px/1.25 var(--nl-sans); }
-html.atlas .nlp-knob { width: 32px; height: 18px; background: #e4e2dc; border-color: var(--nl-border-strong); }
-html.atlas .nlp-knob::after { top: 2px; left: 2px; width: 12px; height: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(29, 35, 42, 0.3); }
+/* Whole words: a long name goes to a second line rather than breaking mid-word. */
+html.atlas .nlp-swname { font: 500 12.5px/1.25 var(--nl-sans); overflow-wrap: normal; word-break: normal; }
+html.atlas .nlp-knob { width: 30px; height: 17px; background: #e4e2dc; border-color: var(--nl-border-strong); }
+html.atlas .nlp-knob::after { top: 2px; left: 2px; width: 11px; height: 11px; background: #ffffff; box-shadow: 0 1px 2px rgba(29, 35, 42, 0.3); }
 html.atlas .nlp-sw.on .nlp-knob { background: var(--nl-accent); border-color: var(--nl-accent); }
-html.atlas .nlp-sw.on .nlp-knob::after { left: 16px; background: #ffffff; }
+html.atlas .nlp-sw.on .nlp-knob::after { left: 15px; background: #ffffff; }
 /* Alert layers show red when on, as alerts do everywhere in Atlas. */
 html.atlas .nlp-sw.on:is([data-layer="squawk"], [data-layer="alert"], [data-layer="wxalert"], [data-layer="tsunami"]) .nlp-knob { background: var(--nl-alert); border-color: var(--nl-alert); }
 html.atlas .nlp-more { font: 600 12px var(--nl-sans); letter-spacing: 0.02em; text-transform: none; color: var(--nl-accent); }
