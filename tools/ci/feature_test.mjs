@@ -848,7 +848,7 @@ const atlasContrast = (extra = []) => page.evaluate((extra) => {
     for (const b of stack.reverse()) c = over(b, c);
     return c;
   };
-  const sels = ['.mixname', '.mixbrand .clock', '.mixside .coords', '.mixkick', '.mixnum', '.mixtab', '.mixtab.on', '.chip.live', '.lrow', '.lrow.on', '.lcount', '.ptitle', '.mixmore', '.opscell b', '.opscell span', '.opstk', '.opsti', '.mixcredit', '.attrib', '.bar .search', '.asstlaunch', '.tk', '.tv', ...extra];
+  const sels = ['.mixname', '.mixbrand .clock', '.mixside .coords', '.mixkick', '.mixnum', '.mixtab', '.mixtab.on', '.chip.live', '.lrow', '.lrow.on', '.lcount', '.ptitle', '.mixmore', '.opscell b', '.opscell span', '.opstk', '.opsti', '.mixcredit', '.attrib', '.bar .search', '.asstlaunch', '.tk', '.tv', '.timebar .tlabel', ...extra];
   const out = [];
   let n = 0;
   for (const sel of sels) {
@@ -857,6 +857,10 @@ const atlasContrast = (extra = []) => page.evaluate((extra) => {
       const cs = getComputedStyle(e);
       const fg = rgba(cs.color);
       if (!fg) continue;
+      // Opacity on the element or a parent fades the text too (gev.css dims the CURSOR label that way).
+      // Hidden on purpose (clean mode) and disabled controls are not text to read.
+      for (let q = e; q && q !== document.documentElement; q = q.parentElement) fg[3] *= Number(getComputedStyle(q).opacity);
+      if (fg[3] < 0.05 || e.disabled) continue;
       const bg = behind(e);
       const r = ratio(over(fg, bg), bg);
       const big = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
