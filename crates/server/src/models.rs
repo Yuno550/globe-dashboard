@@ -247,6 +247,9 @@ fn set_progress(f: impl FnOnce(&mut Progress)) {
 
 /// Starts a download in the background. Refuses a second one at the same time.
 pub fn start_download(data: PathBuf, m: &'static Model) -> Result<(), String> {
+    if !fits_cpu(m.id, crate::cpu::int8_speech_ok()) {
+        return Err(not_here(m));
+    }
     if m.files.iter().any(|f| f.size == 0 || f.sha256.len() != 64) {
         return Err("This model's files aren't pinned yet, so it can't be downloaded safely.".into());
     }
@@ -384,6 +387,9 @@ pub fn active(data: &Path) -> Option<String> {
 
 pub fn set_active(data: &Path, id: &str) -> Result<(), String> {
     let m = find(id).filter(|m| m.kind == Kind::Speech).ok_or("unknown model")?;
+    if !fits_cpu(m.id, crate::cpu::int8_speech_ok()) {
+        return Err(not_here(m));
+    }
     if !installed(data, m) {
         return Err("Download it first.".into());
     }
@@ -397,16 +403,97 @@ const PARAKEET_LANGS: &[&str] = &[
     "sv", "ru", "uk",
 ];
 
-/// The suggested speech model for this computer's memory and the browser's language.
-pub fn recommend(ram_gb: f64, lang: &str) -> &'static str {
+/// The suggested speech model for this computer's memory, its processor and the
+/// browser's language. `int8_ok` is false on x86 processors without VNNI, where
+/// Parakeet's int8 files hear wrong words (see cpu.rs); Whisper (about 100
+/// languages) takes its place there, or Moonshine for English on a small computer.
+pub fn recommend(ram_gb: f64, lang: &str, int8_ok: bool) -> &'static str {
     let lang = lang.split(['-', '_']).next().filter(|l| !l.is_empty()).unwrap_or("en").to_lowercase();
     // Languages Parakeet doesn't cover use the browser's speech (it asks first).
     if !PARAKEET_LANGS.contains(&lang.as_str()) {
         "browser"
     } else if ram_gb > 0.0 && ram_gb < 6.0 && lang == "en" {
         "moonshine"
+    } else if !int8_ok {
+        "whisper"
     } else {
         "parakeet"
+    }
+}
+
+/// Whether a speech model hears right on this processor. Only Parakeet's int8
+/// files need VNNI on x86 (cpu.rs says why).
+pub fn fits_cpu(id: &str, int8_ok: bool) -> bool {
+    int8_ok || id != "parakeet"
+}
+
+/// Why a model is off on this computer, in plain words.
+pub fn not_here(m: &Model) -> String {
+    format!(
+        "{} is off on this computer: its int8 files hear wrong words on this processor ({}), which lacks the VNNI instructions they need. Use Whisper (about 100 languages) or Moonshine (English) instead.",
+        m.name,
+        crate::cpu::describe()
+    )
+}
+
+/// The speech model that will hear the next clip.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Choice {
+    /// Nothing installed (or nothing chosen).
+    None,
+    /// The chosen model.
+    Use(String),
+    /// The chosen model doesn't fit this processor, so another installed one is used.
+    Instead { id: String, of: String },
+    /// The chosen model doesn't fit this processor and no other is installed.
+    Blocked(String),
+}
+
+/// Picks the model to use from the chosen one and those installed. A chosen model
+/// that doesn't fit the processor gives way to Whisper, then Moonshine.
+pub fn choose(chosen: Option<&str>, installed: &[&str], int8_ok: bool) -> Choice {
+    let Some(c) = chosen else { return Choice::None };
+    if fits_cpu(c, int8_ok) {
+        return Choice::Use(c.to_string());
+    }
+    match ["whisper", "moonshine"].into_iter().find(|o| installed.contains(o) && fits_cpu(o, int8_ok)) {
+        Some(o) => Choice::Instead { id: o.to_string(), of: c.to_string() },
+        None => Choice::Blocked(c.to_string()),
+    }
+}
+
+/// The choice for this computer, from the files on disk.
+pub fn speech_choice(data: &Path) -> Choice {
+    let installed: Vec<&str> = CATALOG.iter().filter(|m| m.kind == Kind::Speech && installed(data, m)).map(|m| m.id).collect();
+    choose(active(data).as_deref(), &installed, crate::cpu::int8_speech_ok())
+}
+
+#[cfg_attr(not(feature = "voice"), allow(dead_code))]
+/// The speech row in Feed Health: which model hears the mic, and why when it isn't the one chosen.
+pub fn speech_status(data: &Path) -> globe_core::model::SourceStatus {
+    let name = |id: &str| find(id).map(|m| m.name).unwrap_or("?");
+    let cpu = crate::cpu::describe();
+    let parakeet_off = if crate::cpu::int8_speech_ok() {
+        String::new()
+    } else {
+        " Parakeet is off here: its int8 files hear wrong words on processors without VNNI.".to_string()
+    };
+    let (status, note) = match speech_choice(data) {
+        Choice::None => ("off", format!("No local speech model chosen yet (Voice and Ask in Tools). Processor: {cpu}.{parakeet_off}")),
+        Choice::Use(id) => ("ok", format!("Using {}. Processor: {cpu}.{parakeet_off}", name(&id))),
+        Choice::Instead { id, of } => {
+            ("ok", format!("Using {} instead of {}, which hears wrong words on this processor ({cpu}).", name(&id), name(&of)))
+        }
+        Choice::Blocked(of) => {
+            ("error", format!("{} hears wrong words on this processor ({cpu}). Download Whisper or Moonshine in Voice and Ask.", name(&of)))
+        }
+    };
+    globe_core::model::SourceStatus {
+        label: "Speech to text (on this computer)".into(),
+        status: status.into(),
+        note,
+        group: "on this computer".into(),
+        ..Default::default()
     }
 }
 
@@ -423,17 +510,43 @@ pub fn status_json(data: &Path, kind: Kind, built: bool, ram_gb: f64, lang: &str
             })
         })
         .collect();
-    let active = active(data);
     match kind {
-        Kind::Speech => serde_json::json!({
-            "built": built,
-            "ready": built && active.is_some(),
-            "active": active.unwrap_or_default(),
-            "recommended": recommend(ram_gb, lang),
-            "hardware": if ram_gb > 0.0 { format!("THIS COMPUTER HAS ABOUT {ram_gb:.0} GB OF MEMORY.") } else { String::new() },
-            "models": models,
-            "downloading": dl,
-        }),
+        Kind::Speech => {
+            let int8_ok = crate::cpu::int8_speech_ok();
+            // "active" is the model that hears the mic; "chosen" the one picked in the
+            // settings, which differs when it doesn't fit this processor.
+            let (using, instead_of) = match speech_choice(data) {
+                Choice::Use(id) => (id, String::new()),
+                Choice::Instead { id, of } => (id, of),
+                Choice::Blocked(of) => (String::new(), of),
+                Choice::None => (String::new(), String::new()),
+            };
+            let models: Vec<serde_json::Value> = models
+                .into_iter()
+                .map(|mut v| {
+                    let id = v["id"].as_str().unwrap_or("").to_string();
+                    let fits = fits_cpu(&id, int8_ok);
+                    v["fits"] = fits.into();
+                    v["why"] = if fits { String::new() } else { find(&id).map(not_here).unwrap_or_default() }.into();
+                    v
+                })
+                .collect();
+            serde_json::json!({
+                "built": built,
+                "ready": built && !using.is_empty(),
+                "active": using,
+                "instead_of": instead_of,
+                "recommended": recommend(ram_gb, lang, int8_ok),
+                "hardware": if ram_gb > 0.0 { format!("THIS COMPUTER HAS ABOUT {ram_gb:.0} GB OF MEMORY.") } else { String::new() },
+                "cpu": crate::cpu::describe(),
+                "int8_ok": int8_ok,
+                "cpu_note": if int8_ok { String::new() } else {
+                    "THIS PROCESSOR LACKS VNNI, SO PARAKEET IS OFF HERE: ITS INT8 FILES HEAR WRONG WORDS ON SUCH PROCESSORS. WHISPER AND MOONSHINE WORK.".to_string()
+                },
+                "models": models,
+                "downloading": dl,
+            })
+        }
         Kind::Ask | Kind::ReadAloud => {
             let m = &CATALOG.iter().find(|m| m.kind == kind).expect("model of this kind");
             let inst = installed(data, m);
@@ -463,11 +576,38 @@ mod tests {
 
     #[test]
     fn recommends_by_language_and_memory() {
-        assert_eq!(recommend(16.0, "en-US"), "parakeet");
-        assert_eq!(recommend(4.0, "en-US"), "moonshine");
-        assert_eq!(recommend(4.0, "de-DE"), "parakeet");
-        assert_eq!(recommend(16.0, "ja"), "browser");
-        assert_eq!(recommend(16.0, ""), "parakeet");
+        assert_eq!(recommend(16.0, "en-US", true), "parakeet");
+        assert_eq!(recommend(4.0, "en-US", true), "moonshine");
+        assert_eq!(recommend(4.0, "de-DE", true), "parakeet");
+        assert_eq!(recommend(16.0, "ja", true), "browser");
+        assert_eq!(recommend(16.0, "", true), "parakeet");
+    }
+
+    #[test]
+    fn no_parakeet_on_x86_without_vnni() {
+        assert_eq!(recommend(16.0, "en-US", false), "whisper");
+        assert_eq!(recommend(16.0, "de-DE", false), "whisper");
+        assert_eq!(recommend(4.0, "en-US", false), "moonshine");
+        assert_eq!(recommend(4.0, "de-DE", false), "whisper");
+        assert_eq!(recommend(16.0, "ja", false), "browser");
+        assert!(fits_cpu("parakeet", true) && !fits_cpu("parakeet", false));
+        assert!(fits_cpu("moonshine", false) && fits_cpu("whisper", false));
+    }
+
+    #[test]
+    fn a_chosen_parakeet_gives_way_without_vnni() {
+        assert_eq!(choose(None, &["whisper"], false), Choice::None);
+        assert_eq!(choose(Some("parakeet"), &["parakeet"], true), Choice::Use("parakeet".into()));
+        assert_eq!(choose(Some("moonshine"), &["moonshine"], false), Choice::Use("moonshine".into()));
+        assert_eq!(
+            choose(Some("parakeet"), &["parakeet", "moonshine", "whisper"], false),
+            Choice::Instead { id: "whisper".into(), of: "parakeet".into() }
+        );
+        assert_eq!(
+            choose(Some("parakeet"), &["parakeet", "moonshine"], false),
+            Choice::Instead { id: "moonshine".into(), of: "parakeet".into() }
+        );
+        assert_eq!(choose(Some("parakeet"), &["parakeet"], false), Choice::Blocked("parakeet".into()));
     }
 
     #[tokio::test]

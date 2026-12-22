@@ -439,6 +439,28 @@ impl Ui {
             if let Some(hw) = v.get("hardware").and_then(|h| h.as_str()) {
                 add(&self.drawer, &el("p", "dim", hw));
             }
+            // x86 processors without VNNI: Parakeet's int8 files hear wrong words there.
+            let cpu_note = v.get("cpu_note").and_then(|h| h.as_str()).unwrap_or("");
+            if !cpu_note.is_empty() {
+                let cpu = v.get("cpu").and_then(|h| h.as_str()).unwrap_or("");
+                let p = el("p", "dim", &format!("PROCESSOR: {} · {cpu_note}", cpu.to_uppercase()));
+                p.set_attribute("data-ft", "voice-cpu-note").ok();
+                add(&self.drawer, &p);
+            }
+            let instead = v.get("instead_of").and_then(|h| h.as_str()).unwrap_or("");
+            if !instead.is_empty() {
+                let now = v.get("active").and_then(|h| h.as_str()).unwrap_or("");
+                let words = if now.is_empty() {
+                    format!("{} IS CHOSEN BUT CAN'T RUN WELL ON THIS PROCESSOR. DOWNLOAD WHISPER OR MOONSHINE.", instead.to_uppercase())
+                } else {
+                    format!(
+                        "{} IS CHOSEN BUT CAN'T RUN WELL ON THIS PROCESSOR, SO {} HEARS THE MIC.",
+                        instead.to_uppercase(),
+                        now.to_uppercase()
+                    )
+                };
+                add(&self.drawer, &el("p", "bad", &words));
+            }
             let rec = v.get("recommended").and_then(|r| r.as_str()).unwrap_or("");
             if rec == "browser" {
                 add(&self.drawer, &el("p", "dim", "Your browser's language isn't one these models cover (Parakeet knows 25 European languages, Moonshine English). For other languages the mic uses the browser's speech service, which asks first."));
@@ -449,10 +471,14 @@ impl Ui {
                 let s = |k: &str| m.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
                 let id = s("id");
                 let installed = m.get("installed").and_then(|x| x.as_bool()) == Some(true);
+                // False only where the server says the model hears wrong words on this processor.
+                let fits = m.get("fits").and_then(|x| x.as_bool()) != Some(false);
                 let r = el("div", &format!("crow {}", if id == active { "good" } else { "neutral" }), "");
                 let top = el("div", "ttitle", "");
                 let tag = if id == active {
                     "IN USE"
+                } else if !fits {
+                    "NOT FOR THIS PROCESSOR"
                 } else if id == rec {
                     "SUGGESTED"
                 } else {
@@ -475,9 +501,19 @@ impl Ui {
                         ),
                     ),
                 );
+                if !fits {
+                    add(&r, &el("div", "dim", &s("why")));
+                }
                 let row = el("div", "arow", "");
                 let busy = dl.and_then(|d| d.get("id")).and_then(|x| x.as_str()) == Some(id.as_str());
-                if busy {
+                if !fits {
+                    if installed {
+                        let b = el("button", "btn small", "DELETE");
+                        b.set_attribute("data-talk", "voice-del").ok();
+                        b.set_attribute("data-id", &id).ok();
+                        add(&row, &b);
+                    }
+                } else if busy {
                     let pct = dl.and_then(|d| d.get("pct")).and_then(|x| x.as_f64()).unwrap_or(0.0);
                     add(&row, &el("span", "dim", &format!("DOWNLOADING · {pct:.0}%")));
                 } else if installed {

@@ -427,7 +427,7 @@ fn plane_flags(pl: &Plane) -> Vec<(String, String)> {
 
 /// What the live chip says, and whether it is a warning: live, a recording and
 /// when it was made, the last saved copies, or no live data at all. The map
-/// layers (Earth pictures, clouds, 3D tiles) don't count as live data.
+/// layers (Earth pictures, clouds, 3D tiles) and the local speech row don't count as live data.
 fn live_words(d: &GlobeData) -> (String, bool) {
     if d.recorded_at > 0.0 {
         return (format!("RECORDED {} · NOT LIVE", fmt::utc_stamp(d.recorded_at)), true);
@@ -435,7 +435,7 @@ fn live_words(d: &GlobeData) -> (String, bool) {
     let feeds: Vec<&str> = d
         .sources
         .iter()
-        .filter(|(k, s)| !matches!(k.as_str(), "imagery" | "clouds" | "city3d") && s.group != "Map" && s.status != "off")
+        .filter(|(k, s)| !matches!(k.as_str(), "imagery" | "clouds" | "city3d" | "speech") && s.group != "Map" && s.status != "off")
         .map(|(_, s)| s.status.as_str())
         .collect();
     if feeds.contains(&"ok") {
