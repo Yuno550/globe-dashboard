@@ -216,3 +216,9 @@ html.atlas .gevradar { background: rgba(29, 35, 42, 0.88); border-color: transpa
 html.atlas .gevfps { color: var(--nl-ok); background: var(--nl-surface); border-color: rgba(30, 122, 69, 0.4); border-radius: var(--nl-radius); }
 html.atlas .gevchip { color: var(--nl-accent); background: var(--nl-surface); border-color: var(--nl-accent); border-radius: 999px; }
 html.atlas .gevcursor.gevalone { color: var(--nl-muted); }
+
+/* Contrast fixes (checker): the CURSOR label is dimmed with opacity in gev.css,
+   which falls under 4.5:1 on paper; and the time bar's words can sit over the
+   blue sea of the globe, so they get a white pill like the cards. */
+html.atlas .gevcursor b { opacity: 1; color: var(--nl-faint); }
+html.atlas .hud-root.calm.mix .timebar { background: rgba(255, 255, 255, 0.9); border-radius: 999px; padding: 2px 12px 2px 2px; box-shadow: var(--nl-shadow); }

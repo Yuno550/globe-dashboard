@@ -331,7 +331,7 @@ impl Painter<'_> {
         let c = self.ctx;
         // Atlas: the same hue, dark enough for text on the white chip and the map.
         let deep = theme::deepen(col, 4.5);
-        let col = deep.as_str();
+        let col: &str = &deep;
         let s = if lock && !self.calm {
             let k = ((self.t / 1000.0) * 1.6).sin() * 0.5 + 0.5;
             s + 3.0 * k
@@ -437,7 +437,7 @@ impl Painter<'_> {
                 continue;
             }
             if theme::atlas() {
-                c.set_fill_style_str(&if *station { theme::INK.to_string() } else { theme::deepen(col, 3.0) });
+                c.set_fill_style_str(&if *station { theme::INK.into() } else { theme::deepen(col, 3.0) });
             } else {
                 c.set_fill_style_str(if *station { "#e8fbff" } else { col });
                 c.set_shadow_color("rgba(0,212,255,0.9)");
@@ -475,7 +475,7 @@ impl Painter<'_> {
             let col = fmt::kind_color(&e.kind).unwrap_or_else(|| fmt::mood_color(&e.mood));
             // Atlas: bright pins darkened to read on the pale land (3:1 for marks).
             let deep = theme::deepen(col, 3.0);
-            let col = deep.as_str();
+            let col: &str = &deep;
             let r = if e.kind == "buoy" { 1.8 + e.level as f64 } else { 2.5 + e.level as f64 * 1.3 };
             c.set_global_alpha((0.35 + z).min(1.0));
             if e.level >= 2 {
@@ -661,7 +661,7 @@ impl Painter<'_> {
         let s = r.size * (1.0 + 2.4 * (1.0 - k)).max(0.6);
         // Atlas: white and pale reticle colours darkened so they show on the light map.
         let deep = theme::deepen(r.color, 4.5);
-        let col = deep.as_str();
+        let col: &str = &deep;
         // Text on a solid bar of `col`: dark on the bright dark-look colours, white in Atlas.
         let on_col = pick("#05080b", "#ffffff");
         c.save();

@@ -117,8 +117,8 @@ async fn load_sheets() {
     }
     if let Some(img) = get("/models/ship-sprites.png").await {
         // Atlas: each kind's colour darkened to read on the pale map, and the picked one in ink.
-        let kinds: Vec<String> = SHIP_KINDS.iter().map(|k| crate::theme::deepen(layers::ship_color(k), 3.0)).collect();
-        let kinds: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
+        let kinds: Vec<_> = SHIP_KINDS.iter().map(|k| crate::theme::deepen(layers::ship_color(k), 3.0)).collect();
+        let kinds: Vec<&str> = kinds.iter().map(|k| k.as_ref()).collect();
         let picked = crate::theme::pick("#ffffff", crate::theme::INK);
         if let (Some(a), Some(b)) = (tinted(&img, &kinds), tinted(&img, &[picked])) {
             ST.with(|s| s.borrow_mut().ships = vec![a, b]);

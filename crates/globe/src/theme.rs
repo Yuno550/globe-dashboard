@@ -9,6 +9,7 @@
 //! halo, and on the white tag chips. `deepen` darkens a bright layer colour
 //! until it reads on the light map.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -69,12 +70,13 @@ pub fn pick<'a>(dark: &'a str, light: &'a str) -> &'a str {
 
 /// A layer colour that keeps at least `min` contrast on the light map (3.0 for
 /// dots and lines, 4.5 for text): the same hue, darkened. In the dark look the
-/// colour is returned as it is.
-pub fn deepen(col: &str, min: f64) -> String {
+/// colour is returned as it is, borrowed, so the dark look's draw loops don't
+/// allocate a string per item every frame.
+pub fn deepen(col: &str, min: f64) -> Cow<'_, str> {
     if !atlas() {
-        return col.to_string();
+        return Cow::Borrowed(col);
     }
-    deepen_on(col, min, LAND)
+    Cow::Owned(deepen_on(col, min, LAND))
 }
 
 /// `deepen` against a given background, in any look (also for tests).
@@ -207,6 +209,8 @@ mod tests {
         // Native tests never see the page: the dark look.
         assert!(!atlas());
         assert_eq!(deepen("#ffb547", 4.5), "#ffb547");
+        // Borrowed, so the draw loops allocate nothing in the dark look.
+        assert!(matches!(deepen("#ffb547", 4.5), Cow::Borrowed(_)));
         assert_eq!(pick("a", "b"), "a");
     }
 }

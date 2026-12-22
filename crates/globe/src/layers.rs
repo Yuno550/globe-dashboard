@@ -200,7 +200,7 @@ impl Painter<'_> {
             let s = if mark { base * 1.8 } else { base };
             if crate::theme::atlas() {
                 c.set_fill_style_str(&if mark {
-                    crate::theme::INK.to_string()
+                    crate::theme::INK.into()
                 } else {
                     crate::theme::deepen(crate::layers::ship_color(kind), 3.0)
                 });
@@ -320,7 +320,7 @@ impl Painter<'_> {
             };
             let col = if v.system.to_lowercase().contains("subway") { "#ffd36b" } else { "#7dffb0" };
             if crate::theme::atlas() {
-                c.set_fill_style_str(&if marked { crate::theme::INK.to_string() } else { crate::theme::deepen(col, 3.0) });
+                c.set_fill_style_str(&if marked { crate::theme::INK.into() } else { crate::theme::deepen(col, 3.0) });
             } else {
                 c.set_fill_style_str(if marked { "#ffffff" } else { col });
             }
