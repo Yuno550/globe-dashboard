@@ -482,12 +482,11 @@ pub fn speech_status(data: &Path) -> globe_core::model::SourceStatus {
         Choice::None => ("off", format!("No local speech model chosen yet (Voice and Ask in Tools). Processor: {cpu}.{parakeet_off}")),
         Choice::Use(id) => ("ok", format!("Using {}. Processor: {cpu}.{parakeet_off}", name(&id))),
         Choice::Instead { id, of } => {
-            ("ok", format!("Using {} instead of {}, which hears wrong words on this processor ({cpu}, no VNNI).", name(&id), name(&of)))
+            ("ok", format!("Using {} instead of {}, which hears wrong words on this processor ({cpu}).", name(&id), name(&of)))
         }
-        Choice::Blocked(of) => (
-            "error",
-            format!("{} hears wrong words on this processor ({cpu}, no VNNI). Download Whisper or Moonshine in Voice and Ask.", name(&of)),
-        ),
+        Choice::Blocked(of) => {
+            ("error", format!("{} hears wrong words on this processor ({cpu}). Download Whisper or Moonshine in Voice and Ask.", name(&of)))
+        }
     };
     globe_core::model::SourceStatus {
         label: "Speech to text (on this computer)".into(),
