@@ -82,6 +82,11 @@
   .hud-root.calm.mix.nlp.nlp-open .rail { right: calc(var(--nlp-float) + 24px); }
   .hud-root.calm.mix.nlp.nlp-open .card { right: calc(var(--nlp-float) + 96px); }
   .hud-root.calm.mix.nlp.nlp-open .toasts { right: calc(var(--nlp-float) + 96px); }
+  /* The floating panel ends above the search dock. */
+  .hud-root.calm.mix.nlp > .nlpanel { bottom: 136px; }
+  /* At these widths a centred dock already covered the God's Eye View credit (also before
+     the panel): it starts right of the bottom-left credits instead. */
+  .hud-root.calm.mix.nlp .mixdock { left: max(calc(50% - 340px), 280px); transform: none; width: min(680px, calc(100% - 300px)); }
 }
 /* Below desktop width the panel sits where the ASSIST button is; the button comes back when it folds. */
 @media (max-width: 1100px) {
