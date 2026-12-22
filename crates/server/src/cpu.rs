@@ -12,6 +12,11 @@
 
 use std::sync::OnceLock;
 
+/// A test switch (environment variable only, not .env): `NL_TEST_NO_VNNI=1` makes
+/// the app act as on an x86 processor without VNNI, so CI can check that path on
+/// any runner.
+const TEST_NO_VNNI: &str = "NL_TEST_NO_VNNI";
+
 pub struct Cpu {
     /// The processor's name as it reports it (or the architecture when it gives none).
     pub name: String,
@@ -22,7 +27,15 @@ pub struct Cpu {
 
 pub fn get() -> &'static Cpu {
     static CPU: OnceLock<Cpu> = OnceLock::new();
-    CPU.get_or_init(detect)
+    CPU.get_or_init(|| {
+        let mut c = detect();
+        if std::env::var(TEST_NO_VNNI).is_ok_and(|v| v.trim() == "1") {
+            c.x86 = true;
+            c.vnni = false;
+            c.name = format!("{} [{TEST_NO_VNNI}=1]", c.name);
+        }
+        c
+    })
 }
 
 /// Whether Parakeet's int8 files hear right on this processor: any non-x86

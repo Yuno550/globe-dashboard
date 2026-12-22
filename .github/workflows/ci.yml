@@ -714,14 +714,37 @@ jobs:
                 ID=$id CPU="$CPU" python3 -c 'import json,os; t=json.load(open("heard.json"))["text"]; ok="tokyo" in t.lower(); print("heard (kokoro2): %s | Tokyo: %s" % (t, ok)); assert ok, "missed Tokyo in both clear clips on " + os.environ["CPU"]; print("::warning::%s missed Tokyo in the short Kokoro clip but heard it in the longer one" % os.environ["ID"])' || { tail -20 server.log; exit 1; }
               fi
             done
-            curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id"
+            # Parakeet and Whisper stay for the no-VNNI check below.
+            case $id in parakeet|whisper) ;; *) curl -sf -X POST -H "$H" "$U/api/voice/delete?id=$id" ;; esac
           done
+          # Parakeet chosen (where it ran here), as a user would have it before moving to another computer.
+          [ "$VNNI" = true ] && curl -sf -X POST -H "$H" "$U/api/voice/use?id=parakeet"
           echo "== ask"
           curl -sf -X POST -H "$H" $U/api/ask/download
           wait_model ask qwen3-1.7b
           curl -sf -X POST -H "$H" -H 'content-type: application/json' -d '{"q":"What is the capital of France?"}' $U/api/ask | tee answer.json; echo
           grep -qi paris answer.json
           kill %1
+          # The no-VNNI path on any runner: a second start that acts as a processor without VNNI
+          # (NL_TEST_NO_VNNI=1, a test switch). Where Parakeet is installed and chosen, Whisper
+          # must take its place and still hear "Tokyo"; Parakeet's download and use are refused.
+          echo "== no-VNNI fallback"
+          sleep 2
+          NL_TEST_NO_VNNI=1 ./northern-lights --no-browser --port 8792 > server2.log 2>&1 &
+          S2=$!
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health > /dev/null && break; sleep 1; done
+          U2=http://127.0.0.1:8792
+          grep -m1 "Local speech" server2.log
+          curl -sf "$U2/api/voice/status?lang=en-US" | VNNI=$VNNI python3 -c 'import json,os,sys; d=json.load(sys.stdin); print("no-VNNI start:", d["cpu"], "| active:", d["active"], "| instead of:", d["instead_of"], "| recommended:", d["recommended"]); assert d["int8_ok"] is False and d["recommended"]=="whisper", d; assert [m for m in d["models"] if m["id"]=="parakeet"][0]["fits"] is False; assert d["active"]=="whisper", d; assert os.environ["VNNI"]!="true" or d["instead_of"]=="parakeet", d'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$H" "$U2/api/voice/download?id=parakeet")" = 409
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$H" "$U2/api/voice/use?id=parakeet")" = 400
+          curl -sf $U2/api/health | VNNI=$VNNI python3 -c 'import json,os,sys; f=[x for x in json.load(sys.stdin)["feeds"] if x["id"]=="speech"][0]; print("feed health:", f["status"], "|", f["note"]); assert f["status"]=="ok", f; assert os.environ["VNNI"]!="true" or "instead of" in f["note"], f'
+          code=$(curl -s -o heard.json -w '%{http_code}' -X POST -H "$H" -H 'content-type: application/octet-stream' --data-binary @kokoro.f32 "$U2/api/voice/stt?lang=en")
+          echo "stt fallback kokoro -> $code $(cat heard.json)"
+          python3 -c 'import json; t=json.load(open("heard.json"))["text"]; assert "tokyo" in t.lower(), t'
+          grep "Speech model in use" server2.log
+          for id in parakeet whisper; do curl -s -o /dev/null -X POST -H "$H" "$U2/api/voice/delete?id=$id"; done
+          kill $S2
       # Performance (tools/perf): memory with the local models loaded, and after they are let go.
       - name: Performance with the local models (speech, read aloud, Ask)
         if: ${{ !cancelled() }}

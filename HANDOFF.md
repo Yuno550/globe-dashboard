@@ -533,7 +533,10 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   build only) and the log name the processor and the model used. CI checks that the app's
   VNNI verdict matches /proc/cpuinfo, tests Parakeet only on VNNI runners, and on others
   checks that its download and use are refused; Moonshine and Whisper must hear "Tokyo"
-  on every runner. A non-int8 Parakeet was not added (no new model download this round).
+  on every runner. A second start with the test switch `NL_TEST_NO_VNNI=1` (real
+  environment only, not .env) checks the no-VNNI path on any runner: a chosen Parakeet
+  gives way to Whisper, which must still hear "Tokyo". A non-int8 Parakeet was not added
+  (no new model download this round).
 - Full build on Windows: builds, starts, reports voice and Ask as built in.
 - Installers (round 2, release helper): both Windows jobs build a per-user Inno Setup
   installer, install it quietly, check the program (with its icon and version details),
