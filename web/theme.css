@@ -1,0 +1,65 @@
+/* Northern Lights shared theme tokens (round 7). Our own stylesheet.
+   Every new panel reads these --nl-* variables, so it looks right in the
+   command look (the default, dark) and in the optional Atlas look (light
+   paper). The command values match the colours the command look already used.
+   Atlas is on when <html> has the class "atlas" (web/atlas.js sets it). */
+:root {
+  --nl-bg: #05080b;
+  --nl-surface: rgba(5, 8, 11, 0.8);
+  --nl-surface-solid: #0a0f14;
+  --nl-surface-2: rgba(233, 238, 242, 0.06);
+  --nl-border: rgba(233, 238, 242, 0.14);
+  --nl-border-strong: rgba(233, 238, 242, 0.3);
+  --nl-text: #e9eef2;
+  --nl-muted: rgba(233, 238, 242, 0.6);
+  --nl-faint: rgba(233, 238, 242, 0.34);
+  --nl-accent: #ffbf3c;
+  --nl-accent-ink: #05080b;
+  --nl-accent-soft: rgba(255, 191, 60, 0.14);
+  --nl-alert: #ff4d5e;
+  --nl-alert-soft: rgba(255, 77, 94, 0.16);
+  --nl-warn: #ffbf3c;
+  --nl-ok: #5be3a1;
+  --nl-ok-soft: rgba(91, 227, 161, 0.14);
+  --nl-on-bg: #e9eef2;
+  --nl-on-ink: #05080b;
+  --nl-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --nl-blur: blur(10px);
+  --nl-radius: 2px;
+  --nl-radius-lg: 2px;
+  --nl-halo: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.55);
+  --nl-font: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+  --nl-sans: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --nl-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+  --nl-label-case: uppercase;
+  --nl-label-track: 0.14em;
+}
+html.atlas {
+  --nl-bg: #f4f2ed;
+  --nl-surface: #ffffff;
+  --nl-surface-solid: #ffffff;
+  --nl-surface-2: #f6f5f1;
+  --nl-border: #dcdad3;
+  --nl-border-strong: #b9b6ad;
+  --nl-text: #1d232a;
+  --nl-muted: #47515c;
+  --nl-faint: #5c6670;
+  --nl-accent: #1f5fa8;
+  --nl-accent-ink: #ffffff;
+  --nl-accent-soft: #e8f0fa;
+  --nl-alert: #b3261e;
+  --nl-alert-soft: #fbe9e7;
+  --nl-warn: #8a5a00;
+  --nl-ok: #1e7a45;
+  --nl-ok-soft: #e3f4ea;
+  --nl-on-bg: #1f5fa8;
+  --nl-on-ink: #ffffff;
+  --nl-shadow: 0 1px 2px rgba(29, 35, 42, 0.06), 0 4px 14px rgba(29, 35, 42, 0.08);
+  --nl-blur: none;
+  --nl-radius: 8px;
+  --nl-radius-lg: 12px;
+  --nl-halo: 0 0 3px rgba(255, 255, 255, 0.95), 0 0 8px rgba(255, 255, 255, 0.8);
+  --nl-font: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --nl-label-case: uppercase;
+  --nl-label-track: 0.08em;
+}

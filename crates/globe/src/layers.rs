@@ -198,7 +198,15 @@ impl Painter<'_> {
             }
             let a = self.screen_bearing(lat, lon, course).unwrap_or(course * RAD);
             let s = if mark { base * 1.8 } else { base };
-            c.set_fill_style_str(if mark { "#ffffff" } else { crate::layers::ship_color(kind) });
+            if crate::theme::atlas() {
+                c.set_fill_style_str(&if mark {
+                    crate::theme::INK.into()
+                } else {
+                    crate::theme::deepen(crate::layers::ship_color(kind), 3.0)
+                });
+            } else {
+                c.set_fill_style_str(if mark { "#ffffff" } else { crate::layers::ship_color(kind) });
+            }
             c.set_global_alpha(if mark { 1.0 } else { 0.85 });
             c.save();
             c.translate(x, y).ok();
@@ -219,6 +227,8 @@ impl Painter<'_> {
     /// Lightning: bright when new, fading over 15 minutes. The newest flash with a ring.
     pub fn strikes(&self, strikes: &[[f64; 3]]) {
         let c = self.ctx;
+        // Atlas: a dark gold that shows on the pale map.
+        let rgb = crate::theme::pick("255,240,150", "150,105,0");
         for s in strikes {
             let age = self.t - s[0];
             if !(0.0..STRIKE_MS).contains(&age) {
@@ -229,13 +239,13 @@ impl Painter<'_> {
                 continue;
             }
             let k = 1.0 - age / STRIKE_MS;
-            c.set_fill_style_str(&format!("rgba(255,240,150,{:.3})", 0.15 + 0.8 * k * k));
+            c.set_fill_style_str(&format!("rgba({rgb},{:.3})", 0.15 + 0.8 * k * k));
             c.begin_path();
             c.arc(x, y, 1.2 + 1.6 * k, 0.0, std::f64::consts::TAU).ok();
             c.fill();
             if age < 60_000.0 {
                 let r = (age / 60_000.0) * 16.0;
-                c.set_stroke_style_str(&format!("rgba(255,240,150,{:.3})", 0.7 * (1.0 - age / 60_000.0)));
+                c.set_stroke_style_str(&format!("rgba({rgb},{:.3})", 0.7 * (1.0 - age / 60_000.0)));
                 c.set_line_width(1.0);
                 c.begin_path();
                 c.arc(x, y, 3.0 + r, 0.0, std::f64::consts::TAU).ok();
@@ -275,8 +285,10 @@ impl Painter<'_> {
             if let Some(&(x, y)) = pts.iter().min_by(|a, b| a.1.total_cmp(&b.1)) {
                 c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("center");
-                c.set_fill_style_str("rgba(255,160,160,0.95)");
-                c.fill_text(&format!("{} · FORECAST CONE", cone.name.to_uppercase()), x, y - 6.0).ok();
+                c.set_fill_style_str(crate::theme::pick("rgba(255,160,160,0.95)", crate::theme::ALERT));
+                let text = format!("{} · FORECAST CONE", cone.name.to_uppercase());
+                self.halo(&text, x, y - 6.0);
+                c.fill_text(&text, x, y - 6.0).ok();
             }
         }
     }
@@ -307,7 +319,11 @@ impl Painter<'_> {
                 2.2
             };
             let col = if v.system.to_lowercase().contains("subway") { "#ffd36b" } else { "#7dffb0" };
-            c.set_fill_style_str(if marked { "#ffffff" } else { col });
+            if crate::theme::atlas() {
+                c.set_fill_style_str(&if marked { crate::theme::INK.into() } else { crate::theme::deepen(col, 3.0) });
+            } else {
+                c.set_fill_style_str(if marked { "#ffffff" } else { col });
+            }
             c.fill_rect(x - s, y - s, s * 2.0, s * 2.0);
             if big {
                 c.set_fill_style_str("#041016");
@@ -343,7 +359,7 @@ impl Painter<'_> {
                 "hospital" => ("✚", "#ff8f8f"),
                 _ => ("•", "#cfe8f0"),
             };
-            c.set_fill_style_str(col);
+            c.set_fill_style_str(&crate::theme::deepen(col, 3.0));
             c.fill_text(sym, x - 4.0, y).ok();
             if named && !p.name.is_empty() {
                 // A name only where no place name, plane tag or other name already is.
@@ -353,7 +369,8 @@ impl Painter<'_> {
                 let free = !self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&t| overlaps(t, r));
                 if free {
                     self.names.borrow_mut().push(r);
-                    c.set_fill_style_str("rgba(220,240,248,0.8)");
+                    c.set_fill_style_str(crate::theme::pick("rgba(220,240,248,0.8)", crate::theme::INK_2));
+                    self.halo(&p.name, x + 7.0, y);
                     c.fill_text(&p.name, x + 7.0, y).ok();
                 }
             }
@@ -391,7 +408,8 @@ impl Painter<'_> {
         } else {
             (0.8, "rgba(110,231,255,0.35)")
         };
-        c.set_fill_style_str(fill);
+        let fill = crate::theme::deepen(fill, 3.0);
+        c.set_fill_style_str(&fill);
         for (lat, lon, mark) in list {
             let (x, y, z) = self.view.project(to_vec(lat, lon));
             if !on_screen(self, x, y, z) {
@@ -399,7 +417,7 @@ impl Painter<'_> {
             }
             c.fill_rect(x - r, y - r, r * 2.0, r * 2.0);
             if mark {
-                c.set_stroke_style_str("rgba(110,231,255,0.95)");
+                c.set_stroke_style_str(crate::theme::pick("rgba(110,231,255,0.95)", crate::theme::ACCENT));
                 c.set_line_width(1.5);
                 c.begin_path();
                 c.arc(x, y, 9.0, 0.0, std::f64::consts::TAU).ok();
@@ -437,10 +455,12 @@ impl Painter<'_> {
     /// The measuring tool: the clicked places, the shortest path between them, and its length.
     pub fn measure(&self, pts: &[(f64, f64)]) {
         let c = self.ctx;
-        const AMBER: &str = "#ffb547";
+        // Atlas: a dark amber that reads on the pale map, on a white edge.
+        let amber = crate::theme::pick("#ffb547", "#8a5a00");
+        let edge = crate::theme::pick("rgba(4,10,16,0.85)", "rgba(255,255,255,0.9)");
         if let [a, b] = pts {
             let path = great_circle(*a, *b, 96);
-            c.set_stroke_style_str(AMBER);
+            c.set_stroke_style_str(amber);
             c.set_line_width(1.6);
             c.set_line_dash(&js_sys::Array::of2(&8.0.into(), &5.0.into())).ok();
             c.begin_path();
@@ -468,9 +488,10 @@ impl Painter<'_> {
                 c.set_font(&format!("600 11px {MONO}"));
                 c.set_text_align("center");
                 c.set_text_baseline("bottom");
-                c.set_fill_style_str("rgba(4,10,16,0.85)");
+                c.set_fill_style_str(edge);
                 c.fill_text(&text, x + 1.0, y - 7.0).ok();
-                c.set_fill_style_str(AMBER);
+                self.halo(&text, x, y - 8.0);
+                c.set_fill_style_str(amber);
                 c.fill_text(&text, x, y - 8.0).ok();
                 c.set_text_baseline("middle");
             }
@@ -478,11 +499,11 @@ impl Painter<'_> {
         for p in pts {
             let (x, y, z) = self.view.project(to_vec(p.0, p.1));
             if z > 0.0 {
-                c.set_fill_style_str(AMBER);
+                c.set_fill_style_str(amber);
                 c.begin_path();
                 c.arc(x, y, 4.0, 0.0, std::f64::consts::TAU).ok();
                 c.fill();
-                c.set_stroke_style_str("rgba(4,10,16,0.9)");
+                c.set_stroke_style_str(edge);
                 c.set_line_width(1.5);
                 c.stroke();
             }
@@ -503,12 +524,12 @@ impl Painter<'_> {
             c.begin_path();
             c.arc(x, y, 3.0, 0.0, std::f64::consts::TAU).ok();
             c.fill();
-            c.set_fill_style_str("rgba(20,16,4,0.85)");
+            c.set_fill_style_str(crate::theme::pick("rgba(20,16,4,0.85)", crate::theme::CHIP));
             c.fill_rect(x + 6.0, y - 20.0, w, 17.0);
-            c.set_stroke_style_str("rgba(255,214,102,0.8)");
+            c.set_stroke_style_str(crate::theme::pick("rgba(255,214,102,0.8)", "#8a5a00"));
             c.set_line_width(1.0);
             c.stroke_rect(x + 6.0, y - 20.0, w, 17.0);
-            c.set_fill_style_str("#ffd666");
+            c.set_fill_style_str(crate::theme::pick("#ffd666", "#6b4600"));
             c.fill_text(text, x + 12.0, y - 8.0).ok();
         }
     }

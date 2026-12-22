@@ -22,6 +22,8 @@ your connection", and Feed Health shows each feed's error.
    Setup opens it again. Home and units are saved in `settings.env` next to the exe (only
    the program writes it; real environment variables win over it, and it wins over `.env`).
    Layers, look and sound stay in your browser. Open the page with `?setup=0` to keep it closed.
+   The looks are Command (dark, the default), Atlas (light paper map), Glass and Classic;
+   `?look=atlas` opens Atlas for one visit.
    Optional: copy `.env.example` to `.env` next to the exe for every other setting.
 4. To stop it, close its window (or press Ctrl+C in it).
 

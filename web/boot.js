@@ -8,6 +8,10 @@ import { ops, opsWanted, effectsLow } from "./ops.js";
 import { update } from "./update.js";
 import { setup } from "./setup.js";
 import { wordmark, brandClassic } from "./brand.js";
+import { atlasEarly } from "./atlas.js";
+
+// The optional light Atlas look is set before anything draws (atlas.js).
+const atlasOn = atlasEarly();
 
 const boot = document.getElementById("boot");
 // How long each start-up step took (ms from this file's start), for the CI feature test.
@@ -18,7 +22,7 @@ let seenBoot = false;
 try { seenBoot = sessionStorage.getItem("globe.booted") === "1"; } catch { /* private mode */ }
 // The start-up runs once per browser session, in the command-center look,
 // and never when the computer asks for less motion or effects are reduced.
-const sequence = !!boot && !seenBoot && !reduced && opsWanted() && !effectsLow();
+const sequence = !!boot && !seenBoot && !reduced && opsWanted() && !effectsLow() && !atlasOn;
 
 function mk(tag, cls, text) {
   const e = document.createElement(tag);

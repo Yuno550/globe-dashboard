@@ -42,7 +42,8 @@ export function mix() {
   const state = load();
   // A way back: ?look=classic, or the "Classic look" switch in the menu,
   // keeps the earlier look. The menu then offers the new look again.
-  const wantClassic = new URLSearchParams(location.search).get("look") === "classic" || state.classic;
+  const lookAsked = new URLSearchParams(location.search).get("look");
+  const wantClassic = lookAsked === "classic" || (lookAsked !== "atlas" && state.classic);
   if (wantClassic) {
     const menuEl = root.querySelector(".menu");
     if (menuEl) {

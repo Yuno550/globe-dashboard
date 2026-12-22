@@ -21,6 +21,7 @@ type Key = (u32, u32, u32);
 const GRADE: &str = r#"
 uniform int u_mode;
 uniform float u_time;
+uniform float u_atlas;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 grade(vec3 c, vec2 f) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -88,6 +89,12 @@ void main() {
   vec3 zen = mix(vec3(0.005, 0.012, 0.03), vec3(0.13, 0.32, 0.66), day);
   vec3 hor = mix(vec3(0.03, 0.06, 0.11), vec3(0.62, 0.74, 0.86), day);
   hor += vec3(0.9, 0.42, 0.15) * exp(-abs(sunE) * 9.0) * 0.35;
+  if (u_atlas > 0.5) {
+    // Atlas: a paper sky, always day.
+    zen = vec3(0.86, 0.9, 0.94);
+    hor = vec3(0.955, 0.95, 0.93);
+    day = 1.0;
+  }
   float b = dot(u_eye, d);
   float c = dot(u_eye, u_eye) - 1.0;
   float disc = b * b - c;
@@ -102,13 +109,19 @@ void main() {
     vec3 dc = u_has_day > 0.5 ? pow(texture(u_day, uv).rgb, vec3(1.12)) * 0.9 : vec3(0.03, 0.09, 0.13);
     vec3 nc = texture(u_night, uv).rgb * u_lights;
     vec3 col = mix(dc * 0.06 + pow(nc, vec3(1.25)) * vec3(1.0, 0.76, 0.46) * 1.8, dc * (0.22 + 0.9 * max(sd, 0.0)), smoothstep(-0.12, 0.18, sd));
+    if (u_atlas > 0.5) {
+      // The far Earth in the Atlas colours: pale land, blue sea.
+      vec3 s0 = u_has_day > 0.5 ? texture(u_day, uv).rgb : vec3(0.03, 0.09, 0.13);
+      float wet = step(max(s0.r, s0.g) * 1.08, s0.b) * (1.0 - smoothstep(0.18, 0.35, dot(s0, vec3(0.333))));
+      col = mix(vec3(0.933, 0.925, 0.894), vec3(0.47, 0.64, 0.78), wet);
+    }
     float km = t * 6371.0;
     col = mix(col, hor, 1.0 - exp(-km / 260.0));
     o = vec4(grade(col, gl_FragCoord.xy), 1.0);
     return;
   }
   vec3 col = mix(hor, zen, smoothstep(-0.02, 0.45, el));
-  col += vec3(1.0, 0.9, 0.7) * (pow(max(dot(d, u_sun), 0.0), 900.0) * 3.0 + pow(max(dot(d, u_sun), 0.0), 12.0) * 0.12 * day);
+  col += vec3(1.0, 0.9, 0.7) * (pow(max(dot(d, u_sun), 0.0), 900.0) * 3.0 + pow(max(dot(d, u_sun), 0.0), 12.0) * 0.12 * day) * (1.0 - u_atlas);
   float s = hash(floor(gl_FragCoord.xy / 2.0));
   col += vec3(0.85, 0.92, 1.0) * step(0.9975, s) * (1.0 - day) * smoothstep(0.05, 0.3, el) * 0.6;
   o = vec4(grade(col, gl_FragCoord.xy), 1.0);
@@ -196,11 +209,13 @@ void main() {
     vec3 flat_ = vec3(0.55, 0.57, 0.58) + 0.04 * (k - 1.0);
     base = mix(flat_, tiles, smoothstep(0.04, 0.12, pitch));
   }
+  // Atlas: white and pale grey blocks, a plain massing model.
+  if (u_atlas > 0.5) base = roof ? vec3(0.985, 0.985, 0.98) : vec3(0.93, 0.93, 0.925);
   float lit = 0.42 + 0.62 * max(dot(n, u_sunl), 0.0) + 0.08 * n.z;
   vec3 col = base * mix(0.12, lit, u_day);
   // Walls darken where they meet the ground, so buildings sit on it.
   if (!roof) col *= 0.74 + 0.26 * smoothstep(0.0, 5.0, v_w.y);
-  if (!roof) {
+  if (!roof && u_atlas < 0.5) {
     // Floors about 3.2 m apart; some windows lit after dark.
     vec2 cell = floor(vec2(v_w.x / 2.8, v_w.y / 3.2));
     vec2 f = fract(vec2(v_w.x / 2.8, v_w.y / 3.2));
@@ -413,7 +428,7 @@ pub struct Ground {
     pub shown: (usize, usize),
 }
 
-const COMMON: &[&str] = &["u_mode", "u_time"];
+const COMMON: &[&str] = &["u_mode", "u_time", "u_atlas"];
 /// EXT_texture_filter_anisotropic's two names.
 const MAX_ANISOTROPY: u32 = 0x84FF;
 const TEXTURE_MAX_ANISOTROPY: u32 = 0x84FE;
@@ -738,6 +753,7 @@ impl Ground {
         }
         let low = crate::gl::fx_low();
         let calm = crate::gl::calm_motion();
+        let atlas_k: f32 = if crate::theme::atlas() { 1.0 } else { 0.0 };
         // Sun and up in eye space (the view's rows are the camera's axes).
         let v = &cam.view;
         let eye_dir = |d: [f64; 3]| -> [f32; 3] {
@@ -757,6 +773,7 @@ impl Ground {
         gl.uniform1f(p.at("u_fogd"), fogd);
         gl.uniform1f(p.at("u_fx"), if low { 0.0 } else { 1.0 });
         gl.uniform1i(p.at("u_mode"), mode);
+        gl.uniform1f(p.at("u_atlas"), atlas_k);
         gl.uniform1f(p.at("u_time"), time_s as f32);
         let eye = cam.eye_world();
         let px = cam.m_per_px().max(0.01);
@@ -852,6 +869,7 @@ impl Ground {
             gl.use_program(Some(&lp.p));
             gl.uniform_matrix4fv_with_f32_array(lp.at("u_proj"), false, &to_f32(&cam.proj));
             gl.uniform1i(lp.at("u_mode"), mode);
+            gl.uniform1f(lp.at("u_atlas"), atlas_k);
             gl.uniform1f(lp.at("u_time"), time_s as f32);
             gl.bind_vertex_array(Some(&self.light_vao));
             gl.bind_buffer(GL::ARRAY_BUFFER, Some(&self.light_buf));
@@ -919,6 +937,8 @@ impl Ground {
         objs: &[Obj],
     ) {
         self.tick += 1;
+        let atlas = crate::theme::atlas();
+        let atlas_k: f32 = if atlas { 1.0 } else { 0.0 };
         let arrived: Vec<Loaded> = self.inbox.borrow_mut().drain(..).collect();
         for l in arrived {
             self.loading.borrow_mut().remove(&l.key);
@@ -973,8 +993,11 @@ impl Ground {
         let ty = (cam.fov * globe_core::geo::RAD / 2.0).tan();
         let aspect = cam.w / cam.h.max(1.0);
         let sun_up = globe_core::geo::dot(crate::cam3::norm(eye), sun);
-        let dayk = smooth(-0.1, 0.14, sun_up) as f32;
-        let fog = {
+        // Atlas: always day, paper-coloured haze, light from a fixed high south-east.
+        let dayk = if atlas { 1.0 } else { smooth(-0.1, 0.14, sun_up) as f32 };
+        let fog = if atlas {
+            [0.955, 0.95, 0.93]
+        } else {
             let k = dayk;
             let night = [0.03, 0.06, 0.11];
             let dayc = [0.62, 0.74, 0.86];
@@ -982,7 +1005,11 @@ impl Ground {
         };
         let eye_h = cam.eye_height().max(10.0);
         let fogd = (60_000.0 + eye_h * 5.0) as f32;
-        let sunl = [globe_core::geo::dot(sun, f.e) as f32, globe_core::geo::dot(sun, f.n) as f32, globe_core::geo::dot(sun, f.u) as f32];
+        let sunl = if atlas {
+            [0.38, -0.42, 0.82]
+        } else {
+            [globe_core::geo::dot(sun, f.e) as f32, globe_core::geo::dot(sun, f.n) as f32, globe_core::geo::dot(sun, f.u) as f32]
+        };
 
         let s = &self.sky;
         gl.use_program(Some(&s.p));
@@ -994,6 +1021,7 @@ impl Ground {
         gl.uniform2f(s.at("u_tan"), (ty * aspect) as f32, ty as f32);
         gl.uniform3f(s.at("u_sun"), sun[0] as f32, sun[1] as f32, sun[2] as f32);
         gl.uniform1i(s.at("u_mode"), mode);
+        gl.uniform1f(s.at("u_atlas"), atlas_k);
         gl.uniform1f(s.at("u_time"), time_s as f32);
         gl.active_texture(GL::TEXTURE0);
         gl.bind_texture(GL::TEXTURE_2D, day);
@@ -1024,6 +1052,7 @@ impl Ground {
                 gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
                 gl.uniform1f(p.at("u_fogd"), fogd);
                 gl.uniform1i(p.at("u_mode"), mode);
+                gl.uniform1f(p.at("u_atlas"), atlas_k);
                 gl.uniform1f(p.at("u_time"), time_s as f32);
                 for k in &keys {
                     let Some(t) = self.tiles.get_mut(k) else { continue };
@@ -1063,6 +1092,7 @@ impl Ground {
             gl.uniform3f(p.at("u_fog"), fog[0], fog[1], fog[2]);
             gl.uniform1f(p.at("u_fogd"), fogd);
             gl.uniform1i(p.at("u_mode"), mode);
+            gl.uniform1f(p.at("u_atlas"), atlas_k);
             gl.uniform1f(p.at("u_time"), time_s as f32);
             let target = cam.frame.o;
             for q in self.squares.values_mut() {
@@ -1267,6 +1297,10 @@ fn path(ctx: &CanvasRenderingContext2d, parts: &[Vec<(f64, f64)>], k: f64) {
 
 /// Paints streets, water, parks and footprints over the photo.
 pub fn paint(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
+    if crate::theme::atlas() {
+        paint_atlas(ctx, layers, z);
+        return;
+    }
     let s = 2f64.powi(z as i32 - 14);
     let find = |n: &str| layers.iter().find(|l| l.name == n);
     let fill = |name: &str, pick: &dyn Fn(&mvt::Feature) -> Option<&'static str>| {
@@ -1334,6 +1368,77 @@ pub fn paint(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
     }
 }
 
+/// The Atlas look's street map: pale land, blue water, soft green parks, white
+/// streets with a thin grey edge, light grey footprints.
+fn paint_atlas(ctx: &CanvasRenderingContext2d, layers: &[mvt::Layer], z: u32) {
+    let s = 2f64.powi(z as i32 - 14);
+    let find = |n: &str| layers.iter().find(|l| l.name == n);
+    let fill = |name: &str, pick: &dyn Fn(&mvt::Feature) -> Option<&'static str>| {
+        if let Some(l) = find(name) {
+            let k = PIC / l.extent.max(1.0);
+            for f in l.features.iter().filter(|f| f.kind == 3) {
+                if let Some(c) = pick(f) {
+                    ctx.set_fill_style_str(c);
+                    path(ctx, &f.parts, k);
+                    ctx.fill();
+                }
+            }
+        }
+    };
+    fill("landcover", &|f| match f.get_str("class") {
+        "wood" | "forest" => Some("rgba(186,212,170,0.55)"),
+        "grass" | "farmland" => Some("rgba(206,222,186,0.45)"),
+        "sand" | "rock" => Some("rgba(232,224,204,0.5)"),
+        "ice" => Some("rgba(255,255,255,0.8)"),
+        _ => None,
+    });
+    fill("landuse", &|f| match f.get_str("class") {
+        "residential" | "suburb" | "neighbourhood" => Some("rgba(228,225,218,0.6)"),
+        "industrial" | "commercial" | "retail" => Some("rgba(224,220,222,0.6)"),
+        "cemetery" | "pitch" | "stadium" => Some("rgba(196,220,184,0.6)"),
+        _ => None,
+    });
+    fill("park", &|_| Some("rgba(196,222,182,0.85)"));
+    fill("water", &|_| Some("#a9c6de"));
+    fill("aeroway", &|_| Some("rgba(214,214,220,0.8)"));
+    if let Some(l) = find("waterway") {
+        let k = PIC / l.extent.max(1.0);
+        ctx.set_stroke_style_str("#a9c6de");
+        ctx.set_line_width((2.2 * s).max(0.6));
+        for f in l.features.iter().filter(|f| f.kind == 2) {
+            path(ctx, &f.parts, k);
+            ctx.stroke();
+        }
+    }
+    if z >= 13 {
+        fill("building", &|_| Some("rgba(214,212,206,0.95)"));
+    }
+    if let Some(l) = find("transportation") {
+        let k = PIC / l.extent.max(1.0);
+        ctx.set_line_cap("round");
+        ctx.set_line_join("round");
+        let order =
+            [("minor", 1.2), ("service", 0.8), ("tertiary", 1.8), ("secondary", 2.2), ("primary", 2.8), ("trunk", 3.4), ("motorway", 4.0)];
+        // A grey edge under every street, then the white street on top.
+        for (edge, colour) in [(true, "#c9c6bd"), (false, "#ffffff")] {
+            for (class, wdt) in order {
+                ctx.set_stroke_style_str(if !edge && (class == "motorway" || class == "trunk") { "#f6e7c4" } else { colour });
+                ctx.set_line_width((wdt * s + if edge { 1.2 } else { 0.0 }).max(0.5));
+                for f in l.features.iter().filter(|f| f.kind == 2 && f.get_str("class") == class) {
+                    path(ctx, &f.parts, k);
+                    ctx.stroke();
+                }
+            }
+        }
+        ctx.set_stroke_style_str("#b5b2aa");
+        ctx.set_line_width((1.0 * s).max(0.5));
+        for f in l.features.iter().filter(|f| f.kind == 2 && f.get_str("class") == "rail") {
+            path(ctx, &f.parts, k);
+            ctx.stroke();
+        }
+    }
+}
+
 /// Where USGS The National Map's aerial photos (NAIP, 1 m or finer) cover:
 /// the 50 states, Puerto Rico and the US Virgin Islands. Boxes are rough on
 /// purpose (a little sea or border land is fine: the service has imagery there
@@ -1384,7 +1489,9 @@ async fn load(key: Key) -> Result<Loaded, String> {
     // Sharp aerial photos where the US government publishes them (USGS The
     // National Map), four tiles one level finer filling this tile's picture.
     let (mlat, mlon) = crate::cam3::tile_point(z, x, y, 0.5, 0.5);
-    let aerial_go: Vec<_> = if crate::gl::fx_low() || !aerial_covers(z, mlat, mlon) {
+    // The Atlas look is a drawn map, so it skips the aerial photos.
+    let atlas = crate::theme::atlas();
+    let aerial_go: Vec<_> = if atlas || crate::gl::fx_low() || !aerial_covers(z, mlat, mlon) {
         Vec::new()
     } else {
         (0..4u32)
@@ -1402,7 +1509,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
         Err(_) => None,
     };
     let (pic, ctx) = canvas(PIC as u32)?;
-    ctx.set_fill_style_str("#0b1820");
+    ctx.set_fill_style_str(if atlas { "#efede7" } else { "#0b1820" });
     ctx.fill_rect(0.0, 0.0, PIC, PIC);
     let mut have_photo = false;
     if let Ok(img) = match photo_go {
@@ -1456,7 +1563,10 @@ async fn load(key: Key) -> Result<Loaded, String> {
             let layers = mvt::decode(&b);
             if !layers.is_empty() {
                 // Calm the photo a little so the map reads on top of it.
-                let calm = if photo_only {
+                let calm = if atlas {
+                    // Atlas: the photo all but washed out; the drawn map on top.
+                    "rgba(242,240,234,0.9)"
+                } else if photo_only {
                     "rgba(10,20,28,0.12)"
                 } else if z >= 12 {
                     "rgba(10,20,28,0.42)"
@@ -1476,6 +1586,11 @@ async fn load(key: Key) -> Result<Loaded, String> {
                 }
             }
         }
+    }
+    if atlas && have_photo && !have_map {
+        // Far tiles with no street map: a pale wash, so the ground matches the paper.
+        ctx.set_fill_style_str("rgba(242,240,234,0.6)");
+        ctx.fill_rect(0.0, 0.0, PIC, PIC);
     }
     if !have_photo && !have_map && aerial == 0 {
         return Err("no picture or map for this tile".into());
