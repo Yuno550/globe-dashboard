@@ -20,15 +20,17 @@ const EVENTS: usize = 80;
 const NEAR_KM: f64 = 500.0;
 
 /// The panel's state as JSON, for the mode the page shows ("atlas", "air",
-/// "orbit", "sea" or "cities"). "{}" before the first data arrives.
+/// "orbit", "sea" or "cities"). "{}" before the first data arrives. With `full`
+/// false (the panel is folded) only the counts and the lock-on come back, so the
+/// trend lines keep filling without sorting events or finding a spotlight each second.
 #[wasm_bindgen]
-pub fn panel_state(mode: &str) -> String {
+pub fn panel_state(mode: &str, full: bool) -> String {
     let mut out = String::from("{}");
-    with_app(|a| out = state(a, mode, crate::now()).to_string());
+    with_app(|a| out = state(a, mode, crate::now(), full).to_string());
     out
 }
 
-fn state(a: &App, mode: &str, t: f64) -> Value {
+fn state(a: &App, mode: &str, t: f64, full: bool) -> Value {
     let Some(d) = a.data.as_ref() else { return json!({}) };
     let ahead: Vec<&globe_core::model::Pass> = d.passes.iter().filter(|p| p.set > t && p.rise < t + 86_400_000.0).collect();
     let kind_count = |k: &str| d.events.iter().filter(|e| e.kind == k).count();
@@ -50,6 +52,17 @@ fn state(a: &App, mode: &str, t: f64) -> Value {
         "squares": squares,
         "buildings": buildings,
     });
+    if !full {
+        return json!({
+            "gen": d.generated_at,
+            "recorded": d.recorded_at,
+            "now": t,
+            "counts": counts,
+            "lock": a.target.as_ref().map(|g| g.key()).unwrap_or_default(),
+            "lock_name": lock_name(a),
+            "city_model": in_3d(a) && a.ground.as_ref().is_some_and(|g| g.city_credit().is_some()),
+        });
+    }
     let mut events: Vec<&globe_core::model::Event> =
         d.events.iter().filter(|e| e.t > 0.0 && !matches!(e.kind.as_str(), "weather" | "air")).collect();
     events.sort_by(|x, y| y.t.partial_cmp(&x.t).unwrap_or(std::cmp::Ordering::Equal));
@@ -171,12 +184,14 @@ fn picked(a: &App, t: f64) -> Option<Value> {
     }
     if let Some(sh) = a.sel_ship.as_deref().and_then(|id| a.ship(id)) {
         let (lat, lon) = layers::ship_pos(sh, t);
-        let mut f = vec![
-            field("SPEED", format!("{:.1} KT", sh.sog)),
-            field("COURSE", format!("{:03.0}° {}", sh.cog.rem_euclid(360.0), ui::compass(sh.cog))),
-            field("TYPE", sh.kind.to_uppercase()),
-            field("MMSI", sh.id.clone()),
-        ];
+        let mut f = vec![field("SPEED", format!("{:.1} KT", sh.sog))];
+        // A course only means something under way (the same 0.3 kt rule as `layers::ship_pos`);
+        // the feeds send 0 when they have none.
+        if sh.sog > 0.3 && sh.cog.is_finite() {
+            f.push(field("COURSE", format!("{:03.0}° {}", sh.cog.rem_euclid(360.0), ui::compass(sh.cog))));
+        }
+        f.push(field("TYPE", sh.kind.to_uppercase()));
+        f.push(field("MMSI", sh.id.clone()));
         if !sh.dest.is_empty() {
             f.push(field("HEADED TO", sh.dest.to_uppercase()));
         }

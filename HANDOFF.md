@@ -513,8 +513,12 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Event feed: newest first under "Latest"; items whose time is ahead (a warning that starts
   tomorrow, a satellite pass) go under "Coming up", soonest first (first in ORBIT). CITIES lists
   events within 500 km of the view when there are any (the header says so), else worldwide.
-- At 1101 px and wider the HUD shrinks by the panel width; 901-1100 it floats; on a phone
-  it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
+- At 1101 px and wider the HUD shrinks by the panel width (the search dock then moves right of
+  the bottom-left credits when there is no room to centre it); 901-1100 it floats and the zoom
+  rail, card and alerts step left of it; below 1400 px the card starts under the mode-tab row;
+  on a phone it is a sheet opened from the rail. Colours use `--nl-*` variables with dark fallbacks.
+- `panel_state(mode, full)`: once a second; while the panel is folded only the counts and the
+  lock-on (for the trend lines and the feed's lock-on rows), no event sorting or spotlight.
 
 ## Checked in CI
 

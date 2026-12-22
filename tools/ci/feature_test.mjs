@@ -924,6 +924,73 @@ await check('Atlas mode brings back the layers you had', async () => {
   if (!(await shown('.nlpanel'))) throw new Error('J did not bring the panel back');
 });
 
+// With the panel open the page is narrower, and from 901 to 1100 px the panel floats over the
+// right side: the map credits, the God's Eye View credit, the search dock, the zoom rail and
+// the picked-item card must still sit apart.
+await check('Side panel on a small laptop: credits, dock, rail and card stay clear', async () => {
+  const out = [];
+  const notes = [];
+  const creditClash = () => page.evaluate(() => {
+    const shown = (e) => e && !e.classList.contains('hidden') && e.getClientRects().length && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    const dock = [...document.querySelectorAll('.mixdock > *')].filter((e) => shown(e) && e.getBoundingClientRect().width > 1);
+    const bad = [];
+    for (const sel of ['.attrib', '.mixcredit']) {
+      for (const e of document.querySelectorAll(sel)) {
+        if (!shown(e) || !e.textContent.trim()) continue;
+        if (dock.some((d) => hit(e.getBoundingClientRect(), d.getBoundingClientRect()))) bad.push(sel + ' under the search dock');
+      }
+    }
+    return bad.join(', ');
+  });
+  try {
+    for (const [w, h] of [[1280, 800], [1120, 760]]) {
+      await page.setViewport({ width: w, height: h });
+      await fresh('/?panel=1#v=40.7075,-74.011,2600,0,20,58');
+      await until(() => document.querySelector('.nlpanel.open .nlp-stat'), null, 15000, 'the side panel');
+      notes.push(`${w} px: ${await mapLoaded(45000)}`);
+      if (w === 1280) await shot('panel-1280-city3d');
+      const c = await creditClash();
+      if (c) out.push(`${w} px: ${c}`);
+      const p = await panelClash();
+      if (p) out.push(`${w} px: the panel sits on ${p}`);
+    }
+    // Below 1400 px the mode tabs are a row under the top bar: the card must start under it.
+    const tabsClash = () => page.evaluate(() => {
+      const t = document.querySelector('.mixhead > .nlmodes');
+      if (!t || !t.getClientRects().length) return '';
+      const a = t.getBoundingClientRect();
+      const bad = [];
+      for (const sel of ['.card', '.panel.right:not(.shut)']) {
+        for (const e of document.querySelectorAll(sel)) {
+          if (e.classList.contains('hidden') || getComputedStyle(e).display === 'none') continue;
+          const b = e.getBoundingClientRect();
+          if (b.width > 1 && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) bad.push(sel);
+        }
+      }
+      return bad.join(', ');
+    });
+    for (const [w, h] of plane ? [[1280, 800], [1024, 700]] : []) {
+      await page.setViewport({ width: w, height: h });
+      await fresh(`/?panel=1${at(plane)}&inspect=plane:${plane.id}`);
+      await until(() => document.querySelector('.nlpanel.open .nlp-spot .nlp-sptitle'), null, 15000, 'the spotlight');
+      await sleep(1200);
+      await shot(`panel-${w}`);
+      const p = await panelClash();
+      if (p) out.push(`${w} px with a card: the panel sits on ${p}`);
+      const t = await tabsClash();
+      if (t) out.push(`${w} px: the mode tabs sit on ${t}`);
+      const c = await creditClash();
+      if (c) out.push(`${w} px: ${c}`);
+      await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+    }
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
+  }
+  if (out.length) throw new Error(out.join(' | '));
+  return notes.join(' · ');
+});
+
 await check('Phone size fits the screen', async () => {
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await fresh();

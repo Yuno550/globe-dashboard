@@ -114,6 +114,9 @@ const MODES = {
     none: "No alerts, warnings or floods in the feeds right now.",
   },
 };
+// Grid labels where the app's own layer name does not fit a two-column cell; the full
+// name stays in the switch's tooltip and spoken label.
+const SHORT = { wxalert: "Weather warnings" };
 const ORDER = ["atlas", "air", "orbit", "sea", "cities"];
 const STAT_KEYS = [...new Set(ORDER.flatMap((m) => MODES[m].stats.map((s) => s[0])))];
 
@@ -226,7 +229,8 @@ export function panel() {
     }
     if (remember) { st.open = on; save(localStorage, KEY, st); }
     window.dispatchEvent(new Event("resize"));
-    if (on) render(true);
+    // A folded panel only keeps counts; opening it fetches the full state at once.
+    if (on) tick(true);
   }
   for (const b of [btn, railBtn]) b.addEventListener("click", () => setOpen(!box.classList.contains("open")));
   window.addEventListener("keydown", (e) => {
@@ -264,7 +268,7 @@ export function panel() {
       b.setAttribute("aria-selected", String(on));
     }
     root.setAttribute("data-nlmode", m);
-    render(true);
+    tick(true);
   }
 
   // --- Trend lines: real counts this page saw, kept for the browser session.
@@ -273,6 +277,7 @@ export function panel() {
     const t = Number(s.now) || Date.now();
     const fresh = s.gen !== lastGen;
     lastGen = s.gen;
+    let added = false;
     for (const k of STAT_KEYS) {
       const v = Number(s.counts?.[k]);
       // Buildings count only inside an open city model; elsewhere there is nothing to count.
@@ -282,9 +287,10 @@ export function panel() {
       if (!last || (fresh && t - last[0] > 2000) || t - last[0] >= SPARK_EVERY) {
         list.push([Math.round(t), v]);
         if (list.length > SPARK_MAX) list.splice(0, list.length - SPARK_MAX);
+        added = true;
       }
     }
-    save(sessionStorage, SPARK, spark);
+    if (added) save(sessionStorage, SPARK, spark);
   }
   function sparkline(k, tone, missing) {
     const list = spark.series[k] || [];
@@ -423,12 +429,15 @@ export function panel() {
       const r = rowOf(k);
       if (!r) continue;
       const on = isOn(k);
-      const name = r.querySelector(".lname")?.textContent || k;
+      const full = r.querySelector(".lname")?.textContent || k;
+      // The app's rows are in capitals; the grid uses sentence case.
+      const name = SHORT[k] || full.charAt(0).toUpperCase() + full.slice(1).toLowerCase();
       const b = mk("button", `nlp-sw${on ? " on" : ""}`);
       b.setAttribute("role", "switch");
       b.setAttribute("aria-checked", String(on));
       b.setAttribute("data-layer", k);
-      b.title = `${name}: ${on ? "on" : "off"}`;
+      b.title = `${full}: ${on ? "on" : "off"}`;
+      b.setAttribute("aria-label", full);
       const label = mk("span", "nlp-swname", name);
       const knob = mk("span", "nlp-knob");
       b.append(icon(ICON_OF[k] || "tag"), label, knob);
@@ -445,7 +454,9 @@ export function panel() {
     feedNote.textContent = st.mode === "cities" ? (nearOnly ? `UTC · within ${s.near_km} km of the view` : "UTC · worldwide") : "UTC";
     for (const e of (nearOnly ? s.near_events : s.events) || []) {
       if (m.feed && !m.feed.includes(e.kind)) continue;
-      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place: e.place, id: e.id, level: e.level });
+      // Leave the place off when the title already says it ("Northern lights: 11% chance · Northern lights").
+      const place = e.place && !String(e.title || "").toLowerCase().includes(String(e.place).toLowerCase()) ? e.place : "";
+      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level });
     }
     if (m.passes) {
       for (const p of s.passes || []) {
@@ -500,17 +511,17 @@ export function panel() {
     if (!last) return;
     const m = MODES[st.mode];
     kick.textContent = `${m.name} · ${m.title}`;
-    renderStats(last, force);
     if (box.classList.contains("open")) {
+      renderStats(last, force);
       renderSpot(last, force);
       renderGrid(force);
       renderFeed(last, force);
     }
   }
 
-  function tick() {
+  function tick(force = false) {
     let s;
-    try { s = JSON.parse(panel_state(st.mode)); } catch (e) { console.warn("panel state:", e); return; }
+    try { s = JSON.parse(panel_state(st.mode, box.classList.contains("open"))); } catch (e) { console.warn("panel state:", e); return; }
     if (!s || !s.counts) return;
     last = s;
     sample(s);
@@ -526,13 +537,12 @@ export function panel() {
       imgAt = Date.now();
       img.src = (img.src.split("?")[0]) + "?t=" + Date.now();
     }
-    render(false);
+    render(force);
   }
 
   setMode(MODES[asked] ? asked : st.mode, !!MODES[asked]);
   const startOpen = params.get("panel") === "1" || (params.get("panel") !== "0" && (typeof st.open === "boolean" ? st.open : isWide()) && !isPhone());
   setOpen(startOpen, params.get("panel") == null && typeof st.open === "boolean");
-  tick();
-  setInterval(tick, 1000);
+  setInterval(() => tick(false), 1000);
   window.__nlpanel = { setMode, setOpen, get mode() { return st.mode; } };
 }

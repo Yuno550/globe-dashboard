@@ -1,7 +1,7 @@
 /* Round 7 layout pieces (web/panel.js): the mode tabs and the side panel. Our own design.
    Every colour and surface reads a --nl-* variable, with the command look's dark
    values as fallbacks, so a theme (the Atlas paper look) can restyle it by setting them. */
-:root { --nlp-w: 360px; }
+:root { --nlp-w: 360px; --nlp-float: min(360px, 46vw); }
 
 /* --- Mode tabs (Atlas, Air, Orbit, Sea, Cities). --- */
 .nlmodes {
@@ -37,6 +37,11 @@
   .hud-root.mix .mixhead > .nlmodes { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); }
   .hud-root.mix.nlp .mixnote, .hud-root.mix.ops.nlp .mixnote { top: 96px; }
 }
+/* That row would sit on the picked-item card and the right-hand list: they start under it. */
+@media (min-width: 901px) and (max-width: 1399px) {
+  .hud-root.calm.mix.nlp .card, .hud-root.calm.mix.nlp .panel.right { top: 112px; }
+  .hud-root.calm.mix.ops.nlp .card, .hud-root.calm.mix.ops.nlp .panel.right { top: 96px; }
+}
 /* Phones: the tabs move into the panel, and the panel button into the zoom rail. */
 @media (max-width: 900px) {
   .hud-root.mix .mixhead > .nlmodes, .hud-root.mix .mixside .nlpbtn { display: none; }
@@ -64,10 +69,19 @@
   .hud-root.mix.ops.nlp-open > .nlpanel { top: 50px; }
   body.nlp-open .opsframe { right: calc(var(--nlp-w) + 10px); }
   body.nlp-open .asstlaunch { right: calc(var(--nlp-w) + 18px); }
+  /* The page is narrower now, so the search dock moves left: keep the map credits and the
+     God's Eye View credit at the bottom left clear of it. The dock stays centred while
+     there is room and otherwise starts right of the credits. */
+  .hud-root.mix.nlp-open .mixdock { left: max(calc(50% - 340px), 290px); transform: none; width: min(680px, calc(100% - 314px)); }
+  .hud-root.mix.nlp-open .attrib { max-width: max(230px, calc(50vw - 580px)); }
 }
 /* Mid-size: it floats over the right side. */
 @media (min-width: 901px) and (max-width: 1100px) {
-  .hud-root > .nlpanel { top: 96px; right: 14px; bottom: 40px; width: min(var(--nlp-w), 46vw); border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
+  .hud-root > .nlpanel { top: 96px; right: 14px; bottom: 40px; width: var(--nlp-float); border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); }
+  /* The zoom rail, the picked-item card and the alerts step left of the floating panel. */
+  .hud-root.calm.mix.nlp.nlp-open .rail { right: calc(var(--nlp-float) + 24px); }
+  .hud-root.calm.mix.nlp.nlp-open .card { right: calc(var(--nlp-float) + 96px); }
+  .hud-root.calm.mix.nlp.nlp-open .toasts { right: calc(var(--nlp-float) + 96px); }
 }
 /* Below desktop width the panel sits where the ASSIST button is; the button comes back when it folds. */
 @media (max-width: 1100px) {
@@ -150,15 +164,18 @@
 /* Layer switches, two columns. */
 .nlp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .nlp-sw {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr) 28px; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 0 8px;
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) 28px; align-items: center; gap: 7px; min-width: 0; min-height: 40px; padding: 3px 8px;
   text-align: left; color: var(--nl-muted, rgba(233, 238, 242, 0.6));
   border: 1px solid var(--nl-border, rgba(233, 238, 242, 0.14)); background: var(--nl-surface-2, rgba(233, 238, 242, 0.03));
 }
 .nlp-sw:hover { border-color: var(--nl-border-strong, var(--nl-border, rgba(233, 238, 242, 0.3))); }
 .nlp-sw.on { color: var(--nl-text, #e9eef2); }
 .nlp-sw:focus-visible { outline: 1px solid var(--nl-accent, #36dcff); outline-offset: 1px; }
-.nlp-swname { min-width: 0; font: 500 11.5px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: lowercase; }
-.nlp-swname::first-letter { text-transform: uppercase; }
+/* Up to two lines, so names like "Plane emergencies" or "Hurricanes & typhoons" show whole. */
+.nlp-swname {
+  min-width: 0; font: 500 11.5px/1.25 var(--sans); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .nlp-evday { display: block; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); }
 .nlp-knob {
   position: relative; width: 28px; height: 15px; border-radius: 999px;
