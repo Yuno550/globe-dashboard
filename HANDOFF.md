@@ -181,8 +181,12 @@ models download inside the app only when you press their button.
     was down for maintenance), Helsinki (3D buildings only as KMZ/SketchUp), Vienna (city site
     unreachable for checking), Switzerland, Montreal: as before.
   - Known limits (checker): blocks use one height per footprint. San Francisco's is the LiDAR
-    median height, so a tapered tower comes out low: the Transamerica Pyramid (sf16_bldgid
-    201006.0000687, LiDAR maximum about 258 m) stands as a 68 m block. New York's 23 "cantilevered
+    median height, except (round 10) a tower with a median of 50 m or more whose highest LiDAR
+    point agrees within a tenth with the dataset's separate 2010 model: that one stands at its
+    highest point (156 of the 204 such towers on Dec 24, 2026; the Transamerica Pyramid,
+    201006.0000687, went from 68 m to 258 m). It is still a plain block, so a pyramid shows as a
+    slab of the right height. Towers on a wide low podium (median under 50 m, like
+    201006.0000534) and towers built after 2010 keep the median. New York's 23 "cantilevered
     building" footprints (feature code 1006) are stood up from the ground like the rest. Both
     cities' APIs are used without an app token, so Socrata throttles by IP address (HTTP 429); a
     throttled square shows the map's buildings and is asked again later.
@@ -275,6 +279,18 @@ models download inside the app only when you press their button.
     as "LARIAC Members only", and the 2020 layer states no units and no terms. Not open; left out.
   - Hamburg, second pass: the INSPIRE record "INSPIRE HH Gebäude LOD 2" (gdi-de catalogue) lists
     only a CityGML download; the queryable WFS (HH_WFS_INSPIRE_Gebaeude_2D_ALKIS) is 2D.
+  - Zurich, third try (Dec 24, 2026): the WFS and every other stadt-zuerich.ch host still time out
+    at the connection from GitHub's runners (194.56.34.175, no TCP answer), so it stays out.
+    data.stadt-zuerich.ch lists downloads only on those same hosts.
+  - North Rhine-Westphalia (round 10): from about Dec 23, 2026 its OGC API answered 400 to the
+    app. The server had not gone down: it stopped offering CityJSON (its API description now
+    lists `citygml`, `glb` and `html` only). The app now reads CityGML; `tools/ci/probe-nrw.sh`
+    prints the formats offered. The state's tile downloads on www.opengeodata.nrw.de time out
+    from GitHub's runners, so they are no fallback here.
+  - The Netherlands (round 10): 3DBAG's API now redirects to archive.3dbag.nl, whose next-page
+    links the app didn't follow, so the Amsterdam square held 377 of its 2,173 buildings (NRW's
+    failure stopped the live check before it showed). The archive's links are followed now, a next
+    page at any other address fails the square, and Dutch squares saved before are fetched again.
   - Zurich, second pass: three CI runs in a row timed out on every stadt-zuerich.ch host (the
     city's own network, 194.56.34.x) while data.stadt-zuerich.ch (the CKAN catalogue, hosted
     elsewhere) answered; the catalogue confirms CC0 for "Bauten - Blockmodell (inkl. 3D)"

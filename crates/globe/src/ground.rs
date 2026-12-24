@@ -1606,10 +1606,14 @@ async fn load(key: Key) -> Result<Loaded, String> {
     Ok(Loaded { key, frame, gv, gi, picture: pic, bld, spans, hs, aerial: aerial > 0 })
 }
 
+/// Part of each square's address. The browser keeps a square for a week, so this goes up
+/// when saved squares were wrong (2: San Francisco's towers and Dutch squares, December 2026).
+const SQUARES: u32 = 2;
+
 /// One square of real building shapes from our server, standing on the same
 /// ground heights as the map tiles. None when no open model covers it.
 async fn load_square(code: &str) -> Result<Option<(city::Square, Vec<f32>)>, String> {
-    let (status, b) = net::get_bytes_status(&format!("/city/{code}")).await?;
+    let (status, b) = net::get_bytes_status(&format!("/city/{code}?v={SQUARES}")).await?;
     if status == 204 || status == 404 {
         return Ok(None);
     }

@@ -124,7 +124,11 @@ impl CityModels {
     }
 
     fn path(&self, code: &str) -> PathBuf {
-        self.dir.join(format!("{code}.gcm"))
+        // Squares saved before December 24, 2026 are left unread where they were wrong: San
+        // Francisco's towers were too low, and Dutch squares may hold only their first pages.
+        let redo = opencity::providers_for(code).iter().any(|p| matches!(p, Provider::Sf | Provider::Bag));
+        let v = if redo { "-2" } else { "" };
+        self.dir.join(format!("{code}{v}.gcm"))
     }
     fn none_path(&self, code: &str) -> PathBuf {
         self.dir.join(format!("{code}.none"))
@@ -393,8 +397,8 @@ impl CityModels {
         tokio::task::spawn_blocking(move || encode_with(&code2, &list, &meta)).await.map_err(|_| String::from("the conversion stopped"))
     }
 
-    /// One JSON answer from an open model API, size-capped.
-    async fn get_json(&self, url: &str, accept: &str, who: &str) -> Result<serde_json::Value, String> {
+    /// One answer from an open model API, size-capped.
+    async fn get_body(&self, url: &str, accept: &str, who: &str) -> Result<Vec<u8>, String> {
         let client = self.client.as_ref().ok_or("no web client")?;
         let mut res = client.get(url).header("Accept", accept).send().await.map_err(|_| format!("couldn't reach {who}"))?;
         if !res.status().is_success() {
@@ -407,6 +411,12 @@ impl CityModels {
                 return Err(format!("{who} sent too much"));
             }
         }
+        Ok(body)
+    }
+
+    /// One JSON answer from an open model API, size-capped.
+    async fn get_json(&self, url: &str, accept: &str, who: &str) -> Result<serde_json::Value, String> {
+        let body = self.get_body(url, accept, who).await?;
         match serde_json::from_slice(&body) {
             Ok(v) => Ok(v),
             // Some city servers write a missing number as NaN, which JSON doesn't allow.
@@ -419,8 +429,20 @@ impl CityModels {
     async fn nrw_page(&self, url: &str) -> Result<(Vec<(String, Building)>, usize), String> {
         let mut last = String::new();
         for _ in 0..2 {
-            match self.get_json(url, "application/city+json, application/json", "Geobasis NRW").await {
-                Ok(v) => return Ok(opencity::parse_nrw(&v)),
+            match self.get_body(url, "application/gml+xml", "Geobasis NRW").await {
+                Ok(b) => {
+                    // A web page or an error text isn't a page cut short: asking for smaller pieces won't help.
+                    if !opencity::starts_as_citygml(&b) {
+                        return Err("Geobasis NRW sent something other than CityGML".into());
+                    }
+                    let page = tokio::task::spawn_blocking(move || opencity::parse_nrw(&utf8(b)))
+                        .await
+                        .map_err(|_| String::from("the conversion stopped"))?;
+                    match page {
+                        Some(p) => return Ok(p),
+                        None => last = "Geobasis NRW sent CityGML this app couldn't read".into(),
+                    }
+                }
                 Err(e) => last = e,
             }
         }
@@ -460,9 +482,6 @@ impl CityModels {
                         tops += 1;
                     }
                 }
-                // Asking past the last building is refused with 400: nothing there. A 400 on
-                // the square's first ask is a real refusal, not an empty square.
-                Err(e) if o > 0 && e.ends_with("answered 400") => {}
                 Err(e) => return Err(e),
             }
         }
@@ -521,6 +540,10 @@ impl CityModels {
             let Some(u) = url.take() else { break };
             let v = self.get_json(&u, "application/json", "3DBAG").await?;
             let (bl, next) = opencity::parse_bag(&v);
+            // Never save a square cut short because its pages moved to an unknown address.
+            if next.is_none() && opencity::bag_has_next(&v) {
+                return Err("3DBAG's next page is at an address this app doesn't know".into());
+            }
             out.extend(bl);
             url = next;
         }

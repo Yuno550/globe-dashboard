@@ -467,7 +467,9 @@ jobs:
               fi
               break
             done
-            python3 tools/ci/city_summary.py sq.bin
+            python3 tools/ci/city_summary.py sq.bin > sq.txt || { cat sq.txt; exit 1; }; cat sq.txt
+            # Amsterdam once came back with only the first page of each corner (377 of 2,173 buildings).
+            if [ $c = E1708414791 ]; then awk '/^buildings/ {n=$2} END {if (n < 1500) {print "Amsterdam was cut short: " n " buildings"; exit 1}}' sq.txt; fi
           done
           echo "city squares: $n asked, $out skipped (city server out)"
           [ $((out * 3)) -le "$n" ] || { echo "more than a third of the city servers were out at once"; exit 1; }
@@ -480,6 +482,7 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.7484,-73.9857,12000.00,0,200.0,60.0" shots/live-3d-nyc.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=37.7952,-122.4028,12000.00,0,200.0,60.0" shots/live-3d-sf.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=22.2814,114.1592,12000.00,0,200.0,60.0" shots/live-3d-hk.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=50.9375,6.9560,12000.00,0,200.0,60.0" shots/live-3d-cologne.png 90 || true
           # Round 6 footprint cities (their squares were fetched above).
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=48.8530,2.3470,12000.00,0,200.0,60.0" shots/live-3d-paris.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
@@ -625,6 +628,9 @@ jobs:
       - name: What the Panoramax street photos send now (round 9)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-panoramax.sh
+      - name: What the North Rhine-Westphalia buildings send now
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-nrw.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh

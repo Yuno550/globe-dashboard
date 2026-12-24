@@ -1,5 +1,5 @@
 //! Open 3D building models outside Japan, read through the providers' own
-//! public APIs as CityJSON and turned into the same "GCM1" squares as PLATEAU.
+//! public APIs (CityGML or CityJSON) and turned into the same "GCM1" squares as PLATEAU.
 //!
 //! - North Rhine-Westphalia, Germany (Cologne, Düsseldorf, Dortmund, Essen, Bonn
 //!   and the rest of the state): LoD2 buildings from Geobasis NRW's OGC API,
@@ -434,15 +434,37 @@ pub fn centred_in(b: &Building, s: f64, w: f64, dh: f64, dw: f64) -> bool {
     la >= s && la < s + dh && lo >= w && lo < w + dw
 }
 
-/// NRW's answer (one CityJSON document in WGS84 longitude, latitude, height):
-/// its buildings and how many top-level buildings the page held.
-pub fn parse_nrw(v: &Value) -> (Vec<(String, Building)>, usize) {
-    let objects = v.get("CityObjects").cloned().unwrap_or(Value::Null);
-    let tops =
-        objects.as_object().map(|o| o.values().filter(|x| x.get("type").and_then(Value::as_str) == Some("Building")).count()).unwrap_or(0);
-    let t = v.get("transform").cloned().unwrap_or(Value::Null);
-    let b = buildings(&objects, v.get("vertices").unwrap_or(&Value::Null), &t, |lon, lat, h| (lat, lon, h));
-    (b, tops)
+/// True unless an answer is plainly something else than CityGML. An empty one counts as cut short.
+pub fn starts_as_citygml(b: &[u8]) -> bool {
+    b.is_empty() || b[..b.len().min(2000)].windows(15).any(|w| w == b"<core:CityModel")
+}
+
+/// NRW's answer (CityGML in WGS84 longitude, latitude, height): its buildings by
+/// their ids and how many top-level buildings the page held. None when the text
+/// stops before its end.
+pub fn parse_nrw(t: &str) -> Option<(Vec<(String, Building)>, usize)> {
+    if !t.contains("<core:CityModel") || !t.trim_end().ends_with("</core:CityModel>") {
+        return None;
+    }
+    let (mut out, mut tops, mut at) = (Vec::new(), 0, 0);
+    while let Some(i) = t[at..].find("<bldg:Building ").map(|i| i + at) {
+        let end = t[i..].find("</bldg:Building>").map(|e| e + i + 16)?;
+        let blk = &t[i..end];
+        at = end;
+        tops += 1;
+        let tag = &blk[..blk.find('>').unwrap_or(0)];
+        let id = match tag.split_once("gml:id=\"").and_then(|(_, r)| r.split_once('"')) {
+            Some((id, _)) => id.chars().take(80).collect(),
+            None => format!("at{i}"),
+        };
+        for mut b in crate::citymodels::parse(blk) {
+            for p in b.polys.iter_mut().flatten().flatten() {
+                *p = [p[1], p[0], p[2]];
+            }
+            out.push((id.clone(), b));
+        }
+    }
+    Some((out, tops))
 }
 
 /// One page from 3DBAG's API: its buildings (in RD New and NAP heights) and the next page's address.
@@ -461,17 +483,31 @@ pub fn parse_bag(v: &Value) -> (Vec<(String, Building)>, Option<String>) {
         .and_then(Value::as_array)
         .and_then(|l| l.iter().find(|x| x.get("rel").and_then(Value::as_str) == Some("next")))
         .and_then(|x| x.get("href").and_then(Value::as_str))
-        .filter(|h| h.starts_with(BAG_ITEMS) && !h.contains('@') && !h.contains('#'))
+        .filter(|h| bag_page(h))
         .map(str::to_string);
     (out, next)
 }
 
+/// True for a page of buildings at 3DBAG: its API, or the archive its API sends
+/// requests on to since December 2026 ("https://archive.3dbag.nl/v20250903/api/features/...").
+fn bag_page(h: &str) -> bool {
+    let known = h.starts_with(BAG_ITEMS) || (h.starts_with(BAG_ARCHIVE) && h.contains("/collections/pand/items?"));
+    known && !h.contains('@') && !h.contains('#') && !h.contains("..")
+}
+
+/// True when a 3DBAG answer names a next page, wherever it is.
+pub fn bag_has_next(v: &Value) -> bool {
+    v.get("links").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| x.get("rel").and_then(Value::as_str) == Some("next")))
+}
+
 pub const NRW_ITEMS: &str = "https://ogc-api.nrw.de/3dg/v1/collections/building/items?";
 pub const BAG_ITEMS: &str = "https://api.3dbag.nl/collections/pand/items?";
+pub const BAG_ARCHIVE: &str = "https://archive.3dbag.nl/v";
 
-/// The first page address for a piece of a square at NRW.
+/// The first page address for a piece of a square at NRW. The server offers CityGML,
+/// glTF and HTML; it stopped offering CityJSON in December 2026 (400 Bad Request).
 pub fn nrw_url(s: f64, w: f64, n: f64, e: f64, limit: usize, offset: usize) -> String {
-    format!("{NRW_ITEMS}f=cityjson&bbox={w:.6},{s:.6},{e:.6},{n:.6}&limit={limit}&offset={offset}")
+    format!("{NRW_ITEMS}f=citygml&bbox={w:.6},{s:.6},{e:.6},{n:.6}&limit={limit}&offset={offset}")
 }
 
 /// The first page addresses for a square at 3DBAG: the square's RD box in 2 by 2 pieces, fetched side by side.
@@ -618,14 +654,63 @@ mod tests {
             },
             "vertices": [[0,0,0],[1000,0,0],[1000,1000,0],[0,1000,0],[0,0,10000],[1000,0,10000],[1000,1000,10000],[0,1000,10000]]
         });
-        let (b, tops) = parse_nrw(&v);
-        assert_eq!(tops, 1);
+        let b = buildings(&v["CityObjects"], &v["vertices"], &v["transform"], |lon, lat, h| (lat, lon, h));
         assert_eq!(b.len(), 1, "only the part with a shape");
         assert_eq!(b[0].1.polys.len(), 3, "LoD2 solid wins over the footprint");
         let p = b[0].1.polys[1][0][0];
         assert!((p[0] - 50.94).abs() < 1e-9 && (p[1] - 6.95).abs() < 1e-9 && (p[2] - 60.0).abs() < 1e-9, "{p:?}");
         assert!(centred_in(&b[0].1, 50.93, 6.94, 0.1, 0.1));
         assert!(!centred_in(&b[0].1, 50.95, 6.94, 0.1, 0.1));
+    }
+
+    // One real building from NRW's answer for the Cologne Cathedral square (Dec 24, 2026),
+    // cut down to its ground, its flat roof and two of its walls.
+    const NRW: &str = r##"<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml" xmlns:core="http://www.opengis.net/citygml/1.0" xmlns:bldg="http://www.opengis.net/citygml/building/1.0"><gml:name>Gebäude</gml:name>
+<core:cityObjectMember><bldg:Building gml:id="DENW37AL1000qqwX"><core:creationDate>2026-01-24</core:creationDate>
+<bldg:function>31001_2000</bldg:function><bldg:roofType>1000</bldg:roofType><bldg:measuredHeight uom="urn:adv:uom:m">6.415</bldg:measuredHeight>
+<bldg:boundedBy><bldg:GroundSurface gml:id="ID_07d6f83f-a1a1-4b3f-ac72-2bb46c4d2d22"><bldg:lod2MultiSurface><gml:MultiSurface srsName="http://www.opengis.net/def/crs/OGC/0/CRS84h"><gml:surfaceMember><gml:Polygon gml:id="ID_07d6f83f-a1a1-4b3f-ac72-2bb46c4d2d22_0"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">6.9499488 50.9385560 52.956 6.9499740 50.9386373 52.956 6.9500359 50.9386296 52.956 6.9500371 50.9386334 52.956 6.9500728 50.9386289 52.956 6.9500577 50.9385407 52.956 6.9499488 50.9385560 52.956</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:GroundSurface></bldg:boundedBy>
+<bldg:boundedBy><bldg:RoofSurface gml:id="ID_62f078e3-9e95-44df-9fc8-38f609afe00d"><bldg:lod2MultiSurface><gml:MultiSurface srsName="http://www.opengis.net/def/crs/OGC/0/CRS84h"><gml:surfaceMember><gml:Polygon gml:id="ID_62f078e3-9e95-44df-9fc8-38f609afe00d_0"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">6.9500577 50.9385407 59.371 6.9500728 50.9386289 59.371 6.9500371 50.9386334 59.371 6.9500359 50.9386296 59.371 6.9499740 50.9386373 59.371 6.9499488 50.9385560 59.371 6.9500577 50.9385407 59.371</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:RoofSurface></bldg:boundedBy>
+<bldg:boundedBy><bldg:WallSurface gml:id="ID_635e66bd-3bda-400d-8d29-1749f5290fcc"><bldg:lod2MultiSurface><gml:MultiSurface srsName="http://www.opengis.net/def/crs/OGC/0/CRS84h"><gml:surfaceMember><gml:Polygon gml:id="ID_635e66bd-3bda-400d-8d29-1749f5290fcc_0"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">6.9500577 50.9385407 59.371 6.9499488 50.9385560 59.371 6.9499488 50.9385560 52.956 6.9500577 50.9385407 52.956 6.9500577 50.9385407 59.371</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:WallSurface></bldg:boundedBy>
+<bldg:boundedBy><bldg:WallSurface gml:id="ID_6f30e6e6-b4e9-418d-83f8-77b72eb58115"><bldg:lod2MultiSurface><gml:MultiSurface srsName="http://www.opengis.net/def/crs/OGC/0/CRS84h"><gml:surfaceMember><gml:Polygon gml:id="ID_6f30e6e6-b4e9-418d-83f8-77b72eb58115_0"><gml:exterior><gml:LinearRing><gml:posList srsDimension="3">6.9499488 50.9385560 59.371 6.9499740 50.9386373 59.371 6.9499740 50.9386373 52.956 6.9499488 50.9385560 52.956 6.9499488 50.9385560 59.371</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface></bldg:WallSurface></bldg:boundedBy>
+</bldg:Building></core:cityObjectMember>
+</core:CityModel>
+"##;
+
+    #[test]
+    fn nrw_citygml_becomes_buildings() {
+        let (b, tops) = parse_nrw(NRW).expect("a whole answer");
+        assert_eq!((b.len(), tops), (1, 1));
+        assert_eq!(b[0].0, "DENW37AL1000qqwX");
+        assert_eq!(b[0].1.polys.len(), 3, "the roof and two walls; the ground face is left out");
+        let p = b[0].1.polys[0][0][0];
+        assert!((p[0] - 50.9385407).abs() < 1e-9 && (p[1] - 6.9500577).abs() < 1e-9 && (p[2] - 59.371).abs() < 1e-9, "{p:?}");
+        assert!(centred_in(&b[0].1, 50.93, 6.94, 0.0125, 0.0125));
+        let sh = crate::citymodels::shape(&b[0].1, 50.9385, 6.95).expect("a mesh");
+        let top = sh.pts.iter().map(|p| p[2]).fold(f32::MIN, f32::max);
+        assert!((top - 6.415).abs() < 0.01, "the height the state measured: {top}");
+    }
+
+    #[test]
+    fn nrw_pages_past_the_end_or_cut_short() {
+        // Past the last building the server sends an empty model.
+        let empty = "<?xml version=\"1.0\"?>\n<core:CityModel xmlns:core=\"x\"><gml:name>Gebäude</gml:name>\n</core:CityModel>";
+        let (b, tops) = parse_nrw(empty).expect("a whole answer");
+        assert!(b.is_empty() && tops == 0);
+        // An answer cut off anywhere is not taken as a short (last) page.
+        assert!(parse_nrw(&NRW[..NRW.len() / 2]).is_none());
+        assert!(parse_nrw(&NRW[..NRW.len() - 12]).is_none());
+        assert!(parse_nrw("<!DOCTYPE HTML><html></html>").is_none());
+        // Half an answer is asked for again in pieces; a web page or an error text isn't.
+        assert!(starts_as_citygml(&NRW.as_bytes()[..NRW.len() / 2]) && starts_as_citygml(b""));
+        assert!(!starts_as_citygml(b"<!DOCTYPE HTML><html></html>") && !starts_as_citygml(b"{\"title\":\"Bad Request\"}"));
+        // Parts belong to their building: one top-level building.
+        let part = NRW.replace("<bldg:function>", "<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id=\"p\"></bldg:BuildingPart></bldg:consistsOfBuildingPart><bldg:function>");
+        assert_eq!(parse_nrw(&part).map(|(b, t)| (b.len(), t)), Some((1, 1)));
+        // The live probe asks for exactly the page the app asks for.
+        let (s, w, dh, dw) = square_box("E1691214956").unwrap();
+        let u = nrw_url(s, w, s + dh, w + dw, 250, 0);
+        assert!(include_str!("../../../tools/ci/probe-nrw.sh").contains(&u), "the probe lacks {u}");
     }
 
     #[test]
@@ -648,6 +733,18 @@ mod tests {
         assert!(next.unwrap().starts_with(BAG_ITEMS));
         let bad = serde_json::json!({"features": [], "links": [{"rel": "next", "href": "https://evil.example.com/?x"}]});
         assert!(parse_bag(&bad).1.is_none());
+        assert!(bag_has_next(&bad) && !bag_has_next(&serde_json::json!({"features": [], "links": [{"rel": "self", "href": "x"}]})));
+        // The next page as 3DBAG's archive names it (Dec 24, 2026).
+        let next = "https://archive.3dbag.nl/v20250903/api/features/collections/pand/items?bbox=121000.0,487000.0,121200.0,487200.0&offset=11&limit=10";
+        let moved = serde_json::json!({"features": [], "links": [{"rel": "next", "href": next}]});
+        assert_eq!(parse_bag(&moved).1.as_deref(), Some(next));
+        for bad in [
+            "https://archive.3dbag.nl.example.com/v1/collections/pand/items?x",
+            "https://archive.3dbag.nl/v1/other?x",
+            "http://archive.3dbag.nl/v1/collections/pand/items?x",
+        ] {
+            assert!(!bag_page(bad), "{bad}");
+        }
         assert_eq!(bag_urls(52.37, 4.89, DLAT, DLON).len(), 4);
         assert!(nrw_url(50.9, 6.9, 51.0, 7.0, 250, 0).starts_with(NRW_ITEMS));
     }
