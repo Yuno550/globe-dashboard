@@ -364,7 +364,7 @@ export function mix() {
     ["/", "Search or ask"], ["?", "This list"], ["M", "Menu"], ["L", "Layers list"], ["I", "Info panel"],
     ["H", "Hide or show the controls"], ["D", "3D city view here"], ["C", "Ride along with a picked plane"],
     ["F", "Lock on: the camera follows what you picked (F again lets go)"], ["B", "What's nearby"], ["N", "Point north"], ["T", "Tilt"],
-    ["R", "Reset the view"], ["G", "Follow a random plane"], ["X", "Measure distance (click two places)"], ["K", "Draw lines, areas and pins"],
+    ["R", "Reset the view"], ["G", "Follow a random plane"], ["X", "Measure distance (click two places)"], ["K", "Draw lines, areas and pins"], ["Y", "Directions (when switched on)"],
     ["W", "Wall mode: full screen tour"], ["Q", "Quiet alerts"], ["1 to 7", "Sensor looks"], ["O", "Orbit the view slowly"], ["Shift+N", "North lock"], ["P", "Copy the point under the pointer"], ["`", "Frame rate"], ["Arrows", "Move"],
     [", and .", "Turn"], ["Page Up / Down", "Tilt more or less"], ["+ and −", "Zoom"], ["Esc", "Close or stop"],
   ];

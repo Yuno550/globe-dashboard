@@ -11,6 +11,7 @@ mod cache;
 mod citymodels;
 mod config;
 mod cpu;
+mod directions;
 mod dossier;
 mod embed;
 mod footprints;
@@ -61,6 +62,8 @@ struct App {
     history: Mutex<history::History>,
     tiles: Arc<tiles::Tiles>,
     city: citymodels::CityModels,
+    /// Directions, asked for by hand (directions.rs). Off while a recording plays.
+    directions: directions::Directions,
     baselines: Mutex<globe_core::baseline::Baselines>,
     fx: Fetcher,
     /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
@@ -119,6 +122,7 @@ async fn main() {
         history: Mutex::new(hist),
         tiles: tiles.clone(),
         city: citymodels::CityModels::new(&cfg.data_dir, cfg.city3d && cfg.city_models),
+        directions: directions::Directions::new(cfg.directions && play.is_none()),
         baselines: Mutex::new(if play.is_some() { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
@@ -172,6 +176,7 @@ async fn main() {
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
+        .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/cam/{id}", get(camera_picture))
         .route("/tex/{name}", get(texture))
@@ -281,6 +286,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
         // The radar picture itself isn't in a recording: shown only when that very one is still on disk.
         d.radar = sources::radar::saved(&app.cfg.data_dir, d.radar);
         d.city3d = app.tiles.on;
+        d.directions = app.directions.on;
         return d;
     }
     let mut data = build::build(&app.store, saved_home.as_ref().unwrap_or(&app.cfg.home), now, tex);
@@ -289,6 +295,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data.clouds = gibs::cloud_ready(&app.cfg);
     data.radar = sources::radar::current(&app.cfg.data_dir, data.radar, now);
     data.city3d = app.tiles.on;
+    data.directions = app.directions.on;
     // Which speech model hears the mic, and why when it isn't the one chosen (cpu.rs).
     #[cfg(feature = "voice")]
     data.sources.insert("speech".into(), models::speech_status(&app.cfg.data_dir));
@@ -745,6 +752,18 @@ async fn ask_post(State(app): State<Arc<App>>, headers: HeaderMap, body: axum::b
     {
         let _ = (app, q);
         fail(StatusCode::NOT_IMPLEMENTED, "This copy was built without the Ask model.")
+    }
+}
+
+/// A route between two places: ?mode=car|bike|foot and flat, flon, tlat, tlon. One press, one request.
+async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
+    match app.directions.get(&app.fx, &query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
+        Ok(r) => no_store(Json(r).into_response()),
+        Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
     }
 }
 

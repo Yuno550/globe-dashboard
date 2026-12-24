@@ -19,6 +19,7 @@ mod net;
 mod panel;
 mod prof;
 mod render;
+mod route;
 mod search;
 mod setup;
 mod talk;
@@ -267,6 +268,8 @@ struct App {
     measure: Option<Vec<(f64, f64)>>,
     /// The user's own lines, areas and pins (K).
     draw: draw::Draw,
+    /// Directions: the two ends, the way of travelling and the route drawn (route.rs).
+    trip: route::Trip,
     /// Public road cameras, their feeds, and when the open card's picture last changed.
     cams: CamList,
     cam_pic_at: f64,
@@ -1660,6 +1663,7 @@ impl App {
         self.view.limit_zoom(near);
         self.prep_planes(&d, t);
         self.gnss = globe_core::gnss::cells(&d.planes);
+        route::set_on(d.directions);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
             if key == "radar" {
@@ -2180,6 +2184,7 @@ impl App {
             if let Some(pts) = &self.measure {
                 p.measure(pts);
             }
+            p.route(&self.trip, route::covered(&self.ui.drawer), miles);
             let tracked_plane = match &self.target {
                 Some(Target::Plane(id)) => Some(id.as_str()),
                 _ => None,
@@ -3046,7 +3051,12 @@ fn wire(app: &Rc<RefCell<App>>) {
             s.audio = web_sys::AudioContext::new().ok();
         }
         let (cx, cy) = (e.client_x() as f64, e.client_y() as f64);
-        if !s.moved && !s.rotating && !s.draw_click(cx, cy, e.time_stamp()) && !s.measure_click(cx, cy) {
+        if !s.moved
+            && !s.rotating
+            && !s.draw_click(cx, cy, e.time_stamp())
+            && !route::pick_click(&mut s, cx, cy)
+            && !s.measure_click(cx, cy)
+        {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
                 Some(Pick::Event(id)) => s.select(&id, false),
                 Some(Pick::Sat(sat)) => s.select_sat(sat),
@@ -3085,6 +3095,9 @@ fn wire(app: &Rc<RefCell<App>>) {
     let a = app.clone();
     listen::<web_sys::MouseEvent>(ui_root.as_ref(), "click", move |e| {
         let ev: &web_sys::Event = e.as_ref();
+        if route::click(&a, ev) {
+            return;
+        }
         let mut s = a.borrow_mut();
         if !s.muted && s.audio.is_none() {
             s.audio = web_sys::AudioContext::new().ok();
@@ -3480,6 +3493,9 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.note("MEASURE OFF");
                     return;
                 }
+                if route::stop_picking(&mut s) {
+                    return;
+                }
                 s.ui.hide_answer();
                 if s.cam.is_some() {
                     s.untrack();
@@ -3496,6 +3512,7 @@ fn wire(app: &Rc<RefCell<App>>) {
             // On a button, Enter already presses it.
             "Enter" if s.draw.on() && !on_button => s.draw_finish(),
             "Backspace" if s.draw.on() => s.draw_undo(),
+            "y" | "Y" => route::open(&mut s, None),
             "g" | "G" => s.random_plane(),
             "q" | "Q" => {
                 let q = !s.quiet;
@@ -3670,6 +3687,7 @@ pub fn start() -> Result<(), JsValue> {
         dossier_ring: None,
         measure: None,
         draw: draw::Draw::load(),
+        trip: route::Trip::default(),
         cams: CamList::default(),
         cam_pic_at: 0.0,
         hover: None,

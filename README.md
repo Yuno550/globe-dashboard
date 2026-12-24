@@ -82,6 +82,9 @@ A recording holds only what the feeds sent at that moment.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.
+- Directions for a drive, a bike ride or a walk (opt-in, `DIRECTIONS=true`): DIRECTIONS on a card, or `Y`,
+  then pick the ends on the globe or start at home. Drawn on the globe with length, time and steps,
+  from the OSRM server FOSSGIS runs. It is asked only when you press GET ROUTE, and there is no live traffic in the time.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest
@@ -172,7 +175,7 @@ Drag to move, wheel to zoom, double-click to fly in. Right-drag (or Shift-drag) 
 tilts the camera. `/` search, `1`-`5` sensor looks (normal, NVG, thermal, CRT, tactical),
 `Q` quiet, `R` reset, arrow keys and `+`/`-` move the camera, `,` and `.` turn it,
 `PageUp`/`PageDown` tilt it, `T` tilt on or off, `N` north up, `B` Nearby around the
-centre, `F` follow the tracked item again, `X` measure, `K` draw, `Esc` closes cards.
+centre, `F` follow the tracked item again, `X` measure, `K` draw, `Y` directions (when switched on), `Esc` closes cards.
 
 Mode tabs (ATLAS, AIR, ORBIT, SEA, CITIES) in the top bar pick which layers are on and
 what the side panel shows; the choice is remembered, and ATLAS brings back your own mix.

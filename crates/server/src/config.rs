@@ -91,6 +91,8 @@ pub struct Config {
     pub volcanoes: bool,
     /// US wildfire outlines from NIFC (FIRE_PERIMETERS, opt-in).
     pub fire_perimeters: bool,
+    /// Directions from FOSSGIS's OSRM server, on a press only (DIRECTIONS, opt-in).
+    pub directions: bool,
     /// US prohibited and restricted airspace from the FAA (AIRSPACE).
     pub airspace: bool,
     /// Upcoming rocket launches from Launch Library 2 (LAUNCHES).
@@ -323,6 +325,7 @@ impl Config {
             buoys: flag("BUOYS", true),
             volcanoes: flag("VOLCANOES", true),
             fire_perimeters: flag("FIRE_PERIMETERS", false),
+            directions: flag("DIRECTIONS", false),
             airspace: flag("AIRSPACE", true),
             launches: flag("LAUNCHES", true),
             bikes: flag("BIKES", true),
