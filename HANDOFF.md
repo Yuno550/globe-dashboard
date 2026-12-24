@@ -59,6 +59,11 @@ models download inside the app only when you press their button.
     and in the Credits panel. The browser's voices are the fallback.
   - Whisper speech to text, run by a separate helper program (northern-lights-whisper) next to the
     main program, so whisper.cpp and llama.cpp never link into one binary.
+  - The helper runs on any x86-64 PC with AVX2 since round 10. Before, whisper.cpp was built for
+    the exact processor of the computer that built it (its build script ignores the GGML_NATIVE
+    variable CI set), so a build made on an AVX-512 server crashed on a PC without it
+    ("signal: 4 (SIGILL)"). `.cargo/config.toml` now hands CMake `tools/build/portable.cmake`,
+    and CI checks that the helper holds no AVX-512 instruction.
   - ISS and Tiangong 3D models, drawn at their live CelesTrak orbit positions. Select the
     station and press STATION VIEW, or say "show me the ISS" or "Tiangong up close".
   - Shortwave receiver link on radio cards: the rx-tx.info receiver map (it lists KiwiSDR

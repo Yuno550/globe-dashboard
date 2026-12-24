@@ -750,15 +750,13 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          key: full-portable
+          # Renamed when .cargo/config.toml began to set how whisper.cpp is built: an older
+          # cache would bring back a helper made for one runner's processor only.
+          key: full-any-cpu
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
       - name: Build
-        env:
-          # Build whisper.cpp for any x86-64 CPU, not just this runner's, so a cached
-          # helper never stops with an illegal-instruction error on another runner.
-          GGML_NATIVE: "OFF"
         run: |
           # A third-party list on the runner (packages.microsoft.com) can refuse the update;
           # Ubuntu's own lists still refresh, so go on and let the install itself fail if it must.
@@ -780,6 +778,11 @@ jobs:
           cargo test --release -p whisper-helper
           cargo build --release -p whisper-helper
           ls -la target/release/northern-lights target/release/northern-lights-whisper
+          # The helper must run on any PC with AVX2, not only on this runner's processor
+          # (tools/build/portable.cmake): no AVX-512 instruction (zmm registers) in it.
+          n=$(objdump -d target/release/northern-lights-whisper | grep -c zmm || true)
+          echo "AVX-512 instructions in the Whisper helper: $n"
+          [ "$n" = 0 ]
       - name: Speech and Ask, end to end
         env:
           OPEN_BROWSER: "false"
@@ -917,7 +920,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          key: full
+          key: full-any-cpu
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
@@ -932,6 +935,10 @@ jobs:
           cargo build --release -p globe-server --features full
           cargo build --release -p whisper-helper
           find target/release -maxdepth 2 -name "*.dll" | head
+          # whisper.cpp must not be built for this runner's own processor only (tools/build/portable.cmake).
+          find target/release/build -path '*whisper-rs-sys*' -name CMakeCache.txt -exec grep -H 'GGML_NATIVE:BOOL\|GGML_AVX2:BOOL\|GGML_AVX512:BOOL' {} + > whisper-cmake.txt || true
+          cat whisper-cmake.txt
+          if grep -q 'GGML_NATIVE:BOOL=ON\|GGML_AVX512:BOOL=ON' whisper-cmake.txt; then echo "the Whisper helper was built for this runner's processor only"; exit 1; fi
       - name: Run it on Windows (live; these checks need no feed data)
         shell: bash
         env:
