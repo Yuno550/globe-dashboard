@@ -342,7 +342,7 @@ jobs:
           pad=$(python3 -c "import json;p=sorted((e for e in json.load(open('live.json'))['events'] if e['kind']=='launch'), key=lambda e: e['t']);print('#v=%.3f,%.3f,8.00,0,0.0,0.0&inspect=event:%s' % (p[0]['lat'],p[0]['lon'],p[0]['id']) if p else '')")
           if [ -n "$pad" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0$pad" shots/live-launch.png 15 || true; fi
           # Printed here too: a city server being out further down ends this step before the others are.
-          for f in shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
+          for f in shots/live-fire.png shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
             if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
           done
           # Bike share stations over one city, with a station's card open: the first system that is renting.

@@ -384,14 +384,15 @@ impl Painter<'_> {
             }
             if hi - lo.1 > 40.0 && !fire.name.is_empty() {
                 let text = fire.name.to_uppercase();
-                let w = text.chars().count() as f64 * 5.6;
+                c.set_font(&format!("600 9px {MONO}"));
+                let w = c.measure_text(&text).map(|m| m.width()).unwrap_or(140.0) + 6.0;
                 let rect = [lo.0 - w / 2.0, lo.1 - 16.0, w, 13.0];
                 if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&r| overlaps(r, rect)) {
                     continue;
                 }
                 self.names.borrow_mut().push(rect);
-                c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("center");
+                c.set_text_baseline("alphabetic");
                 c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
                 self.halo(&text, lo.0, lo.1 - 6.0);
                 c.fill_text(&text, lo.0, lo.1 - 6.0).ok();
@@ -452,7 +453,7 @@ impl Painter<'_> {
             c.set_text_baseline("alphabetic");
             let text = a.name.to_uppercase();
             let (x, y) = ((x0 + x1) / 2.0, y0 - 5.0);
-            let w = text.chars().count() as f64 * 5.6;
+            let w = c.measure_text(&text).map(|m| m.width()).unwrap_or(240.0) + 6.0;
             let rect = [x - w / 2.0, y - 10.0, w, 13.0];
             if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&r| overlaps(r, rect)) {
                 continue;
