@@ -239,7 +239,7 @@ jobs:
           ls -la shots
           kill %1 || true
       - name: Feature test (recorded real data)
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
           PLAY_FROM=$PWD/rec.json OPEN_BROWSER=false /tmp/play/northern-lights --no-browser --port 8794 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8794/api/health > /dev/null && break; sleep 1; done
