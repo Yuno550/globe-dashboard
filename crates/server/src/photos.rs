@@ -9,10 +9,10 @@
 //!
 //! What is shown: only pictures whose own `license` field names one of the two
 //! licenses Panoramax publishes under, with an author to credit, and only from the
-//! two servers in HOSTS, the ones run by the project's founders. Panoramax says faces
-//! and number plates are blurred before publishing, but that is a setting of each
-//! server, so the others are left out. This app does not look at what is in a picture
-//! at all. An account named with an email address is credited without its domain.
+//! two servers in HOSTS. Blurring faces and number plates is a setting of each server;
+//! the terms of these two say it is done by default before publishing (quoted in
+//! CREDITS.md), and the others are left out. This app does not look at what is in a
+//! picture at all. An account named with an email address is credited without its domain.
 
 use crate::http::Fetcher;
 use crate::util;

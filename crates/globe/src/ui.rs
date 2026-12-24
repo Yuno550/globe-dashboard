@@ -917,7 +917,7 @@ impl Ui {
                 &el(
                     "p",
                     "dim",
-                    "From Panoramax, which says it blurs faces and number plates before publishing; its detection can miss some. \
+                    "From Panoramax servers that say they blur faces and number plates by default before publishing; some can be missed. \
                      Open a photo's page to see it in full or report it. This app does no face recognition.",
                 ),
             );
