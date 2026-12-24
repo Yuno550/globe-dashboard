@@ -178,17 +178,17 @@ fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, c
 }
 
 /// The room a place's name `w` px wide takes beside its symbol (x, y, w, h), with a little air.
-fn poi_name_box(x: f64, y: f64, w: f64) -> [f64; 4] {
+pub(crate) fn poi_name_box(x: f64, y: f64, w: f64) -> [f64; 4] {
     [x + 5.0, y - 7.0, w + 4.0, 14.0]
 }
 
 /// A name's width when the canvas can't measure it: 9 px monospace is about 5.6 px a
 /// letter, and a wide (CJK) letter about a full 9 px.
-fn poi_name_w(name: &str) -> f64 {
+pub(crate) fn poi_name_w(name: &str) -> f64 {
     name.chars().map(|ch| if (ch as u32) >= 0x1100 { 9.0 } else { 5.6 }).sum()
 }
 
-fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
+pub(crate) fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
     z > 0.05 && x > -20.0 && y > -20.0 && x < p.view.w + 20.0 && y < p.view.h + 20.0
 }
 

@@ -320,6 +320,11 @@ jobs:
           print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b[4] for b in per[k]), s["license"]) for k, s in sysk.items()})
           print("bike stations KB in this answer:", round(len(json.dumps(d.get("bikes", []), ensure_ascii=False, separators=(",", ":")).encode()) / 1024))
           for k in sysk: print("bike station:", per[k][0])
+          for f in ("cables", "datacenters"):
+              rows = open(f"web/data/{f}.txt", encoding="utf-8").read().splitlines()
+              print(f"{f} (OpenStreetMap copy that ships with the app):", sum(not r.startswith("#") for r in rows), rows[2])
+          dams = json.load(urllib.request.urlopen("http://127.0.0.1:8791/api/dams", timeout=20))
+          print("large US dams:", len(dams["dams"]), "with different ids:", len({x["id"] for x in dams["dams"]}), "no river:", sum(not x["river"] for x in dams["dams"]), dams["dams"][:2], [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "dams"])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -350,6 +355,11 @@ jobs:
           for f in shots/live-fire.png shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
             if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
           done
+          # Four objects of the OpenStreetMap copy, as OpenStreetMap has them now (one tiny question), and the dam layer's own terms.
+          curl -s -m 60 -A "northern-lights/0.3 (personal dashboard)" --data-urlencode 'data=[out:json][timeout:20];(way(id:78444071,1465437647,182168400);node(717740190););out tags;' https://overpass-api.de/api/interpreter | python3 -c "import json,sys;d=json.load(sys.stdin);print('cables and data centers now:', d['osm3s']['timestamp_osm_base'], d['osm3s']['copyright'], [(e['type'], e['id'], e['tags'].get('name')) for e in d['elements']])" || echo "Overpass did not answer"
+          curl -s -m 30 "https://www.arcgis.com/sharing/rest/content/items/7215635eed4241099d9b26a84ac9d6fa?f=json" | python3 -c "import json,sys;d=json.load(sys.stdin);print('dam terms:', d.get('owner'), '|', d.get('licenseInfo'), '|', d.get('accessInformation'))" || true
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/infra_shot.mjs http://127.0.0.1:8791 shots || echo "INFRA PICTURES: FAILED"
           # One drive through the app (a second identical ask must come from memory), then the page's own way there.
           for i in 1 2; do
             curl -s -o route.json -w "directions: %{http_code} in %{time_total} s\n" -m 45 -X POST -H 'x-requested-with: globe' "http://127.0.0.1:8791/api/directions?mode=car&flat=40.7128&flon=-74.0060&tlat=40.7359&tlon=-73.9904" || true
@@ -546,9 +556,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Infrastructure sources (temporary look)
-        if: ${{ !cancelled() }}
-        run: bash tools/ci/probe-infra.sh
       - name: What the bike share feeds send now (round 8)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-bikes.sh

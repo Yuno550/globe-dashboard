@@ -252,6 +252,25 @@ await check('Rain radar layer: off at first, switches on, remembered', async () 
   if (await on()) throw new Error('did not switch off');
 });
 
+await check('Undersea cables and data centers: off at first, read when switched on, a card on a click', async () => {
+  const row = (k) => page.evaluate((k) => { const r = document.querySelector(`.lrow[data-key="${k}"]`); if (!r) throw new Error('no row ' + k); return { on: r.classList.contains('on'), n: r.querySelector('.lcount').textContent }; }, k);
+  for (const k of ['cables', 'datacenters', 'dams']) if ((await row(k)).on) throw new Error(k + ' on before anyone asked for it');
+  for (const [k, least] of [['cables', 1500], ['datacenters', 4000]]) {
+    await click(`.lrow[data-key="${k}"]`);
+    let n = 0;
+    for (let i = 0; i < 40 && !(n >= least); i++) { await sleep(250); n = +(await row(k)).n; }
+    if (!(n >= least)) throw new Error(`${k}: the row says ${n}`);
+  }
+  await fresh('/?setup=0#v=52.3031,4.9379,60,0,0,0&inspect=dc:n717740190');
+  const text = await until(() => { const t = document.body.innerText; return /Equinix AM7/.test(t) && /OpenStreetMap contributors/i.test(t) && t.length; }, null, 10000, 'the data center card').then(() => true);
+  if (!text) throw new Error('no card');
+  await fresh('/?setup=0');
+  for (const k of ['cables', 'datacenters']) {
+    if (!(await row(k)).on) throw new Error(k + ' forgotten after a reload');
+    await click(`.lrow[data-key="${k}"]`);
+  }
+});
+
 await check('All layers / fewer layers', async () => {
   const n0 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
   await click('.mixmore');

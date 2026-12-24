@@ -99,6 +99,8 @@ pub struct Config {
     pub launches: bool,
     /// Bike share stations from openly licensed GBFS feeds (BIKES).
     pub bikes: bool,
+    /// Large US dams from the National Inventory of Dams (DAMS).
+    pub dams: bool,
     /// Look up typed places and addresses online with Photon (PLACE_SEARCH).
     pub place_search: bool,
     /// Street-level photos from Panoramax, fetched only when asked for (STREET_PHOTOS).
@@ -333,6 +335,7 @@ impl Config {
             airspace: flag("AIRSPACE", true),
             launches: flag("LAUNCHES", true),
             bikes: flag("BIKES", true),
+            dams: flag("DAMS", true),
             place_search: flag("PLACE_SEARCH", true),
             street_photos: flag("STREET_PHOTOS", true),
             nz_quakes: flag("NZ_QUAKES", true),

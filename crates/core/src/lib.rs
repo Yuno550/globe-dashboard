@@ -12,6 +12,7 @@ pub mod command;
 pub mod facts;
 pub mod geo;
 pub mod gnss;
+pub mod infra;
 pub mod model;
 pub mod photos;
 pub mod replay;

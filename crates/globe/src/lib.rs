@@ -9,6 +9,7 @@ mod fmt;
 mod gev;
 mod gl;
 mod ground;
+mod infra;
 mod labels;
 mod layers;
 mod mesh;
@@ -202,6 +203,8 @@ struct App {
     near_km: f64,
     pending_track: Option<String>,
     pending_inspect: Option<String>,
+    /// Undersea cables, data centers and dams (infra.rs).
+    infra: infra::Infra,
     pending_near: Option<f64>,
     rotating: bool,
     gate: Gate,
@@ -368,9 +371,9 @@ fn read_hash() -> Option<Shared> {
     parse_hash(&h)
 }
 
-/// "cam:<id>" or "bike:<id>" with an id made only of letters, digits, '.', '_' and '-'.
+/// "cam:<id>", "bike:<id>" or an infrastructure key with an id made only of letters, digits, '.', '_' and '-'.
 fn is_cam_key(k: &str) -> bool {
-    k.strip_prefix("cam:").or(k.strip_prefix("bike:")).is_some_and(|id| {
+    k.strip_prefix("cam:").or(k.strip_prefix("bike:")).or(infra::layer_of(k).and(k.split_once(':')).map(|p| p.1)).is_some_and(|id| {
         !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     })
 }
@@ -1014,6 +1017,7 @@ impl App {
                 lon: v.lon,
                 ..Default::default()
             }),
+            "cable" | "dc" | "dam" => self.infra.card(key, self.miles(), |at| fmt::ago(t, at).to_uppercase()),
             "gnss" => self.gnss.iter().find(|c| c.key() == id).map(|c| {
                 let (lat, lon) = c.center();
                 ui::Inspect {
@@ -1352,6 +1356,7 @@ impl App {
         let list: Vec<&str> = self.off.iter().map(String::as_str).collect();
         storage_set("gd_layers_off", &list.join(","));
         storage_set("gd_radar_seen", "1");
+        storage_set("gd_infra_seen", "1");
     }
 
     fn set_quiet(&mut self, q: bool) {
@@ -1518,6 +1523,23 @@ impl App {
                 load_radar(t);
             }
             _ => {}
+        }
+    }
+
+    /// Reads the cables, data centers and dams once each: when their layer is on, or when a
+    /// shared link opens one of their cards.
+    fn tend_infra(&mut self) {
+        let (off, link) = (&self.off, self.pending_inspect.as_deref().and_then(infra::layer_of));
+        for key in self.infra.wanted(|k| !off.contains(k) || link == Some(k), now()) {
+            load_infra(key);
+        }
+    }
+
+    /// Opens the card a shared link asked for, once both its list and the globe's data are here.
+    fn open_infra_link(&mut self) {
+        let here = |k: &mut String| self.data.is_some() && infra::layer_of(k).is_some_and(|l| self.infra.count(l).is_some());
+        if let Some(k) = self.pending_inspect.take_if(here) {
+            self.select_misc(&k);
         }
     }
 
@@ -1688,6 +1710,7 @@ impl App {
                 "bikes" => d.bikes.len(),
                 "airspace" => d.airspace.len(),
                 "cams" => self.cams.cams.len(),
+                "cables" | "datacenters" | "dams" => self.infra.count(key).unwrap_or(usize::MAX),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
             };
@@ -1774,6 +1797,7 @@ impl App {
         if let Some(k) = self.pending_inspect.take_if(bike) {
             self.select_misc(&k);
         }
+        self.open_infra_link();
         let cam_link = self.pending_inspect.as_deref().is_some_and(is_cam_key);
         if let Some(tg) = if cam_link { None } else { self.pending_inspect.take().and_then(|k| Target::parse(&k)) } {
             match tg {
@@ -1989,6 +2013,7 @@ impl App {
             g.cloud = if show_clouds { cloud_at } else { None };
         }
         self.tend_radar();
+        self.tend_infra();
         if !self.off.contains("wind") {
             if let Some(w) = self.data.as_ref().and_then(|d| d.wind.clone()) {
                 self.wind.step(&w, dt / 1000.0);
@@ -2133,6 +2158,16 @@ impl App {
             }
             if !self.off.contains("cones") {
                 p.cones(&d.cones);
+            }
+            let infra_mark = |kind: &str| self.sel_misc.as_deref().and_then(|k| k.strip_prefix(kind));
+            if !self.off.contains("cables") {
+                p.cables(&self.infra.cables, infra_mark("cable:"));
+            }
+            if !self.off.contains("datacenters") {
+                p.data_centers(&self.infra.centers, infra_mark("dc:"));
+            }
+            if !self.off.contains("dams") {
+                p.dams(&self.infra.dams, infra_mark("dam:"));
             }
             if !self.off.contains("wind") {
                 if let Some(w) = &d.wind {
@@ -2733,6 +2768,12 @@ impl App {
                 consider(px, py, z, 10.0, 0.0, Pick::Plane(pl.id.clone()));
             }
         }
+        if best.is_none() {
+            // Nothing live there: a dam, a data center or a cable under the pointer.
+            if let Some((k, _)) = self.infra.at(&self.view, |l| !self.off.contains(l), x, y) {
+                return Some(Pick::Misc(k));
+            }
+        }
         if best.is_none() && !self.off.contains("gnss") {
             // Nothing else there: a marked GPS interference cell opens its card.
             let c = layers::gnss_at(&self.view, &self.gnss, x, y)?;
@@ -2865,6 +2906,22 @@ fn load_radar(t: i64) {
     });
     img.set_onload(Some(onload.unchecked_ref()));
     img.set_src(&format!("/tex/radar-{t}"));
+}
+
+/// Reads one infrastructure list from our own server and counts it in its layer row.
+fn load_infra(key: &'static str) {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    wasm_bindgen_futures::spawn_local(async move {
+        let got = net::get_text(infra::Infra::path(key)).await;
+        let text = got.ok().filter(|r| r.0 == 200).map(|r| r.1);
+        let mut a = app.borrow_mut();
+        a.infra.take(key, text.as_deref(), now());
+        let Some(n) = a.infra.count(key) else { return };
+        if let Some((_, _, count)) = a.ui.layer_rows.iter().find(|r| r.0 == key) {
+            count.set_text_content(Some(&n.to_string()));
+        }
+        a.open_infra_link();
+    });
 }
 
 thread_local! {
@@ -3639,6 +3696,10 @@ pub fn start() -> Result<(), JsValue> {
     if storage_get("gd_radar_seen").is_none() {
         off.insert("radar".into());
     }
+    // Undersea cables, data centers and dams start off in the same way.
+    if storage_get("gd_infra_seen").is_none() {
+        off.extend(infra::KEYS.map(String::from));
+    }
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {
         view: first_view,
@@ -3671,6 +3732,7 @@ pub fn start() -> Result<(), JsValue> {
         near_km: storage_get("gd_near_km").and_then(|k| k.parse::<f64>().ok()).filter(|k| ui::NEAR_KM.contains(k)).unwrap_or(250.0),
         pending_track: sh.track.clone(),
         pending_inspect: sh.inspect.clone(),
+        infra: infra::Infra::default(),
         pending_near: sh.near,
         rotating: false,
         gate: {
@@ -3992,6 +4054,7 @@ mod tests {
         let s = crate::parse_hash("#v=51.6,-0.01,5,0,0,0&inspect=cam:cam-tfl-00002.00865").unwrap();
         assert_eq!(s.inspect.as_deref(), Some("cam:cam-tfl-00002.00865"));
         assert!(crate::parse_hash("#v=1,2,3&inspect=cam:x<y").unwrap().inspect.is_none());
+        assert_eq!(crate::parse_hash("#v=1,2,3&inspect=dam:NV10122").unwrap().inspect.as_deref(), Some("dam:NV10122"));
         assert_eq!(crate::parse_hash("#v=1,2,3&inspect=bike:yvr-0008").unwrap().inspect.as_deref(), Some("bike:yvr-0008"));
     }
 
