@@ -29,8 +29,8 @@ again before you sign up; they can change.
 
 From SignPath Foundation's conditions (https://signpath.org/terms):
 
-1. **An OSI-approved open-source license for all of it.** The repo has no
-   `LICENSE` file yet. Pick one (MIT or Apache-2.0 are common) and add it. The
+1. **An OSI-approved open-source license for all of it.** The repo is MIT
+   (see `LICENSE`). The
    full build with Kokoro is GPL-3.0 as a whole because of eSpeak NG
    (see CREDITS.md); GPL-3.0 is OSI-approved, so that is fine. No commercial
    dual-licensing, and no closed-source parts in what gets signed.
