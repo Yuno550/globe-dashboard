@@ -211,9 +211,10 @@ pub struct Radio {
     pub link: String,
 }
 
-/// A bike share station and what it held when it last reported.
+/// A bike share station and what it held when it last reported. Thousands are sent at
+/// once, so each travels as a plain list (`BikeRow`), less than half the size.
 #[derive(Clone, Debug, Default, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(from = "BikeRow", into = "BikeRow"))]
 pub struct BikeStation {
     /// "<system key>-<the system's own station id>"
     pub id: String,
@@ -226,6 +227,24 @@ pub struct BikeStation {
     /// False while the station is closed for renting.
     pub renting: bool,
     pub t: f64,
+}
+
+/// id, name, lat, lon, bikes, docks, renting, last report (whole seconds since 1970)
+#[cfg(feature = "serde")]
+type BikeRow = (String, String, f64, f64, u32, Option<u32>, bool, u64);
+
+#[cfg(feature = "serde")]
+impl From<BikeRow> for BikeStation {
+    fn from((id, name, lat, lon, bikes, docks, renting, secs): BikeRow) -> Self {
+        Self { id, name, lat, lon, bikes, docks, renting, t: secs as f64 * 1000.0 }
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<BikeStation> for BikeRow {
+    fn from(b: BikeStation) -> Self {
+        (b.id, b.name, b.lat, b.lon, b.bikes, b.docks, b.renting, (b.t / 1000.0) as u64)
+    }
 }
 
 /// Who runs a set of bike share stations, and the license their feed names.

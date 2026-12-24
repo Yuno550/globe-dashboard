@@ -287,8 +287,9 @@ jobs:
                 "dossiers:", len(d["dossiers"]), "clouds:", len(d["clouds"]))
           print("fire outlines:", len(d.get("perimeters", [])), [p["name"] for p in d.get("perimeters", [])[:3]])
           sysk = {s["key"]: s for s in d.get("bike_systems", [])}
-          per = {k: [b for b in d.get("bikes", []) if b["id"].split("-")[0] == k] for k in sysk}
-          print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b["bikes"] for b in per[k]), s["license"]) for k, s in sysk.items()})
+          per = {k: [b for b in d.get("bikes", []) if b[0].split("-")[0] == k] for k in sysk}
+          print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b[4] for b in per[k]), s["license"]) for k, s in sysk.items()})
+          print("bike stations KB in this answer:", round(len(json.dumps(d.get("bikes", []), ensure_ascii=False, separators=(",", ":")).encode()) / 1024))
           for k in sysk: print("bike station:", per[k][0])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
@@ -302,7 +303,7 @@ jobs:
           at=$(python3 -c "import json;p=json.load(open('live.json')).get('perimeters',[]);print('%.3f,%.3f' % tuple(p[0]['ring'][0]) if p else '')")
           if [ -n "$at" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$at,700.00,0,0.0,0.0" shots/live-fire.png 60 || true; fi
           # Bike share stations over one city, with a station's card open: the first system that is renting.
-          bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b['renting'] and b['bikes']>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0]['lat'],l[0]['lon'],l[0]['id']) if l else '')")
+          bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b[6] and b[4]>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0][2],l[0][3],l[0][0]) if l else '')")
           if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
           # Printed here too: a source that is out further down ends this step before the pictures are printed.
           if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi

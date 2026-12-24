@@ -1239,7 +1239,7 @@ impl Ui {
             ("Buses and ferries, Halifax", "Halifax Transit, Halifax Regional Municipality (Open Government Licence – Halifax)", "https://data-hrm.hub.arcgis.com/pages/open-data-licence"),
             ("Buses, trams and metros, Netherlands (opt-in, off)", "ND-OV open data (CC0) from the NDOV loket best-effort KV6 stream, as listed by GOVI", "https://govi.nu/realtime.html"),
             ("Bike share stations: Vancouver, Marseille", "Mobi by Rogers (Vancouver Bike Share) and levélo (Open Database License 1.0)", "https://opendatacommons.org/licenses/odbl/1-0/"),
-            ("Bike share stations: Tokyo", "docomo bike share service, through the Public Transportation Open Data Center (CC BY 4.0); joined with their places by this app", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Bike share stations: Tokyo", "DOCOMO BIKESHARE, INC. / Association for Open Data of Public Transportation (CC BY 4.0); counts joined with their places by this app", "https://creativecommons.org/licenses/by/4.0/"),
             ("Bike share stations: Vienna, Zagreb, Gothenburg, Barcelona area", "WienMobil Rad, Bajs, Styr & Ställ and AMBici, through nextbike (CC0 1.0)", "https://creativecommons.org/publicdomain/zero/1.0/"),
             ("Bike share stations: Dublin, Lyon", "Source: JCDecaux (dublinbikes, Vélo'v), Licence Ouverte / Open Licence; each card gives the time of the last report", "https://developer.jcdecaux.com/files/Open-Licence-fr.pdf"),
             ("Fonts", "Your system's monospace font", ""),

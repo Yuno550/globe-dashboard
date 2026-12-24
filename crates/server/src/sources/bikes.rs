@@ -297,6 +297,10 @@ mod tests {
         assert_eq!((l[0].id.as_str(), l[0].name.as_str(), l[0].bikes, l[0].docks), ("yvr-0008", "7th & Ash", 15, Some(1)));
         assert!(l[0].renting && l[1].bikes == 14);
         assert_eq!(l[0].t, 1_798_081_660_000.0);
+        // The page gets each station as a short list, and reads the same station back.
+        let sent = serde_json::to_string(&l[0]).unwrap();
+        assert_eq!(sent, r#"["yvr-0008","7th & Ash",49.26496,-123.116934,15,1,true,1798081660]"#);
+        assert_eq!(serde_json::from_str::<BikeStation>(&sent).unwrap(), l[0]);
     }
 
     #[test]

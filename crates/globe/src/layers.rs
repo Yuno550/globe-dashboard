@@ -450,7 +450,7 @@ impl Painter<'_> {
         c.set_font(&format!("700 9px {MONO}"));
         c.set_text_align("center");
         c.set_text_baseline("middle");
-        let (some, none) = (crate::theme::deepen("#3ee6a0", 3.0), crate::theme::deepen("#8a9aa5", 3.0));
+        let (some, none) = (crate::theme::deepen("#3ee6a0", 4.5), crate::theme::deepen("#8a9aa5", 4.5));
         let dot = if zoom >= CAMS_FULL_ZOOM { 2.4 } else { 1.0 };
         let mut taken = std::collections::HashSet::new();
         for s in list {
