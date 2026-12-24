@@ -9,7 +9,28 @@ A="https://api.panoramax.xyz/api"
 dir=$(mktemp -d)
 
 out_get "$dir/llms" "rules for programs" -L -m 60 -A "$UA" "https://explore.panoramax.fr/llms.txt" && cat "$dir/llms"
-out_get "$dir/instances" "instances" -L -m 60 -A "$UA" "$A/instances" && head -c 6000 "$dir/instances"; echo
+out_get "$dir/instances" "instances" -L -m 60 -A "$UA" "$A/instances"
+cat "$dir/instances" | python3 -I -c '
+import json, sys
+for i in json.load(sys.stdin)["instances"]:
+    c = i.get("configuration") or {}
+    print(i["name"], i["url"], (c.get("license") or {}).get("id"), ",".join(c.get("pages") or []) or "-")
+' > "$dir/list"
+cat "$dir/list"
+# Blurring is a setting of each instance, so read what each one says about it itself.
+while read -r name url _ pages; do
+  for p in ${pages//,/ }; do
+    case $p in -|custom-banner) continue;; esac
+    curl -sS -L -m 20 -A "$UA" -H 'Accept-Language: en' -o "$dir/page" "$url/api/pages/$p" 2>/dev/null || continue
+    python3 -I -c '
+import html, re, sys
+t = open(sys.argv[1], errors="replace").read()
+t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t)))
+for m in list(re.finditer(r"blur|flout|anonymi|verpixel|unkenntlich|difumin|vervag", t, re.I))[:3]:
+    print("  says:", sys.argv[2], "|", t[max(0, m.start() - 160):m.end() + 160])
+' "$dir/page" "$name $p"
+  done
+done < "$dir/list"
 n=0
 for place in "paris 2.3522,48.8566" "lyon 4.8357,45.7640" "brussels 4.3517,50.8467" "madrid -3.7038,40.4168" "newyork -73.9857,40.7484"; do
   set -- $place
