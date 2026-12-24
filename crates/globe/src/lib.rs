@@ -1211,7 +1211,7 @@ impl App {
     fn show_near(&self) {
         let Some(n) = &self.near else { return };
         let rows = self.near_rows(n);
-        self.ui.show_nearby(&n.label, n.km, &rows, self.miles());
+        self.ui.show_nearby(&n.label, n.km, &rows, self.miles(), (n.lat, n.lon));
     }
 
     fn near_rows(&self, n: &Near) -> Vec<ui::NearRow> {
@@ -2993,6 +2993,23 @@ async fn show_raw(app: Rc<RefCell<App>>, id: String) {
     app.borrow().ui.show_raw(&text);
 }
 
+/// Street photos around a place, asked for by a press. The answer is dropped if the
+/// person has closed the drawer or opened something else in it meanwhile.
+async fn fetch_photos(app: Rc<RefCell<App>>, at: String, label: String) {
+    let Some((la, lo)) = at.split_once(',') else { return };
+    let got = match net::get_text(&format!("/api/photos?lat={la}&lon={lo}")).await {
+        Ok((200, t)) => {
+            serde_json::from_str::<Vec<globe_core::photos::StreetPhoto>>(&t).map_err(|_| "The answer couldn't be read.".to_string())
+        }
+        Ok((_, t)) if !t.is_empty() => Err(t),
+        _ => Err("Couldn't reach the server for street photos.".into()),
+    };
+    let s = app.borrow();
+    if s.ui.waiting_for_photos(&at) {
+        s.ui.show_photos(&at, &label, Some(&got), s.miles());
+    }
+}
+
 fn wire(app: &Rc<RefCell<App>>) {
     let (canvas, ui_root) = {
         let a = app.borrow();
@@ -3218,6 +3235,14 @@ fn wire(app: &Rc<RefCell<App>>) {
             if let (Ok(km), Some(n)) = (km.parse::<f64>(), s.near.clone()) {
                 s.open_near(n.lat, n.lon, &n.label, km);
             }
+            return;
+        }
+        if let Some(at) = find_attr(ev, "data-photos") {
+            let label = find_attr(ev, "data-near-label").unwrap_or_default();
+            // The Nearby list redraws itself in the same drawer, so it stops first.
+            s.close_near();
+            s.ui.show_photos(&at, &label, None, s.miles());
+            wasm_bindgen_futures::spawn_local(fetch_photos(a.clone(), at, label));
             return;
         }
         if let Some(at) = find_attr(ev, "data-near") {

@@ -365,6 +365,10 @@ jobs:
           if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
           # Printed here too: a source that is out further down ends this step before the pictures are printed.
           if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
+          # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
+          curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
+          python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', l[:1])" || head -c 400 photos.json
+          node tools/ci/photos_shot.mjs http://127.0.0.1:8791 shots || echo "street photos picture: not made"
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
@@ -591,6 +595,9 @@ jobs:
       - name: What the directions server sends now (round 9)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-directions.sh
+      - name: What the Panoramax street photos send now (round 9)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-panoramax.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh

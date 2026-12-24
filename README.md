@@ -79,6 +79,8 @@ A recording holds only what the feeds sent at that moment.
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
   and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
+- Street photos near a place, on request (STREET PHOTOS on a card or in Nearby): openly licensed pictures
+  from Panoramax with author, license and date. Mostly France, with some elsewhere.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
 - Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
   the built-in list. Other places after "fly to", and typed addresses, are looked up online with Photon
