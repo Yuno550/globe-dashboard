@@ -222,6 +222,7 @@ export function panel() {
   function setOpen(on, remember = true) {
     box.classList.toggle("open", on);
     root.classList.toggle("nlp-open", on);
+    if (!on) root.classList.remove("nlp-spotcard");
     document.body.classList.toggle("nlp-open", on);
     for (const b of [btn, railBtn]) {
       b.classList.toggle("on", on);
@@ -348,7 +349,13 @@ export function panel() {
 
   function renderSpot(s, force) {
     const p = s.spot;
-    const key = JSON.stringify([st.mode, p, s.lock]);
+    // A picked plane, ship or satellite is shown here instead of in the floating card,
+    // so it is not on screen twice. The card stays in the page: its buttons do the work.
+    const own = !!p && !p.default && (p.kind === "plane" || p.kind === "ship" || p.kind === "sat");
+    const card = own ? root.querySelector(".card:not(.hidden)") : null;
+    root.classList.toggle("nlp-spotcard", !!card && box.classList.contains("open"));
+    const extra = card ? [...card.querySelectorAll(".cacts > *")].filter((e) => !e.hasAttribute("data-track")) : [];
+    const key = JSON.stringify([st.mode, p, s.lock, extra.map((e) => e.textContent)]);
     if (!force && key === sig.spot) return;
     const sameImg = p && p.img && sig.spotImg === p.img;
     sig.spot = key;
@@ -365,6 +372,12 @@ export function panel() {
     const headRow = mk("div", "nlp-sphead");
     const tag = mk("span", "nlp-sptag", p.tag || "");
     headRow.append(icon(p.kind === "plane" ? "plane" : p.kind === "ship" ? "ship" : p.kind === "sat" ? "sat" : p.kind === "cam" ? "cam" : p.kind === "city" ? "building" : "bell"), tag);
+    if (card) {
+      const x = mk("button", "nlp-x nlp-spclose", "✕");
+      x.setAttribute("aria-label", "Close");
+      x.addEventListener("click", () => { root.querySelector('.card [data-act="close"]')?.click(); tick(true); });
+      headRow.append(x);
+    }
     spot.append(headRow, mk("div", "nlp-sptitle", p.title || ""));
     if (p.sub) spot.append(mk("div", "nlp-spsub", p.sub));
     if (p.img && s.recorded > 0) {
@@ -415,6 +428,19 @@ export function panel() {
       const b = mk("button", "nlp-act", "Dive into 3D · D");
       b.addEventListener("click", () => press("d"));
       acts.append(b);
+    }
+    for (const e of extra) {
+      if (e.tagName === "A") {
+        const a = e.cloneNode(true);
+        a.className = "nlp-act";
+        acts.append(a);
+      } else {
+        const words = e.textContent;
+        const b = mk("button", "nlp-act", words);
+        // The card redraws itself, so the button to press is looked up at the time.
+        b.addEventListener("click", () => [...root.querySelectorAll(".card .cacts > button")].find((c) => c.textContent === words)?.click());
+        acts.append(b);
+      }
     }
     if (acts.childElementCount) spot.append(acts);
   }
@@ -544,5 +570,8 @@ export function panel() {
   const startOpen = params.get("panel") === "1" || (params.get("panel") !== "0" && (typeof st.open === "boolean" ? st.open : isWide()) && !isPhone());
   setOpen(startOpen, params.get("panel") == null && typeof st.open === "boolean");
   setInterval(() => tick(false), 1000);
+  // Catch up as soon as the card changes, so picking something else is never a second late.
+  const cardEl = root.querySelector(".card");
+  if (cardEl) new MutationObserver(() => tick(false)).observe(cardEl, { childList: true, attributes: true, attributeFilter: ["class"] });
   window.__nlpanel = { setMode, setOpen, get mode() { return st.mode; } };
 }

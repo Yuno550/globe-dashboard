@@ -1,12 +1,11 @@
 # Hand-off: Northern Lights (Rust; formerly Globe Dashboard v2)
 
-State on 2026-12-16. Everything is on the branch `claude/project-thread-m73amg`
-on draft pull request #1. The owner made the repo public on 2026-12-15. Nothing is
-merged to main and there is no release.
+Build notes, round by round. Some entries describe how things stood when written.
+The code is on `main` (public, MIT). No release is published yet.
 
 ## How to run it
 
-1. On the pull request, open the latest green CI run, then Artifacts.
+1. In GitHub Actions, open the latest green CI run on `main`, then Artifacts.
 2. Download `northern-lights-windows-full` (everything) or `northern-lights-windows`
    (no voice or Ask, smaller). Unzip it.
 3. Double-click `northern-lights.exe`. The browser opens http://127.0.0.1:8788.

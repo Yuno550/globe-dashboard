@@ -840,6 +840,13 @@ await check('Spotlight for a picked plane, and a lock-on in the feed', async () 
   for (const f of ['ALTITUDE', 'GROUND SPEED', 'HEADING']) if (!i.fields.some((x) => x.startsWith(f + '='))) throw new Error('no ' + f + ': ' + i.fields.join(' '));
   if (!plane.sqk && i.fields.some((x) => x.startsWith('SQUAWK='))) throw new Error('a squawk the feed did not send');
   if (!plane.typ && i.fields.some((x) => x.startsWith('TYPE='))) throw new Error('a type the feed did not send');
+  const twice = () => page.evaluate(() => { const c = document.querySelector('.card'); return !!c && !c.classList.contains('hidden') && getComputedStyle(c).display !== 'none'; });
+  if (await twice()) throw new Error('the floating card shows the plane a second time');
+  const acts = await page.evaluate(() => [...document.querySelectorAll('.nlp-spot .nlp-act')].map((b) => b.textContent));
+  for (const w of ['NEARBY', 'RAW PAYLOAD']) if (!acts.includes(w)) throw new Error('the spotlight has no ' + w + ': ' + acts.join(', '));
+  await click('.nlpanel .nlp-top .nlp-x');
+  if (!(await twice())) throw new Error('the card did not come back with the panel shut');
+  await page.evaluate(() => window.__nlpanel.setOpen(true));
   await page.evaluate(() => [...document.querySelectorAll('.nlp-spot .nlp-act')].find((b) => /lock/i.test(b.textContent))?.click());
   const locked = await until(() => document.querySelector('.nlp-ev.k-lock')?.textContent, null, 6000, 'the lock-on line in the feed');
   await sleep(600);

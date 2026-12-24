@@ -114,11 +114,30 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
         data.ships.sort_by(|a, b| b.t.total_cmp(&a.t));
         data.ships.retain(|s| seen.insert(s.id.clone()));
     }
+    drop_dutch_twins(&mut data.vehicles);
     enrich_kev(&mut data, &tags);
     data.dossiers = crate::dossier::build(&events, &data, now);
     data.side.sort_by(|a, b| b.level.cmp(&a.level).then(b.t.partial_cmp(&a.t).unwrap_or(std::cmp::Ordering::Equal)));
     finish(&mut data, events, now);
     data
+}
+
+/// With both Dutch feeds on, one bus can arrive twice. NDOV's copy is kept: an
+/// OVapi vehicle goes when NDOV has the same operator and line within 1 km of it.
+fn drop_dutch_twins(vehicles: &mut Vec<globe_core::model::Vehicle>) {
+    let mut ndov: std::collections::HashMap<String, Vec<(f64, f64)>> = Default::default();
+    for v in vehicles.iter().filter(|v| v.system == crate::sources::ndov::SYSTEM) {
+        ndov.entry(v.label.clone()).or_default().push((v.lat, v.lon));
+    }
+    if ndov.is_empty() {
+        return;
+    }
+    vehicles.retain(|v| {
+        v.system != "Netherlands transit"
+            || !ndov
+                .get(&v.label)
+                .is_some_and(|at| at.iter().any(|&(lat, lon)| globe_core::geo::distance_km(v.lat, v.lon, lat, lon) <= 1.0))
+    });
 }
 
 /// Passes over home take a moment to work out, so they're kept for 10 minutes.
@@ -220,5 +239,32 @@ mod tests {
         let row = d.side.iter().find(|s| s.id == "kev-CVE-2026-1").unwrap();
         assert_eq!(row.level, 2);
         assert!(row.sub.contains("CVSS 9.8 CRITICAL") && row.sub.contains("EPSS 50%"), "{}", row.sub);
+    }
+}
+
+#[cfg(test)]
+mod dutch_tests {
+    use super::*;
+    use globe_core::model::Vehicle;
+
+    #[test]
+    fn one_bus_from_two_feeds_shows_once() {
+        let v = |id: &str, system: &str, label: &str, lat: f64| Vehicle {
+            id: id.into(),
+            system: system.into(),
+            label: label.into(),
+            lat,
+            lon: 4.89,
+            ..Default::default()
+        };
+        let mut all = vec![
+            v("ndov-a", crate::sources::ndov::SYSTEM, "ARR line 1", 52.370),
+            v("nl-same", "Netherlands transit", "ARR line 1", 52.372),
+            v("nl-far", "Netherlands transit", "ARR line 1", 52.450),
+            v("nl-other", "Netherlands transit", "CXX line 1", 52.370),
+        ];
+        drop_dutch_twins(&mut all);
+        let ids: Vec<&str> = all.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids, ["ndov-a", "nl-far", "nl-other"]);
     }
 }

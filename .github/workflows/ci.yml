@@ -22,6 +22,8 @@ jobs:
   linux:
     name: Build and test (Linux)
     runs-on: ubuntu-latest
+    outputs:
+      live: ${{ steps.live.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -247,6 +249,10 @@ jobs:
           node tools/ci/feature_test.mjs http://127.0.0.1:8794
           kill %1 || true
       - name: Live feeds check
+        # Asks outside servers, so a failure here must not hold back the Windows, full and
+        # preview builds. The "Live sources" job below turns the run red for it instead.
+        id: live
+        continue-on-error: true
         timeout-minutes: 32
         env:
           OPEN_BROWSER: "false"
@@ -441,6 +447,21 @@ jobs:
           name: screenshots
           path: shots
           retention-days: 7
+
+  live-sources:
+    name: Live sources
+    runs-on: ubuntu-latest
+    needs: linux
+    if: ${{ !cancelled() && needs.linux.outputs.live != '' }}
+    steps:
+      - name: Did the live feeds check pass?
+        env:
+          LIVE: ${{ needs.linux.outputs.live }}
+        run: |
+          if [ "$LIVE" != success ]; then
+            echo "::error title=Live sources::The live feeds check failed. Open 'Build and test (Linux)', step 'Live feeds check', to see which source."
+            exit 1
+          fi
 
   cameras:
     name: Public camera catalogs

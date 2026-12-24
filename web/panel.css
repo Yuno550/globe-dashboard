@@ -322,3 +322,7 @@ html.atlas .nlp-none { color: var(--nl-muted); font-size: 13px; }
 
 body.fxlow .hud-root > .nlpanel { backdrop-filter: none; background: var(--nl-surface, rgba(5, 8, 11, 0.96)); }
 @media (prefers-reduced-motion: reduce) { .nlp-knob::after { transition: none; } }
+
+/* The spotlight stands in for the floating card while it shows the same pick. */
+.hud-root.calm.mix.nlp.nlp-spotcard .card { display: none; }
+.nlp-spclose { margin-left: auto; }

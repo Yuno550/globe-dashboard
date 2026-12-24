@@ -460,8 +460,9 @@ impl CityModels {
                         tops += 1;
                     }
                 }
-                // Asking past the last building is refused with 400: nothing there.
-                Err(e) if e.ends_with("answered 400") => {}
+                // Asking past the last building is refused with 400: nothing there. A 400 on
+                // the square's first ask is a real refusal, not an empty square.
+                Err(e) if o > 0 && e.ends_with("answered 400") => {}
                 Err(e) => return Err(e),
             }
         }
