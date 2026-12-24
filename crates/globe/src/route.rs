@@ -158,7 +158,7 @@ fn show(app: &App) {
         &el(
             "p",
             "dim",
-            "GET ROUTE sends the start and the end to routing.openstreetmap.de, a volunteer-run server. Nothing is sent before you press it.",
+            "GET ROUTE sends the start and the end to routing.openstreetmap.de, a volunteer-run server that keeps them in its log. Nothing is sent before you press it.",
         ),
     );
     if !t.problem.is_empty() {
