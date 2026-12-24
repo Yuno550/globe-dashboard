@@ -381,6 +381,13 @@ jobs:
           if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
           # Printed here too: a source that is out further down ends this step before the pictures are printed.
           if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
+          # Belo Horizonte's buildings (round 11), here because a city server being out further down ends this step.
+          r=$(curl -s -o bh.bin -w '%{http_code} %{time_total}' -m 120 http://127.0.0.1:8791/city/E0840910884); echo "Belo Horizonte square: $r $(stat -c %s bh.bin) bytes"
+          if [ "${r%% *}" = 502 ]; then echo "SKIP Belo Horizonte: $(head -c 160 bh.bin)"; else
+            python3 tools/ci/city_summary.py bh.bin
+            node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=-19.9205,-43.9395,12000.00,0,200.0,60.0" shots/live-3d-belohorizonte.png 60 || true
+            if [ -f shots/live-3d-belohorizonte.png ]; then echo "=====SHOT live-3d-belohorizonte BEGIN"; base64 -w0 shots/live-3d-belohorizonte.png; echo; echo "=====SHOT END"; fi
+          fi
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
           python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', [{k: v for k, v in p.items() if k not in ('author', 'id', 'page')} for p in l[:1]])" || grep -v author photos.json | head -c 400 || true
@@ -617,6 +624,9 @@ jobs:
       - name: What the round 7 city building sources send now (b11-cities)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b11-cities.sh
+      - name: What the round 11 city building source sends now (r11-countries)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-r11-countries.sh
       - name: What the NOAA rain radar sends now (round 8)
         if: ${{ !cancelled() }}
         shell: bash

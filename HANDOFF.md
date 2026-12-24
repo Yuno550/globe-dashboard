@@ -336,6 +336,24 @@ models download inside the app only when you press their button.
     GeoJSON): its own item page says no restrictions only for non-commercial use and "All rights
     reserved" otherwise, so it is left out.
 
+- Africa, South America and Asia again (round 11, r11-countries). Added: Belo Horizonte's buildings
+  (`crates/server/src/footprints_south.rs`, wired through footprints_world like Vienna), on under
+  `CITY_MODELS`, in Feed Health and Credits: the city's "Edificação" layer, `ide_bhgeo:EDIFICACAO` on
+  bhmap.pbh.gov.br (WFS 2.0, GeoJSON, no key; 3,494 buildings in the Praça Sete square). Licence on
+  dados.pbh.gov.br: "Creative Commons Attribution" (cc-by, no version). Heights are the city's own
+  estimate to the most common surface point (`ALT_EST_MODAMDE_MINMDT`); the one to the highest point
+  often catches the tower next door. A slim tower on a wide podium comes out at its podium. Live
+  check: `tools/ci/probe-r11-countries.sh`. Left out:
+  - Bogotá ("Construcción", CC BY 4.0, ArcGIS query, GeoJSON): it has floor counts only. Its
+    `CONALTURA` ("Altura") is a level code from -5 to 1, not metres. Heights would be guesses.
+  - Medellín (cadastre layers with `altura`): no licence stated on the layer or its page; the city's
+    "open" image licence forbids selling. Contagem (Brazil, `ALTURA`): no licence stated.
+  - Taipei (building footprints, Open Government Data License 1.0): a city-wide SHP with no
+    height listed. Taichung: the building list names no height. Seoul: only a 47-zone height-limit file found.
+  - Cameras: searches for Brazil, Colombia, Uruguay, Ecuador, Thailand, Malaysia, Indonesia, the
+    Philippines, India, Israel and Kazakhstan found no official open list with still pictures
+    (Thailand's portal has camera counts and places, not pictures).
+
 - Round 5, opt-in and missing feeds (b4-optin). Added, on (`LIGHTNING=true`): lightning over
   Northern Europe from FMI's open WFS (`fmi::observations::lightning::simple`, CC BY 4.0) and
   over Denmark and nearby seas from DMI's Lightning Data API (CC BY 4.0, no key since

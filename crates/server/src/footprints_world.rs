@@ -68,6 +68,8 @@ pub fn more(p: Provider, v: &Value, n: usize, offset: usize) -> bool {
         Provider::Edmonton => n >= page_size(p),
         // Round 7 (footprints_eu.rs).
         _ if crate::footprints_eu::handles(p) => crate::footprints_eu::more(p, v, n, offset),
+        // Round 11 (footprints_south.rs).
+        _ if crate::footprints_south::handles(p) => crate::footprints_south::more(p, v, n, offset),
         _ => false,
     }
 }
@@ -117,6 +119,7 @@ pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option
              &$order=:id&$limit=5000&$offset={offset}"
         )),
         _ if crate::footprints_eu::handles(p) => crate::footprints_eu::url(p, s, w, n, e, offset),
+        _ if crate::footprints_south::handles(p) => crate::footprints_south::url(p, s, w, n, e, offset),
         _ => None,
     }
 }
@@ -175,6 +178,9 @@ pub fn melbourne_heights(p: &Value) -> Option<(f64, f64)> {
 pub fn parse(p: Provider, v: &Value) -> (Vec<(String, Building)>, usize) {
     if crate::footprints_eu::handles(p) {
         return crate::footprints_eu::parse(p, v);
+    }
+    if crate::footprints_south::handles(p) {
+        return crate::footprints_south::parse(p, v);
     }
     let feats = v.get("features").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
     let mut out = Vec::new();

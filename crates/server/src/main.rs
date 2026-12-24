@@ -16,6 +16,7 @@ mod dossier;
 mod embed;
 mod footprints;
 mod footprints_eu;
+mod footprints_south;
 mod footprints_world;
 mod geocode;
 mod gibs;

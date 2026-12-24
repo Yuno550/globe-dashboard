@@ -1,8 +1,8 @@
 //! Real building shapes from open city models (Japan's PLATEAU, Geobasis NRW,
 //! Berlin, Bavaria, Brandenburg and Mecklenburg-Vorpommern in Germany, 3DBAG in the Netherlands,
 //! footprints with heights in New York City and San Francisco, the Lands Department in Hong
-//! Kong, IGN's BD TOPO in France, the City of Melbourne and the City of Vienna), served by our
-//! own server one 1 km grid square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
+//! Kong, IGN's BD TOPO in France, the City of Melbourne, the City of Vienna and the City of Belo
+//! Horizonte), served by our own server one 1 km grid square at a time as "GCM1" meshes. Plain maths, so it is tested without a browser.
 
 use crate::cam3::Frame;
 use crate::mesh::BUILDING_STRIDE;
@@ -12,8 +12,9 @@ use crate::mesh::BUILDING_STRIDE;
 /// Bavaria (four boxes), Brandenburg (two) and Mecklenburg-Vorpommern (two),
 /// New York City (two, from NYC Open Data footprints), San Francisco (DataSF)
 /// Hong Kong (Lands Department), France (IGN BD TOPO: seven boxes for the mainland,
-/// Corsica and five overseas regions), Melbourne, Boston, Edmonton and Vienna. The server keeps the same list (opencity.rs).
-const OPEN_AREAS: [[f64; 4]; 33] = [
+/// Corsica and five overseas regions), Melbourne, Boston, Edmonton, Vienna
+/// and Belo Horizonte. The server keeps the same list (opencity.rs).
+const OPEN_AREAS: [[f64; 4]; 34] = [
     [50.32, 5.86, 52.54, 9.47],
     [50.75, 3.35, 51.5, 6.23],
     [51.5, 3.35, 53.56, 7.23],
@@ -47,6 +48,7 @@ const OPEN_AREAS: [[f64; 4]; 33] = [
     [42.22, -71.2, 42.4, -70.98],
     [53.39, -113.72, 53.72, -113.27],
     [48.11, 16.18, 48.33, 16.58],
+    [-20.06, -44.07, -19.77, -43.85],
 ];
 
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
