@@ -628,6 +628,9 @@ jobs:
       - name: What the Panoramax street photos send now (round 9)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-panoramax.sh
+      - name: What the Sentinel-2 pictures send now (round 11)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-sentinel.sh
       - name: What the North Rhine-Westphalia buildings send now
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-nrw.sh
