@@ -1,0 +1,29 @@
+name: r10 explore
+on:
+  push:
+    branches: ["claude/r10-cpu"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the Whisper helper both ways
+        run: |
+          grep -m1 'model name' /proc/cpuinfo; grep -o -w -E 'avx2|avx512f|avx512_vnni' /proc/cpuinfo | sort -u | tr '\n' ' '; echo
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq cmake clang libclang-dev
+          RES="$(clang -print-resource-dir)"
+          export LIBCLANG_PATH="$(dirname "$(dirname "$RES")")"
+          export BINDGEN_EXTRA_CLANG_ARGS="-I$RES/include"
+          cargo fetch -q
+          D=$(ls -d ~/.cargo/registry/src/*/whisper-rs-sys-*)
+          echo "== $D"; grep -n -B2 -A10 'env::vars\|GGML_NATIVE' $D/build.rs || true
+          grep -n 'NATIVE\|INS_ENB\|SOURCE_DATE' -r $D/whisper.cpp/ggml/CMakeLists.txt $D/whisper.cpp/ggml/src/ggml-cpu/CMakeLists.txt || true
+          L=$(ls -d ~/.cargo/registry/src/*/llama-cpp-sys-2-*); echo "== $L"; grep -n -B2 -A8 'env::vars\|GGML_NATIVE' $L/build.rs || true
+          show () { find $1 -name CMakeCache.txt | xargs grep -H 'GGML_NATIVE\|GGML_AVX\|GGML_FMA\|INCLUDE_BEFORE' | sed 's/.*CMakeCache.txt://'; f=$(find $1/release -maxdepth 1 -name 'northern-lights-whisper'); echo "zmm: $(objdump -d $f | grep -c zmm) ymm: $(objdump -d $f | grep -c ymm)"; }
+          echo "== as before, with GGML_NATIVE=OFF in the environment"; mv .cargo/config.toml /tmp/; GGML_NATIVE=OFF cargo build -q --release -p whisper-helper --target-dir /tmp/a; show /tmp/a
+          echo "== with tools/build/portable.cmake"; mv /tmp/config.toml .cargo/; cargo build -q --release -p whisper-helper --target-dir /tmp/b; show /tmp/b
