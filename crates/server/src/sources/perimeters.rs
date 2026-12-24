@@ -50,11 +50,9 @@ pub fn parse(v: &Value) -> Vec<Cone> {
             Some("MultiPolygon") => coords.into_iter().flatten().filter_map(|p| p.get(0)).take(MAX_PARTS).collect(),
             _ => continue,
         };
-        for r in outers {
-            let ring = ring(r);
-            if ring.len() >= 3 {
-                out.push(Cone { storm: String::new(), name: label.clone(), ring });
-            }
+        // A fire in several pieces is named once.
+        for ring in outers.into_iter().map(ring).filter(|r| r.len() >= 3) {
+            out.push(Cone { storm: String::new(), name: std::mem::take(&mut label), ring });
         }
     }
     out

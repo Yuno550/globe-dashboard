@@ -295,6 +295,8 @@ jobs:
           assert d["recorded_at"] == 0, "live mode"
           assert len(ok) >= 5, "at least five live feeds loaded"
           PY
+          at=$(python3 -c "import json;p=json.load(open('live.json')).get('perimeters',[]);print('%.3f,%.3f' % tuple(p[0]['ring'][0]) if p else '')")
+          if [ -n "$at" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$at,60.00,0,0.0,0.0" shots/live-fire.png 60 || true; fi
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo

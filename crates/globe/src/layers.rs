@@ -287,7 +287,7 @@ impl Painter<'_> {
                 }
                 hi = hi.max(y);
             }
-            if hi - lo.1 > 40.0 {
+            if hi - lo.1 > 40.0 && !fire.name.is_empty() {
                 c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("center");
                 c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
