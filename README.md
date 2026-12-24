@@ -81,6 +81,7 @@ A recording holds only what the feeds sent at that moment.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
+- GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest
