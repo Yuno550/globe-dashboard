@@ -250,6 +250,10 @@ impl App {
                 self.set_mode(m as usize);
                 self.answer(&format!("Switched to {}.", ui::MODES[self.mode].to_lowercase()), "", spoken);
             }
+            Command::Layer { key: globe_core::command::MIL_ONLY, on } => {
+                self.set_mil_only(on);
+                self.answer(if on { "Showing military flights only." } else { "Showing all flights." }, "", spoken);
+            }
             Command::Layer { key, on } => {
                 if self.off.contains(key) == on {
                     self.toggle_layer(key);

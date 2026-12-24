@@ -504,6 +504,77 @@ await check('Plane emergency: layer, and squawk on the card', async () => {
   return `${trouble.cs || trouble.id} squawking ${trouble.sqk}`;
 });
 
+// The same cells the app makes (crates/core/src/gnss.rs), counted here from the recording.
+const gpsCells = () => {
+  const m = new Map();
+  for (const p of data.planes || []) {
+    if (p.nac_p === null || p.nac_p === undefined) continue;
+    const row = Math.min(59, Math.floor((p.lat + 90) / 3));
+    const mid = -90 + (row + 0.5) * 3;
+    const n = Math.max(1, Math.round(120 * Math.cos((mid * Math.PI) / 180)));
+    const col = Math.min(n - 1, Math.floor(((p.lon + 180) / 360) * n));
+    const c = m.get(`${row}-${col}`) || { lat: mid, lon: -180 + ((col + 0.5) * 360) / n, planes: 0, low: 0 };
+    c.planes += 1;
+    if (p.nac_p < 8) c.low += 1;
+    m.set(`${row}-${col}`, c);
+  }
+  return [...m.values()].filter((c) => c.planes >= 5).map((c) => ({ ...c, share: Math.max(0, c.low - 1) / c.planes })).sort((a, b) => b.share - a.share || b.planes - a.planes);
+};
+
+await check('GPS interference layer: cells, count and card', async () => {
+  const sent = (data.planes || []).filter((p) => p.nac_p !== null && p.nac_p !== undefined).length;
+  const cells = gpsCells();
+  const marked = cells.filter((c) => c.share > 0.02);
+  const words = `${sent} of ${(data.planes || []).length} planes report an accuracy; ${cells.length} cells with 5 or more; ${marked.length} marked`;
+  if (!cells.length) return words;
+  const c = cells[0];
+  await fresh(`/#v=${c.lat.toFixed(3)},${c.lon.toFixed(3)},8.00,0,0.0,0.0`);
+  const n = await until(() => document.querySelector('.lrow[data-key="gnss"] .lcount')?.textContent, null, 15000, 'the count');
+  if (Number(n) !== marked.length) throw new Error(`the layer counts ${n} marked cells; ${words}`);
+  await sleep(2500);
+  await shot('gps-interference');
+  if (!marked.length) return words;
+  // Click inside the cell where no plane or pin is, and read the card.
+  let card = '';
+  for (const [dx, dy] of [[0, 25], [30, 30], [-30, 30], [30, -30], [-30, -30], [45, 0], [-45, 0]]) {
+    const g = await page.evaluate(() => { const r = document.querySelector('canvas.overlay').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page.mouse.click(g[0] + dx, g[1] + dy);
+    await sleep(500);
+    card = await page.evaluate(() => { const e = document.querySelector('.card'); return e && !e.classList.contains('hidden') ? e.textContent : ''; });
+    if (/GPS INTERFERENCE/.test(card)) break;
+  }
+  if (!/GPS INTERFERENCE · ESTIMATE/.test(card)) throw new Error('no estimate card for the marked cell: ' + card.slice(0, 120));
+  if (!card.includes(`${c.low} of ${c.planes} planes`)) throw new Error(`the card does not say ${c.low} of ${c.planes}: ` + card.slice(0, 200));
+  if (!/adsb\.lol/i.test(card)) throw new Error('the card names no source: ' + card);
+  await shot('gps-interference-card');
+  await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
+  return `${words}; worst cell ${c.low} of ${c.planes}`;
+});
+
+await check('Military flights only: hides the rest, remembered, and off again', async () => {
+  const mil = (data.planes || []).filter((p) => p.mil).length;
+  const total = (data.planes || []).length;
+  const sel = '.lfilter[data-key="mil-only"]';
+  const st = () => page.evaluate((s) => ({ on: document.querySelector(s).classList.contains('on'), mil: document.querySelector(s + ' .lcount').textContent, planes: document.querySelector('.lrow[data-key="planes"] .lcount').textContent }), sel);
+  const want = async (on, planes, when) => {
+    await until((s) => document.querySelector(s + ' .lcount')?.textContent, sel, 15000, 'the military count');
+    const s = await st();
+    if (s.on !== on || Number(s.mil) !== mil || Number(s.planes) !== planes) throw new Error(`${when}: ${JSON.stringify(s)}, expected on ${on}, ${planes} planes, ${mil} military`);
+  };
+  await fresh('/#v=45.000,5.000,2.50,0,0.0,0.0');
+  await want(false, total, 'at the start');
+  await click(sel);
+  await sleep(800);
+  await want(true, mil, 'switched on');
+  await shot('military-only');
+  await fresh('/#v=45.000,5.000,2.50,0,0.0,0.0');
+  await want(true, mil, 'after a reload');
+  await click(sel);
+  await sleep(300);
+  await want(false, total, 'switched off');
+  return `${mil} of ${total} planes flagged military`;
+});
+
 await check('Measure distance (X and two clicks)', async () => {
   const vp = page.viewport();
   const [cx, cy] = [vp.width / 2, vp.height / 2];

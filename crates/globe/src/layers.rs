@@ -4,7 +4,9 @@
 
 use crate::motion;
 use crate::render::{overlaps, Painter, MONO};
+use crate::view::View;
 use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
+use globe_core::gnss::{Cell, Level};
 use globe_core::model::{Cone, Poi, Radio, Ship, Vehicle, Wind};
 
 /// Lightning stays on the globe this long, fading.
@@ -186,6 +188,36 @@ fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
     z > 0.05 && x > -20.0 && y > -20.0 && x < p.view.w + 20.0 && y < p.view.h + 20.0
 }
 
+/// A cell's outline on the screen, or nothing when part of it is round the back.
+fn cell_outline(v: &View, cell: &Cell) -> Option<Vec<(f64, f64)>> {
+    cell.ring(6)
+        .into_iter()
+        .map(|(la, lo)| {
+            let (x, y, z) = v.project(to_vec(la, lo));
+            (z > 0.0).then_some((x, y))
+        })
+        .collect()
+}
+
+/// The marked (not fine) GPS interference cell under a screen point.
+pub fn gnss_at<'a>(v: &View, cells: &'a [Cell], x: f64, y: f64) -> Option<&'a Cell> {
+    cells.iter().filter(|c| c.level() != Level::Fine).find(|c| cell_outline(v, c).is_some_and(|p| inside(&p, x, y)))
+}
+
+/// Whether a point is inside a closed outline (even-odd rule).
+fn inside(ring: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let mut hit = false;
+    let mut b = ring.len().wrapping_sub(1);
+    for a in 0..ring.len() {
+        let ((ax, ay), (bx, by)) = (ring[a], ring[b]);
+        if (ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax {
+            hit = !hit;
+        }
+        b = a;
+    }
+    hit
+}
+
 impl Painter<'_> {
     /// Ships as small hulls pointing along their course, coloured by type.
     pub fn ships(&self, ships: &[(f64, f64, f64, &str, bool)]) {
@@ -250,6 +282,54 @@ impl Painter<'_> {
                 c.begin_path();
                 c.arc(x, y, 3.0 + r, 0.0, std::f64::consts::TAU).ok();
                 c.stroke();
+            }
+        }
+    }
+
+    /// GPS interference cells: red or amber where planes report poor accuracy, a faint
+    /// outline where enough planes report and all is well, nothing where too few fly.
+    pub fn gnss(&self, cells: &[Cell]) {
+        // Far closer than a cell is wide, the fill would only tint the whole view.
+        if self.view.is_3d() || self.view.zoom > 40.0 {
+            return;
+        }
+        let c = self.ctx;
+        for cell in cells {
+            let Some(pts) = cell_outline(self.view, cell) else { continue };
+            c.begin_path();
+            c.move_to(pts[0].0, pts[0].1);
+            for &(x, y) in &pts[1..] {
+                c.line_to(x, y);
+            }
+            c.close_path();
+            let rgb = match cell.level() {
+                Level::High => crate::theme::pick("255,70,80", "179,38,30"),
+                Level::Some => crate::theme::pick("255,190,70", "150,105,0"),
+                Level::Fine => {
+                    c.set_stroke_style_str(crate::theme::pick("rgba(125,255,176,0.22)", "rgba(20,110,70,0.35)"));
+                    c.set_line_width(0.7);
+                    c.stroke();
+                    continue;
+                }
+            };
+            c.set_fill_style_str(&format!("rgba({rgb},0.24)"));
+            c.fill();
+            c.set_stroke_style_str(&format!("rgba({rgb},0.85)"));
+            c.set_line_width(1.1);
+            c.stroke();
+            let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
+            let (la, ln) = cell.center();
+            let (x, y, z) = self.view.project(to_vec(la, ln));
+            if hi - lo > 110.0 && on_screen(self, x, y, z) {
+                c.set_font(&format!("600 9px {MONO}"));
+                c.set_text_align("center");
+                c.set_fill_style_str(crate::theme::pick("rgba(255,225,215,0.95)", crate::theme::ALERT));
+                for (i, text) in ["GPS DISTURBED · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)].iter().enumerate()
+                {
+                    let y = y + 12.0 * i as f64 - 4.0;
+                    self.halo(text, x, y);
+                    c.fill_text(text, x, y).ok();
+                }
             }
         }
     }
@@ -610,6 +690,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_marked_gps_cell_is_found_under_the_pointer() {
+        let v = View::new(40.0, 30.0, 4.0);
+        let (row, col) = globe_core::gnss::cell_of(40.0, 30.0);
+        let bad = Cell { row, col, planes: 10, low: 6 };
+        let (la, lo) = bad.center();
+        let (x, y, _) = v.project(to_vec(la, lo));
+        assert_eq!(gnss_at(&v, std::slice::from_ref(&bad), x, y), Some(&bad));
+        assert_eq!(gnss_at(&v, std::slice::from_ref(&bad), x + 400.0, y), None);
+        let fine = Cell { low: 1, ..bad };
+        assert_eq!(gnss_at(&v, &[fine], x, y), None);
+        assert!(inside(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)], 1.0, 3.0));
+        assert!(!inside(&[], 1.0, 1.0));
+    }
 
     #[test]
     fn wind_mixes_between_grid_points() {

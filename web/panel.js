@@ -86,9 +86,9 @@ const MODES = {
     none: "No events in the feeds right now.",
   },
   air: {
-    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "lightning", "storm", "cones", "wind", "places"],
+    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "gnss", "lightning", "storm", "cones", "wind", "places"],
     stats: [["planes", "Airborne"], ["squawk", "Emergency", "alert"], ["mil", "Military"]],
-    grid: ["planes", "squawk", "lightning", "storm", "wind", "places"],
+    grid: ["planes", "mil-only", "squawk", "gnss", "lightning", "storm", "wind", "places"],
     feed: ["squawk", "storm", "volcano"], empty: "Pick a plane on the globe, or press G to follow a random one.",
     none: "No emergency squawks, storms or volcano alerts in the feeds right now.",
   },
@@ -116,7 +116,7 @@ const MODES = {
 };
 // Grid labels where the app's own layer name does not fit a two-column cell; the full
 // name stays in the switch's tooltip and spoken label.
-const SHORT = { wxalert: "Weather warnings" };
+const SHORT = { wxalert: "Weather warnings", gnss: "GPS trouble (est.)", "mil-only": "Military only" };
 const ORDER = ["atlas", "air", "orbit", "sea", "cities"];
 const STAT_KEYS = [...new Set(ORDER.flatMap((m) => MODES[m].stats.map((s) => s[0])))];
 
@@ -241,7 +241,7 @@ export function panel() {
   });
 
   // --- Layers: the app's own rows hold the state.
-  const rowOf = (k) => root.querySelector(`.lrow[data-key="${k}"]`);
+  const rowOf = (k) => root.querySelector(`.lrow[data-key="${k}"], .lfilter[data-key="${k}"]`);
   const isOn = (k) => !!rowOf(k)?.classList.contains("on");
   function setLayer(k, on) {
     const r = rowOf(k);

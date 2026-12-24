@@ -286,6 +286,8 @@ jobs:
                 "radios:", len(d["radios"]), "cones:", len(d["cones"]), "wind:", bool(d.get("wind")), "passes:", len(d["passes"]),
                 "dossiers:", len(d["dossiers"]), "clouds:", len(d["clouds"]))
           print("fire outlines:", len(d.get("perimeters", [])), [p["name"] for p in d.get("perimeters", [])[:3]])
+          nac = [p["nac_p"] for p in d["planes"] if p.get("nac_p") is not None]
+          print("planes reporting navigation accuracy:", len(nac), "of", len(d["planes"]), "poor (below 8):", sum(n < 8 for n in nac), "military:", sum(bool(p["mil"]) for p in d["planes"]))
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])

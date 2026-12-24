@@ -44,6 +44,24 @@ print("pins by kind:", kinds)
 # A recording holds only what the feeds sent: every pin names the source it came from.
 assert all(e.get("source") for e in d["events"]), "a pin without a source"
 assert all("sample" not in e for e in d["events"] + d["side"]), "a made-up item"
+# What the plane feed says about navigation accuracy (the GPS interference layer reads nac_p).
+raws = []
+for k, v in r.get("raw", {}).items():
+    if k.startswith("plane-"):
+        try:
+            raws.append(json.loads(v))
+        except ValueError:
+            pass
+print("raw planes:", len(raws))
+for f in ["type", "version", "nac_p", "nic", "gpsOkBefore"]:
+    n = {}
+    for p in raws:
+        v = "sent" if f == "gpsOkBefore" and f in p else str(p.get(f))
+        n[v] = n.get(v, 0) + 1
+    print(f"  {f}:", dict(sorted(n.items(), key=lambda x: -x[1])))
+low = [p for p in raws if str(p.get("type", "")).startswith("adsb") and p.get("nac_p", 99) < 8]
+print("  poor accuracy, as sent:", *(json.dumps(p) for p in low[:3]), sep="\n    ")
+print("  good accuracy, as sent:", *(json.dumps(p) for p in [p for p in raws if p.get("nac_p", 0) >= 8][:2]), sep="\n    ")
 # Vehicles by system, with the most common route id shapes (letters kept, digits as #),
 # so the close-up's model picks can be checked against what each feed really sends.
 import re

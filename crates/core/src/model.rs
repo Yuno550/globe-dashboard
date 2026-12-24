@@ -79,6 +79,9 @@ pub struct Plane {
     pub typ: String,
     /// ADS-B emitter category as the feed sends it ("A3"); the model when the type is unknown.
     pub cat: String,
+    /// Navigation accuracy the plane itself reports (ADS-B NACp, 0 to 11, 8 and up is good),
+    /// for the GPS interference layer. None when it sent none or its position was not its own.
+    pub nac_p: Option<u8>,
 }
 
 /// What an emergency squawk code means, for the three codes that have one.

@@ -504,7 +504,7 @@ pub fn radar(app: &crate::App, clock: f64) {
                 let others = d
                     .planes
                     .iter()
-                    .filter(|o| o.id != pl.id)
+                    .filter(|o| o.id != pl.id && app.plane_shown(o))
                     .map(|o| {
                         let (a, b) = app.plane_pos(o, clock);
                         (a, b, if o.cs.is_empty() { o.id.to_uppercase() } else { o.cs.clone() })

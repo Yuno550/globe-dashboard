@@ -123,6 +123,7 @@ pub fn parse(
                 mil: f(a, "dbFlags").is_some_and(|v| (v as u64) & 1 == 1),
                 typ: s(a, "t").chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(),
                 cat: s(a, "category").chars().filter(|c| c.is_ascii_alphanumeric()).take(2).collect(),
+                nac_p: globe_core::gnss::nac_p(&s(a, "type"), f(a, "nac_p")),
                 id: hex,
             };
             let status: String = s(a, "emergency").chars().filter(char::is_ascii_lowercase).take(12).collect();
