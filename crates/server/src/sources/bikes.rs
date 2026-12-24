@@ -190,7 +190,9 @@ pub fn stations(key: &str, places: &Value, status: &Value) -> Vec<BikeStation> {
             lat,
             lon,
             bikes,
-            docks: count(st, "num_docks_available"),
+            // Gothenburg gives no station sizes and sends 0 free docks everywhere, which
+            // would read as "full"; docks are shown only where the size is known.
+            docks: count(&p, "capacity").and_then(|_| count(st, "num_docks_available")),
             renting: yes(st, "is_renting"),
             t: time_ms(st, "last_reported"),
         });
@@ -329,6 +331,19 @@ mod tests {
         let l = stations("dub", &places, &status);
         assert_eq!(l.len(), 1);
         assert_eq!((l[0].id.as_str(), l[0].bikes, l[0].renting), ("dub-2", 1, false));
+    }
+
+    #[test]
+    fn free_docks_need_a_known_size() {
+        // Styr & Ställ, Gothenburg, 24 Dec 2026: no capacity, and 0 docks at every station.
+        let places = json!({"data": {"stations": [
+            {"station_id": "28031717", "name": "Dalgångsgatan", "short_name": "41100", "lat": 57.673431, "lon": 11.97932,
+             "region_id": "658", "is_virtual_station": false}]}});
+        let status = json!({"data": {"stations": [
+            {"station_id": "28031717", "num_bikes_available": 6, "num_docks_available": 0, "is_installed": true, "is_renting": true,
+             "is_returning": true, "last_reported": 1_798_081_678}]}});
+        let l = stations("got", &places, &status);
+        assert_eq!((l[0].bikes, l[0].docks), (6, None));
     }
 
     #[test]
