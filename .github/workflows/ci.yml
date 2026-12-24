@@ -320,10 +320,9 @@ jobs:
           print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b[4] for b in per[k]), s["license"]) for k, s in sysk.items()})
           print("bike stations KB in this answer:", round(len(json.dumps(d.get("bikes", []), ensure_ascii=False, separators=(",", ":")).encode()) / 1024))
           for k in sysk: print("bike station:", per[k][0])
-          # Counts and records without the credited names: this log is public.
+          # Counts only: this log is public, so no record, name or place is printed.
           wild, C = d.get("sightings", []), collections.Counter
           print("wildlife sightings:", len(wild), dict(C(w["license"] for w in wild)), dict(C(w["group"] for w in wild)), dict(C(w["day"] for w in wild)), [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "wildlife"])
-          for w in wild[:3]: print("wildlife sighting:", {k: v for k, v in w.items() if k != "credit"}, "credited:", bool(w["credit"]))
           assert all(w["license"] in ("CC0 1.0", "CC BY 4.0", "CC BY-SA 4.0") and bool(w["credit"]) != (w["license"] == "CC0 1.0") for w in wild), "open licenses only, credited where asked"
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")

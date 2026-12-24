@@ -38,9 +38,10 @@ fn day(ms: f64) -> String {
     chrono::DateTime::from_timestamp_millis(ms as i64).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default()
 }
 
-/// First and last day shown: the last one is yesterday (UTC), so a pin isn't somebody's whereabouts now.
+/// First and last day shown. A record's day is the local one where it was made, so the last day is the
+/// latest that has ended everywhere (12 hours behind UTC too): a pin isn't somebody's whereabouts now.
 fn days(now: f64) -> (String, String) {
-    (day(now - DAYS as f64 * DAY_MS), day(now - DAY_MS))
+    (day(now - DAYS as f64 * DAY_MS), day(now - 1.5 * DAY_MS))
 }
 
 pub fn url(now: f64, page: u32) -> String {
@@ -254,6 +255,15 @@ mod tests {
         assert!(with("/captive", json!(true)).is_empty());
         assert!(with("/quality_grade", json!("needs_id")).is_empty());
         assert!(with("/taxon/id", json!(43584)).is_empty());
+    }
+
+    #[test]
+    fn the_last_day_has_ended_everywhere() {
+        // 11:59 UTC on 25 December is still the 24th at UTC-12; from noon it no longer is.
+        assert_eq!(days(NOW - 60_000.0).1, "2026-12-23");
+        assert_eq!(days(NOW).1, "2026-12-24");
+        // 03:00 UTC is the evening of the 24th in the Americas.
+        assert!(parse(&sample(), NOW - 9.0 * 3_600_000.0, &mut HashSet::new()).is_empty());
     }
 
     #[test]

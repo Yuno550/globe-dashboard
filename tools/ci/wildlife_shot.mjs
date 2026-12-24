@@ -1,6 +1,7 @@
 // CI helper (not shipped): switches the wildlife layer on in the live app, opens cards the
 // way a person would, and saves pictures. Usage: node wildlife_shot.mjs <base url> <folder>
-// The log is public, so only the card of a CC0 record (which names nobody) is pictured.
+// The log is public: the maps are centred on a whole degree, and of the cards only a CC0 one
+// (which names nobody) is pictured, by itself and with its place blanked.
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'node:fs';
 
@@ -35,6 +36,7 @@ async function look(name) {
   console.log(`=====SHOT ${name} BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 70, encoding: 'base64' })}\n=====SHOT END`);
 }
 const at = (s, zoom) => `${s.lat},${s.lon},${zoom}`;
+const wide = (s, zoom) => `${Math.round(s.lat)},${Math.round(s.lon)},${zoom}`;
 // Clicks the sighting in the middle of the view and returns its card's text.
 async function card(s) {
   await open(at(s, '400.00'));
@@ -46,7 +48,7 @@ async function card(s) {
   return t;
 }
 
-await open(at(free, '12.00'));
+await open(wide(free, '12.00'));
 if (await page.evaluate((r) => document.querySelector(r).classList.contains('on'), row)) throw new Error('the layer was on before anyone asked');
 await page.evaluate((r) => {
   for (const x of document.querySelectorAll('.lrow.on')) if (!['borders', 'labels'].includes(x.dataset.key)) x.click();
@@ -54,9 +56,9 @@ await page.evaluate((r) => {
 }, row);
 await sleep(3000);
 await look('live-wildlife');
-await open(at(free, '1.20'));
+await open(wide(free, '1.20'));
 await look('live-wildlife-world');
-await open(at(free, '12.00'), '&look=atlas');
+await open(wide(free, '12.00'), '&look=atlas');
 await look('live-wildlife-atlas');
 if (by) {
   const t = await card(by);
@@ -65,6 +67,15 @@ if (by) {
 }
 const t = await card(free);
 if (/CREDIT/i.test(t.replace(/CREDITS/gi, ''))) throw new Error('a CC0 card names a person');
-await look('live-wildlife-card');
-console.log('wildlife card:', t.replace(/\s+/g, ' ').slice(0, 400));
+// The card alone, its place blanked: no map and no coordinates around it.
+const box = await page.evaluateHandle(() => [...document.querySelectorAll('.card:not(.hidden)')].find((e) => /WILDLIFE SIGHTING/i.test(e.innerText)));
+const blanked = await box.evaluate((e) => {
+  const v = [...e.querySelectorAll('.fcell')].filter((c) => /POSITION/i.test(c.querySelector('.fk').textContent)).map((c) => c.querySelector('.fv'));
+  for (const x of v) x.textContent = '(not shown here)';
+  return v.length === 1 && !/\d°/.test(e.innerText);
+});
+if (!blanked) throw new Error('the card still shows its place');
+writeFileSync(`${dir}/live-wildlife-card.png`, Buffer.from(await box.asElement().screenshot({ encoding: 'base64' }), 'base64'));
+console.log(`=====SHOT live-wildlife-card BEGIN\n${await box.asElement().screenshot({ type: 'jpeg', quality: 80, encoding: 'base64' })}\n=====SHOT END`);
+console.log('wildlife: a CC0 card names its license and nobody');
 await browser.close();

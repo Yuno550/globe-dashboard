@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Live check of iNaturalist's API: how many recent animal sightings name an open license, how many
-# are non-commercial (left out), and what one record looks like. iNaturalist asks for about one
+# are non-commercial (left out), and which fields a record has. iNaturalist asks for about one
 # request a second at most, so this waits 2 seconds between a handful of requests.
-# This log is public: who made a sighting is never printed, and its place only to about 10 km.
+# This log is public: only counts and field names are printed, never a record, a person or a place.
 set -u
 . "$(dirname "$0")/outside.sh"
 UA="northern-lights/0.3 (personal dashboard)"
@@ -35,15 +35,8 @@ print("  licenses:", dict(collections.Counter(o.get("license_code") for o in r))
 print("  obscured:", sum(bool(o.get("obscured")) for o in r), "geoprivacy:", dict(collections.Counter((o.get("geoprivacy"), o.get("taxon_geoprivacy")) for o in r)))
 print("  groups:", dict(collections.Counter((o.get("taxon") or {}).get("iconic_taxon_name") for o in r)))
 print("  observers:", len({(o.get("user") or {}).get("login") for o in r}), "days:", sorted({o.get("observed_on") or "" for o in r}))
-hidden = next((o for o in r if o.get("obscured")), None)
-for o in r[:3] + ([hidden] if hidden else []):
-    o = json.loads(json.dumps(o))
-    for k in list((o.get("user") or {})):
-        if k in ("login", "name"):
-            o["user"][k] = "(hidden)" if o["user"][k] else o["user"][k]
-    o["user"].pop("id", None)
-    o["geojson"]["coordinates"] = [round(c, 1) for c in o["geojson"]["coordinates"]]
-    print("  record:", json.dumps(o, ensure_ascii=False))
+print("  fields:", dict(collections.Counter(k for o in r for k, v in o.items() if v is not None)))
+print("  with a place:", sum(len((o.get("geojson") or {}).get("coordinates") or []) == 2 for o in r))
 assert r, "no sightings"
 assert all(o.get("license_code") in ("cc0", "cc-by", "cc-by-sa") for o in r), "a license that was not asked for"
 PY
