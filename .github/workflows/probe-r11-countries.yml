@@ -1,0 +1,43 @@
+# Temporary: one look at Belo Horizonte's building layer. Removed before the piece is done.
+name: Probe r11 countries
+on:
+  push:
+    branches: ["claude/r11-countries"]
+    paths: [".github/workflows/probe-r11-countries.yml"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look
+        run: |
+          UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
+          W=https://bhmap.pbh.gov.br/v2/api/idebhgeo/wfs
+          d=$(mktemp -d)
+          curl -sSL -m 90 -A "$UA" -o $d/cap -w 'caps %{http_code} %{size_download} %{url_effective}\n' "$W?service=WFS&version=2.0.0&request=GetCapabilities" || true
+          head -c 600 $d/cap; echo
+          grep -ioE '<(Name|ows:Fees|ows:AccessConstraints)[^>]*>[^<]*' $d/cap | grep -iE 'edific|fees|constraint' | head -20
+          grep -oE '<ows:Value>[^<]*json[^<]*' $d/cap | sort -u
+          L=$(grep -ioE '<Name[^>]*>[^<]*edificacao[^<]*' $d/cap | sed 's/.*>//' | grep -i 3d | head -1); L=${L:-ide_bhgeo:EDIFICACAO_3D}
+          echo "layer $L"
+          curl -sSL -m 60 -A "$UA" "$W?service=WFS&version=2.0.0&request=DescribeFeatureType&typeNames=$L&outputFormat=application/json" | head -c 3000; echo
+          # Praca Sete, downtown
+          for b in "-19.924000,-43.943000,-19.914000,-43.933000,urn:ogc:def:crs:EPSG::4326" "-43.943000,-19.924000,-43.933000,-19.914000,EPSG:4326"; do
+            curl -sSL -m 90 -A "$UA" -o $d/a -w 'square %{http_code} %{size_download} %{time_total}s\n' "$W?service=WFS&version=2.0.0&request=GetFeature&typeNames=$L&outputFormat=application/json&srsName=EPSG:4326&sortBy=ID_EDIF&count=2000&startIndex=0&bbox=$b" || true
+            python3 -I - $d/a <<'PY' || head -c 600 $d/a
+          import json, sys
+          v = json.load(open(sys.argv[1])); f = v.get("features", [])
+          print(len(f), {k: v.get(k) for k in ("numberMatched", "numberReturned", "totalFeatures", "crs")})
+          for x in f[:2]: print(json.dumps(x)[:1800])
+          def g(k): return sorted((x["properties"].get(k) or 0) for x in f)
+          for k in ("ALT_EST_MAXMDE_MINMDT", "ALT_EST_MODAMDE_MINMDT", "COTA_MIN_MDT", "COTA_MAX_MDE"):
+              a = g(k); print(k, a[:3], a[len(a)//2], a[-8:])
+          from collections import Counter
+          print(Counter(x["properties"].get("OBSERVACAO_MAXMDE_MINMDT") for x in f), Counter(x["geometry"]["type"] for x in f if x["geometry"]))
+          t = sorted(f, key=lambda x: -(x["properties"].get("ALT_EST_MAXMDE_MINMDT") or 0))[:25]
+          for x in t: print({k: v for k, v in x["properties"].items() if k.startswith(("ALT", "AREA", "MED", "MODA", "COTA", "DESV"))})
+          PY
+          done
+          curl -sSL -m 60 -A "$UA" "https://ckan.pbh.gov.br/api/3/action/package_show?id=edificacao" | python3 -I -c "import json,sys;r=json.load(sys.stdin)['result'];print(r.get('title'),'|',r.get('license_id'),r.get('license_title'),r.get('license_url'),'|',r.get('metadata_modified'));print(r.get('notes'))" || true
