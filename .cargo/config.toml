@@ -1,0 +1,4 @@
+# The build scripts of whisper.cpp and llama.cpp hand variables that start with CMAKE_ on to
+# CMake; this one makes the programs run on other computers than the one that built them.
+[env]
+CMAKE_PROJECT_INCLUDE_BEFORE = { value = "tools/build/portable.cmake", relative = true }

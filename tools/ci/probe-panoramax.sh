@@ -50,24 +50,21 @@ for place in "paris 2.3522,48.8566" "lyon 4.8357,45.7640" "brussels 4.3517,50.84
   box=$(python3 -c "print('%.5f,%.5f,%.5f,%.5f' % ($lon-0.0025,$lat-0.0018,$lon+0.0025,$lat+0.0018))")
   if out_get "$dir/$1" "$1" -m 60 -A "$UA" "$A/search?bbox=$box&limit=12"; then
     python3 -I - "$dir/$1" "$n" <<'PY'
-import collections, json, re, sys
+import collections, json, sys
 from urllib.parse import urlparse
 d = json.load(open(sys.argv[1]))
 f = d.get("features", [])
 print("  pictures:", len(f), "keys:", list(d))
 print("  licenses:", collections.Counter(x["properties"].get("license") for x in f))
 print("  picture hosts:", collections.Counter(urlparse(a["href"]).hostname for x in f for a in x.get("assets", {}).values()))
-# One whole picture entry per instance, without the camera's own EXIF block and the
-# markings drawn on the picture: the samples in crates/server/src/photos.rs come from here.
+# What an entry of each instance looks like. This log is public, so only field names are
+# printed: never who took a picture, where, or what its description says.
 seen = set()
 for x in f:
     via = next((l.get("instance_name") for l in x["links"] if l["rel"] == "via"), "?")
     if via in seen: continue
     seen.add(via)
-    x["properties"].pop("exif", None)
-    x["properties"].pop("annotations", None)
-    # Some accounts are named with an email address: not printed in this public log.
-    print("  sample from", via + ":", re.sub(r"[\w.%+-]+@[\w.-]+", "(address hidden)", json.dumps(x, ensure_ascii=False, separators=(",", ":"))))
+    print("  fields from", via + ":", sorted(x), sorted(x["properties"]), "producers named:", sum(bool(w.get("name")) for w in x.get("providers") or []))
 PY
     [ $? = 0 ] || exit 1
     n=$((n+1))

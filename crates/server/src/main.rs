@@ -184,6 +184,7 @@ async fn main() {
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
+        .route("/api/dams", get(dams_list))
         .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/api/places", post(geocode::post_places))
@@ -852,6 +853,15 @@ async fn cameras_list(State(app): State<Arc<App>>) -> Response {
         None => cameras_json(&app),
     };
     no_store(Json(body).into_response())
+}
+
+/// Large US dams, asked for by the page only once that layer is switched on. A recording has none.
+async fn dams_list(State(app): State<Arc<App>>) -> Response {
+    let list = match &app.play {
+        Some(_) => None,
+        None => app.store.with(sources::Id::Dams, |slot| globe_core::infra::DamList { at: slot.updated_at, dams: slot.out.dams.clone() }),
+    };
+    no_store(Json(list.unwrap_or_default()).into_response())
 }
 
 fn cameras_json(app: &App) -> serde_json::Value {

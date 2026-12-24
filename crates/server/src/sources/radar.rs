@@ -9,6 +9,7 @@ use crate::sources::Out;
 use globe_core::model::RADAR_BOX;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const SERVICE: &str =
@@ -50,6 +51,13 @@ pub fn newest(v: &Value) -> Option<i64> {
     last.into_values().filter(|t| main - t <= BEHIND_MS).min()
 }
 
+/// The lower 48 states' newest mosaic before `t`.
+fn before(v: &Value, t: i64) -> Option<i64> {
+    let rows = v.get("features")?.as_array()?.iter().filter_map(|f| f.get("attributes"));
+    let main = rows.filter(|a| a.get("idp_subset").and_then(Value::as_str) == Some("CONUS"));
+    main.filter_map(|a| a.get("idp_validtime")?.as_f64()).map(|x| x as i64).filter(|x| *x < t).max()
+}
+
 pub fn picture_url(t: i64) -> String {
     let [w, s, e, n] = RADAR_BOX;
     format!(
@@ -61,6 +69,69 @@ pub fn picture_url(t: i64) -> String {
 pub fn is_radar_png(b: &[u8]) -> bool {
     let side = |at: usize| b.get(at..at + 4).map(|x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]));
     crate::gibs::is_png(b) && side(16) == Some(WIDTH) && side(20) == Some(HEIGHT)
+}
+
+/// West, south, east, north of the lower 48 states, inside their own mosaic only.
+const MAIN_BOX: [f64; 4] = [-124.0, 26.0, -67.0, 49.0];
+
+/// Whether the picture holds any echo over the lower 48 states. While a new mosaic comes in,
+/// the service can list it and still draw the picture without it (seen on December 24, 2026),
+/// and it is never dry over all of them. None when the picture isn't plain 8-bit RGBA.
+fn has_main(png: &[u8]) -> Option<bool> {
+    let (mut at, mut idat, mut width) = (8, Vec::new(), 0);
+    while let Some(head) = png.get(at..at + 8) {
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let body = png.get(at + 8..at.checked_add(8)?.checked_add(len)?)?;
+        match &head[4..] {
+            b"IHDR" => {
+                // Bit depth, colour type, compression, filter, interlace.
+                if body.get(8..13)? != [8, 6, 0, 0, 0] {
+                    return None;
+                }
+                width = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize;
+            }
+            b"IDAT" => idat.extend_from_slice(body),
+            _ => {}
+        }
+        at += 12 + len;
+    }
+    let [w, _, e, n] = RADAR_BOX;
+    let px = width as f64 / (e - w);
+    let (left, right) = (((MAIN_BOX[0] - w) * px) as usize, ((MAIN_BOX[2] - w) * px) as usize);
+    let (top, bottom) = (((n - MAIN_BOX[3]) * px) as usize, ((n - MAIN_BOX[1]) * px) as usize);
+    let mut rows = flate2::read::ZlibDecoder::new(idat.as_slice());
+    let (mut above, mut line, mut filter) = (vec![0u8; width * 4], vec![0u8; width * 4], [0u8]);
+    for y in 0..bottom {
+        rows.read_exact(&mut filter).ok()?;
+        rows.read_exact(&mut line).ok()?;
+        for i in 0..line.len() {
+            let (a, c) = if i >= 4 { (line[i - 4] as i32, above[i - 4] as i32) } else { (0, 0) };
+            let b = above[i] as i32;
+            let guess = match filter[0] {
+                0 => 0,
+                1 => a,
+                2 => b,
+                3 => (a + b) / 2,
+                4 => {
+                    let (pa, pb, pc) = ((b - c).abs(), (a - c).abs(), (a + b - 2 * c).abs());
+                    if pa <= pb && pa <= pc {
+                        a
+                    } else if pb <= pc {
+                        b
+                    } else {
+                        c
+                    }
+                }
+                _ => return None,
+            };
+            line[i] = line[i].wrapping_add(guess as u8);
+        }
+        if y >= top && (left..right).any(|x| line[x * 4 + 3] > 0) {
+            return Some(true);
+        }
+        std::mem::swap(&mut above, &mut line);
+    }
+    Some(false)
 }
 
 fn dir(data: &Path) -> PathBuf {
@@ -105,25 +176,45 @@ async fn tidy(data: &Path) {
     }
 }
 
+/// Fetches and saves the picture for one time. False when the lower 48 states are missing from it.
+async fn draw(fx: &Fetcher, data: &Path, t: i64) -> Result<bool, String> {
+    let png = fx.bytes_slow(&picture_url(t), "image/png", MAX_BYTES, WAIT).await?;
+    if !is_radar_png(&png) {
+        return Err("the radar service didn't send a picture".into());
+    }
+    let (png, whole) = tokio::task::spawn_blocking(move || {
+        let whole = has_main(&png) != Some(false);
+        (png, whole)
+    })
+    .await
+    .map_err(|e| format!("couldn't read the radar picture: {e}"))?;
+    if !whole {
+        return Ok(false);
+    }
+    let path = file(data, t);
+    let tmp = path.with_extension("part");
+    tokio::fs::create_dir_all(dir(data)).await.map_err(|e| format!("couldn't save the radar picture: {e}"))?;
+    tokio::fs::write(&tmp, &png).await.map_err(|e| format!("couldn't save the radar picture: {e}"))?;
+    tokio::fs::rename(&tmp, &path).await.map_err(|e| format!("couldn't save the radar picture: {e}"))?;
+    tidy(data).await;
+    Ok(true)
+}
+
 pub async fn fetch(fx: &Fetcher, c: &crate::config::Config) -> Result<Out, String> {
     let list = fx.json_from(&[SERVICE], |v| newest(v).map(|_| ()).ok_or_else(|| "the answer had no picture time".into())).await?.0;
-    let t = newest(&list).ok_or("the radar service gave no picture time")?;
-    let age = crate::util::now_ms() - t as f64;
-    if age > MAX_AGE_MS {
-        return Err(format!("the newest radar picture is {:.0} minutes old, so it isn't shown", age / 60_000.0));
-    }
-    let path = file(&c.data_dir, t);
-    if !path.is_file() {
-        let png = fx.bytes_slow(&picture_url(t), "image/png", MAX_BYTES, WAIT).await?;
-        if !is_radar_png(&png) {
-            return Err("the radar service didn't send a picture".into());
+    let first = newest(&list).ok_or("the radar service gave no picture time")?;
+    let mut shown = None;
+    for t in [Some(first), before(&list, first)].into_iter().flatten() {
+        let age = crate::util::now_ms() - t as f64;
+        if age > MAX_AGE_MS {
+            return Err(format!("the newest radar picture is {:.0} minutes old, so it isn't shown", age / 60_000.0));
         }
-        let tmp = path.with_extension("part");
-        tokio::fs::create_dir_all(dir(&c.data_dir)).await.map_err(|e| format!("couldn't save the radar picture: {e}"))?;
-        tokio::fs::write(&tmp, &png).await.map_err(|e| format!("couldn't save the radar picture: {e}"))?;
-        tokio::fs::rename(&tmp, &path).await.map_err(|e| format!("couldn't save the radar picture: {e}"))?;
-        tidy(&c.data_dir).await;
+        if file(&c.data_dir, t).is_file() || draw(fx, &c.data_dir, t).await? {
+            shown = Some(t);
+            break;
+        }
     }
+    let t = shown.ok_or("the radar service sent a picture without the lower 48 states, so it isn't shown")?;
     let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(t).map(|d| d.format("%H:%M UTC").to_string()).unwrap_or_default();
     Ok(Out { radar: t as f64, note: format!("Radar picture of {at}"), ..Default::default() })
 }
@@ -186,6 +277,65 @@ mod tests {
         assert!(!is_radar_png(&png(400, 400)));
         assert!(!is_radar_png(br#"{"error":{"code":400,"message":"Unable to complete operation."}}"#));
         assert!(!is_radar_png(b""));
+    }
+
+    #[test]
+    fn a_picture_without_the_lower_48_states_is_not_shown() {
+        use std::io::Write;
+        const W: usize = 976;
+        const H: usize = 488;
+        // An RGBA picture with one echo at a place, each row written with the filter given.
+        let picture = |lat: f64, lon: f64, filter: u8| {
+            let [w, _, _, n] = RADAR_BOX;
+            let (ex, ey) = (((lon - w) * 8.0) as usize, ((n - lat) * 8.0) as usize);
+            let row = |y: usize| (0..W).flat_map(|x| if (x, y) == (ex, ey) { [40, 200, 80, 255] } else { [0; 4] }).collect::<Vec<u8>>();
+            let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+            for y in 0..H {
+                let (line, above) = (row(y), if y > 0 { row(y - 1) } else { vec![0; W * 4] });
+                z.write_all(&[filter]).unwrap();
+                let out: Vec<u8> = (0..line.len())
+                    .map(|i| {
+                        let a = if i >= 4 { line[i - 4] } else { 0 };
+                        let c = if i >= 4 { above[i - 4] } else { 0 };
+                        let b = above[i];
+                        let (p, near) = (a as i32 + b as i32 - c as i32, |v: u8, p: i32| (p - v as i32).abs());
+                        let guess = match filter {
+                            1 => a,
+                            2 => b,
+                            3 => ((a as u16 + b as u16) / 2) as u8,
+                            4 if near(a, p) <= near(b, p) && near(a, p) <= near(c, p) => a,
+                            4 if near(b, p) <= near(c, p) => b,
+                            4 => c,
+                            _ => 0,
+                        };
+                        line[i].wrapping_sub(guess)
+                    })
+                    .collect();
+                z.write_all(&out).unwrap();
+            }
+            let mut b = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+            let mut head = Vec::new();
+            head.extend((W as u32).to_be_bytes());
+            head.extend((H as u32).to_be_bytes());
+            head.extend([8, 6, 0, 0, 0]);
+            for (kind, body) in [(b"IHDR", head), (b"IDAT", z.finish().unwrap()), (b"IEND", vec![])] {
+                b.extend((body.len() as u32).to_be_bytes());
+                b.extend(kind);
+                b.extend(body);
+                b.extend([0; 4]);
+            }
+            b
+        };
+        for filter in 0..=4 {
+            assert_eq!(has_main(&picture(39.0, -97.0, filter)), Some(true), "Kansas, filter {filter}");
+            assert_eq!(has_main(&picture(61.0, -150.0, filter)), Some(false), "only Alaska, filter {filter}");
+            assert_eq!(has_main(&picture(18.0, -66.5, filter)), Some(false), "only Puerto Rico, filter {filter}");
+        }
+        assert_eq!(has_main(&png(WIDTH, HEIGHT)), None, "not a picture this can read");
+        // The one to ask for instead is the lower 48 states' mosaic before it.
+        let list = serde_json::from_str(LIST).unwrap();
+        assert_eq!(before(&list, 1_798_088_179_000), Some(1_798_087_805_000));
+        assert_eq!(before(&list, 1_798_087_805_000), None);
     }
 
     #[tokio::test]

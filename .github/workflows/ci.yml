@@ -134,7 +134,7 @@ jobs:
           if [ -n "$first" ]; then
             curl -sfD raw.h "http://127.0.0.1:8790/api/raw/$first" > raw.txt
             grep -i "text/plain" raw.h
-            head -5 raw.txt
+            head -5 raw.txt | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
             grep -q "^Source: " raw.txt
           else
             echo "the recording has no pins; the raw view is checked in the live feeds check"
@@ -320,6 +320,15 @@ jobs:
           print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b[4] for b in per[k]), s["license"]) for k, s in sysk.items()})
           print("bike stations KB in this answer:", round(len(json.dumps(d.get("bikes", []), ensure_ascii=False, separators=(",", ":")).encode()) / 1024))
           for k in sysk: print("bike station:", per[k][0])
+          for f in ("cables", "datacenters"):
+              rows = open(f"web/data/{f}.txt", encoding="utf-8").read().splitlines()
+              print(f"{f} (OpenStreetMap copy that ships with the app):", sum(not r.startswith("#") for r in rows), rows[2])
+          dams = json.load(urllib.request.urlopen("http://127.0.0.1:8791/api/dams", timeout=20))
+          print("large US dams:", len(dams["dams"]), "with different ids:", len({x["id"] for x in dams["dams"]}), "no river:", sum(not x["river"] for x in dams["dams"]), dams["dams"][:2], [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "dams"])
+          # Counts only: this log is public, so no record, name or place is printed.
+          wild, C = d.get("sightings", []), collections.Counter
+          print("wildlife sightings:", len(wild), dict(C(w["license"] for w in wild)), dict(C(w["group"] for w in wild)), dict(C(w["day"] for w in wild)), [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "wildlife"])
+          assert all(w["license"] in ("CC0 1.0", "CC BY 4.0", "CC BY-SA 4.0") and bool(w["credit"]) != (w["license"] == "CC0 1.0") for w in wild), "open licenses only, credited where asked"
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -350,6 +359,11 @@ jobs:
           for f in shots/live-fire.png shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
             if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
           done
+          # Four objects of the OpenStreetMap copy, as OpenStreetMap has them now (one tiny question), and the dam layer's own terms.
+          curl -s -m 60 -A "northern-lights/0.3 (personal dashboard)" --data-urlencode 'data=[out:json][timeout:20];(way(id:78444071,1465437647,182168400);node(717740190););out tags;' https://overpass-api.de/api/interpreter | python3 -c "import json,sys;d=json.load(sys.stdin);print('cables and data centers now:', d['osm3s']['timestamp_osm_base'], d['osm3s']['copyright'], [(e['type'], e['id'], e['tags'].get('name')) for e in d['elements']])" || echo "Overpass did not answer"
+          curl -s -m 30 "https://www.arcgis.com/sharing/rest/content/items/7215635eed4241099d9b26a84ac9d6fa?f=json" | python3 -c "import json,sys;d=json.load(sys.stdin);print('dam terms:', d.get('owner'), '|', d.get('licenseInfo'), '|', d.get('accessInformation'))" || true
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/infra_shot.mjs http://127.0.0.1:8791 shots || echo "INFRA PICTURES: FAILED"
           # One drive through the app (a second identical ask must come from memory), then the page's own way there.
           for i in 1 2; do
             curl -s -o route.json -w "directions: %{http_code} in %{time_total} s\n" -m 45 -X POST -H 'x-requested-with: globe' "http://127.0.0.1:8791/api/directions?mode=car&flat=40.7128&flon=-74.0060&tlat=40.7359&tlon=-73.9904" || true
@@ -360,6 +374,8 @@ jobs:
           # Place search: one address through the app, then the same typed into the page.
           curl -s -m 60 -X POST -H 'x-requested-with: globe' -d '{"q":"10 Downing Street, London"}' http://127.0.0.1:8791/api/places | python3 -c "import json,sys;d=json.load(sys.stdin);print('place search:', d.get('error') or [(h['name'], h['sub'], h['lat'], h['lon'], round(h['zoom'])) for h in d['hits']], '|', d.get('source'))" || true
           node tools/ci/places_shot.mjs http://127.0.0.1:8791 || echo "PLACES PICTURE FAILED"
+          # Wildlife sightings, a layer that starts off: switched on, then two cards opened.
+          node tools/ci/wildlife_shot.mjs http://127.0.0.1:8791 shots || echo "WILDLIFE PICTURES: FAILED"
           # Bike share stations over one city, with a station's card open: the first system that is renting.
           bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b[6] and b[4]>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0][2],l[0][3],l[0][0]) if l else '')")
           if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
@@ -367,13 +383,13 @@ jobs:
           if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
-          python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', l[:1])" || head -c 400 photos.json
+          python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', [{k: v for k, v in p.items() if k not in ('author', 'id', 'page')} for p in l[:1]])" || grep -v author photos.json | head -c 400 || true
           node tools/ci/photos_shot.mjs http://127.0.0.1:8791 shots || echo "street photos picture: not made"
           # The round 9 tools in one view: drawing, address search and a route together.
           node tools/ci/together_shot.mjs http://127.0.0.1:8791 || echo "TOGETHER PICTURES: FAILED"
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
-          if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
-          curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
+          if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25 | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'; fi
+          curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400 | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'; echo
           echo "--- public road cameras"
           curl -sf http://127.0.0.1:8791/api/cameras > cams.json
           python3 - <<'PY' > cam-ids.txt
@@ -451,7 +467,9 @@ jobs:
               fi
               break
             done
-            python3 tools/ci/city_summary.py sq.bin
+            python3 tools/ci/city_summary.py sq.bin > sq.txt || { cat sq.txt; exit 1; }; cat sq.txt
+            # Amsterdam once came back with only the first page of each corner (377 of 2,173 buildings).
+            if [ $c = E1708414791 ]; then awk '/^buildings/ {n=$2} END {if (n < 1500) {print "Amsterdam was cut short: " n " buildings"; exit 1}}' sq.txt; fi
           done
           echo "city squares: $n asked, $out skipped (city server out)"
           [ $((out * 3)) -le "$n" ] || { echo "more than a third of the city servers were out at once"; exit 1; }
@@ -464,6 +482,7 @@ jobs:
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=40.7484,-73.9857,12000.00,0,200.0,60.0" shots/live-3d-nyc.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=37.7952,-122.4028,12000.00,0,200.0,60.0" shots/live-3d-sf.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=22.2814,114.1592,12000.00,0,200.0,60.0" shots/live-3d-hk.png 90 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=50.9375,6.9560,12000.00,0,200.0,60.0" shots/live-3d-cologne.png 90 || true
           # Round 6 footprint cities (their squares were fetched above).
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=48.8530,2.3470,12000.00,0,200.0,60.0" shots/live-3d-paris.png 90 || true
           node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=-37.8150,144.9640,12000.00,0,200.0,60.0" shots/live-3d-melbourne.png 90 || true
@@ -546,6 +565,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What iNaturalist's wildlife sightings send now (round 10)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-wildlife.sh
       - name: What the bike share feeds send now (round 8)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-bikes.sh
@@ -606,6 +628,9 @@ jobs:
       - name: What the Panoramax street photos send now (round 9)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-panoramax.sh
+      - name: What the North Rhine-Westphalia buildings send now
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-nrw.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
@@ -725,15 +750,13 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          key: full-portable
+          # Renamed when .cargo/config.toml began to set how whisper.cpp is built: an older
+          # cache would bring back a helper made for one runner's processor only.
+          key: full-any-cpu
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
       - name: Build
-        env:
-          # Build whisper.cpp for any x86-64 CPU, not just this runner's, so a cached
-          # helper never stops with an illegal-instruction error on another runner.
-          GGML_NATIVE: "OFF"
         run: |
           # A third-party list on the runner (packages.microsoft.com) can refuse the update;
           # Ubuntu's own lists still refresh, so go on and let the install itself fail if it must.
@@ -755,6 +778,11 @@ jobs:
           cargo test --release -p whisper-helper
           cargo build --release -p whisper-helper
           ls -la target/release/northern-lights target/release/northern-lights-whisper
+          # The helper must run on any PC with AVX2, not only on this runner's processor
+          # (tools/build/portable.cmake): no AVX-512 instruction (zmm registers) in it.
+          n=$(objdump -d target/release/northern-lights-whisper | grep -c zmm || true)
+          echo "AVX-512 instructions in the Whisper helper: $n"
+          [ "$n" = 0 ]
       - name: Speech and Ask, end to end
         env:
           OPEN_BROWSER: "false"
@@ -892,7 +920,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          key: full
+          key: full-any-cpu
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
@@ -907,6 +935,10 @@ jobs:
           cargo build --release -p globe-server --features full
           cargo build --release -p whisper-helper
           find target/release -maxdepth 2 -name "*.dll" | head
+          # whisper.cpp must not be built for this runner's own processor only (tools/build/portable.cmake).
+          find target/release/build -path '*whisper-rs-sys*' -name CMakeCache.txt -exec grep -H 'GGML_NATIVE:BOOL\|GGML_AVX2:BOOL\|GGML_AVX512:BOOL' {} + > whisper-cmake.txt || true
+          cat whisper-cmake.txt
+          if grep -q 'GGML_NATIVE:BOOL=ON\|GGML_AVX512:BOOL=ON' whisper-cmake.txt; then echo "the Whisper helper was built for this runner's processor only"; exit 1; fi
       - name: Run it on Windows (live; these checks need no feed data)
         shell: bash
         env:
@@ -1023,6 +1055,7 @@ jobs:
           name: perf-linux
           path: |
             perf-out/*.json
+            !perf-out/rec*.json
             perf-out/*.jpg
           retention-days: 14
 
@@ -1085,5 +1118,6 @@ jobs:
           name: perf-windows
           path: |
             perf-out/*.json
+            !perf-out/rec*.json
             perf-out/*.jpg
           retention-days: 14

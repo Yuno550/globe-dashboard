@@ -82,6 +82,7 @@ A recording holds only what the feeds sent at that moment.
 - Street photos near a place, on request (STREET PHOTOS on a card or in Nearby): openly licensed pictures
   from Panoramax with author, license and date. Mostly France, with some elsewhere.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
+- Recent wildlife sightings from iNaturalist, openly licensed records only (off until you switch the layer on).
 - Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
   the built-in list. Other places after "fly to", and typed addresses, are looked up online with Photon
   (OpenStreetMap) when you press Enter; other words only after you press SEARCH ONLINE. Nothing is looked
@@ -93,6 +94,8 @@ A recording holds only what the feeds sent at that moment.
 - Directions for a drive, a bike ride or a walk (opt-in, `DIRECTIONS=true`): DIRECTIONS on a card, or `Y`,
   then pick the ends on the globe or start at home. Drawn on the globe with length, time and steps,
   from the OSRM server FOSSGIS runs. It is asked only when you press GET ROUTE, and there is no live traffic in the time.
+- Undersea cables and data centers from OpenStreetMap (a dated copy that ships with the app) and large US dams
+  from the National Inventory of Dams. All three layers are off until you switch them on.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest

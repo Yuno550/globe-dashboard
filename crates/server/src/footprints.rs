@@ -11,7 +11,8 @@
 //!   on their use; the source, version and changes are named in the credit.
 //! - San Francisco: "Building Footprints" (dataset ynuv-fyni) from DataSF, the
 //!   City and County of San Francisco, with LiDAR heights: lowest ground in
-//!   metres (NAVD88) and the median height above it. ODC PDDL 1.0.
+//!   metres (NAVD88) and heights above it. A block stands at the median height,
+//!   a tower at its highest point (see `sf_heights`). ODC PDDL 1.0.
 
 use crate::citymodels::Building;
 use crate::opencity::Provider;
@@ -32,7 +33,9 @@ pub const PAD: f64 = 0.002;
 pub fn url(p: Provider, s: f64, w: f64, n: f64, e: f64, offset: usize) -> Option<String> {
     let (base, select, geom, order) = match p {
         Provider::Nyc => (NYC_ITEMS, "the_geom,doitt_id,height_roof,ground_elevation,feature_code", "the_geom", "doitt_id"),
-        Provider::Sf => (SF_ITEMS, "shape,sf16_bldgid,gnd_min_m,hgt_median_m", "shape", "sf16_bldgid"),
+        Provider::Sf => {
+            (SF_ITEMS, "shape,sf16_bldgid,gnd_min_m,hgt_median_m,hgt_maxcm,p2010_zminn88ft,p2010_zmaxn88ft", "shape", "sf16_bldgid")
+        }
         _ => return None,
     };
     Some(format!(
@@ -62,10 +65,27 @@ pub fn nyc_heights(p: &Value) -> Option<(f64, f64)> {
     Some((g * FT, (g + h) * FT))
 }
 
+/// A San Francisco building whose median height reaches this many metres is a tower.
+const SF_TOWER: f64 = 50.0;
+
 /// Ground and roof height in metres for a San Francisco building.
+///
+/// Most stand at the LiDAR median height, which trees and taller neighbours don't
+/// lift. On a tower that tapers or steps back the median is far below its top (68 m
+/// on the Transamerica Pyramid), so a tower stands at its highest LiDAR point
+/// (258 m) when two things rule out a stray one: half of the footprint is above
+/// 50 m, so it isn't a low roof brushed by the tower next door, and the city's
+/// separate 2010 aerial model of the building is as tall, within a tenth.
 pub fn sf_heights(p: &Value) -> Option<(f64, f64)> {
-    let h = num(p.get("hgt_median_m")).filter(|h| *h > 0.5 && *h < 600.0)?;
+    let ok = |h: &f64| *h > 0.5 && *h < 600.0;
+    let median = num(p.get("hgt_median_m")).filter(ok)?;
     let g = num(p.get("gnd_min_m")).filter(|g| (-20.0..400.0).contains(g)).unwrap_or(0.0);
+    let top = num(p.get("hgt_maxcm")).map(|cm| cm / 100.0).filter(ok);
+    let model = num(p.get("p2010_zmaxn88ft")).zip(num(p.get("p2010_zminn88ft"))).map(|(hi, lo)| (hi - lo) * FT);
+    let h = match (top, model) {
+        (Some(t), Some(m)) if median >= SF_TOWER && t > median && (t - m).abs() <= 0.1 * t => t,
+        _ => median,
+    };
     Some((g, g + h))
 }
 
@@ -180,7 +200,7 @@ mod tests {
     const NYC: &str = r#"{ "type": "FeatureCollection", "features": [{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-73.986671441211,40.749769822594],[-73.986741091412,40.749673635858],[-73.986824236705,40.749558811045],[-73.986906075957,40.749593084637],[-73.986807844756,40.749728743694],[-73.986781199936,40.749765540726],[-73.986753281828,40.749804096294],[-73.986671441211,40.749769822594]]]]},"properties":{"name":null,"ground_elevation":"50","feature_code":"2100","height_roof":"100.04","doitt_id":"256508"}},{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-73.986689372301,40.74918176979],[-73.986834074336,40.748982764626],[-73.986855989443,40.748952625382],[-73.986934058116,40.748985456816],[-73.986893449522,40.749041305205],[-73.986763945953,40.749219406937],[-73.986685877089,40.749186575388],[-73.986689372301,40.74918176979]]]]},"properties":{"name":null,"ground_elevation":"48","feature_code":"2100","height_roof":"57.76","doitt_id":"498980"}}], "crs" : { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } } }"#;
 
     // One real row from DataSF's answer for a box in the Financial District (Dec 2026).
-    const SF: &str = r#"{ "type": "FeatureCollection", "features": [{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-122.402555989,37.795508258],[-122.402545243,37.795455286],[-122.402526012,37.795457805],[-122.402424519,37.794968221],[-122.403031817,37.794897558],[-122.403129772,37.795378731],[-122.402619655,37.795445541],[-122.40263125,37.795498172],[-122.402555989,37.795508258]]]]},"properties":{"sf16_bldgid":"201006.0000687","gnd_min_m":"3.3100000000000001","hgt_median_m":"67.780000000000001"}}], "crs" : { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } } }"#;
+    const SF: &str = r#"{ "type": "FeatureCollection", "features": [{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-122.402555989,37.795508258],[-122.402545243,37.795455286],[-122.402526012,37.795457805],[-122.402424519,37.794968221],[-122.403031817,37.794897558],[-122.403129772,37.795378731],[-122.402619655,37.795445541],[-122.40263125,37.795498172],[-122.402555989,37.795508258]]]]},"properties":{"sf16_bldgid":"201006.0000687","gnd_min_m":"3.3100000000000001","hgt_median_m":"67.780000000000001","hgt_maxcm":"25849","p2010_zminn88ft":"14.6028","p2010_zmaxn88ft":"867.18050000000005"}}], "crs" : { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } } }"#;
 
     #[test]
     fn nyc_rows_become_blocks_in_metres() {
@@ -213,14 +233,35 @@ mod tests {
     }
 
     #[test]
-    fn sf_rows_use_median_height_over_lowest_ground() {
+    fn the_transamerica_pyramid_stands_at_its_top() {
         let v: Value = serde_json::from_str(SF).unwrap();
         let (b, n) = parse(Provider::Sf, &v);
         assert_eq!((b.len(), n), (1, 1));
         assert_eq!(b[0].0, "201006.0000687-0");
         let hs: Vec<f64> = b[0].1.polys.iter().flatten().flatten().map(|p| p[2]).collect();
         let (lo, hi) = (hs.iter().copied().fold(f64::MAX, f64::min), hs.iter().copied().fold(f64::MIN, f64::max));
-        assert!((lo - 3.31).abs() < 1e-9 && (hi - (3.31 + 67.78)).abs() < 1e-9, "{lo} {hi}");
+        assert!((lo - 3.31).abs() < 1e-9 && (hi - (3.31 + 258.49)).abs() < 1e-9, "{lo} {hi}");
+    }
+
+    #[test]
+    fn san_francisco_heights_use_the_top_only_for_corroborated_towers() {
+        // Real values from DataSF (Dec 24, 2026): median, highest (cm), 2010 model low and high (ft).
+        let h = |m: &str, top: &str, lo: &str, hi: &str| {
+            let p =
+                serde_json::json!({"gnd_min_m": "0", "hgt_median_m": m, "hgt_maxcm": top, "p2010_zminn88ft": lo, "p2010_zmaxn88ft": hi});
+            sf_heights(&p).unwrap().1
+        };
+        // 201006.0000769 and 0000518: a tower with a flat top and one that steps back.
+        assert!((h("218.40000000000001", "24123", "36.040100000000002", "836.40359999999998") - 241.23).abs() < 1e-9);
+        assert!((h("84.700000000000003", "20706", "13.444699999999999", "733.87890000000004") - 207.06).abs() < 1e-9);
+        // 0002272: a 14 m building beside a tower. Its highest cell (172 m) and its 2010 model are the tower's.
+        assert!((h("14.1", "17180", "23.3826", "607.94809999999995") - 14.1).abs() < 1e-9);
+        // 0001082: the 2010 model is only 51 m tall, so the highest cell has nothing to back it.
+        assert!((h("150.41999999999999", "16569", "13.969900000000001", "181.5975") - 150.42).abs() < 1e-9);
+        // 0001168: built after 2010 (no model).
+        assert!((h("106.34", "17334", "0", "0") - 106.34).abs() < 1e-9);
+        // Rows without the extra fields keep the median.
+        assert_eq!(sf_heights(&serde_json::json!({"hgt_median_m": "120"})), Some((0.0, 120.0)));
     }
 
     #[test]
