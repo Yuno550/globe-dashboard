@@ -91,6 +91,13 @@ pub fn trouble_event(pl: &Plane, level: u8, what: &str, near: &str, now: f64, ra
     }
 }
 
+/// The navigation accuracy a plane reported itself. The feed lists the fields it worked
+/// out on the ground instead (MLAT, TIS-B); a figure listed there is not the plane's.
+fn own_nac_p(a: &Value) -> Option<u8> {
+    let derived = ["mlat", "tisb"].iter().filter_map(|k| a.get(*k)?.as_array()).flatten().any(|v| v.as_str() == Some("nac_p"));
+    globe_core::gnss::nac_p(&s(a, "type"), f(a, "version"), f(a, "nac_p")).filter(|_| !derived)
+}
+
 pub fn parse(
     raw: &Value,
     near: &str,
@@ -123,6 +130,7 @@ pub fn parse(
                 mil: f(a, "dbFlags").is_some_and(|v| (v as u64) & 1 == 1),
                 typ: s(a, "t").chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(),
                 cat: s(a, "category").chars().filter(|c| c.is_ascii_alphanumeric()).take(2).collect(),
+                nac_p: own_nac_p(a),
                 id: hex,
             };
             let status: String = s(a, "emergency").chars().filter(char::is_ascii_lowercase).take(12).collect();
@@ -238,6 +246,25 @@ mod tests {
         assert_eq!((p[0].typ.as_str(), p[0].cat.as_str()), ("B738", "A3"));
         assert!(rawmap["plane-a1b2c3"].contains("N123DL"));
         assert_eq!(url(40.7, -73.9, 999), "https://api.adsb.lol/v2/point/40.700/-73.900/250");
+    }
+
+    #[test]
+    fn navigation_accuracy_as_adsb_lol_sends_it() {
+        // Fields as adsb.lol sent them on 2026-12-24 (the rest of each record left out).
+        let good = serde_json::json!({"type": "adsb_icao", "version": 2, "nac_p": 10, "nic": 8, "rc": 186, "sil": 3, "t": "B38M", "mlat": [], "tisb": []});
+        assert_eq!(own_nac_p(&good), Some(10));
+        let poor = serde_json::json!({"type": "adsb_icao", "version": 2, "nac_p": 0, "nic": 0, "rc": 0, "sil": 0, "t": "A359", "mlat": [], "tisb": []});
+        assert_eq!(own_nac_p(&poor), Some(0));
+        // No usable GPS: placed from the ground, its accuracy still its own.
+        let mlat = serde_json::json!({"type": "mlat", "version": 2, "nac_p": 0, "nic": 0, "rc": 0, "sil": 0, "t": "B77W", "mlat": ["lat", "lon", "nic", "rc"], "tisb": []});
+        assert_eq!(own_nac_p(&mlat), Some(0));
+        // An old transponder (version 0), and a radar target relayed by TIS-B.
+        let old = serde_json::json!({"type": "adsb_icao", "version": 0, "nac_p": 7, "nic": 7, "rc": 371, "sil": 2, "t": "A320"});
+        assert_eq!(own_nac_p(&old), None);
+        let radar = serde_json::json!({"type": "tisb_trackfile", "nac_p": 0, "nic": 0, "rc": 0, "sil": 0});
+        assert_eq!(own_nac_p(&radar), None);
+        let listed = serde_json::json!({"type": "mlat", "version": 2, "nac_p": 0, "mlat": ["lat", "lon", "nac_p"]});
+        assert_eq!(own_nac_p(&listed), None);
     }
 
     #[test]

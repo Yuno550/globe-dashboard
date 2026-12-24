@@ -94,8 +94,11 @@ canvas.overlay:active { cursor: grabbing; }
 .ptitle:first-child { margin-top: 0; }
 .ptitle.small { color: var(--dim); }
 .lrow { display: grid; grid-template-columns: 10px 1fr auto 22px; gap: 8px; align-items: center; width: 100%; padding: 4px 2px; text-align: left; color: var(--dim); }
+.lfilter { display: grid; grid-template-columns: 10px 1fr auto 22px; gap: 8px; align-items: center; width: 100%; padding: 4px 2px; text-align: left; color: var(--dim); }
 .lrow.on { color: var(--text); }
+.lfilter.on { color: var(--text); }
 .lrow:hover { background: rgba(54, 220, 255, 0.08); }
+.lfilter:hover { background: rgba(54, 220, 255, 0.08); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 6px currentColor; }
 .dot.bad { background: var(--red); }
 .dot.good { background: var(--green); }
@@ -104,6 +107,7 @@ canvas.overlay:active { cursor: grabbing; }
 .sw { width: 22px; height: 10px; border: 1px solid var(--line); position: relative; }
 .sw::after { content: ""; position: absolute; top: 1px; left: 1px; width: 8px; height: 6px; background: var(--dim); transition: left 0.15s; }
 .lrow.on .sw::after { left: 11px; background: var(--cyan); box-shadow: var(--glow); }
+.lfilter.on .sw::after { left: 11px; background: var(--cyan); box-shadow: var(--glow); }
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .mbtn { border: 1px solid var(--line); padding: 4px 0; font-size: 9px; letter-spacing: 0.14em; }
 .mbtn.on, .mbtn:hover { background: var(--cyan); color: var(--bg); }
@@ -451,14 +455,20 @@ body.mixed .ccvignette { background: radial-gradient(ellipse at 50% 47%, transpa
 
 /* Layers: a short list, the rest one tap away. */
 .hud-root.calm.mix .panel.left { left: 40px; top: 236px; width: 210px; padding: 10px 8px 8px; max-height: calc(100vh - 380px); }
-.hud-root.mix .panel.left.few .lrow:not(.pin), .hud-root.mix .panel.left.few .modes, .hud-root.mix .panel.left.few .ptitle:not(:first-child) { display: none; }
+.hud-root.mix .panel.left.few .lrow:not(.pin), .hud-root.mix .panel.left.few .lfilter, .hud-root.mix .panel.left.few .modes, .hud-root.mix .panel.left.few .ptitle:not(:first-child) { display: none; }
 .hud-root.calm.mix .panel.left .ptitle:first-child { padding: 2px 8px 4px; }
 .hud-root.mix .lrow { grid-template-columns: 8px 1fr auto; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 10px; color: var(--ink-2); font-size: 13px; }
+.hud-root.mix .lfilter { grid-template-columns: 8px 1fr auto; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 10px; color: var(--ink-2); font-size: 13px; }
 .hud-root.mix .lrow.on { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.hud-root.mix .lfilter.on { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
 .hud-root.mix .lrow:hover { background: rgba(255, 255, 255, 0.09); }
+.hud-root.mix .lfilter:hover { background: rgba(255, 255, 255, 0.09); }
 .hud-root.mix .lrow .sw { display: none; }
+.hud-root.mix .lfilter .sw { display: none; }
 .hud-root.mix .lrow .dot { width: 8px; height: 8px; box-shadow: none; }
+.hud-root.mix .lfilter .dot { width: 8px; height: 8px; box-shadow: none; }
 .hud-root.mix .lrow:not(.on) .dot { background: transparent; border: 1px solid var(--ink-2); }
+.hud-root.mix .lfilter:not(.on) .dot { background: transparent; border: 1px solid var(--ink-2); }
 .hud-root.mix .lcount { font-size: 11px; color: var(--ink-2); }
 .hud-root.mix .modes { grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 4px; }
 .hud-root.calm.mix .mbtn { font-size: 11px; padding: 6px 0; }
@@ -839,9 +849,13 @@ body.ops .ccvignette { background: radial-gradient(ellipse at 50% 48%, transpare
 /* Layers. */
 .hud-root.calm.mix.ops .panel.left { left: 30px; top: 250px; width: 214px; padding: 8px 6px 6px; max-height: calc(100vh - 380px); }
 .hud-root.mix.ops .lrow { min-height: 30px; border-radius: 0; font: 11px var(--mono); letter-spacing: 0.06em; color: var(--ops-faint); }
+.hud-root.mix.ops .lfilter { min-height: 30px; border-radius: 0; font: 11px var(--mono); letter-spacing: 0.06em; color: var(--ops-faint); }
 .hud-root.mix.ops .lrow.on { color: var(--ops-ink); background: transparent; }
+.hud-root.mix.ops .lfilter.on { color: var(--ops-ink); background: transparent; }
 .hud-root.mix.ops .lrow:hover { background: rgba(233, 238, 242, 0.07); }
+.hud-root.mix.ops .lfilter:hover { background: rgba(233, 238, 242, 0.07); }
 .hud-root.mix.ops .lrow .dot { border-radius: 0; width: 6px; height: 6px; }
+.hud-root.mix.ops .lfilter .dot { border-radius: 0; width: 6px; height: 6px; }
 .hud-root.mix.ops .lcount { font: 10px var(--mono); color: var(--ops-dim); }
 .hud-root.mix.ops .mixmore { border-radius: 0; font: 600 10px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ops-amber); min-height: 30px; }
 .hud-root.calm.mix.ops .mbtn { font-size: 9.5px; padding: 5px 0; }

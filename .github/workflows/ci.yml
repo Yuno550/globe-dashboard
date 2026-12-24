@@ -261,6 +261,7 @@ jobs:
           BOSTON_BUSES: "true"
           RADIO: "true"
           CAMERAS_EXTRA: "true"
+          FIRE_PERIMETERS: "true"
         run: |
           ./target/release/northern-lights --no-browser --port 8791 &
           # Ships, lightning, transit and clouds load only while someone is looking.
@@ -270,6 +271,8 @@ jobs:
           sleep 60
           curl -sf http://127.0.0.1:8791/api/health > health.json
           curl -sf http://127.0.0.1:8791/api/globe > live.json
+          echo "one /api/globe answer: $(stat -c %s live.json) bytes, $(curl -sf -H 'accept-encoding: gzip' -o /dev/null -w '%{size_download}' http://127.0.0.1:8791/api/globe) as sent to a browser"
+          python3 -c "import json;d=json.load(open('live.json'));print('largest parts (KB):', sorted(((round(len(json.dumps(v,separators=(',',':')))/1024),k) for k,v in d.items()), reverse=True)[:12])"
           echo "--- Earth pictures in use"
           for f in target/release/data/tex/*.txt; do echo "$f: $(cat "$f")"; done || true
           python3 - <<'PY'
@@ -284,6 +287,35 @@ jobs:
           print("ships:", len(d["ships"]), "strikes:", len(d["strikes"]), "vehicles:", len(d["vehicles"]), "pois:", len(d["pois"]),
                 "radios:", len(d["radios"]), "cones:", len(d["cones"]), "wind:", bool(d.get("wind")), "passes:", len(d["passes"]),
                 "dossiers:", len(d["dossiers"]), "clouds:", len(d["clouds"]))
+          print("fire outlines:", len(d.get("perimeters", [])), [p["name"] for p in d.get("perimeters", [])[:3]])
+          print("rain radar:", d.get("radar", 0), [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "radar"])
+          nac = [p["nac_p"] for p in d["planes"] if p.get("nac_p") is not None]
+          print("planes reporting navigation accuracy:", len(nac), "of", len(d["planes"]), "poor (below 8):", sum(n < 8 for n in nac), "military:", sum(bool(p["mil"]) for p in d["planes"]))
+          # The same planes as adsb.lol sent them: accuracy by ADS-B version, and the poor ones.
+          import collections, urllib.request
+          by, poor = collections.Counter(), []
+          for p in d["planes"][:1500]:
+              try:
+                  raw = urllib.request.urlopen(f'http://127.0.0.1:8791/api/raw/plane-{p["id"]}', timeout=10).read().decode()
+                  a = json.loads(raw[raw.index("{"):])
+              except Exception as e:
+                  by[("unread", type(e).__name__, "")] += 1
+                  continue
+              n = a.get("nac_p")
+              by[(a.get("type"), "v%s" % a.get("version"), "none" if n is None else "poor" if n < 8 else "good")] += 1
+              if n is not None and n < 8: poor.append(a)
+          print("navigation accuracy as sent:", sorted(by.items(), key=lambda x: -x[1]))
+          for a in poor[:40]: print("poor:", {k: a.get(k) for k in ["type", "version", "nac_p", "nic", "rc", "sil", "t", "gpsOkBefore"]}, round(a["lat"]), round(a["lon"]))
+          air = d.get("airspace", [])
+          print("airspace outlines:", len(air), {k: sum(a["kind"] == k for a in air) for k in ("prohibited", "restricted")},
+                "points:", sum(len(a["ring"]) for a in air), "bytes:", len(json.dumps(air)), [a["name"] for a in air[:3]])
+          rockets = [e for e in d["events"] if e["kind"] == "launch"]
+          print("launch pads:", len(rockets), [(e["title"], e["place"], e["detail"][:50]) for e in rockets[:4]])
+          sysk = {s["key"]: s for s in d.get("bike_systems", [])}
+          per = {k: [b for b in d.get("bikes", []) if b[0].split("-")[0] == k] for k in sysk}
+          print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b[4] for b in per[k]), s["license"]) for k, s in sysk.items()})
+          print("bike stations KB in this answer:", round(len(json.dumps(d.get("bikes", []), ensure_ascii=False, separators=(",", ":")).encode()) / 1024))
+          for k in sysk: print("bike station:", per[k][0])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -293,6 +325,32 @@ jobs:
           assert d["recorded_at"] == 0, "live mode"
           assert len(ok) >= 5, "at least five live feeds loaded"
           PY
+          # The largest fire, from the middle of its outline and high enough to see all of it.
+          at=$(python3 -c "import json;p=json.load(open('live.json')).get('perimeters',[]);r=p[0]['ring'] if p else [];mid=lambda i:(min(q[i] for q in r)+max(q[i] for q in r))/2;print('%.3f,%.3f' % (mid(0),mid(1)) if r else '')")
+          if [ -n "$at" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=$at,250.00,0,0.0,0.0" shots/live-fire.png 60 || true; fi
+          # The radar layer switched on over the lower 48 states: the picture must arrive and change the view.
+          rt=$(python3 -c "import json;print(int(json.load(open('live.json')).get('radar',0)))")
+          if [ "$rt" -gt 0 ]; then
+            curl -sf -o radar.png -w 'radar picture %{http_code} %{content_type} %{size_download} bytes\n' "http://127.0.0.1:8791/tex/radar-$rt"
+            (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+            node tools/ci/radar_shot.mjs http://127.0.0.1:8791 shots
+          else echo "SKIP radar picture: the feed has none now"; fi
+          # The FAA item's own terms, which CREDITS.md quotes.
+          curl -s -m 30 "https://www.arcgis.com/sharing/rest/content/items/dd0d1b726e504137ab3c41b21835d05b?f=json" | python3 -c "import json,sys;d=json.load(sys.stdin);print('airspace terms:', d.get('owner'), '|', d.get('licenseInfo'), '|', d.get('accessInformation'))" || true
+          # Restricted airspace over southern Nevada and California, then the next launch's card.
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=36.300,-116.300,25.00,0,0.0,0.0" shots/live-airspace.png 15 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0&look=atlas#v=36.300,-116.300,25.00,0,0.0,0.0" shots/live-airspace-atlas.png 15 || true
+          pad=$(python3 -c "import json;p=sorted((e for e in json.load(open('live.json'))['events'] if e['kind']=='launch'), key=lambda e: e['t']);print('#v=%.3f,%.3f,8.00,0,0.0,0.0&inspect=event:%s' % (p[0]['lat'],p[0]['lon'],p[0]['id']) if p else '')")
+          if [ -n "$pad" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0$pad" shots/live-launch.png 15 || true; fi
+          # Printed here too: a city server being out further down ends this step before the others are.
+          for f in shots/live-fire.png shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
+            if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
+          done
+          # Bike share stations over one city, with a station's card open: the first system that is renting.
+          bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b[6] and b[4]>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0][2],l[0][3],l[0][0]) if l else '')")
+          if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
+          # Printed here too: a source that is out further down ends this step before the pictures are printed.
+          if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
@@ -468,6 +526,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the bike share feeds send now (round 8)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-bikes.sh
       - name: What each camera catalog sends now
         run: bash tools/ci/cams-probe.sh
       - name: What the open city model catalog sends now
@@ -510,6 +571,9 @@ jobs:
       - name: What the round 7 city building sources send now (b11-cities)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b11-cities.sh
+      - name: What the NOAA rain radar sends now (round 8)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-radar.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh

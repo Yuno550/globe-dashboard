@@ -278,6 +278,8 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
         // Earth pictures and clouds as saved on this computer.
         d.textures = tex;
         d.clouds = gibs::cloud_ready(&app.cfg);
+        // The radar picture itself isn't in a recording: shown only when that very one is still on disk.
+        d.radar = sources::radar::saved(&app.cfg.data_dir, d.radar);
         d.city3d = app.tiles.on;
         return d;
     }
@@ -285,6 +287,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data.sources.insert("imagery".into(), gibs::status(&app.cfg));
     data.sources.insert("clouds".into(), gibs::cloud_status(&app.cfg));
     data.clouds = gibs::cloud_ready(&app.cfg);
+    data.radar = sources::radar::current(&app.cfg.data_dir, data.radar, now);
     data.city3d = app.tiles.on;
     // Which speech model hears the mic, and why when it isn't the one chosen (cpu.rs).
     #[cfg(feature = "voice")]
@@ -749,6 +752,8 @@ async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Respo
     let name = name.trim_end_matches(".jpg").trim_end_matches(".png");
     let (p, kind) = if name.starts_with("clouds-") {
         (gibs::cloud_by_name(&app.cfg, name), "image/png")
+    } else if name.starts_with("radar-") {
+        (sources::radar::by_name(&app.cfg.data_dir, name), "image/png")
     } else {
         (gibs::path(&app.cfg, name), "image/jpeg")
     };

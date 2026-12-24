@@ -4,8 +4,10 @@
 
 use crate::motion;
 use crate::render::{overlaps, Painter, MONO};
+use crate::view::View;
 use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
-use globe_core::model::{Cone, Poi, Radio, Ship, Vehicle, Wind};
+use globe_core::gnss::{Cell, Level};
+use globe_core::model::{Area, BikeStation, Cone, Poi, Radio, Ship, Vehicle, Wind};
 
 /// Lightning stays on the globe this long, fading.
 pub const STRIKE_MS: f64 = 15.0 * 60_000.0;
@@ -157,6 +159,10 @@ impl WindField {
 /// Room, in pixels, that one lettered vehicle square needs (it is 12 px wide).
 const VEHICLE_CELL: f64 = 14.0;
 
+/// The room a bike station's numbered dot takes, and the zoom its number shows from.
+const BIKE_CELL: f64 = 12.0;
+const BIKES_COUNT_ZOOM: f64 = 100.0;
+
 /// True (and the spot is kept) when nothing kept so far sits within `cell` pixels of (x, y).
 fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, cell: f64) -> bool {
     let (cx, cy) = ((x / cell).floor() as i64, (y / cell).floor() as i64);
@@ -184,6 +190,45 @@ fn poi_name_w(name: &str) -> f64 {
 
 fn on_screen(p: &Painter, x: f64, y: f64, z: f64) -> bool {
     z > 0.05 && x > -20.0 && y > -20.0 && x < p.view.w + 20.0 && y < p.view.h + 20.0
+}
+
+/// A cell's outline on the screen, or nothing when part of it is round the back.
+fn cell_outline(v: &View, cell: &Cell) -> Option<Vec<(f64, f64)>> {
+    cell.ring(6)
+        .into_iter()
+        .map(|(la, lo)| {
+            let (x, y, z) = v.project(to_vec(la, lo));
+            (z > 0.0).then_some((x, y))
+        })
+        .collect()
+}
+
+/// Whether the GPS interference cells are drawn: far closer than a cell is wide, the
+/// fill would only tint the whole view.
+fn gnss_shown(v: &View) -> bool {
+    !v.is_3d() && v.zoom <= 40.0
+}
+
+/// The marked (not fine) GPS interference cell under a screen point, when cells are drawn.
+pub fn gnss_at<'a>(v: &View, cells: &'a [Cell], x: f64, y: f64) -> Option<&'a Cell> {
+    if !gnss_shown(v) {
+        return None;
+    }
+    cells.iter().filter(|c| c.level() != Level::Fine).find(|c| cell_outline(v, c).is_some_and(|p| inside(&p, x, y)))
+}
+
+/// Whether a point is inside a closed outline (even-odd rule).
+fn inside(ring: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let mut hit = false;
+    let mut b = ring.len().wrapping_sub(1);
+    for a in 0..ring.len() {
+        let ((ax, ay), (bx, by)) = (ring[a], ring[b]);
+        if (ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax {
+            hit = !hit;
+        }
+        b = a;
+    }
+    hit
 }
 
 impl Painter<'_> {
@@ -251,6 +296,177 @@ impl Painter<'_> {
                 c.arc(x, y, 3.0 + r, 0.0, std::f64::consts::TAU).ok();
                 c.stroke();
             }
+        }
+    }
+
+    /// GPS interference cells: red or amber where planes report poor accuracy, a faint
+    /// outline where enough planes report and all is well, nothing where too few fly.
+    pub fn gnss(&self, cells: &[Cell]) {
+        if !gnss_shown(self.view) {
+            return;
+        }
+        let c = self.ctx;
+        for cell in cells {
+            let Some(pts) = cell_outline(self.view, cell) else { continue };
+            c.begin_path();
+            c.move_to(pts[0].0, pts[0].1);
+            for &(x, y) in &pts[1..] {
+                c.line_to(x, y);
+            }
+            c.close_path();
+            let rgb = match cell.level() {
+                Level::High => crate::theme::pick("255,70,80", "179,38,30"),
+                Level::Some => crate::theme::pick("255,190,70", "150,105,0"),
+                Level::Fine => {
+                    c.set_stroke_style_str(crate::theme::pick("rgba(125,255,176,0.22)", "rgba(20,110,70,0.35)"));
+                    c.set_line_width(0.7);
+                    c.stroke();
+                    continue;
+                }
+            };
+            c.set_fill_style_str(&format!("rgba({rgb},0.24)"));
+            c.fill();
+            c.set_stroke_style_str(&format!("rgba({rgb},0.85)"));
+            c.set_line_width(1.1);
+            c.stroke();
+            let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
+            // The label hangs in the cell's north-west corner, on a chip so names don't show through.
+            let (x, y) = pts[18];
+            let chip = [x + 3.0, y + 3.0, 152.0, 28.0];
+            if hi - lo > 150.0 && on_screen(self, x, y, 1.0) && !self.tags.borrow().iter().any(|&r| overlaps(r, chip)) {
+                c.set_font(&format!("600 9px {MONO}"));
+                c.set_text_align("left");
+                c.set_text_baseline("middle");
+                let lines = ["GPS ACCURACY LOW · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)];
+                c.set_fill_style_str(crate::theme::pick("rgba(4,10,16,0.82)", crate::theme::CHIP));
+                c.fill_rect(x + 3.0, y + 3.0, 152.0, 28.0);
+                self.names.borrow_mut().push(chip);
+                c.set_fill_style_str(crate::theme::pick("rgba(255,225,215,0.95)", crate::theme::ALERT));
+                for (i, text) in lines.iter().enumerate() {
+                    c.fill_text(text, x + 8.0, y + 11.0 + 12.0 * i as f64).ok();
+                }
+            }
+        }
+    }
+
+    /// Wildfire outlines: a soft orange fill. Named once a fire is big enough to read.
+    pub fn perimeters(&self, fires: &[Cone]) {
+        let c = self.ctx;
+        for fire in fires {
+            let pts: Vec<(f64, f64)> = fire
+                .ring
+                .iter()
+                .filter_map(|p| {
+                    let (x, y, z) = self.view.project(to_vec(p[0], p[1]));
+                    (z > 0.0).then_some((x, y))
+                })
+                .collect();
+            if pts.len() < 3 {
+                continue;
+            }
+            c.begin_path();
+            c.move_to(pts[0].0, pts[0].1);
+            for &(x, y) in &pts[1..] {
+                c.line_to(x, y);
+            }
+            c.close_path();
+            c.set_fill_style_str("rgba(255,140,40,0.22)");
+            c.fill();
+            c.set_stroke_style_str("rgba(255,150,50,0.9)");
+            c.set_line_width(1.2);
+            c.stroke();
+            let (mut lo, mut hi) = ((f64::MAX, f64::MAX), f64::MIN);
+            for &(x, y) in &pts {
+                if y < lo.1 {
+                    lo = (x, y);
+                }
+                hi = hi.max(y);
+            }
+            if hi - lo.1 > 40.0 && !fire.name.is_empty() {
+                let text = fire.name.to_uppercase();
+                c.set_font(&format!("600 9px {MONO}"));
+                let w = c.measure_text(&text).map(|m| m.width()).unwrap_or(140.0) + 6.0;
+                let rect = [lo.0 - w / 2.0, lo.1 - 16.0, w, 13.0];
+                if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&r| overlaps(r, rect)) {
+                    continue;
+                }
+                self.names.borrow_mut().push(rect);
+                c.set_text_align("center");
+                c.set_text_baseline("alphabetic");
+                c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
+                self.halo(&text, lo.0, lo.1 - 6.0);
+                c.fill_text(&text, lo.0, lo.1 - 6.0).ok();
+            }
+        }
+    }
+
+    /// Prohibited (red) and restricted (violet) airspace: outlines, named once an
+    /// area is wide enough to read and its name covers no other name, panel or bar.
+    /// Tags keep off them too.
+    pub fn airspace(&self, areas: &[Area]) {
+        let c = self.ctx;
+        for a in areas {
+            let pts: Vec<(f64, f64)> = a
+                .ring
+                .iter()
+                .filter_map(|p| {
+                    let (x, y, z) = self.view.project(to_vec(p[0], p[1]));
+                    (z > 0.0).then_some((x, y))
+                })
+                .collect();
+            if pts.len() < 3 {
+                continue;
+            }
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for &(x, y) in &pts {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+            // Off the screen, or too small to be more than a speck.
+            if x1 < 0.0 || y1 < 0.0 || x0 > self.view.w || y0 > self.view.h || (x1 - x0).max(y1 - y0) < 3.0 {
+                continue;
+            }
+            let banned = a.kind == "prohibited";
+            c.begin_path();
+            c.move_to(pts[0].0, pts[0].1);
+            for &(x, y) in &pts[1..] {
+                c.line_to(x, y);
+            }
+            c.close_path();
+            if banned {
+                c.set_fill_style_str("rgba(255,80,90,0.14)");
+                c.fill();
+            }
+            c.set_stroke_style_str(match (banned, crate::theme::atlas()) {
+                (true, false) => "rgba(255,95,105,0.9)",
+                (true, true) => crate::theme::ALERT,
+                (false, false) => "rgba(190,150,255,0.7)",
+                (false, true) => "rgba(104,62,170,0.8)",
+            });
+            // Set each time: a name's halo leaves a wider line behind.
+            c.set_line_width(1.0);
+            c.stroke();
+            if a.name.is_empty() || x1 - x0 < 60.0 {
+                continue;
+            }
+            c.set_font(&format!("600 9px {MONO}"));
+            c.set_text_align("center");
+            c.set_text_baseline("alphabetic");
+            let text = a.name.to_uppercase();
+            let (x, y) = ((x0 + x1) / 2.0, y0 - 5.0);
+            let w = c.measure_text(&text).map(|m| m.width()).unwrap_or(240.0) + 6.0;
+            let rect = [x - w / 2.0, y - 10.0, w, 13.0];
+            if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&r| overlaps(r, rect)) {
+                continue;
+            }
+            c.set_fill_style_str(match (banned, crate::theme::atlas()) {
+                (true, false) => "rgba(255,160,165,0.95)",
+                (true, true) => crate::theme::ALERT,
+                (false, false) => "rgba(214,190,255,0.95)",
+                (false, true) => "#53318a",
+            });
+            self.halo(&text, x, y);
+            c.fill_text(&text, x, y).ok();
+            self.names.borrow_mut().push(rect);
         }
     }
 
@@ -390,6 +606,45 @@ impl Painter<'_> {
             c.begin_path();
             c.arc(x, y, r, 0.0, std::f64::consts::TAU).ok();
             c.fill();
+        }
+    }
+
+    /// Bike share stations: green dots, grey when empty or closed, with the number of
+    /// bikes inside where there's room for it.
+    pub fn bikes(&self, list: &[BikeStation], mark: Option<&str>) {
+        let zoom = self.view.zoom;
+        if zoom < CAMS_SHOW_ZOOM {
+            return;
+        }
+        let c = self.ctx;
+        c.set_font(&format!("700 9px {MONO}"));
+        c.set_text_align("center");
+        c.set_text_baseline("middle");
+        let (some, none) = (crate::theme::deepen("#3ee6a0", 4.5), crate::theme::deepen("#8a9aa5", 4.5));
+        let dot = if zoom >= CAMS_FULL_ZOOM { 2.4 } else { 1.0 };
+        let mut taken = std::collections::HashSet::new();
+        for s in list {
+            let (x, y, z) = self.view.project(to_vec(s.lat, s.lon));
+            if !on_screen(self, x, y, z) {
+                continue;
+            }
+            let marked = mark == Some(s.id.as_str());
+            let big = zoom >= BIKES_COUNT_ZOOM && (marked || room_for(&mut taken, x, y, BIKE_CELL));
+            c.set_fill_style_str(if s.renting && s.bikes > 0 { &some } else { &none });
+            c.begin_path();
+            c.arc(x, y, if big { 8.0 } else { dot }, 0.0, std::f64::consts::TAU).ok();
+            c.fill();
+            if big {
+                c.set_fill_style_str(crate::theme::pick("#041016", "#ffffff"));
+                c.fill_text(&s.bikes.to_string(), x, y + 0.5).ok();
+            }
+            if marked {
+                c.set_stroke_style_str(crate::theme::pick("#ffffff", crate::theme::INK));
+                c.set_line_width(1.5);
+                c.begin_path();
+                c.arc(x, y, 11.0, 0.0, std::f64::consts::TAU).ok();
+                c.stroke();
+            }
         }
     }
 
@@ -568,6 +823,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_marked_gps_cell_is_found_under_the_pointer() {
+        let v = View::new(40.0, 30.0, 4.0);
+        let (row, col) = globe_core::gnss::cell_of(40.0, 30.0);
+        let bad = Cell { row, col, planes: 10, low: 6 };
+        let (la, lo) = bad.center();
+        let (x, y, _) = v.project(to_vec(la, lo));
+        assert_eq!(gnss_at(&v, std::slice::from_ref(&bad), x, y), Some(&bad));
+        assert_eq!(gnss_at(&v, std::slice::from_ref(&bad), x + 400.0, y), None);
+        // Too close for the cells to be drawn: nothing to click either.
+        let close = View::new(la, lo, 50.0);
+        let (cx, cy, _) = close.project(to_vec(la, lo));
+        assert_eq!(gnss_at(&close, std::slice::from_ref(&bad), cx, cy), None);
+        let fine = Cell { low: 1, ..bad };
+        assert_eq!(gnss_at(&v, &[fine], x, y), None);
+        assert!(inside(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)], 1.0, 3.0));
+        assert!(!inside(&[], 1.0, 1.0));
+    }
 
     #[test]
     fn wind_mixes_between_grid_points() {

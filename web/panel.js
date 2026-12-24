@@ -66,6 +66,7 @@ const ICON_OF = {
   tsunami: "wave", buoy: "wave", storm: "storm", cones: "storm", lightning: "bolt", wind: "wind", places: "pin",
   transit: "train", aurora: "aurora", clouds: "wind", labels: "tag", borders: "globe", grid: "grid", news: "tag",
   hazard: "bolt", volcano: "quake", river: "wave", flood: "wave", weather: "wind", air: "wind", radio: "tag", boxes: "grid",
+  airspace: "grid", launch: "sat",
 };
 function icon(name) {
   const s = svg("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
@@ -86,18 +87,18 @@ const MODES = {
     none: "No events in the feeds right now.",
   },
   air: {
-    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "lightning", "storm", "cones", "wind", "places"],
+    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "gnss", "lightning", "storm", "cones", "wind", "places", "airspace"],
     stats: [["planes", "Airborne"], ["squawk", "Emergency", "alert"], ["mil", "Military"]],
-    grid: ["planes", "squawk", "lightning", "storm", "wind", "places"],
+    grid: ["planes", "mil-only", "squawk", "gnss", "lightning", "storm", "wind", "places"],
     feed: ["squawk", "storm", "volcano"], empty: "Pick a plane on the globe, or press G to follow a random one.",
     none: "No emergency squawks, storms or volcano alerts in the feeds right now.",
   },
   orbit: {
-    name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora"],
+    name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora", "launch"],
     stats: [["sats", "Tracked"], ["passes", "Passes 24 h"], ["up", "Up now", "ok"]],
     grid: ["sats", "aurora", "clouds", "labels", "borders", "grid"],
-    feed: ["aurora"], passes: true, empty: "Pick a satellite on the globe to see it here.",
-    none: "No passes over home or aurora alerts right now. Set a home spot to get passes.",
+    feed: ["aurora", "launch"], passes: true, empty: "Pick a satellite on the globe to see it here.",
+    none: "No passes over home, launches or aurora alerts right now. Set a home spot to get passes.",
   },
   sea: {
     name: "Sea", title: "Maritime overview", layers: ["ships", "buoy", "tsunami", "storm", "cones", "wxalert"],
@@ -107,7 +108,7 @@ const MODES = {
     none: "No tsunami, buoy, storm, flood or weather warnings in the feeds right now.",
   },
   cities: {
-    name: "Cities", title: "City overview", layers: ["cams", "transit", "places", "alert", "wxalert"],
+    name: "Cities", title: "City overview", layers: ["cams", "transit", "bikes", "places", "alert", "wxalert"],
     stats: [["cams", "Cameras"], ["transit", "Transit"], ["buildings", "Model bldgs"]],
     grid: ["cams", "transit", "places", "alert", "labels", "borders"],
     feed: ["alert", "wxalert", "river", "flood", "hazard"], empty: "",
@@ -116,7 +117,7 @@ const MODES = {
 };
 // Grid labels where the app's own layer name does not fit a two-column cell; the full
 // name stays in the switch's tooltip and spoken label.
-const SHORT = { wxalert: "Weather warnings" };
+const SHORT = { wxalert: "Weather warnings", gnss: "GPS trouble (est.)", "mil-only": "Military only" };
 const ORDER = ["atlas", "air", "orbit", "sea", "cities"];
 const STAT_KEYS = [...new Set(ORDER.flatMap((m) => MODES[m].stats.map((s) => s[0])))];
 
@@ -241,7 +242,7 @@ export function panel() {
   });
 
   // --- Layers: the app's own rows hold the state.
-  const rowOf = (k) => root.querySelector(`.lrow[data-key="${k}"]`);
+  const rowOf = (k) => root.querySelector(`.lrow[data-key="${k}"], .lfilter[data-key="${k}"]`);
   const isOn = (k) => !!rowOf(k)?.classList.contains("on");
   function setLayer(k, on) {
     const r = rowOf(k);
@@ -330,7 +331,7 @@ export function panel() {
 
   function renderStats(s, force) {
     const m = MODES[st.mode];
-    const key = JSON.stringify([s.city_model, m.stats.map(([k]) => [k, s.counts?.[k], (spark.series[k] || []).length])]);
+    const key = JSON.stringify([s.city_model, isOn("mil-only"), m.stats.map(([k]) => [k, s.counts?.[k], (spark.series[k] || []).length])]);
     if (!force && key === sig.stats) return;
     sig.stats = key;
     stats.replaceChildren();
@@ -339,7 +340,8 @@ export function panel() {
       const v = k === "buildings" && !s.city_model ? NaN : s.counts?.[k];
       const tile = mk("div", `nlp-stat ${tone || ""}`);
       tile.setAttribute("data-stat", k);
-      tile.append(mk("span", "nlp-sk", label));
+      // This counts every plane in the feed, also while the globe shows only military ones.
+      tile.append(mk("span", "nlp-sk", k === "planes" && isOn("mil-only") ? "All airborne" : label));
       const row = mk("div", "nlp-srow");
       row.append(mk("span", "nlp-sv", Number.isFinite(v) ? v.toLocaleString() : "–"), sparkline(k, tone, !Number.isFinite(v)));
       tile.append(row);
@@ -482,7 +484,7 @@ export function panel() {
       if (m.feed && !m.feed.includes(e.kind)) continue;
       // Leave the place off when the title already says it ("Northern lights: 11% chance · Northern lights").
       const place = e.place && !String(e.title || "").toLowerCase().includes(String(e.place).toLowerCase()) ? e.place : "";
-      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level });
+      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level, dayOnly: e.day_only });
     }
     if (m.passes) {
       for (const p of s.passes || []) {
@@ -517,14 +519,14 @@ export function panel() {
       sec = now;
       const li = mk("li", `nlp-ev ${r.mood || ""} k-${r.kind}${r.ahead ? " ahead" : ""}`);
       const b = mk("button", "nlp-evbtn");
-      const when = mk("time", "nlp-evt", utc(r.t));
+      const when = mk("time", "nlp-evt", r.dayOnly ? dayOf(r.t) : utc(r.t));
       // Another day than today (UTC) gets its date too, so 20:00 yesterday does not read as tonight.
-      if (dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
+      if (!r.dayOnly && dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
       b.append(when, mk("i", "nlp-evdot"));
       const txt = mk("span", "nlp-evtext");
       txt.append(mk("b", "", r.kind === "pass" ? (r.future ? "Pass" : "Pass now") : r.kind === "lock" ? "Lock on" : r.kind), document.createTextNode(" " + r.title + (r.place ? " · " + r.place : "")));
       b.append(txt);
-      b.title = `${utc(r.t)} UTC · ${r.title}`;
+      b.title = r.dayOnly ? `${dayOf(r.t)}, time not set · ${r.title}` : `${utc(r.t)} UTC · ${r.title}`;
       if (r.id) b.addEventListener("click", () => appClick("data-id", r.id));
       else if (r.sat) b.addEventListener("click", () => appClick("data-sat", String(r.sat)));
       else b.disabled = true;

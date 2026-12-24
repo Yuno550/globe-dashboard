@@ -4,8 +4,10 @@
 
 pub mod adsb;
 pub mod air;
+pub mod airspace;
 pub mod ais;
 pub mod aurora;
+pub mod bikes;
 pub mod buoys;
 pub mod cameras;
 pub mod cameras2;
@@ -19,6 +21,7 @@ pub mod hazards;
 pub mod hibp;
 pub mod jtwc;
 pub mod kev;
+pub mod launches;
 pub mod lightning;
 pub mod lightning_eu;
 pub mod ndov;
@@ -27,7 +30,9 @@ pub mod nvd;
 pub mod nws;
 pub mod opensky;
 pub mod osm;
+pub mod perimeters;
 pub mod quakes;
+pub mod radar;
 pub mod radio;
 pub mod rivers;
 pub mod sats;
@@ -48,7 +53,7 @@ pub mod wxwarn;
 use crate::config::Config;
 use crate::http::Fetcher;
 use crate::state::Store;
-use globe_core::model::{Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
+use globe_core::model::{Area, BikeStation, BikeSystem, Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -78,7 +83,15 @@ pub struct Out {
     /// Public road cameras; their pictures go through /cam/<id>.
     pub cameras: Vec<cameras::Camera>,
     pub cones: Vec<Cone>,
+    /// Wildfire outlines.
+    pub perimeters: Vec<Cone>,
+    /// Prohibited and restricted airspace.
+    pub airspace: Vec<Area>,
+    pub bikes: Vec<BikeStation>,
+    pub bike_systems: Vec<BikeSystem>,
     pub wind: Option<Wind>,
+    /// Time (ms) of the saved rain radar picture; 0 for every other feed.
+    pub radar: f64,
 }
 
 /// Everything a fetch may need.
@@ -169,6 +182,11 @@ pub enum Id {
     LightningDmi,
     CamGeonet,
     CamUsgs,
+    FirePerimeters,
+    Radar,
+    Airspace,
+    Launches,
+    Bikes,
 }
 
 pub const ALL: &[Id] = &[
@@ -250,6 +268,11 @@ pub const ALL: &[Id] = &[
     Id::LightningDmi,
     Id::CamGeonet,
     Id::CamUsgs,
+    Id::FirePerimeters,
+    Id::Radar,
+    Id::Airspace,
+    Id::Launches,
+    Id::Bikes,
 ];
 
 /// The registry row for one feed.
@@ -548,6 +571,67 @@ impl Id {
                 license: "CC BY 4.0 data; free API is for non-commercial use",
                 license_url: "https://open-meteo.com/en/license",
                 main: wind::URL,
+                ..base
+            },
+            Id::FirePerimeters => Info {
+                key: "fire-perimeters",
+                label: "US wildfire outlines (NIFC, opt-in)",
+                ttl_s: 1800,
+                retry_s: 600,
+                max_retry_s: 21_600,
+                license: "US interagency data; the layer states no license, so opt-in",
+                license_url: perimeters::TERMS,
+                main: perimeters::URL,
+                optin: true,
+                watched_only: true,
+                ..base
+            },
+            Id::Radar => Info {
+                key: "radar",
+                label: "Rain radar, US (NOAA NWS, MRMS)",
+                group: "sky",
+                ttl_s: 600,
+                retry_s: 120,
+                license: PD_US,
+                license_url: NWS_TERMS,
+                main: radar::SERVICE,
+                watched_only: true,
+                ..base
+            },
+            Id::Airspace => Info {
+                key: "airspace",
+                label: "Prohibited and restricted airspace, US (FAA)",
+                ttl_s: 86_400,
+                retry_s: 300,
+                max_retry_s: 21_600,
+                license: "FAA: \"The data provided is for public use.\"",
+                license_url: airspace::TERMS,
+                main: airspace::URL,
+                refreshable: false,
+                ..base
+            },
+            Id::Launches => Info {
+                key: "launches",
+                label: "Upcoming rocket launches (Launch Library 2)",
+                // 15 requests an hour without a key, shared by everyone on this address.
+                ttl_s: 14_400,
+                retry_s: 1800,
+                max_retry_s: 21_600,
+                license: "The Space Devs: free to use \"in any way, shape, or form\"",
+                license_url: launches::TERMS,
+                main: launches::URL,
+                refreshable: false,
+                ..base
+            },
+            Id::Bikes => Info {
+                key: "bikes",
+                label: "Bike share stations (GBFS, openly licensed systems)",
+                ttl_s: 300,
+                retry_s: 300,
+                license: "Open license named in each system's own feed: ODbL 1.0, CC BY 4.0, CC0 1.0 or Licence Ouverte",
+                license_url: bikes::TERMS,
+                main: bikes::MAIN,
+                watched_only: true,
                 ..base
             },
             Id::Osm => Info {
@@ -893,6 +977,11 @@ impl Id {
             Id::Lightning | Id::LightningFmi | Id::LightningDmi => c.lightning,
             Id::Wind => c.wind,
             Id::Osm => c.osm,
+            Id::FirePerimeters => c.fire_perimeters,
+            Id::Radar => c.radar,
+            Id::Airspace => c.airspace,
+            Id::Launches => c.launches,
+            Id::Bikes => c.bikes,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -936,6 +1025,11 @@ impl Id {
             Id::Storms => storms::fetch(f).await,
             Id::Nws => nws::fetch(f, c).await,
             Id::Sats => sats::fetch(f).await,
+            Id::FirePerimeters => perimeters::fetch(f).await,
+            Id::Radar => radar::fetch(f, c).await,
+            Id::Airspace => airspace::fetch(f).await,
+            Id::Launches => launches::fetch(f).await,
+            Id::Bikes => bikes::fetch(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1030,6 +1124,9 @@ mod tests {
             assert!(!id.info().optin, "{} is open data, on by default", id.key());
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
+        assert!(ALL.contains(&Id::FirePerimeters) && Id::FirePerimeters.info().optin, "the NIFC layer states no license");
+        assert!(ALL.contains(&Id::Radar) && !Id::Radar.info().optin, "NWS data is in the public domain, on by default");
+        assert!(ALL.contains(&Id::Bikes) && !Id::Bikes.info().optin, "every bike system listed names an open license");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [

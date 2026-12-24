@@ -55,6 +55,8 @@ pub struct Config {
     pub lightning: bool,
     pub wind: bool,
     pub clouds: bool,
+    /// Rain radar picture over the US from NOAA (RADAR).
+    pub radar: bool,
     pub osm: bool,
     /// Agency feeds with their own terms: off unless turned on.
     pub subway: bool,
@@ -87,6 +89,14 @@ pub struct Config {
     pub buoys: bool,
     /// Volcano alerts from USGS and GeoNet (VOLCANOES).
     pub volcanoes: bool,
+    /// US wildfire outlines from NIFC (FIRE_PERIMETERS, opt-in).
+    pub fire_perimeters: bool,
+    /// US prohibited and restricted airspace from the FAA (AIRSPACE).
+    pub airspace: bool,
+    /// Upcoming rocket launches from Launch Library 2 (LAUNCHES).
+    pub launches: bool,
+    /// Bike share stations from openly licensed GBFS feeds (BIKES).
+    pub bikes: bool,
     /// Felt quakes in New Zealand from GeoNet (NZ_QUAKES).
     pub nz_quakes: bool,
     /// Rivers in flood: NWS gauges (US) and Environment Agency warnings (England) (RIVERS).
@@ -299,6 +309,7 @@ impl Config {
             lightning: flag("LIGHTNING", true),
             wind: flag("WIND", true),
             clouds: flag("CLOUDS", true),
+            radar: flag("RADAR", true),
             floods: flag("FLOODS", true),
             canada_alerts: flag("CANADA_ALERTS", true),
             typhoons: flag("TYPHOONS", true),
@@ -311,6 +322,10 @@ impl Config {
             aurora: flag("AURORA", true),
             buoys: flag("BUOYS", true),
             volcanoes: flag("VOLCANOES", true),
+            fire_perimeters: flag("FIRE_PERIMETERS", false),
+            airspace: flag("AIRSPACE", true),
+            launches: flag("LAUNCHES", true),
+            bikes: flag("BIKES", true),
             nz_quakes: flag("NZ_QUAKES", true),
             rivers: flag("RIVERS", true),
             transit_qld: flag("TRANSIT_QLD", true),

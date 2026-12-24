@@ -65,8 +65,11 @@ fn state(a: &App, mode: &str, t: f64, full: bool) -> Value {
     }
     let mut events: Vec<&globe_core::model::Event> =
         d.events.iter().filter(|e| e.t > 0.0 && !matches!(e.kind.as_str(), "weather" | "air")).collect();
+    // Launches lie days ahead, so newest-first they would push what has happened off the
+    // capped list; only Orbit mode lists them.
+    events.retain(|e| e.kind != "launch" || mode == "orbit");
     events.sort_by(|x, y| y.t.partial_cmp(&x.t).unwrap_or(std::cmp::Ordering::Equal));
-    let ev_json = |e: &globe_core::model::Event| json!({"id": e.id, "t": e.t, "kind": e.kind, "mood": e.mood, "level": e.level, "title": e.title, "place": e.place});
+    let ev_json = |e: &globe_core::model::Event| json!({"id": e.id, "t": e.t, "kind": e.kind, "mood": e.mood, "level": e.level, "title": e.title, "place": e.place, "day_only": e.kind == "launch" && e.unit == "day"});
     // Cities mode lists what happened near the view first (newest first), not the world.
     let near: Vec<Value> = if mode == "cities" {
         let (lat, lon) = view_centre(a);
@@ -206,7 +209,14 @@ fn picked(a: &App, t: f64) -> Option<Value> {
         }));
     }
     if let Some(e) = a.selected.as_deref().and_then(|id| d.events.iter().find(|e| e.id == id)) {
-        let mut f = vec![field("LEVEL", fmt::level_word(e.level).to_string()), field("REPORTED", format!("{} UTC", fmt::utc_clock(e.t)))];
+        let mut f = vec![
+            field("LEVEL", fmt::level_word(e.level).to_string()),
+            if e.kind == "launch" {
+                field("LIFTOFF", fmt::event_time(t, e).trim_start_matches("LIFTOFF ").to_string())
+            } else {
+                field("REPORTED", format!("{} UTC", fmt::utc_clock(e.t)))
+            },
+        ];
         if let Some(v) = e.value {
             f.push(field("VALUE", format!("{v} {}", e.unit)));
         }

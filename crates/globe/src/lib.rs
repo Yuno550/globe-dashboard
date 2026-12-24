@@ -183,6 +183,10 @@ struct App {
     borders: Vec<Vec<Vec3>>,
     state_lines: Vec<Vec<Vec3>>,
     off: HashSet<String>,
+    /// Show only planes flagged as military (the switch under Planes).
+    mil_only: bool,
+    /// GPS interference cells worked out from the planes now loaded.
+    gnss: Vec<globe_core::gnss::Cell>,
     mode: usize,
     selected: Option<String>,
     sel_sat: Option<u64>,
@@ -242,6 +246,8 @@ struct App {
     wind: layers::WindField,
     /// Cloud picture times asked for, and the one showing.
     clouds_started: HashSet<i64>,
+    /// The radar picture asked for last (ms), 0 for none.
+    radar_asked: i64,
     /// When the close-up 3D view was last drawn (ms).
     last_3d: f64,
     cloud_at: Option<i64>,
@@ -356,9 +362,9 @@ fn read_hash() -> Option<Shared> {
     parse_hash(&h)
 }
 
-/// "cam:<id>" with an id made only of letters, digits, '.', '_' and '-'.
+/// "cam:<id>" or "bike:<id>" with an id made only of letters, digits, '.', '_' and '-'.
 fn is_cam_key(k: &str) -> bool {
-    k.strip_prefix("cam:").is_some_and(|id| {
+    k.strip_prefix("cam:").or(k.strip_prefix("bike:")).is_some_and(|id| {
         !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     })
 }
@@ -547,6 +553,34 @@ impl App {
         self.data.as_ref()?.planes.iter().find(|p| p.id == id)
     }
 
+    /// Whether the "Military flights only" switch leaves a plane on the globe. The one you
+    /// picked or locked on to stays, so its card never points at nothing.
+    fn plane_shown(&self, pl: &Plane) -> bool {
+        !self.mil_only
+            || pl.mil
+            || self.sel_plane.as_deref() == Some(pl.id.as_str())
+            || matches!(&self.target, Some(Target::Plane(id)) if *id == pl.id)
+    }
+
+    fn set_mil_only(&mut self, on: bool) {
+        self.mil_only = on;
+        storage_set("gd_mil_only", if on { "1" } else { "0" });
+        ui::set_class(&self.ui.mil_row.0, "on", on);
+        if let Some(d) = &self.data {
+            self.count_planes(&d.planes);
+        }
+        self.note(if on { "MILITARY FLIGHTS ONLY · FLAGGED IN THE OPEN AIRCRAFT DATABASE" } else { "ALL FLIGHTS" });
+    }
+
+    /// The Planes count (what the switch leaves) and the number flagged military.
+    fn count_planes(&self, planes: &[Plane]) {
+        let mil = planes.iter().filter(|p| p.mil).count();
+        self.ui.mil_row.1.set_text_content(Some(&mil.to_string()));
+        if let Some((_, _, count)) = self.ui.layer_rows.iter().find(|r| r.0 == "planes") {
+            count.set_text_content(Some(&(if self.mil_only { mil } else { planes.len() }).to_string()));
+        }
+    }
+
     /// Where a plane is drawn now: pushed forward from its last report, sliding in from where it was.
     fn plane_pos(&self, pl: &Plane, t: f64) -> (f64, f64) {
         let at = self.data.as_ref().map(|d| d.planes_at).unwrap_or(t);
@@ -562,7 +596,7 @@ impl App {
         let near = |la: f64, lo: f64| distance_km(clat, clon, la, lo) <= reach;
         let mut out = Vec::new();
         if !self.off.contains("planes") {
-            for pl in &d.planes {
+            for pl in d.planes.iter().filter(|p| self.plane_shown(p)) {
                 let (la, lo) = self.plane_pos(pl, t);
                 if near(la, lo) {
                     let selected = self.sel_plane.as_deref() == Some(pl.id.as_str());
@@ -711,7 +745,7 @@ impl App {
     /// G: follow a random plane that is in the air.
     fn random_plane(&mut self) {
         let id = self.data.as_ref().and_then(|d| {
-            let air: Vec<&Plane> = d.planes.iter().filter(|p| p.alt_m > 300.0).collect();
+            let air: Vec<&Plane> = d.planes.iter().filter(|p| p.alt_m > 300.0 && (!self.mil_only || p.mil)).collect();
             let n = air.len();
             (n > 0).then(|| air[((js_sys::Math::random() * n as f64) as usize).min(n - 1)].id.clone())
         });
@@ -971,6 +1005,47 @@ impl App {
                 lon: v.lon,
                 ..Default::default()
             }),
+            "gnss" => self.gnss.iter().find(|c| c.key() == id).map(|c| {
+                let (lat, lon) = c.center();
+                ui::Inspect {
+                    kind: "GPS INTERFERENCE · ESTIMATE".into(),
+                    mood: "bad".into(),
+                    title: format!("{} of {} planes report poor navigation accuracy", c.low, c.planes),
+                    sub: format!("In a map cell about {} across", fmt::dist(c.size_km(), self.miles())),
+                    fields: vec![
+                        ("ESTIMATE".to_string(), format!("{:.0}% AFFECTED", c.share() * 100.0)),
+                        ("COUNTED AS POOR".to_string(), format!("NACP BELOW {}", globe_core::gnss::GOOD_NAC_P)),
+                        ("CELL CENTER".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
+                    ],
+                    note: "Worked out by this app from the accuracy each plane sends with its position, leaving one plane out so a single faulty one can't mark a cell. Interference is one possible cause; old equipment or a fault looks the same. Not for navigation.".into(),
+                    prov: fmt::provenance(&d.planes_source, d.planes_at, t),
+                    lat,
+                    lon,
+                    ..Default::default()
+                }
+            }),
+            "bike" => d.bikes.iter().find(|b| b.id == id).map(|b| {
+                let sys = b.id.split_once('-').and_then(|(k, _)| d.bike_systems.iter().find(|s| s.key == k)).cloned().unwrap_or_default();
+                let mut fields = vec![("BIKES".to_string(), b.bikes.to_string())];
+                if let Some(n) = b.docks {
+                    fields.push(("FREE DOCKS".to_string(), n.to_string()));
+                }
+                fields.push(("RENTING".to_string(), if b.renting { "YES" } else { "NOT NOW" }.to_string()));
+                fields.push(("LAST REPORT".to_string(), fmt::ago(t, b.t).to_uppercase()));
+                fields.push(("POSITION".to_string(), globe_core::geo::format_lat_lon(b.lat, b.lon)));
+                ui::Inspect {
+                    kind: "BIKE SHARE STATION".into(),
+                    mood: if b.renting && b.bikes > 0 { "good" } else { "neutral" }.into(),
+                    title: b.name.clone(),
+                    sub: format!("{} · {}", sys.name, sys.city),
+                    fields,
+                    prov: format!("{} · {}", sys.name, sys.license),
+                    lat: b.lat,
+                    lon: b.lon,
+                    links: vec![(sys.site, "BIKE SHARE SITE ↗".to_string()), (sys.license_url, "LICENSE ↗".to_string())],
+                    ..Default::default()
+                }
+            }),
             _ => None,
         };
         let Some(info) = info else { return };
@@ -1151,7 +1226,7 @@ impl App {
             }
         }
         if !self.off.contains("planes") {
-            for pl in &d.planes {
+            for pl in d.planes.iter().filter(|p| self.plane_shown(p)) {
                 let (la, lo) = self.plane_pos(pl, t);
                 let km = distance_km(n.lat, n.lon, la, lo);
                 if km <= n.km {
@@ -1267,6 +1342,7 @@ impl App {
         }
         let list: Vec<&str> = self.off.iter().map(String::as_str).collect();
         storage_set("gd_layers_off", &list.join(","));
+        storage_set("gd_radar_seen", "1");
     }
 
     fn set_quiet(&mut self, q: bool) {
@@ -1418,6 +1494,24 @@ impl App {
         }
     }
 
+    /// Asks for the newest radar picture, once, while its layer is on (it is a big
+    /// picture on the GPU), and lets go of it when the layer goes off or no picture is current.
+    fn tend_radar(&mut self) {
+        let want = self.data.as_ref().map(|d| d.radar as i64).filter(|t| *t > 0 && !self.off.contains("radar"));
+        let Some(g) = self.earth.as_mut() else { return };
+        match want {
+            None => {
+                g.clear_radar();
+                self.radar_asked = 0;
+            }
+            Some(t) if t != self.radar_asked => {
+                self.radar_asked = t;
+                load_radar(t);
+            }
+            _ => {}
+        }
+    }
+
     /// The cloud slider and its label.
     fn update_timebar(&self, d: &GlobeData) {
         let u = &self.ui;
@@ -1479,13 +1573,14 @@ impl App {
             "event" => self.select(id, true),
             "plane" => self.select_plane(id, true),
             "ship" => self.select_ship(id, true),
-            "radio" | "poi" | "vehicle" | "cam" => {
+            "radio" | "poi" | "vehicle" | "cam" | "bike" => {
                 self.select_misc(key);
                 let cam = self.cams.cams.iter().find(|c| kind == "cam" && c.0 == id).map(|c| (c.2, c.3));
                 let at = cam.or_else(|| {
                     self.data.as_ref().and_then(|d| match kind {
                         "radio" => d.radios.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         "poi" => d.pois.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                        "bike" => d.bikes.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         _ => d.vehicles.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                     })
                 });
@@ -1560,24 +1655,35 @@ impl App {
         let near = if (d.city3d || self.cam == Some("station")) && self.ground.is_some() { view::MAX_ZOOM } else { view::THREE_D };
         self.view.limit_zoom(near);
         self.prep_planes(&d, t);
+        self.gnss = globe_core::gnss::cells(&d.planes);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
+            if key == "radar" {
+                // The time of the picture instead of a count.
+                let at = if d.radar > 0.0 { format!("{}Z", fmt::utc_clock(d.radar).get(..5).unwrap_or("")) } else { "0".into() };
+                count.set_text_content(Some(&at));
+                continue;
+            }
             let n = match key.as_str() {
                 "sats" => d.sats.len(),
                 "planes" => d.planes.len(),
                 "ships" => d.ships.len(),
+                "gnss" => self.gnss.iter().filter(|c| c.level() != globe_core::gnss::Level::Fine).count(),
                 "lightning" => d.strikes.len(),
                 "clouds" => d.clouds.len(),
                 "cones" => d.cones.len(),
                 "transit" => d.vehicles.len(),
                 "places" => d.pois.len(),
                 "radio" => d.radios.len(),
+                "bikes" => d.bikes.len(),
+                "airspace" => d.airspace.len(),
                 "cams" => self.cams.cams.len(),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
             };
             count.set_text_content(Some(&if n == usize::MAX { String::new() } else { n.to_string() }));
         }
+        self.count_planes(&d.planes);
         self.ui.set_sources(&d.sources, t);
         self.ui.set_side(&d.side, t);
         let (chip, warn) = live_words(&d);
@@ -1653,7 +1759,12 @@ impl App {
                 }
             }
         }
-        let cam_link = self.pending_inspect.as_deref().is_some_and(|k| k.starts_with("cam:"));
+        // A shared link that opens a bike station's card waits until the stations are here.
+        let bike = |k: &mut String| k.strip_prefix("bike:").is_some_and(|id| self.data.iter().any(|d| d.bikes.iter().any(|b| b.id == id)));
+        if let Some(k) = self.pending_inspect.take_if(bike) {
+            self.select_misc(&k);
+        }
+        let cam_link = self.pending_inspect.as_deref().is_some_and(is_cam_key);
         if let Some(tg) = if cam_link { None } else { self.pending_inspect.take().and_then(|k| Target::parse(&k)) } {
             match tg {
                 Target::Plane(id) => self.select_plane(&id, false),
@@ -1867,6 +1978,7 @@ impl App {
         if let Some(g) = &mut self.earth {
             g.cloud = if show_clouds { cloud_at } else { None };
         }
+        self.tend_radar();
         if !self.off.contains("wind") {
             if let Some(w) = self.data.as_ref().and_then(|d| d.wind.clone()) {
                 self.wind.step(&w, dt / 1000.0);
@@ -1994,6 +2106,15 @@ impl App {
         let miles = self.miles();
         if let Some(d) = &self.data {
             // Phase 3 layers, under the planes and pins.
+            if !self.off.contains("gnss") {
+                p.gnss(&self.gnss);
+            }
+            if !self.off.contains("airspace") {
+                p.airspace(&d.airspace);
+            }
+            if !self.off.contains("hazard") {
+                p.perimeters(&d.perimeters);
+            }
             if !self.off.contains("cones") {
                 p.cones(&d.cones);
             }
@@ -2011,6 +2132,9 @@ impl App {
             if !self.off.contains("cams") {
                 let mark = self.sel_misc.as_deref().and_then(|k| k.strip_prefix("cam:"));
                 p.cameras(self.cams.cams.iter().map(|c| (c.2, c.3, mark == Some(c.0.as_str()))));
+            }
+            if !self.off.contains("bikes") {
+                p.bikes(&d.bikes, self.sel_misc.as_deref().and_then(|k| k.strip_prefix("bike:")));
             }
             if !self.off.contains("places") {
                 p.pois(&d.pois);
@@ -2058,6 +2182,7 @@ impl App {
                 plane_pts = d
                     .planes
                     .iter()
+                    .filter(|pl| self.plane_shown(pl))
                     .map(|pl| {
                         let (la, lo) = self.plane_pos(pl, clock);
                         (la, lo, pl.hdg, pl)
@@ -2465,7 +2590,11 @@ impl App {
                 if !e.place.is_empty() {
                     rows.push(short(&e.place, 30).to_uppercase());
                 }
-                rows.push(format!("T    {}", fmt::ago(t, e.t).to_uppercase()));
+                if e.kind == "launch" {
+                    rows.push(fmt::event_time(t, e));
+                } else {
+                    rows.push(format!("T    {}", fmt::ago(t, e.t).to_uppercase()));
+                }
                 let color = match e.mood.as_str() {
                     "bad" => RET_RED,
                     "weather" => RET_AMBER,
@@ -2559,6 +2688,12 @@ impl App {
                 consider(px, py, z, 6.0, 4.0, Pick::Misc(format!("radio:{}", r.id)));
             }
         }
+        if !self.off.contains("bikes") && self.view.zoom >= layers::CAMS_FULL_ZOOM {
+            for b in &d.bikes {
+                let (px, py, z) = self.view.project(to_vec(b.lat, b.lon));
+                consider(px, py, z, 8.0, 3.0, Pick::Misc(format!("bike:{}", b.id)));
+            }
+        }
         if !self.off.contains("places") && self.view.zoom >= 4.0 {
             for r in &d.pois {
                 let (px, py, z) = self.view.project(to_vec(r.lat, r.lon));
@@ -2574,11 +2709,16 @@ impl App {
             }
         }
         if !self.off.contains("planes") {
-            for pl in &d.planes {
+            for pl in d.planes.iter().filter(|p| self.plane_shown(p)) {
                 let (la, lo) = self.plane_pos(pl, t);
                 let (px, py, z) = self.view.project_alt(to_vec(la, lo), pl.alt_m);
                 consider(px, py, z, 10.0, 0.0, Pick::Plane(pl.id.clone()));
             }
+        }
+        if best.is_none() && !self.off.contains("gnss") {
+            // Nothing else there: a marked GPS interference cell opens its card.
+            let c = layers::gnss_at(&self.view, &self.gnss, x, y)?;
+            return Some(Pick::Misc(format!("gnss:{}", c.key())));
         }
         best.map(|b| b.1)
     }
@@ -2601,6 +2741,7 @@ fn alert_word(kind: &str) -> String {
         "volcano" => "VOLCANO".into(),
         "aurora" => "AURORA".into(),
         "tsunami" => "TSUNAMI".into(),
+        "launch" => "ROCKET LAUNCH".into(),
         k => k.to_uppercase(),
     }
 }
@@ -2684,6 +2825,28 @@ fn load_cloud(t: i64) {
     });
     img.set_onload(Some(onload.unchecked_ref()));
     img.set_src(&format!("/tex/clouds-{t}"));
+}
+
+/// Loads the rain radar picture made at this time.
+fn load_radar(t: i64) {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    let img = HtmlImageElement::new().expect("image");
+    let img2 = img.clone();
+    let onload = Closure::once_into_js(move || {
+        img2.set_onload(None);
+        let mut a = app.borrow_mut();
+        // Switched off, or a newer one asked for, while this was on its way.
+        if a.radar_asked != t {
+            return;
+        }
+        if let Some(g) = a.earth.as_mut() {
+            if let Err(e) = g.set_radar(&img2) {
+                web_sys::console::warn_1(&format!("Radar picture {t}: {e}").into());
+            }
+        }
+    });
+    img.set_onload(Some(onload.unchecked_ref()));
+    img.set_src(&format!("/tex/radar-{t}"));
 }
 
 thread_local! {
@@ -3167,6 +3330,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                         ui::set_class(b, "on", on);
                     }
                 }
+                globe_core::command::MIL_ONLY => {
+                    let on = !s.mil_only;
+                    s.set_mil_only(on);
+                }
                 layer => s.toggle_layer(layer),
             }
             return;
@@ -3360,8 +3527,12 @@ pub fn start() -> Result<(), JsValue> {
     let (lat, lon, zoom, mode) = (sh.lat, sh.lon, sh.zoom, sh.mode);
     let mut first_view = View::new(lat, lon, zoom);
     first_view.orient(sh.hdg, sh.tilt);
-    let off: HashSet<String> =
+    let mut off: HashSet<String> =
         storage_get("gd_layers_off").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
+    // The rain radar covers the map in colour, so it starts off until a layer choice has been saved with it in the list.
+    if storage_get("gd_radar_seen").is_none() {
+        off.insert("radar".into());
+    }
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {
         view: first_view,
@@ -3379,6 +3550,8 @@ pub fn start() -> Result<(), JsValue> {
         borders: vec![],
         state_lines: vec![],
         off,
+        mil_only: storage_get("gd_mil_only").as_deref() == Some("1"),
+        gnss: vec![],
         mode: 0,
         selected: None,
         sel_sat: None,
@@ -3450,6 +3623,7 @@ pub fn start() -> Result<(), JsValue> {
         cam: None,
         wind: layers::WindField::default(),
         clouds_started: HashSet::new(),
+        radar_asked: 0,
         last_3d: 0.0,
         cloud_at: None,
         cloud_follow_latest: true,
@@ -3481,6 +3655,7 @@ pub fn start() -> Result<(), JsValue> {
         for (k, row, _) in &a.ui.layer_rows {
             ui::set_class(row, "on", !off.contains(k));
         }
+        ui::set_class(&a.ui.mil_row.0, "on", a.mil_only);
         let spin = a.spin;
         if let Some(b) = a.ui.button("spin") {
             ui::set_class(b, "on", spin);
@@ -3708,6 +3883,7 @@ mod tests {
         let s = crate::parse_hash("#v=51.6,-0.01,5,0,0,0&inspect=cam:cam-tfl-00002.00865").unwrap();
         assert_eq!(s.inspect.as_deref(), Some("cam:cam-tfl-00002.00865"));
         assert!(crate::parse_hash("#v=1,2,3&inspect=cam:x<y").unwrap().inspect.is_none());
+        assert_eq!(crate::parse_hash("#v=1,2,3&inspect=bike:yvr-0008").unwrap().inspect.as_deref(), Some("bike:yvr-0008"));
     }
 
     #[test]

@@ -79,6 +79,9 @@ pub struct Plane {
     pub typ: String,
     /// ADS-B emitter category as the feed sends it ("A3"); the model when the type is unknown.
     pub cat: String,
+    /// Navigation accuracy the plane itself reports (ADS-B NACp, 0 to 11, 8 and up is good),
+    /// for the GPS interference layer. None when it sent none or its position was not its own.
+    pub nac_p: Option<u8>,
 }
 
 /// What an emergency squawk code means, for the three codes that have one.
@@ -211,6 +214,54 @@ pub struct Radio {
     pub link: String,
 }
 
+/// A bike share station and what it held when it last reported. Thousands are sent at
+/// once, so each travels as a plain list (`BikeRow`), a bit over half the size.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(from = "BikeRow", into = "BikeRow"))]
+pub struct BikeStation {
+    /// "<system key>-<the system's own station id>"
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub bikes: u32,
+    /// Free places to park a bike, when the system says.
+    pub docks: Option<u32>,
+    /// False while the station is closed for renting.
+    pub renting: bool,
+    pub t: f64,
+}
+
+/// id, name, lat, lon, bikes, docks, renting, last report (whole seconds since 1970)
+#[cfg(feature = "serde")]
+type BikeRow = (String, String, f64, f64, u32, Option<u32>, bool, u64);
+
+#[cfg(feature = "serde")]
+impl From<BikeRow> for BikeStation {
+    fn from((id, name, lat, lon, bikes, docks, renting, secs): BikeRow) -> Self {
+        Self { id, name, lat, lon, bikes, docks, renting, t: secs as f64 * 1000.0 }
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<BikeStation> for BikeRow {
+    fn from(b: BikeStation) -> Self {
+        (b.id, b.name, b.lat, b.lon, b.bikes, b.docks, b.renting, (b.t / 1000.0) as u64)
+    }
+}
+
+/// Who runs a set of bike share stations, and the license their feed names.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct BikeSystem {
+    pub key: String,
+    pub name: String,
+    pub city: String,
+    pub license: String,
+    pub license_url: String,
+    pub site: String,
+}
+
 /// A hurricane's forecast cone (outline) and track points.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
@@ -218,6 +269,17 @@ pub struct Cone {
     pub storm: String,
     pub name: String,
     /// [lat, lon] around the cone.
+    pub ring: Vec<[f64; 2]>,
+}
+
+/// The outline of a piece of airspace.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Area {
+    /// prohibited or restricted
+    pub kind: String,
+    pub name: String,
+    /// [lat, lon] around the area.
     pub ring: Vec<[f64; 2]>,
 }
 
@@ -277,6 +339,9 @@ pub struct Dossier {
     pub items: Vec<DossierItem>,
 }
 
+/// What the rain radar picture covers: west, south, east, north in degrees.
+pub const RADAR_BOX: [f64; 4] = [-178.0, 10.0, -56.0, 71.0];
+
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct GlobeData {
@@ -311,10 +376,16 @@ pub struct GlobeData {
     pub pois: Vec<Poi>,
     pub radios: Vec<Radio>,
     pub cones: Vec<Cone>,
+    pub perimeters: Vec<Cone>,
+    pub airspace: Vec<Area>,
+    pub bikes: Vec<BikeStation>,
+    pub bike_systems: Vec<BikeSystem>,
     pub wind: Option<Wind>,
     /// Next passes over home for space stations and the brightest satellites.
     pub passes: Vec<Pass>,
     pub dossiers: Vec<Dossier>,
     /// Times (ms) of the saved cloud pictures, oldest first; the picture is /tex/clouds-<ms>.
     pub clouds: Vec<f64>,
+    /// Time (ms) of the saved rain radar picture, 0 when there is none; the picture is /tex/radar-<ms>.
+    pub radar: f64,
 }

@@ -11,6 +11,7 @@ pub mod breaker;
 pub mod command;
 pub mod facts;
 pub mod geo;
+pub mod gnss;
 pub mod model;
 pub mod replay;
 

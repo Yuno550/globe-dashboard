@@ -63,15 +63,20 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("air", "Air quality", "weather"),
     ("buoy", "Ocean buoys", "neutral"),
     ("aurora", "Aurora", "good"),
+    ("launch", "Rocket launches", "neutral"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
     ("squawk", "Plane emergencies", "bad"),
+    ("gnss", "GPS interference (estimate)", "bad"),
+    ("airspace", "Restricted airspace (US)", "bad"),
     ("ships", "Ships", "ship"),
     ("lightning", "Lightning", "bolt"),
     ("clouds", "Clouds", "weather"),
+    ("radar", "Rain radar (US)", "weather"),
     ("wind", "Wind", "neutral"),
     ("cones", "Storm cones", "bad"),
     ("transit", "Trains & buses", "plane"),
+    ("bikes", "Bike share stations", "good"),
     ("places", "Places near home", "neutral"),
     ("radio", "Radio stations", "good"),
     ("cams", "Road cameras", "neutral"),
@@ -137,6 +142,8 @@ pub struct Ui {
     pub coords: HtmlElement,
     pub buttons: Vec<(String, HtmlElement)>,
     pub layer_rows: Vec<(String, HtmlElement, HtmlElement)>,
+    /// The "Military flights only" switch under Planes, and its count.
+    pub mil_row: (HtmlElement, HtmlElement),
     pub mode_btns: Vec<HtmlElement>,
     pub tele: BTreeMap<&'static str, HtmlElement>,
     pub spark: web_sys::HtmlCanvasElement,
@@ -258,6 +265,14 @@ impl Ui {
         let left = el("div", "panel left", "");
         add(&left, &el("div", "ptitle", "LAYERS"));
         let mut layer_rows = Vec::new();
+        // A filter, not a layer, so it has no lrow class: the layer lists and modes leave it alone.
+        let mil_row = (el("button", "lfilter", ""), el("span", "lcount", ""));
+        mil_row.0.set_attribute("data-key", globe_core::command::MIL_ONLY).ok();
+        mil_row.0.set_title("Show only planes flagged as military in the open aircraft database adsb.lol uses");
+        add(&mil_row.0, &el("span", "dot plane", ""));
+        add(&mil_row.0, &el("span", "lname", "MILITARY FLIGHTS ONLY"));
+        add(&mil_row.0, &mil_row.1);
+        add(&mil_row.0, &el("span", "sw", ""));
         for (key, name, mood) in LAYERS {
             let r = el("button", "lrow on", "");
             r.set_attribute("data-key", key).ok();
@@ -268,6 +283,9 @@ impl Ui {
             add(&r, &el("span", "sw", ""));
             add(&left, &r);
             layer_rows.push((key.to_string(), r, count));
+            if *key == "planes" {
+                add(&left, &mil_row.0);
+            }
         }
         add(&left, &el("div", "ptitle", "SENSOR"));
         let modes = el("div", "modes", "");
@@ -373,6 +391,7 @@ impl Ui {
             coords,
             buttons,
             layer_rows,
+            mil_row,
             mode_btns,
             tele,
             spark,
@@ -820,7 +839,7 @@ impl Ui {
             add(&self.card, &el("div", "cdetail", &e.detail));
         }
         word_chips(&self.card, &e.words);
-        add(&self.card, &el("div", "ctime", &format!("REPORTED {}", fmt::ago(now, e.t).to_uppercase())));
+        add(&self.card, &el("div", "ctime", &fmt::event_time(now, e)));
         self.badge_line(&self.card, e, now);
         let acts = el("div", "cacts", "");
         if e.link.starts_with("https://") {
@@ -1173,6 +1192,7 @@ impl Ui {
             ("World weather", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Satellites", "CelesTrak (orbit data; fetched once per update as its policy asks)", "https://celestrak.org/usage-policy.php"),
             ("Planes", "adsb.lol (ODbL 1.0)", "https://opendatacommons.org/licenses/odbl/1-0/"),
+            ("GPS interference (estimate)", "Worked out by this app from the navigation accuracy in adsb.lol's plane data (ODbL 1.0); method after the gpsjam.org FAQ", "https://gpsjam.org/faq/"),
             ("Planes (opt-in, off)", "OpenSky Network (non-commercial only; off unless you turn it on)", "https://opensky-network.org/about/terms-of-use"),
             ("Exploited bugs", "CISA KEV (US public domain; mirror on GitHub is CC0)", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"),
             ("Attack chance", "EPSS by FIRST (free to use with credit)", "https://www.first.org/epss/"),
@@ -1190,8 +1210,12 @@ impl Ui {
             ("Lightning", "NOAA GOES GLM (US public domain)", "https://registry.opendata.aws/noaa-goes/"),
             ("Lightning, Northern Europe", "Source: Finnish Meteorological Institute (FMI) open data, CC BY 4.0", "https://en.ilmatieteenlaitos.fi/open-data-licence"),
             ("Lightning, Denmark and nearby seas", "Source: Danish Meteorological Institute (DMI) open data, CC BY 4.0", "https://www.dmi.dk/friedata/dokumentation/terms-of-use"),
+            ("Rain radar, US", "NOAA National Weather Service, MRMS radar mosaic (US public domain)", "https://www.weather.gov/disclaimer"),
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
+            ("Wildfire outlines (opt-in, off)", "National Interagency Fire Center (WFIGS); the layer states no license", "https://data-nifc.opendata.arcgis.com/datasets/nifc::wfigs-current-interagency-fire-perimeters/about"),
+            ("Prohibited and restricted airspace, US", "Federal Aviation Administration, Aeronautical Information Services (\"for public use\"); not for navigation", "https://www.arcgis.com/home/item.html?id=dd0d1b726e504137ab3c41b21835d05b"),
+            ("Rocket launches", "The Space Devs, Launch Library 2 (free to use)", "https://github.com/TheSpaceDevs/Tutorials/blob/main/faqs/faq_TSD.md"),
             ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),
             ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
             ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),
@@ -1236,6 +1260,10 @@ impl Ui {
             ("Buses and CTrains, Calgary", "Calgary Transit. Contains information licensed under the Open Government Licence – City of Calgary.", "https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa"),
             ("Buses and ferries, Halifax", "Halifax Transit, Halifax Regional Municipality (Open Government Licence – Halifax)", "https://data-hrm.hub.arcgis.com/pages/open-data-licence"),
             ("Buses, trams and metros, Netherlands (opt-in, off)", "ND-OV open data (CC0) from the NDOV loket best-effort KV6 stream, as listed by GOVI", "https://govi.nu/realtime.html"),
+            ("Bike share stations: Vancouver, Marseille", "Mobi by Rogers (Vancouver Bike Share) and levélo (Open Database License 1.0)", "https://opendatacommons.org/licenses/odbl/1-0/"),
+            ("Bike share stations: Tokyo", "DOCOMO BIKESHARE, INC. / Association for Open Data of Public Transportation (CC BY 4.0); counts joined with their places by this app", "https://creativecommons.org/licenses/by/4.0/"),
+            ("Bike share stations: Vienna, Zagreb, Gothenburg, Barcelona area", "WienMobil Rad, Bajs, Styr & Ställ and AMBici, through nextbike (CC0 1.0)", "https://creativecommons.org/publicdomain/zero/1.0/"),
+            ("Bike share stations: Dublin, Lyon", "Source: JCDecaux (dublinbikes, Vélo'v), Licence Ouverte / Open Licence; each card gives the time of the last report", "https://developer.jcdecaux.com/files/Open-Licence-fr.pdf"),
             ("Fonts", "Your system's monospace font", ""),
         ];
         let t = el("div", "ctable", "");

@@ -149,6 +149,11 @@ const LAYERS: &[(&str, &str)] = &[
     ("southern lights", "aurora"),
     ("buoys", "buoy"),
     ("ocean buoys", "buoy"),
+    ("launches", "launch"),
+    ("rocket launches", "launch"),
+    ("rockets", "launch"),
+    ("airspace", "airspace"),
+    ("restricted airspace", "airspace"),
     ("floods", "flood"),
     ("flood maps", "flood"),
     ("weather", "weather"),
@@ -158,6 +163,14 @@ const LAYERS: &[(&str, &str)] = &[
     ("planes", "planes"),
     ("flights", "planes"),
     ("plane emergencies", "squawk"),
+    ("gps interference", "gnss"),
+    ("gps jamming", "gnss"),
+    ("gnss interference", "gnss"),
+    // A filter on the planes layer, not a layer of its own.
+    ("military flights only", MIL_ONLY),
+    ("military planes only", MIL_ONLY),
+    ("only military flights", MIL_ONLY),
+    ("military filter", MIL_ONLY),
     ("emergencies", "squawk"),
     ("squawks", "squawk"),
     ("aircraft", "planes"),
@@ -165,6 +178,9 @@ const LAYERS: &[(&str, &str)] = &[
     ("boats", "ships"),
     ("lightning", "lightning"),
     ("clouds", "clouds"),
+    ("radar", "radar"),
+    ("rain radar", "radar"),
+    ("rain", "radar"),
     ("wind", "wind"),
     ("storm cones", "cones"),
     ("cones", "cones"),
@@ -172,6 +188,9 @@ const LAYERS: &[(&str, &str)] = &[
     ("buses", "transit"),
     ("transit", "transit"),
     ("places", "places"),
+    ("bikes", "bikes"),
+    ("bike share", "bikes"),
+    ("bike stations", "bikes"),
     ("radio", "radio"),
     ("radios", "radio"),
     ("cameras", "cams"),
@@ -186,6 +205,9 @@ const LAYERS: &[(&str, &str)] = &[
     ("place names", "labels"),
     ("grid", "grid"),
 ];
+
+/// The key of the "Military flights only" switch.
+pub const MIL_ONLY: &str = "mil-only";
 
 /// Every layer key that has a spoken name (each layer in the list needs one).
 pub fn layer_keys() -> Vec<&'static str> {
@@ -465,6 +487,9 @@ mod tests {
         assert_eq!(parse("night vision mode"), Command::Mode(1));
         assert_eq!(parse("hide the clouds"), Command::Layer { key: "clouds", on: false });
         assert_eq!(parse("show lightning"), Command::Layer { key: "lightning", on: true });
+        assert_eq!(parse("show gps interference"), Command::Layer { key: "gnss", on: true });
+        assert_eq!(parse("show military flights only"), Command::Layer { key: MIL_ONLY, on: true });
+        assert_eq!(parse("turn off the military filter"), Command::Layer { key: MIL_ONLY, on: false });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
         // Volcanoes are the volcano alert layer, fires the EONET fires layer.
         assert_eq!(parse("show volcanoes"), Command::Layer { key: "volcano", on: true });

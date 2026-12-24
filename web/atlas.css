@@ -78,10 +78,15 @@ html.atlas .hud-root.calm.mix.ops .chip.track.free { color: var(--nl-accent); ba
 
 /* Layers list. */
 html.atlas .hud-root.mix.ops .lrow { color: var(--nl-faint); border-radius: var(--nl-radius); font-family: var(--nl-sans); }
+html.atlas .hud-root.mix.ops .lfilter { color: var(--nl-faint); border-radius: var(--nl-radius); font-family: var(--nl-sans); }
 html.atlas .hud-root.mix.ops .lrow.on { color: var(--nl-text); }
+html.atlas .hud-root.mix.ops .lfilter.on { color: var(--nl-text); }
 html.atlas .hud-root.mix.ops .lrow:hover { background: var(--nl-surface-2); }
+html.atlas .hud-root.mix.ops .lfilter:hover { background: var(--nl-surface-2); }
 html.atlas .hud-root.mix.ops .lrow .dot { border-radius: 50%; }
+html.atlas .hud-root.mix.ops .lfilter .dot { border-radius: 50%; }
 html.atlas .hud-root.mix.ops .lrow:not(.on) .dot { border-color: var(--nl-faint); }
+html.atlas .hud-root.mix.ops .lfilter:not(.on) .dot { border-color: var(--nl-faint); }
 html.atlas .hud-root.mix.ops .lcount { color: var(--nl-muted); }
 html.atlas .hud-root.mix.ops .mixmore { color: var(--nl-accent); }
 

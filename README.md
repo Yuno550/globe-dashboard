@@ -78,8 +78,11 @@ A recording holds only what the feeds sent at that moment.
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
   and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
+- Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
+- GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.
+- US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest
   Have I Been Pwned breach, and security news.
@@ -97,7 +100,7 @@ A recording holds only what the feeds sent at that moment.
   the ring always points north.
 
 - Ships (Baltic AIS), trains across Finland (Digitraffic), lightning (NOAA GOES over the Americas,
-  FMI and DMI over Northern Europe), wind, cloud pictures you
+  FMI and DMI over Northern Europe), wind, rain radar over the US (off until you switch the layer on), cloud pictures you
   can scrub through time, hurricane forecast cones, airports, power plants and hospitals near
   home, satellite passes over home, place dossiers, and a "while you were away" replay. Ships
   off Norway (Kystverket AIS), Dutch buses and trains (OVapi, or every operator's KV6 stream
