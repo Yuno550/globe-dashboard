@@ -580,7 +580,7 @@ impl Id {
                 key: "airspace",
                 label: "Prohibited and restricted airspace, US (FAA)",
                 ttl_s: 86_400,
-                retry_s: 1800,
+                retry_s: 300,
                 max_retry_s: 21_600,
                 license: "FAA: \"The data provided is for public use.\"",
                 license_url: airspace::TERMS,

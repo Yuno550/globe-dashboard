@@ -74,8 +74,23 @@ pub fn parse(v: &Value) -> Vec<Area> {
     out
 }
 
+/// ArcGIS reports its own trouble with a normal 200 and {"error": {...}}, so say what it said.
+fn check(v: &Value) -> Result<(), String> {
+    if let Some(e) = v.get("error") {
+        return Err(format!("the FAA layer answered error {}: {}", s(e, "code"), globe_core::text::clip(&s(e, "message"), 120)));
+    }
+    crate::http::has_list("features")(v)
+}
+
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
-    let raw = fx.json_from(&[URL], crate::http::has_list("features")).await?.0;
+    // Those errors usually pass within seconds: one more try, then the feed's normal wait.
+    let raw = match fx.json_from(&[URL], check).await {
+        Ok(r) => r.0,
+        Err(_) => {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            fx.json_from(&[URL], check).await?.0
+        }
+    };
     let airspace = parse(&raw);
     if airspace.is_empty() {
         return Err("the FAA airspace layer sent no areas".into());
@@ -107,6 +122,14 @@ mod tests {
         assert_eq!(a[0].ring.len(), 8);
         assert_eq!(a[1].name, "R-2101 restricted · surface to 5000 ft MSL");
         assert_eq!(a[2].name, "R-2102B restricted · 8000 ft MSL to 14000 ft MSL");
+    }
+
+    #[test]
+    fn an_arcgis_error_says_why() {
+        let e = check(&serde_json::json!({"error": {"code": 504, "message": "Your request has timed out.", "details": []}})).unwrap_err();
+        assert_eq!(e, "the FAA layer answered error 504: Your request has timed out.");
+        assert!(check(&serde_json::json!({"features": []})).is_ok());
+        assert!(check(&serde_json::json!({})).is_err());
     }
 
     #[test]
