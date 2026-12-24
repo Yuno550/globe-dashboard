@@ -2641,7 +2641,7 @@ impl App {
                 consider(px, py, z, 10.0, 0.0, Pick::Plane(pl.id.clone()));
             }
         }
-        if best.is_none() && !self.off.contains("gnss") && !self.view.is_3d() {
+        if best.is_none() && !self.off.contains("gnss") {
             // Nothing else there: a marked GPS interference cell opens its card.
             let c = layers::gnss_at(&self.view, &self.gnss, x, y)?;
             return Some(Pick::Misc(format!("gnss:{}", c.key())));

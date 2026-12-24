@@ -199,8 +199,17 @@ fn cell_outline(v: &View, cell: &Cell) -> Option<Vec<(f64, f64)>> {
         .collect()
 }
 
-/// The marked (not fine) GPS interference cell under a screen point.
+/// Whether the GPS interference cells are drawn: far closer than a cell is wide, the
+/// fill would only tint the whole view.
+fn gnss_shown(v: &View) -> bool {
+    !v.is_3d() && v.zoom <= 40.0
+}
+
+/// The marked (not fine) GPS interference cell under a screen point, when cells are drawn.
 pub fn gnss_at<'a>(v: &View, cells: &'a [Cell], x: f64, y: f64) -> Option<&'a Cell> {
+    if !gnss_shown(v) {
+        return None;
+    }
     cells.iter().filter(|c| c.level() != Level::Fine).find(|c| cell_outline(v, c).is_some_and(|p| inside(&p, x, y)))
 }
 
@@ -289,8 +298,7 @@ impl Painter<'_> {
     /// GPS interference cells: red or amber where planes report poor accuracy, a faint
     /// outline where enough planes report and all is well, nothing where too few fly.
     pub fn gnss(&self, cells: &[Cell]) {
-        // Far closer than a cell is wide, the fill would only tint the whole view.
-        if self.view.is_3d() || self.view.zoom > 40.0 {
+        if !gnss_shown(self.view) {
             return;
         }
         let c = self.ctx;
@@ -320,7 +328,7 @@ impl Painter<'_> {
             let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
             // The label hangs in the cell's north-west corner, on a chip so names don't show through.
             let (x, y) = pts[18];
-            if hi - lo > 130.0 && on_screen(self, x, y, 1.0) {
+            if hi - lo > 150.0 && on_screen(self, x, y, 1.0) {
                 c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("left");
                 c.set_text_baseline("middle");
@@ -701,6 +709,10 @@ mod tests {
         let (x, y, _) = v.project(to_vec(la, lo));
         assert_eq!(gnss_at(&v, std::slice::from_ref(&bad), x, y), Some(&bad));
         assert_eq!(gnss_at(&v, std::slice::from_ref(&bad), x + 400.0, y), None);
+        // Too close for the cells to be drawn: nothing to click either.
+        let close = View::new(la, lo, 50.0);
+        let (cx, cy, _) = close.project(to_vec(la, lo));
+        assert_eq!(gnss_at(&close, std::slice::from_ref(&bad), cx, cy), None);
         let fine = Cell { low: 1, ..bad };
         assert_eq!(gnss_at(&v, &[fine], x, y), None);
         assert!(inside(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)], 1.0, 3.0));

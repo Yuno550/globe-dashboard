@@ -569,6 +569,10 @@ await check('Military flights only: hides the rest, remembered, and off again', 
   await click(sel);
   await sleep(800);
   await want(true, mil, 'switched on');
+  // The side panel counts every plane, and says so while the globe shows fewer.
+  if (await page.evaluate(() => !!document.querySelector('.nlpanel.open'))) {
+    await until(() => document.querySelector('.nlpanel.open .nlp-stat[data-stat="planes"] .nlp-sk')?.textContent === 'All airborne', null, 5000, 'the "All airborne" label');
+  }
   await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel);
   await sleep(300);
   await shot('military-only');
@@ -1298,6 +1302,17 @@ await check('Atlas look: side panel with a spotlight (desktop)', async () => {
   if (!plane && iss && !/ISS/i.test(i.spotTitle)) throw new Error('the spotlight shows ' + (i.spotTitle || 'nothing') + ', not the ISS');
   await page.evaluate(() => document.querySelector('.card [data-act="close"]')?.click());
   return `${i.spotKind} ${i.spotTitle}: ${i.fields.join(' · ')} · ${i.stats.join(' · ')} · ${c.n} text parts at AA or better`;
+});
+
+await check('Atlas look: GPS interference cells', async () => {
+  const c = gpsCells()[0];
+  if (!c) return 'no cell with 5 or more planes in the recording';
+  await fresh(`/?setup=0#v=${c.lat.toFixed(3)},${c.lon.toFixed(3)},9.00,0,0.0,0.0`);
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await until(() => document.querySelector('.lrow[data-key="gnss"] .lcount')?.textContent, null, 15000, 'the count');
+  await sleep(2500);
+  await shot('atlas-gps-interference');
+  return `${c.low} of ${c.planes} planes, share ${(c.share * 100).toFixed(1)}%`;
 });
 
 await check('Atlas look: side panel on a phone (Orbit)', async () => {

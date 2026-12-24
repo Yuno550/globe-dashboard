@@ -330,7 +330,7 @@ export function panel() {
 
   function renderStats(s, force) {
     const m = MODES[st.mode];
-    const key = JSON.stringify([s.city_model, m.stats.map(([k]) => [k, s.counts?.[k], (spark.series[k] || []).length])]);
+    const key = JSON.stringify([s.city_model, isOn("mil-only"), m.stats.map(([k]) => [k, s.counts?.[k], (spark.series[k] || []).length])]);
     if (!force && key === sig.stats) return;
     sig.stats = key;
     stats.replaceChildren();
@@ -339,7 +339,8 @@ export function panel() {
       const v = k === "buildings" && !s.city_model ? NaN : s.counts?.[k];
       const tile = mk("div", `nlp-stat ${tone || ""}`);
       tile.setAttribute("data-stat", k);
-      tile.append(mk("span", "nlp-sk", label));
+      // This counts every plane in the feed, also while the globe shows only military ones.
+      tile.append(mk("span", "nlp-sk", k === "planes" && isOn("mil-only") ? "All airborne" : label));
       const row = mk("div", "nlp-srow");
       row.append(mk("span", "nlp-sv", Number.isFinite(v) ? v.toLocaleString() : "–"), sparkline(k, tone, !Number.isFinite(v)));
       tile.append(row);
