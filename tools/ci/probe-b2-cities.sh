@@ -50,6 +50,19 @@ with_h = [h for h in hs if h and h > 0]
 print(f'  {len(feats)} footprints, {len(with_h)} with {hk} > 0, {sum(g is not None for g in gs)} with {gk}; geometry {types}')
 if with_h:
     print(f'  tallest {max(with_h)} ({hk}), median {sorted(with_h)[len(with_h)//2]}')
+# San Francisco: towers the app stands at their highest point (the rule in footprints.rs, sf_heights).
+if hk == 'hgt_median_m':
+    tw = []
+    for f in feats:
+        p = f.get('properties', {})
+        m, t, lo, hi = (num(p.get(k)) for k in ('hgt_median_m', 'hgt_maxcm', 'p2010_zminn88ft', 'p2010_zmaxn88ft'))
+        if None not in (m, t, lo, hi) and m >= 50 and t / 100 > m and abs(t / 100 - (hi - lo) * 0.3048) <= 0.1 * t / 100:
+            tw.append((t / 100, m, p.get('sf16_bldgid')))
+    tw.sort(reverse=True)
+    print(f'  {len(tw)} towers stand at their highest point; tallest (highest, median, id): {tw[:3]}')
+    if not any(i == '201006.0000687' and t > 250 for t, _, i in tw):
+        print('  the Transamerica Pyramid is not among them')
+        sys.exit(1)
 if feats:
     print('  first properties:', json.dumps(feats[0].get('properties'))[:300])
 sys.exit(0 if with_h else 1)
@@ -75,7 +88,7 @@ NYC='https://data.cityofnewyork.us/resource/5zhs-2jue.geojson?$select=the_geom,d
 socrata "New York City (Midtown square)" "$NYC" height_roof ground_elevation
 meta "NYC" "https://data.cityofnewyork.us/api/views/5zhs-2jue.json"
 
-SF='https://data.sf.gov/resource/ynuv-fyni.geojson?$select=shape,sf16_bldgid,gnd_min_m,hgt_median_m&$where=within_box(shape,37.802000,-122.414500,37.789667,-122.398000)&$order=sf16_bldgid&$limit=5000&$offset=0'
+SF='https://data.sf.gov/resource/ynuv-fyni.geojson?$select=shape,sf16_bldgid,gnd_min_m,hgt_median_m,hgt_maxcm,p2010_zminn88ft,p2010_zmaxn88ft&$where=within_box(shape,37.802000,-122.414500,37.789667,-122.398000)&$order=sf16_bldgid&$limit=5000&$offset=0'
 socrata "San Francisco (Financial District square)" "$SF" hgt_median_m gnd_min_m
 meta "SF" "https://data.sf.gov/api/views/ynuv-fyni.json"
 

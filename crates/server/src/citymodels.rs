@@ -124,7 +124,9 @@ impl CityModels {
     }
 
     fn path(&self, code: &str) -> PathBuf {
-        self.dir.join(format!("{code}.gcm"))
+        // San Francisco's towers changed height in December 2026: squares saved before are left unread.
+        let v = if opencity::providers_for(code).contains(&Provider::Sf) { "-2" } else { "" };
+        self.dir.join(format!("{code}{v}.gcm"))
     }
     fn none_path(&self, code: &str) -> PathBuf {
         self.dir.join(format!("{code}.none"))
@@ -393,8 +395,8 @@ impl CityModels {
         tokio::task::spawn_blocking(move || encode_with(&code2, &list, &meta)).await.map_err(|_| String::from("the conversion stopped"))
     }
 
-    /// One JSON answer from an open model API, size-capped.
-    async fn get_json(&self, url: &str, accept: &str, who: &str) -> Result<serde_json::Value, String> {
+    /// One answer from an open model API, size-capped.
+    async fn get_body(&self, url: &str, accept: &str, who: &str) -> Result<Vec<u8>, String> {
         let client = self.client.as_ref().ok_or("no web client")?;
         let mut res = client.get(url).header("Accept", accept).send().await.map_err(|_| format!("couldn't reach {who}"))?;
         if !res.status().is_success() {
@@ -407,6 +409,12 @@ impl CityModels {
                 return Err(format!("{who} sent too much"));
             }
         }
+        Ok(body)
+    }
+
+    /// One JSON answer from an open model API, size-capped.
+    async fn get_json(&self, url: &str, accept: &str, who: &str) -> Result<serde_json::Value, String> {
+        let body = self.get_body(url, accept, who).await?;
         match serde_json::from_slice(&body) {
             Ok(v) => Ok(v),
             // Some city servers write a missing number as NaN, which JSON doesn't allow.
@@ -419,8 +427,16 @@ impl CityModels {
     async fn nrw_page(&self, url: &str) -> Result<(Vec<(String, Building)>, usize), String> {
         let mut last = String::new();
         for _ in 0..2 {
-            match self.get_json(url, "application/city+json, application/json", "Geobasis NRW").await {
-                Ok(v) => return Ok(opencity::parse_nrw(&v)),
+            match self.get_body(url, "application/gml+xml", "Geobasis NRW").await {
+                Ok(b) => {
+                    let page = tokio::task::spawn_blocking(move || opencity::parse_nrw(&utf8(b)))
+                        .await
+                        .map_err(|_| String::from("the conversion stopped"))?;
+                    match page {
+                        Some(p) => return Ok(p),
+                        None => last = "Geobasis NRW sent CityGML this app couldn't read".into(),
+                    }
+                }
                 Err(e) => last = e,
             }
         }
@@ -460,9 +476,6 @@ impl CityModels {
                         tops += 1;
                     }
                 }
-                // Asking past the last building is refused with 400: nothing there. A 400 on
-                // the square's first ask is a real refusal, not an empty square.
-                Err(e) if o > 0 && e.ends_with("answered 400") => {}
                 Err(e) => return Err(e),
             }
         }

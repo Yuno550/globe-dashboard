@@ -50,30 +50,7 @@ blk = re.sub(r'(<gml:posList[^>]*>)([^<]{0,160})[^<]*', r'\1\2 ...', blk)
 print(blk[:5000])
 PY
 gzip -c /tmp/city/b.gml | wc -c
-echo "=====NRW (Geobasis NRW, one small page in Cologne)"
-curl -sS -m 90 -A "$UA" -o /tmp/city/nrw.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
-  "https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.950,50.935,6.9625,50.94333&limit=20"
-python3 -c "import json;d=json.load(open('/tmp/city/nrw.json'));print(d.get('type'),d.get('version'),len(d.get('CityObjects',{})),'objects',d.get('transform'))" || true
 echo "=====3DBAG (one page in Amsterdam)"
 curl -sS -m 90 -A "$UA" -o /tmp/city/bag.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
   "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=10"
 python3 -c "import json;d=json.load(open('/tmp/city/bag.json'));print(d.get('type'),len(d.get('features',[])),'features',(d.get('metadata') or {}).get('transform'),[l.get('rel') for l in d.get('links',[])])" || true
-echo "=====NRW pages as the app asks for them (Cologne square E1691214956), gzip and plain, 3 at once"
-B="https://ogc-api.nrw.de/3dg/v1/collections/building/items?f=cityjson&bbox=6.950000,50.933333,6.962500,50.941667&limit=250"
-for enc in gzip plain; do
-  for off in 0 250 500; do
-    if [ $enc = gzip ]; then c=--compressed; else c=; fi
-    ( curl -sS -m 120 -A "$UA" $c -H 'Accept: application/city+json, application/json' -o /tmp/city/p-$enc-$off.json \
-        -w "$enc offset $off: status %{http_code} bytes %{size_download} time %{time_total} enc %header{content-encoding}\n" "$B&offset=$off" ) &
-  done
-  wait
-  for off in 0 250 500; do
-    python3 -c "import json,sys
-b=open('/tmp/city/p-$enc-$off.json','rb').read()
-try:
-  d=json.loads(b); print('  $enc $off ok', len(d.get('CityObjects',{})), 'objects', 'NaN words:', b.count(b'NaN'), 'Infinity words:', b.count(b'Infinity'))
-except Exception as e: print('  $enc $off BROKEN', len(b), repr(b[-80:]), e)"
-  done
-done
-echo "=====NRW asked past its last building"
-curl -sS -m 60 -A "$UA" -o /tmp/city/past.json -w 'status %{http_code} bytes %{size_download}\n' "$B&offset=500000"; head -c 300 /tmp/city/past.json; echo
