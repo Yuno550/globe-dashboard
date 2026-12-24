@@ -431,6 +431,10 @@ impl CityModels {
         for _ in 0..2 {
             match self.get_body(url, "application/gml+xml", "Geobasis NRW").await {
                 Ok(b) => {
+                    // A web page or an error text isn't a page cut short: asking for smaller pieces won't help.
+                    if !opencity::starts_as_citygml(&b) {
+                        return Err("Geobasis NRW sent something other than CityGML".into());
+                    }
                     let page = tokio::task::spawn_blocking(move || opencity::parse_nrw(&utf8(b)))
                         .await
                         .map_err(|_| String::from("the conversion stopped"))?;

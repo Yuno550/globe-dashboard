@@ -434,6 +434,11 @@ pub fn centred_in(b: &Building, s: f64, w: f64, dh: f64, dw: f64) -> bool {
     la >= s && la < s + dh && lo >= w && lo < w + dw
 }
 
+/// True unless an answer is plainly something else than CityGML. An empty one counts as cut short.
+pub fn starts_as_citygml(b: &[u8]) -> bool {
+    b.is_empty() || b[..b.len().min(2000)].windows(15).any(|w| w == b"<core:CityModel")
+}
+
 /// NRW's answer (CityGML in WGS84 longitude, latitude, height): its buildings by
 /// their ids and how many top-level buildings the page held. None when the text
 /// stops before its end.
@@ -696,6 +701,9 @@ mod tests {
         assert!(parse_nrw(&NRW[..NRW.len() / 2]).is_none());
         assert!(parse_nrw(&NRW[..NRW.len() - 12]).is_none());
         assert!(parse_nrw("<!DOCTYPE HTML><html></html>").is_none());
+        // Half an answer is asked for again in pieces; a web page or an error text isn't.
+        assert!(starts_as_citygml(&NRW.as_bytes()[..NRW.len() / 2]) && starts_as_citygml(b""));
+        assert!(!starts_as_citygml(b"<!DOCTYPE HTML><html></html>") && !starts_as_citygml(b"{\"title\":\"Bad Request\"}"));
         // Parts belong to their building: one top-level building.
         let part = NRW.replace("<bldg:function>", "<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id=\"p\"></bldg:BuildingPart></bldg:consistsOfBuildingPart><bldg:function>");
         assert_eq!(parse_nrw(&part).map(|(b, t)| (b.len(), t)), Some((1, 1)));

@@ -54,3 +54,6 @@ echo "=====3DBAG (one page in Amsterdam)"
 curl -sSL -m 90 -A "$UA" -o /tmp/city/bag.json -w 'status %{http_code} bytes %{size_download} type %{content_type} from %{url_effective}\n' \
   "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=10"
 python3 -c "import json;d=json.load(open('/tmp/city/bag.json'));print(d.get('type'),len(d.get('features',[])),'features',(d.get('metadata') or {}).get('transform'),[l.get('rel') for l in d.get('links',[])])" || true
+# The license the collection itself links, asked at the same address the app's requests end up at.
+curl -sSL -m 60 -A "$UA" -o /tmp/city/bagc.json -w 'status %{http_code} from %{url_effective}\n' "https://api.3dbag.nl/collections/pand"
+python3 -c "import json;d=json.load(open('/tmp/city/bagc.json'));print('3DBAG license links:',[(l.get('title'),l.get('href')) for l in d.get('links',[]) if l.get('rel')=='license'], d.get('license'))" || true
