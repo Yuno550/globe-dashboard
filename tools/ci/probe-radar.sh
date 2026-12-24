@@ -25,20 +25,29 @@ print("newest picture is", round((time.time() * 1000 - t) / 60000), "minutes old
 print(int(t))
 PY
 ) || exit 1
-# Each region has its own mosaics and times: which ones are newest now, and what a picture of each recent time holds.
-get catalog "$S/query?where=1%3D1&outFields=*&returnGeometry=false&orderByFields=idp_validtime%20DESC&resultRecordCount=60&f=json"
-python3 -I - "$dir/catalog" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-print("fields:", [f["name"] for f in d.get("fields", [])], str(d)[:300] if "features" not in d else "")
-for f in d.get("features", [])[:60]: print("row:", {k: v for k, v in f["attributes"].items() if v is not None and not k.lower().startswith("shape")})
+# Each region has its own mosaics and times. The app asks for the newest time they all share
+# (sources/radar.rs); the picture of the lower 48 states must not come back empty then.
+get catalog "$S/query?where=1%3D1&outFields=idp_subset,idp_validtime&returnGeometry=false&orderByFields=idp_validtime%20DESC&resultRecordCount=40&f=json"
+service_t=$t
+t=$(python3 -I - "$dir/catalog" <<'PY'
+import json, sys, time
+last = {}
+for f in json.load(open(sys.argv[1]))["features"]:
+    a = f["attributes"]
+    last[a["idp_subset"]] = max(last.get(a["idp_subset"], 0), a["idp_validtime"])
+print("newest per region, minutes old:", {k: round((time.time() * 1000 - v) / 60000, 1) for k, v in last.items()}, file=sys.stderr)
+last.pop("GUAM", None)
+main = last["CONUS"]
+print(int(min(v for v in last.values() if main - v <= 20 * 60000)))
 PY
-for back in 0 2 4 6 8 10 12 15 20 25; do
-  for box in "conus -125,24,-66,50" "alaska -170,54,-130,71" "hawaii -161,18,-154,23" "carib -68,16,-64,20"; do
-    set -- $box
-    get "$1-minus-$back" "$S/exportImage?bbox=$2&bboxSR=4326&imageSR=4326&format=png32&transparent=true&f=image&size=300,150&time=$((t - back * 60000))"
-  done
+) || exit 1
+echo "the service's own newest time $service_t, the time all regions share $t"
+for box in "conus -125,24,-66,50" "alaska -170,54,-130,71" "hawaii -161,18,-154,23"; do
+  set -- $box
+  get "$1" "$S/exportImage?bbox=$2&bboxSR=4326&imageSR=4326&format=png32&transparent=true&f=image&size=300,150&time=$t"
 done
+# An empty 300 x 150 picture is about 250 bytes; it is never dry over the whole lower 48 states.
+[ "$(stat -c %s "$dir/conus")" -gt 1000 ] || { echo "the lower 48 states came back empty"; exit 1; }
 Q="bbox=-178,10,-56,71&bboxSR=4326&imageSR=4326&format=png32&transparent=true&interpolation=RSP_NearestNeighbor&f=image"
 get small "$S/exportImage?$Q&size=976,488&time=$t"
 get big "$S/exportImage?$Q&size=3904,1952&time=$t"

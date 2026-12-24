@@ -1,6 +1,6 @@
 //! Rain radar over the United States: NOAA's National Weather Service serves its
 //! Multi-Radar/Multi-Sensor (MRMS) mosaic as a public ArcGIS image service. The app asks
-//! it for the time of its newest mosaic, then for one picture of that time over the
+//! it which mosaics it holds, then for one picture of the newest time all regions share, over the
 //! lower 48 states, Alaska, Hawaii and the Caribbean (Guam is outside the picture).
 //! Saved in data/tex/radar; the page asks for it as /tex/radar-<ms>.
 
@@ -8,10 +8,11 @@ use crate::http::Fetcher;
 use crate::sources::Out;
 use globe_core::model::RADAR_BOX;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const SERVICE: &str =
-    "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer?f=json";
+    "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer/query?where=1%3D1&outFields=idp_subset,idp_validtime&returnGeometry=false&orderByFields=idp_validtime%20DESC&resultRecordCount=40&f=json";
 const EXPORT: &str =
     "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer/exportImage";
 
@@ -21,12 +22,32 @@ const HEIGHT: u32 = 1952;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// The service draws the picture when asked: 4 seconds on a good day, over 20 on a busy one.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(90);
-/// The service runs about half an hour behind. A picture older than this is not shown as the radar now.
+/// The mosaics arrive 3 to 15 minutes after their time. A picture older than this is not shown as the radar now.
 pub const MAX_AGE_MS: f64 = 90.0 * 60_000.0;
 
-/// The time of the newest mosaic, from the service's own description.
+/// A region this far behind the lower 48 states has stopped sending: the rest don't wait for it.
+const BEHIND_MS: i64 = 20 * 60_000;
+
+/// The newest time every region has a mosaic for, from the service's list of them.
+/// Each region (CONUS, ALASKA, HAWAII, CARIB, GUAM) has its own times, seconds to minutes
+/// apart, and its latest mosaic counts for that one moment until the next arrives. Asked
+/// for the newest time of all, the service leaves the other regions empty. Without the lower
+/// 48 states there is no picture: an empty map would read as no rain.
 pub fn newest(v: &Value) -> Option<i64> {
-    v.get("timeInfo")?.get("timeExtent")?.get(1)?.as_f64().map(|t| t as i64).filter(|t| *t > 0)
+    let mut last: BTreeMap<&str, i64> = BTreeMap::new();
+    for row in v.get("features")?.as_array()? {
+        let Some(a) = row.get("attributes") else { continue };
+        let (Some(region), Some(t)) = (a.get("idp_subset").and_then(Value::as_str), a.get("idp_validtime").and_then(Value::as_f64)) else {
+            continue;
+        };
+        // Guam is outside the picture.
+        if region != "GUAM" && t > 0.0 {
+            let e = last.entry(region).or_insert(0);
+            *e = (*e).max(t as i64);
+        }
+    }
+    let main = *last.get("CONUS")?;
+    last.into_values().filter(|t| main - t <= BEHIND_MS).min()
 }
 
 pub fn picture_url(t: i64) -> String {
@@ -85,8 +106,8 @@ async fn tidy(data: &Path) {
 }
 
 pub async fn fetch(fx: &Fetcher, c: &crate::config::Config) -> Result<Out, String> {
-    let about = fx.json_from(&[SERVICE], |v| newest(v).map(|_| ()).ok_or_else(|| "the answer had no picture time".into())).await?.0;
-    let t = newest(&about).ok_or("the radar service gave no picture time")?;
+    let list = fx.json_from(&[SERVICE], |v| newest(v).map(|_| ()).ok_or_else(|| "the answer had no picture time".into())).await?.0;
+    let t = newest(&list).ok_or("the radar service gave no picture time")?;
     let age = crate::util::now_ms() - t as f64;
     if age > MAX_AGE_MS {
         return Err(format!("the newest radar picture is {:.0} minutes old, so it isn't shown", age / 60_000.0));
@@ -111,11 +132,18 @@ pub async fn fetch(fx: &Fetcher, c: &crate::config::Config) -> Result<Out, Strin
 mod tests {
     use super::*;
 
-    /// Cut from what the service answered on December 24, 2026.
-    const ABOUT: &str = r#"{"currentVersion": 11.3, "bandCount": 4, "pixelType": "U8", "maxImageWidth": 15000, "maxImageHeight": 4100,
-        "copyrightText": "National Oceanic and Atmospheric Administration, NOAA, National Weather Service, NWS",
-        "timeInfo": {"startTimeField": "idp_validtime", "endTimeField": "idp_validendtime",
-                     "timeExtent": [1798072690000, 1798079815000], "timeReference": null}}"#;
+    /// The newest ten mosaics as the service listed them on December 24, 2026.
+    const LIST: &str = r#"{"features": [
+        {"attributes": {"idp_subset": "CARIB", "idp_validtime": 1798088218000}},
+        {"attributes": {"idp_subset": "GUAM", "idp_validtime": 1798088218000}},
+        {"attributes": {"idp_subset": "HAWAII", "idp_validtime": 1798088218000}},
+        {"attributes": {"idp_subset": "ALASKA", "idp_validtime": 1798088216000}},
+        {"attributes": {"idp_subset": "CONUS", "idp_validtime": 1798088179000}},
+        {"attributes": {"idp_subset": "HAWAII", "idp_validtime": 1798087857000}},
+        {"attributes": {"idp_subset": "ALASKA", "idp_validtime": 1798087855000}},
+        {"attributes": {"idp_subset": "CARIB", "idp_validtime": 1798087854000}},
+        {"attributes": {"idp_subset": "GUAM", "idp_validtime": 1798087854000}},
+        {"attributes": {"idp_subset": "CONUS", "idp_validtime": 1798087805000}}]}"#;
 
     fn png(w: u32, h: u32) -> Vec<u8> {
         let mut b = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
@@ -127,16 +155,29 @@ mod tests {
 
     #[test]
     fn asks_for_the_newest_picture() {
-        let t = newest(&serde_json::from_str(ABOUT).unwrap()).unwrap();
-        assert_eq!(t, 1_798_079_815_000);
+        let t = newest(&serde_json::from_str(LIST).unwrap()).unwrap();
+        assert_eq!(t, 1_798_088_179_000, "the lower 48 states' mosaic, not Hawaii's 39 seconds later");
         let u = picture_url(t);
         assert!(u.starts_with("https://mapservices.weather.noaa.gov/"));
-        assert!(u.contains("bbox=-178,10,-56,71&") && u.contains("size=3904,1952&") && u.contains("time=1798079815000&"), "{u}");
+        assert!(u.contains("bbox=-178,10,-56,71&") && u.contains("size=3904,1952&") && u.contains("time=1798088179000&"), "{u}");
         // Square pixels: as many a degree across as down.
         let [w, s, e, n] = RADAR_BOX;
         assert_eq!(WIDTH as f64 / (e - w), HEIGHT as f64 / (n - s));
         assert_eq!(newest(&serde_json::json!({"error": {"code": 500}})), None);
-        assert_eq!(newest(&serde_json::json!({"timeInfo": {"timeExtent": []}})), None);
+        assert_eq!(newest(&serde_json::json!({"features": []})), None);
+    }
+
+    #[test]
+    fn waits_for_every_region_but_not_for_one_that_stopped() {
+        let row = |r: &str, t: i64| serde_json::json!({"attributes": {"idp_subset": r, "idp_validtime": t}});
+        // The lower 48 states' new mosaic is in and the other regions' aren't yet.
+        let mut v: Value = serde_json::from_str(LIST).unwrap();
+        v["features"].as_array_mut().unwrap().drain(..4);
+        assert_eq!(newest(&v), Some(1_798_087_854_000));
+        let t = 1_798_088_179_000;
+        assert_eq!(newest(&serde_json::json!({"features": [row("CONUS", t), row("ALASKA", t - 3 * 3_600_000)]})), Some(t));
+        assert_eq!(newest(&serde_json::json!({"features": [row("ALASKA", t), row("CONUS", t - 3 * 3_600_000)]})), Some(t - 3 * 3_600_000));
+        assert_eq!(newest(&serde_json::json!({"features": [row("GUAM", t), row("ALASKA", t)]})), None);
     }
 
     #[test]
