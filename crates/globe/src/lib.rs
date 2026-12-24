@@ -1676,6 +1676,7 @@ impl App {
                 "places" => d.pois.len(),
                 "radio" => d.radios.len(),
                 "bikes" => d.bikes.len(),
+                "airspace" => d.airspace.len(),
                 "cams" => self.cams.cams.len(),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),

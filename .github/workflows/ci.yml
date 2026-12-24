@@ -271,6 +271,8 @@ jobs:
           sleep 60
           curl -sf http://127.0.0.1:8791/api/health > health.json
           curl -sf http://127.0.0.1:8791/api/globe > live.json
+          echo "one /api/globe answer: $(stat -c %s live.json) bytes, $(curl -sf -H 'accept-encoding: gzip' -o /dev/null -w '%{size_download}' http://127.0.0.1:8791/api/globe) as sent to a browser"
+          python3 -c "import json;d=json.load(open('live.json'));print('largest parts (KB):', sorted(((round(len(json.dumps(v,separators=(',',':')))/1024),k) for k,v in d.items()), reverse=True)[:12])"
           echo "--- Earth pictures in use"
           for f in target/release/data/tex/*.txt; do echo "$f: $(cat "$f")"; done || true
           python3 - <<'PY'

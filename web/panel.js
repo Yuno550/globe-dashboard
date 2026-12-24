@@ -108,7 +108,7 @@ const MODES = {
     none: "No tsunami, buoy, storm, flood or weather warnings in the feeds right now.",
   },
   cities: {
-    name: "Cities", title: "City overview", layers: ["cams", "transit", "places", "alert", "wxalert"],
+    name: "Cities", title: "City overview", layers: ["cams", "transit", "bikes", "places", "alert", "wxalert"],
     stats: [["cams", "Cameras"], ["transit", "Transit"], ["buildings", "Model bldgs"]],
     grid: ["cams", "transit", "places", "alert", "labels", "borders"],
     feed: ["alert", "wxalert", "river", "flood", "hazard"], empty: "",

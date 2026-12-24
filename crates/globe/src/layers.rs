@@ -339,6 +339,7 @@ impl Painter<'_> {
                 let lines = ["GPS ACCURACY LOW · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)];
                 c.set_fill_style_str(crate::theme::pick("rgba(4,10,16,0.82)", crate::theme::CHIP));
                 c.fill_rect(x + 3.0, y + 3.0, 152.0, 28.0);
+                self.names.borrow_mut().push([x + 3.0, y + 3.0, 152.0, 28.0]);
                 c.set_fill_style_str(crate::theme::pick("rgba(255,225,215,0.95)", crate::theme::ALERT));
                 for (i, text) in lines.iter().enumerate() {
                     c.fill_text(text, x + 8.0, y + 11.0 + 12.0 * i as f64).ok();
@@ -381,10 +382,16 @@ impl Painter<'_> {
                 hi = hi.max(y);
             }
             if hi - lo.1 > 40.0 && !fire.name.is_empty() {
+                let text = fire.name.to_uppercase();
+                let w = text.chars().count() as f64 * 5.6;
+                let rect = [lo.0 - w / 2.0, lo.1 - 16.0, w, 13.0];
+                if self.names.borrow().iter().any(|&r| overlaps(r, rect)) {
+                    continue;
+                }
+                self.names.borrow_mut().push(rect);
                 c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("center");
                 c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
-                let text = fire.name.to_uppercase();
                 self.halo(&text, lo.0, lo.1 - 6.0);
                 c.fill_text(&text, lo.0, lo.1 - 6.0).ok();
             }
