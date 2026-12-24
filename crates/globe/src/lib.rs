@@ -1994,6 +1994,9 @@ impl App {
         let miles = self.miles();
         if let Some(d) = &self.data {
             // Phase 3 layers, under the planes and pins.
+            if !self.off.contains("hazard") {
+                p.perimeters(&d.perimeters);
+            }
             if !self.off.contains("cones") {
                 p.cones(&d.cones);
             }

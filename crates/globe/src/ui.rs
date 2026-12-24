@@ -1192,6 +1192,7 @@ impl Ui {
             ("Lightning, Denmark and nearby seas", "Source: Danish Meteorological Institute (DMI) open data, CC BY 4.0", "https://www.dmi.dk/friedata/dokumentation/terms-of-use"),
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
+            ("Wildfire outlines (opt-in, off)", "National Interagency Fire Center (WFIGS); the layer states no license", "https://data-nifc.opendata.arcgis.com/datasets/nifc::wfigs-current-interagency-fire-perimeters/about"),
             ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),
             ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
             ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),

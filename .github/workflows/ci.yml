@@ -261,6 +261,7 @@ jobs:
           BOSTON_BUSES: "true"
           RADIO: "true"
           CAMERAS_EXTRA: "true"
+          FIRE_PERIMETERS: "true"
         run: |
           ./target/release/northern-lights --no-browser --port 8791 &
           # Ships, lightning, transit and clouds load only while someone is looking.
@@ -284,6 +285,7 @@ jobs:
           print("ships:", len(d["ships"]), "strikes:", len(d["strikes"]), "vehicles:", len(d["vehicles"]), "pois:", len(d["pois"]),
                 "radios:", len(d["radios"]), "cones:", len(d["cones"]), "wind:", bool(d.get("wind")), "passes:", len(d["passes"]),
                 "dossiers:", len(d["dossiers"]), "clouds:", len(d["clouds"]))
+          print("fire outlines:", len(d.get("perimeters", [])), [p["name"] for p in d.get("perimeters", [])[:3]])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])

@@ -96,6 +96,7 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
             data.pois.extend(o.pois.iter().cloned());
             data.radios.extend(o.radios.iter().cloned());
             data.cones.extend(o.cones.iter().cloned());
+            data.perimeters.extend(o.perimeters.iter().cloned());
             if o.wind.is_some() {
                 data.wind = o.wind.clone();
             }

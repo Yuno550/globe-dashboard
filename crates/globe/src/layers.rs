@@ -254,6 +254,48 @@ impl Painter<'_> {
         }
     }
 
+    /// Wildfire outlines: a soft orange fill. Named once a fire is big enough to read.
+    pub fn perimeters(&self, fires: &[Cone]) {
+        let c = self.ctx;
+        for fire in fires {
+            let pts: Vec<(f64, f64)> = fire
+                .ring
+                .iter()
+                .filter_map(|p| {
+                    let (x, y, z) = self.view.project(to_vec(p[0], p[1]));
+                    (z > 0.0).then_some((x, y))
+                })
+                .collect();
+            if pts.len() < 3 {
+                continue;
+            }
+            c.begin_path();
+            c.move_to(pts[0].0, pts[0].1);
+            for &(x, y) in &pts[1..] {
+                c.line_to(x, y);
+            }
+            c.close_path();
+            c.set_fill_style_str("rgba(255,140,40,0.22)");
+            c.fill();
+            c.set_stroke_style_str("rgba(255,150,50,0.9)");
+            c.set_line_width(1.2);
+            c.stroke();
+            let (mut lo, mut hi) = ((f64::MAX, f64::MAX), f64::MIN);
+            for &(x, y) in &pts {
+                if y < lo.1 {
+                    lo = (x, y);
+                }
+                hi = hi.max(y);
+            }
+            if hi - lo.1 > 40.0 {
+                c.set_font(&format!("600 9px {MONO}"));
+                c.set_text_align("center");
+                c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
+                self.halo(&fire.name.to_uppercase(), lo.0, lo.1 - 6.0);
+            }
+        }
+    }
+
     /// Hurricane forecast cones: a soft fill with a dashed edge.
     pub fn cones(&self, cones: &[Cone]) {
         let c = self.ctx;

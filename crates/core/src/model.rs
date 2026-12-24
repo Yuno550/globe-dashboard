@@ -311,6 +311,7 @@ pub struct GlobeData {
     pub pois: Vec<Poi>,
     pub radios: Vec<Radio>,
     pub cones: Vec<Cone>,
+    pub perimeters: Vec<Cone>,
     pub wind: Option<Wind>,
     /// Next passes over home for space stations and the brightest satellites.
     pub passes: Vec<Pass>,

@@ -27,6 +27,7 @@ pub mod nvd;
 pub mod nws;
 pub mod opensky;
 pub mod osm;
+pub mod perimeters;
 pub mod quakes;
 pub mod radio;
 pub mod rivers;
@@ -78,6 +79,8 @@ pub struct Out {
     /// Public road cameras; their pictures go through /cam/<id>.
     pub cameras: Vec<cameras::Camera>,
     pub cones: Vec<Cone>,
+    /// Wildfire outlines.
+    pub perimeters: Vec<Cone>,
     pub wind: Option<Wind>,
 }
 
@@ -169,6 +172,7 @@ pub enum Id {
     LightningDmi,
     CamGeonet,
     CamUsgs,
+    FirePerimeters,
 }
 
 pub const ALL: &[Id] = &[
@@ -250,6 +254,7 @@ pub const ALL: &[Id] = &[
     Id::LightningDmi,
     Id::CamGeonet,
     Id::CamUsgs,
+    Id::FirePerimeters,
 ];
 
 /// The registry row for one feed.
@@ -548,6 +553,19 @@ impl Id {
                 license: "CC BY 4.0 data; free API is for non-commercial use",
                 license_url: "https://open-meteo.com/en/license",
                 main: wind::URL,
+                ..base
+            },
+            Id::FirePerimeters => Info {
+                key: "fire-perimeters",
+                label: "US wildfire outlines (NIFC, opt-in)",
+                ttl_s: 1800,
+                retry_s: 600,
+                max_retry_s: 21_600,
+                license: "US interagency data; the layer states no license, so opt-in",
+                license_url: perimeters::TERMS,
+                main: perimeters::URL,
+                optin: true,
+                watched_only: true,
                 ..base
             },
             Id::Osm => Info {
@@ -893,6 +911,7 @@ impl Id {
             Id::Lightning | Id::LightningFmi | Id::LightningDmi => c.lightning,
             Id::Wind => c.wind,
             Id::Osm => c.osm,
+            Id::FirePerimeters => c.fire_perimeters,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -936,6 +955,7 @@ impl Id {
             Id::Storms => storms::fetch(f).await,
             Id::Nws => nws::fetch(f, c).await,
             Id::Sats => sats::fetch(f).await,
+            Id::FirePerimeters => perimeters::fetch(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1030,6 +1050,7 @@ mod tests {
             assert!(!id.info().optin, "{} is open data, on by default", id.key());
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
+        assert!(ALL.contains(&Id::FirePerimeters) && Id::FirePerimeters.info().optin, "the NIFC layer states no license");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [
