@@ -108,6 +108,27 @@ pub fn find(q: &str, countries: &[Place], admin1: &[Place], cities: &[Place], ma
     scored.into_iter().take(max).map(|s| s.2).collect()
 }
 
+/// Typed text that reads as a street address: "350 5th ave" or "hauptstrasse 5, berlin".
+pub fn looks_like_address(q: &str) -> bool {
+    let words: Vec<&str> = q.split_whitespace().collect();
+    let number = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit());
+    let word = |w: &&str| w.chars().filter(|c| c.is_alphabetic()).count() >= 2 && !number(w);
+    words.iter().any(word) && (words.first().is_some_and(|w| number(w)) || (q.contains(',') && words.iter().any(number)))
+}
+
+/// The matches in an answer from /api/places (the server has checked and trimmed them).
+pub fn online_hits(v: &serde_json::Value) -> Vec<Hit> {
+    let list = v.get("hits").and_then(|h| h.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    list.iter()
+        .filter_map(|h| {
+            let t = |k: &str| h.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let n = |k: &str| h.get(k).and_then(|x| x.as_f64());
+            Some(Hit { name: t("name"), sub: t("sub"), lat: n("lat")?, lon: n("lon")?, zoom: n("zoom")? })
+        })
+        .filter(|h| !h.name.is_empty())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +154,29 @@ mod tests {
         assert_eq!(g[0].sub, "Country");
         assert_eq!(g.len(), 2);
         assert!(find("x", &co, &ad, &ci, 5).is_empty());
+    }
+
+    #[test]
+    fn addresses_are_told_from_other_words() {
+        for q in ["350 5th ave", "350 5th ave, new york", "hauptstrasse 5, berlin", "10 downing street"] {
+            assert!(looks_like_address(q), "{q}");
+        }
+        for q in ["blorp", "brooklyn bridge", "paris, texas", "zoom 3", "42", "40.7, -73.9", "350 5"] {
+            assert!(!looks_like_address(q), "{q}");
+        }
+    }
+
+    #[test]
+    fn online_matches_are_read_and_broken_ones_skipped() {
+        let v = serde_json::json!({"hits": [
+            {"name": "Empire State Building", "sub": "350 5th Avenue, Manhattan", "lat": 40.7484421, "lon": -73.9856589, "zoom": 9000.0},
+            {"name": "No spot", "lat": 1.0},
+            {"name": "", "lat": 1.0, "lon": 1.0, "zoom": 3.0}
+        ]});
+        let h = online_hits(&v);
+        assert_eq!(h.len(), 1);
+        assert_eq!((h[0].name.as_str(), h[0].lat, h[0].zoom), ("Empire State Building", 40.7484421, 9000.0));
+        assert!(online_hits(&serde_json::Value::Null).is_empty());
     }
 
     #[test]

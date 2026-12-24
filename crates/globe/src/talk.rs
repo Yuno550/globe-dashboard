@@ -50,6 +50,22 @@ pub struct Talk {
     pub ask_model: Option<serde_json::Value>,
     /// The Kokoro read-aloud voice's status, as last read.
     pub speaker: Option<serde_json::Value>,
+    /// The last typed place the built-in list doesn't have, for the answer's search button.
+    pub place_q: String,
+    /// Set when `place_q` should be looked up online now; `submit` or the button sends it.
+    pub place_go: bool,
+    /// Counts what was asked, so a late answer never moves the view after something newer.
+    pub asked: u32,
+    /// The results list shows online matches (they need OpenStreetMap's credit when picked).
+    pub place_open: bool,
+}
+
+/// What an online result is credited to, on every answer that uses one.
+pub const PLACE_CREDIT: &str = "© OpenStreetMap contributors (ODbL), via Photon by komoot";
+
+/// Online place search is on unless the user switched it off (web/places.js has the menu switch).
+pub fn places_online() -> bool {
+    storage_get("gd_places_online").as_deref() != Some("0")
 }
 
 thread_local! {
@@ -162,7 +178,7 @@ impl App {
                     self.fly_to(lat, lon, zoom);
                     self.answer(&format!("Flying to {name}."), "", spoken);
                 }
-                None => self.answer(&format!("I couldn't find \"{}\" in the place list.", clean(&place, 60)), "", spoken),
+                None => self.place_miss(&place, spoken),
             },
             Command::CountNear { what, place, km } => {
                 let (lat, lon, name) = match &place {
@@ -395,14 +411,64 @@ impl App {
                     self.aim(&h.name);
                     self.fly_to(h.lat, h.lon, h.zoom);
                     self.ui.hide_answer();
+                } else if !spoken && search::looks_like_address(&q) {
+                    self.place_miss(&q, spoken);
                 } else if self.talk.ask_on {
                     return self.ask(&q, spoken);
+                } else if !spoken && places_online() {
+                    self.talk.place_q = clean(&q, 160);
+                    self.answer_with(
+                        "I didn't catch that. Type \"help\" to see what I understand, or look it up as a place online.",
+                        "",
+                        &[("place-go", "SEARCH ONLINE")],
+                        spoken,
+                    );
                 } else {
                     self.answer("I didn't catch that. Type \"help\" to see what I understand.", "", spoken);
                 }
             }
         }
         None
+    }
+
+    /// A place the built-in list doesn't have. Typed ones are looked up online, if
+    /// that's on, and the answer says so; spoken ones never are, since speech can be misheard.
+    fn place_miss(&mut self, place: &str, spoken: bool) {
+        let name = clean(place, 60);
+        if spoken {
+            self.answer(&format!("I couldn't find \"{name}\" in the place list. Type it to search online."), "", spoken);
+            return;
+        }
+        self.talk.place_q = clean(place, 160);
+        if places_online() {
+            self.talk.place_go = true;
+        } else {
+            self.answer_with(
+                &format!("I couldn't find \"{name}\" in the place list. Online place search is off."),
+                "",
+                &[("place-go", "TURN ON AND SEARCH ONLINE")],
+                spoken,
+            );
+        }
+    }
+
+    /// The answer of an online search: flies to the best match and lists the others.
+    fn place_found(&mut self, q: &str, hits: Vec<search::Hit>) {
+        let off = [("place-off", "TURN OFF ONLINE SEARCH")];
+        let Some(h) = hits.first().cloned() else {
+            self.answer_with(&format!("Nothing found online for \"{}\".", clean(q, 60)), PLACE_CREDIT, &off, false);
+            return;
+        };
+        self.aim(&h.name);
+        self.fly_to(h.lat, h.lon, h.zoom);
+        let place = if h.sub.is_empty() { h.name.clone() } else { format!("{}, {}", h.name, h.sub) };
+        let more = if hits.len() > 1 { " Other matches are in the list." } else { "" };
+        self.answer_with(&format!("Found online. Flying to {place}.{more}"), PLACE_CREDIT, &off, false);
+        if hits.len() > 1 {
+            self.ui.show_results(&hits);
+            self.hits = hits;
+            self.talk.place_open = true;
+        }
     }
 
     /// Layer 1 of the Ask box: bundled facts. Returns the question when it
@@ -462,10 +528,53 @@ pub fn submit(app: &Rc<RefCell<App>>, text: &str, spoken: bool) {
         return;
     }
     let cmd = command::parse(text);
-    let pending = app.borrow_mut().run(cmd, spoken);
+    let pending = {
+        let mut a = app.borrow_mut();
+        a.talk.asked += 1;
+        if std::mem::take(&mut a.talk.place_open) {
+            // Matches of the last online search are not what this one is about.
+            ui::clear(&a.ui.results);
+            a.hits.clear();
+        }
+        a.run(cmd, spoken)
+    };
+    if std::mem::take(&mut app.borrow_mut().talk.place_go) {
+        search_online(app);
+    }
     if let Some(q) = pending {
         wasm_bindgen_futures::spawn_local(ask_model(app.clone(), q, spoken));
     }
+}
+
+/// Looks the last missed place up online (POST /api/places) and says that it does.
+pub fn search_online(app: &Rc<RefCell<App>>) {
+    let (q, n) = {
+        let mut a = app.borrow_mut();
+        let q = a.talk.place_q.clone();
+        if q.is_empty() {
+            return;
+        }
+        a.talk.asked += 1;
+        a.ui.show_answer(&format!("\"{}\" isn't in the built-in place list. Searching online with Photon…", clean(&q, 60)), "", &[]);
+        (q, a.talk.asked)
+    };
+    let app = app.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        let body = serde_json::json!({ "q": q }).to_string();
+        let r = net::post_body("/api/places", "application/json", body.as_bytes()).await;
+        let mut a = app.borrow_mut();
+        if a.talk.asked != n {
+            return;
+        }
+        let v: serde_json::Value = r.as_ref().ok().and_then(|(_, b)| serde_json::from_str(b).ok()).unwrap_or_default();
+        match r {
+            Ok((200, _)) => a.place_found(&q, search::online_hits(&v)),
+            _ => {
+                let why = v.get("error").and_then(|e| e.as_str()).unwrap_or("the program didn't answer");
+                a.answer(&format!("The online place search didn't work: {}.", clean(why, 160)), "", false);
+            }
+        }
+    });
 }
 
 async fn ask_model(app: Rc<RefCell<App>>, q: String, spoken: bool) {

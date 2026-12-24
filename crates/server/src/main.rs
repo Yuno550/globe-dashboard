@@ -16,6 +16,7 @@ mod embed;
 mod footprints;
 mod footprints_eu;
 mod footprints_world;
+mod geocode;
 mod gibs;
 mod history;
 mod http;
@@ -71,6 +72,8 @@ struct App {
     assistant: assistant::Assistant,
     /// A home saved from the page's setup since the program started (settings.rs).
     home_live: std::sync::RwLock<Option<globe_core::model::Home>>,
+    /// Typed place and address search online (geocode.rs).
+    places: geocode::Places,
 }
 
 /// Home as the page should see it now: a home saved from the setup since the
@@ -124,6 +127,7 @@ async fn main() {
         cam_pics: Mutex::new(Default::default()),
         play,
         home_live: std::sync::RwLock::new(None),
+        places: geocode::Places::new(cfg.place_search),
         assistant: assistant::Assistant::new(&cfg.data_dir),
     });
 
@@ -173,6 +177,7 @@ async fn main() {
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
+        .route("/api/places", post(geocode::post_places))
         .route("/cam/{id}", get(camera_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))

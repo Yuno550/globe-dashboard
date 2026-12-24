@@ -405,7 +405,10 @@ pub fn parse(input: &str) -> Command {
         };
         return Command::BiggestQuake { hours };
     }
-    if t.contains("kev") || ((t.contains("latest") || t.contains("newest") || t.contains("last")) && t.contains("exploited")) {
+    if words.contains(&"kev")
+        || words.contains(&"kevs")
+        || ((t.contains("latest") || t.contains("newest") || t.contains("last")) && t.contains("exploited"))
+    {
         return Command::LatestKev;
     }
 
@@ -442,6 +445,7 @@ pub fn parse(input: &str) -> Command {
 /// Lines for the help card.
 pub const HELP: &[&str] = &[
     "fly to Tokyo",
+    "fly to 350 5th Ave, New York (addresses are looked up online)",
     "how many flights near NYC",
     "how many ships near Helsinki within 50 km",
     "biggest quake today",
@@ -502,6 +506,8 @@ mod tests {
         assert_eq!(parse("show me the ISS"), Command::Station("iss"));
         assert_eq!(parse("Tiangong up close"), Command::Station("tiangong"));
         assert_eq!(parse("fly to Mississippi"), Command::FlyTo("mississippi".into()));
+        // An address with "kev" in it isn't the KEV list.
+        assert_eq!(parse("fly to 5 Kevin Street, Dublin"), Command::FlyTo("5 kevin street, dublin".into()));
         assert_eq!(parse("where is Lagos"), Command::FlyTo("lagos".into()));
     }
 

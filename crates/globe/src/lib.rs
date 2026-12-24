@@ -3103,6 +3103,16 @@ fn wire(app: &Rc<RefCell<App>>) {
                         wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
                     }
                 }
+                "place-go" => {
+                    storage_set("gd_places_online", "1");
+                    drop(s);
+                    talk::search_online(&a);
+                }
+                "place-off" => {
+                    storage_set("gd_places_online", "0");
+                    s.note("ONLINE PLACE SEARCH OFF");
+                    s.ui.hide_answer();
+                }
                 "voice-panel" => {
                     drop(s);
                     wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
@@ -3232,6 +3242,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                 s.ui.search.set_value("");
                 ui::clear(&s.ui.results);
                 s.hits.clear();
+                if std::mem::take(&mut s.talk.place_open) {
+                    let place = if h.sub.is_empty() { h.name } else { format!("{}, {}", h.name, h.sub) };
+                    s.answer(&format!("Flying to {place}."), talk::PLACE_CREDIT, false);
+                }
             }
             return;
         }
@@ -3393,6 +3407,8 @@ fn wire(app: &Rc<RefCell<App>>) {
     listen::<web_sys::Event>(input.as_ref(), "input", move |_| {
         let mut s = a.borrow_mut();
         let q = s.ui.search.value();
+        // The built-in list only: nothing goes online while typing.
+        s.talk.place_open = false;
         let hits = search::find(&q, &s.countries, &s.states, &s.cities, 6);
         s.ui.show_results(&hits);
         s.hits = hits;
