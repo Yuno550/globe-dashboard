@@ -1,0 +1,52 @@
+// CI helper (not shipped): presses SAT PHOTO over Lisbon in the live app, checks that nothing was
+// asked before the press, that the photo arrives with its date and credit, and that the map credits
+// it too, then takes it off again. Saves pictures.
+// Usage: node sentinel_shot.mjs <base url> <folder>
+import puppeteer from 'puppeteer-core';
+import { writeFileSync } from 'node:fs';
+
+const [base, dir] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const browser = await puppeteer.launch({
+  executablePath: '/usr/bin/google-chrome',
+  headless: 'new',
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
+  defaultViewport: { width: 1600, height: 900 },
+});
+const page = await browser.newPage();
+const asked = [];
+let sent = 0;
+page.on('request', (r) => { if (/\/sentinel/.test(r.url())) sent += 1; });
+page.on('response', (r) => { if (/\/sentinel/.test(r.url())) asked.push(r.status()); });
+page.on('pageerror', (e) => console.log('page error:', e.message));
+const attrib = () => page.evaluate(() => document.querySelector('.attrib')?.textContent ?? '');
+const text = () => page.evaluate(() => document.querySelector('.drawer')?.textContent ?? '');
+
+async function look(name, extra) {
+  await page.goto('about:blank');
+  asked.length = 0;
+  sent = 0;
+  await page.goto(`${base}/?setup=0${extra}#v=38.7100,-9.1500,900.00,0,0.0,0.0`, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForSelector('[data-key="sentinel"]', { timeout: 40000 });
+  await sleep(8000);
+  if (sent || /SATELLITE PHOTO/.test(await attrib())) throw new Error('a satellite photo was fetched before the press');
+  const t0 = Date.now();
+  await page.evaluate(() => document.querySelector('[data-key="sentinel"]').click());
+  await page.waitForFunction(() => document.querySelector('.drawer .satimg')?.naturalWidth > 0 || !document.querySelector('[data-sentinel-wait]'), { timeout: 90000 });
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  await page.waitForFunction(() => /SATELLITE PHOTO OF/.test(document.querySelector('.attrib')?.textContent ?? ''), { timeout: 30000 }).catch(() => {});
+  await sleep(6000);
+  const [said, credit] = [await text(), await attrib()];
+  writeFileSync(`${dir}/${name}.png`, Buffer.from(await page.screenshot({ encoding: 'base64' }), 'base64'));
+  console.log(`=====SHOT ${name} BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 75, encoding: 'base64' })}\n=====SHOT END`);
+  console.log(`satellite photo on the page (${name}): ${secs} s, answers ${asked}\n  drawer: ${said}\n  map credit: ${credit.slice(credit.indexOf('SATELLITE PHOTO'))}`);
+  if (!/TAKEN 20\d\d-\d\d-\d\d \d\d:\d\d UTC/.test(said) || !/Contains modified Copernicus Sentinel data 20\d\d/.test(said)) throw new Error('no photo, or no date and credit with it');
+  if (!/SATELLITE PHOTO OF 20\d\d-\d\d-\d\d: CONTAINS MODIFIED COPERNICUS SENTINEL DATA 20\d\d/.test(credit)) throw new Error('the map shows no credit for the photo');
+}
+
+await look('live-satphoto', '');
+await page.evaluate(() => document.querySelector('[data-sentinel="off"]').click());
+await sleep(1500);
+if (/SATELLITE PHOTO/.test(await attrib())) throw new Error('the photo stayed on the map');
+await look('live-satphoto-atlas', '&look=atlas');
+await browser.close();

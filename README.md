@@ -81,6 +81,8 @@ A recording holds only what the feeds sent at that moment.
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
 - Street photos near a place, on request (STREET PHOTOS on a card or in Nearby): openly licensed pictures
   from Panoramax with author, license and date. Mostly France, with some elsewhere.
+- Recent satellite photos of the area on screen, on request (SAT PHOTO, zoomed in): the newest clear Copernicus
+  Sentinel-2 picture, laid on the close-up map with its date. 10 m a pixel, so streets show but cars do not.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
 - Recent wildlife sightings from iNaturalist, openly licensed records only (off until you switch the layer on).
 - Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from

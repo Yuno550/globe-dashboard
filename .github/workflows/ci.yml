@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       live: ${{ steps.live.outcome }}
+      satphoto: ${{ steps.satphoto.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -385,6 +386,8 @@ jobs:
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
           python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', [{k: v for k, v in p.items() if k not in ('author', 'id', 'page')} for p in l[:1]])" || grep -v author photos.json | head -c 400 || true
           node tools/ci/photos_shot.mjs http://127.0.0.1:8791 shots || echo "street photos picture: not made"
+          # A Sentinel-2 photo of Lisbon through the app (its pictures are made in the next step).
+          curl -s -m 120 -X POST -H 'x-requested-with: globe' -w '\nsatellite photo answer %{http_code} in %{time_total} s\n' "http://127.0.0.1:8791/api/sentinel?lat=38.7100&lon=-9.1500&km=12" || true
           # The round 9 tools in one view: drawing, address search and a route together.
           node tools/ci/together_shot.mjs http://127.0.0.1:8791 || echo "TOGETHER PICTURES: FAILED"
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
@@ -538,6 +541,20 @@ jobs:
           for f in shots/*.png; do
             echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
           done
+      - name: Satellite photo pictures (live)
+        # On its own, as the live feeds check has no minutes to spare. Asks outside servers, so it holds no
+        # other build back; the "Live sources" job below turns the run red when it fails.
+        id: satphoto
+        if: ${{ !cancelled() && steps.live.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p shots
+          OPEN_BROWSER=false ./target/release/northern-lights --no-browser --port 8796 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8796/api/health > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/sentinel_shot.mjs http://127.0.0.1:8796 shots
+          kill %1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -557,6 +574,16 @@ jobs:
         run: |
           if [ "$LIVE" != success ]; then
             echo "::error title=Live sources::The live feeds check failed. Open 'Build and test (Linux)', step 'Live feeds check', to see which source."
+            exit 1
+          fi
+      - name: Did the satellite photo check pass?
+        # Skipped only when the live feeds check was, which the step above reports.
+        if: ${{ !cancelled() && needs.linux.outputs.satphoto != 'skipped' }}
+        env:
+          SATPHOTO: ${{ needs.linux.outputs.satphoto }}
+        run: |
+          if [ "$SATPHOTO" != success ]; then
+            echo "::error title=Satellite photo::The satellite photo check failed. Open 'Build and test (Linux)', step 'Satellite photo pictures (live)', to see why."
             exit 1
           fi
 
@@ -628,6 +655,9 @@ jobs:
       - name: What the Panoramax street photos send now (round 9)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-panoramax.sh
+      - name: What the Sentinel-2 pictures send now (round 11)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-sentinel.sh
       - name: What the North Rhine-Westphalia buildings send now
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-nrw.sh
