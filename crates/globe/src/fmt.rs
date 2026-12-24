@@ -17,6 +17,22 @@ pub fn ago(now: f64, t: f64) -> String {
     }
 }
 
+/// When a pin's item happened, or a rocket's planned liftoff: "REPORTED 4M AGO",
+/// "LIFTOFF IN 5H", or the date alone when no hour is set (unit "day").
+pub fn event_time(now: f64, e: &globe_core::model::Event) -> String {
+    if e.kind != "launch" {
+        return format!("REPORTED {}", ago(now, e.t).to_uppercase());
+    }
+    if e.unit == "day" {
+        return format!("LIFTOFF {}, TIME NOT SET", utc_stamp(e.t).split(' ').next().unwrap_or_default());
+    }
+    if e.t > now {
+        format!("LIFTOFF IN {}", until(now, e.t).to_uppercase())
+    } else {
+        format!("LIFTOFF WAS DUE {}", ago(now, e.t).to_uppercase())
+    }
+}
+
 /// "18:42:07" in UTC from milliseconds.
 pub fn utc_clock(ms: f64) -> String {
     let secs = (ms / 1000.0).floor() as i64;
@@ -73,6 +89,7 @@ pub fn kind_color(kind: &str) -> Option<&'static str> {
         "buoy" => "#8fd8ff",
         "river" => "#4d8dff",
         "volcano" => "#ff8a3d",
+        "launch" => "#ffe27a",
         _ => return None,
     })
 }
@@ -148,6 +165,13 @@ mod tests {
         assert_eq!(ago(now, now - 240_000.0), "4m ago");
         assert_eq!(ago(now, now - 3.5 * 3_600_000.0), "3h ago");
         assert_eq!(ago(now, 0.0), "not yet");
+        let mut e = globe_core::model::Event { kind: "launch".into(), t: now + 5.0 * 3_600_000.0, ..Default::default() };
+        assert_eq!(event_time(now, &e), "LIFTOFF IN 5H");
+        assert_eq!(event_time(e.t + 240_000.0, &e), "LIFTOFF WAS DUE 4M AGO");
+        e.unit = "day".into();
+        assert!(event_time(now, &e).ends_with(", TIME NOT SET"));
+        e.kind = "quake".into();
+        assert_eq!(event_time(e.t + 240_000.0, &e), "REPORTED 4M AGO");
         assert_eq!(utc_clock(now), "10:00:00");
         assert_eq!(utc_stamp(now), "2026-12-15 10:00 UTC");
         assert_eq!(utc_stamp(0.0), "1970-01-01 00:00 UTC");

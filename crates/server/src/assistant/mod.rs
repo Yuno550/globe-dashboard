@@ -132,6 +132,8 @@ pub const DEFAULT_LAYERS: &[&str] = &[
     "air",
     "buoy",
     "aurora",
+    "launch",
+    "airspace",
     "sats",
     "planes",
     "squawk",

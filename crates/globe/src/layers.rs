@@ -5,7 +5,7 @@
 use crate::motion;
 use crate::render::{overlaps, Painter, MONO};
 use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
-use globe_core::model::{Cone, Poi, Radio, Ship, Vehicle, Wind};
+use globe_core::model::{Area, Cone, Poi, Radio, Ship, Vehicle, Wind};
 
 /// Lightning stays on the globe this long, fading.
 pub const STRIKE_MS: f64 = 15.0 * 60_000.0;
@@ -293,6 +293,75 @@ impl Painter<'_> {
                 c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
                 self.halo(&fire.name.to_uppercase(), lo.0, lo.1 - 6.0);
             }
+        }
+    }
+
+    /// Prohibited (red) and restricted (violet) airspace: outlines, named once an
+    /// area is wide enough to read and its name doesn't cover another's.
+    pub fn airspace(&self, areas: &[Area]) {
+        let c = self.ctx;
+        c.set_line_width(1.0);
+        let mut named: Vec<[f64; 4]> = Vec::new();
+        for a in areas {
+            let pts: Vec<(f64, f64)> = a
+                .ring
+                .iter()
+                .filter_map(|p| {
+                    let (x, y, z) = self.view.project(to_vec(p[0], p[1]));
+                    (z > 0.0).then_some((x, y))
+                })
+                .collect();
+            if pts.len() < 3 {
+                continue;
+            }
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for &(x, y) in &pts {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+            // Off the screen, or too small to be more than a speck.
+            if x1 < 0.0 || y1 < 0.0 || x0 > self.view.w || y0 > self.view.h || (x1 - x0).max(y1 - y0) < 3.0 {
+                continue;
+            }
+            let banned = a.kind == "prohibited";
+            c.begin_path();
+            c.move_to(pts[0].0, pts[0].1);
+            for &(x, y) in &pts[1..] {
+                c.line_to(x, y);
+            }
+            c.close_path();
+            if banned {
+                c.set_fill_style_str("rgba(255,80,90,0.14)");
+                c.fill();
+            }
+            c.set_stroke_style_str(match (banned, crate::theme::atlas()) {
+                (true, false) => "rgba(255,95,105,0.9)",
+                (true, true) => crate::theme::ALERT,
+                (false, false) => "rgba(190,150,255,0.7)",
+                (false, true) => "rgba(104,62,170,0.8)",
+            });
+            c.stroke();
+            if a.name.is_empty() || x1 - x0 < 60.0 {
+                continue;
+            }
+            c.set_font(&format!("600 9px {MONO}"));
+            c.set_text_align("center");
+            c.set_text_baseline("alphabetic");
+            let text = a.name.to_uppercase();
+            let (x, y) = ((x0 + x1) / 2.0, y0 - 5.0);
+            let w = text.chars().count() as f64 * 5.6;
+            let rect = [x - w / 2.0, y - 10.0, w, 13.0];
+            if named.iter().any(|r| overlaps(*r, rect)) {
+                continue;
+            }
+            c.set_fill_style_str(match (banned, crate::theme::atlas()) {
+                (true, false) => "rgba(255,160,165,0.95)",
+                (true, true) => crate::theme::ALERT,
+                (false, false) => "rgba(214,190,255,0.95)",
+                (false, true) => "#53318a",
+            });
+            self.halo(&text, x, y);
+            c.fill_text(&text, x, y).ok();
+            named.push(rect);
         }
     }
 

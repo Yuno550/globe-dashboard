@@ -4,6 +4,7 @@
 
 pub mod adsb;
 pub mod air;
+pub mod airspace;
 pub mod ais;
 pub mod aurora;
 pub mod buoys;
@@ -19,6 +20,7 @@ pub mod hazards;
 pub mod hibp;
 pub mod jtwc;
 pub mod kev;
+pub mod launches;
 pub mod lightning;
 pub mod lightning_eu;
 pub mod ndov;
@@ -49,7 +51,7 @@ pub mod wxwarn;
 use crate::config::Config;
 use crate::http::Fetcher;
 use crate::state::Store;
-use globe_core::model::{Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
+use globe_core::model::{Area, Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -81,6 +83,8 @@ pub struct Out {
     pub cones: Vec<Cone>,
     /// Wildfire outlines.
     pub perimeters: Vec<Cone>,
+    /// Prohibited and restricted airspace.
+    pub airspace: Vec<Area>,
     pub wind: Option<Wind>,
 }
 
@@ -173,6 +177,8 @@ pub enum Id {
     CamGeonet,
     CamUsgs,
     FirePerimeters,
+    Airspace,
+    Launches,
 }
 
 pub const ALL: &[Id] = &[
@@ -255,6 +261,8 @@ pub const ALL: &[Id] = &[
     Id::CamGeonet,
     Id::CamUsgs,
     Id::FirePerimeters,
+    Id::Airspace,
+    Id::Launches,
 ];
 
 /// The registry row for one feed.
@@ -566,6 +574,31 @@ impl Id {
                 main: perimeters::URL,
                 optin: true,
                 watched_only: true,
+                ..base
+            },
+            Id::Airspace => Info {
+                key: "airspace",
+                label: "Prohibited and restricted airspace, US (FAA)",
+                ttl_s: 86_400,
+                retry_s: 1800,
+                max_retry_s: 21_600,
+                license: "FAA: \"The data provided is for public use.\"",
+                license_url: airspace::TERMS,
+                main: airspace::URL,
+                refreshable: false,
+                ..base
+            },
+            Id::Launches => Info {
+                key: "launches",
+                label: "Upcoming rocket launches (Launch Library 2)",
+                // 15 requests an hour without a key, shared by everyone on this address.
+                ttl_s: 14_400,
+                retry_s: 1800,
+                max_retry_s: 21_600,
+                license: "The Space Devs: free to use \"in any way, shape, or form\"",
+                license_url: launches::TERMS,
+                main: launches::URL,
+                refreshable: false,
                 ..base
             },
             Id::Osm => Info {
@@ -912,6 +945,8 @@ impl Id {
             Id::Wind => c.wind,
             Id::Osm => c.osm,
             Id::FirePerimeters => c.fire_perimeters,
+            Id::Airspace => c.airspace,
+            Id::Launches => c.launches,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -956,6 +991,8 @@ impl Id {
             Id::Nws => nws::fetch(f, c).await,
             Id::Sats => sats::fetch(f).await,
             Id::FirePerimeters => perimeters::fetch(f).await,
+            Id::Airspace => airspace::fetch(f).await,
+            Id::Launches => launches::fetch(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,

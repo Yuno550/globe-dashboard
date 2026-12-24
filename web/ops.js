@@ -41,7 +41,7 @@ export function effectsLow() {
 const SHORT = [
   ["planes", "AIR"], ["ships", "SEA"], ["sats", "ORBIT"], ["transit", "TRANSIT"], ["quake", "QUAKE"],
   ["storm", "STORM"], ["hazard", "FIRE"], ["squawk", "SQUAWK"], ["tsunami", "TSUNAMI"], ["lightning", "BOLT"],
-  ["volcano", "VOLCANO"], ["river", "RIVER"], ["flood", "FLOOD"], ["aurora", "AURORA"], ["buoy", "BUOY"],
+  ["volcano", "VOLCANO"], ["river", "RIVER"], ["flood", "FLOOD"], ["aurora", "AURORA"], ["buoy", "BUOY"], ["launch", "LAUNCH"],
   ["alert", "ALERT"], ["wxalert", "WX ALERT"], ["news", "NEWS"], ["cams", "CAMS"], ["air", "AIR Q"],
 ];
 

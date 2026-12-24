@@ -206,7 +206,14 @@ fn picked(a: &App, t: f64) -> Option<Value> {
         }));
     }
     if let Some(e) = a.selected.as_deref().and_then(|id| d.events.iter().find(|e| e.id == id)) {
-        let mut f = vec![field("LEVEL", fmt::level_word(e.level).to_string()), field("REPORTED", format!("{} UTC", fmt::utc_clock(e.t)))];
+        let mut f = vec![
+            field("LEVEL", fmt::level_word(e.level).to_string()),
+            if e.kind == "launch" {
+                field("LIFTOFF", fmt::event_time(t, e).trim_start_matches("LIFTOFF ").to_string())
+            } else {
+                field("REPORTED", format!("{} UTC", fmt::utc_clock(e.t)))
+            },
+        ];
         if let Some(v) = e.value {
             f.push(field("VALUE", format!("{v} {}", e.unit)));
         }

@@ -66,6 +66,7 @@ const ICON_OF = {
   tsunami: "wave", buoy: "wave", storm: "storm", cones: "storm", lightning: "bolt", wind: "wind", places: "pin",
   transit: "train", aurora: "aurora", clouds: "wind", labels: "tag", borders: "globe", grid: "grid", news: "tag",
   hazard: "bolt", volcano: "quake", river: "wave", flood: "wave", weather: "wind", air: "wind", radio: "tag", boxes: "grid",
+  airspace: "grid", launch: "sat",
 };
 function icon(name) {
   const s = svg("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
@@ -86,18 +87,18 @@ const MODES = {
     none: "No events in the feeds right now.",
   },
   air: {
-    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "lightning", "storm", "cones", "wind", "places"],
+    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "lightning", "storm", "cones", "wind", "places", "airspace"],
     stats: [["planes", "Airborne"], ["squawk", "Emergency", "alert"], ["mil", "Military"]],
     grid: ["planes", "squawk", "lightning", "storm", "wind", "places"],
     feed: ["squawk", "storm", "volcano"], empty: "Pick a plane on the globe, or press G to follow a random one.",
     none: "No emergency squawks, storms or volcano alerts in the feeds right now.",
   },
   orbit: {
-    name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora"],
+    name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora", "launch"],
     stats: [["sats", "Tracked"], ["passes", "Passes 24 h"], ["up", "Up now", "ok"]],
     grid: ["sats", "aurora", "clouds", "labels", "borders", "grid"],
-    feed: ["aurora"], passes: true, empty: "Pick a satellite on the globe to see it here.",
-    none: "No passes over home or aurora alerts right now. Set a home spot to get passes.",
+    feed: ["aurora", "launch"], passes: true, empty: "Pick a satellite on the globe to see it here.",
+    none: "No passes over home, launches or aurora alerts right now. Set a home spot to get passes.",
   },
   sea: {
     name: "Sea", title: "Maritime overview", layers: ["ships", "buoy", "tsunami", "storm", "cones", "wxalert"],

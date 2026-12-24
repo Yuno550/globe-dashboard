@@ -80,6 +80,7 @@ A recording holds only what the feeds sent at that moment.
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
+- US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest
   Have I Been Pwned breach, and security news.

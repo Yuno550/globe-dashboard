@@ -221,6 +221,17 @@ pub struct Cone {
     pub ring: Vec<[f64; 2]>,
 }
 
+/// The outline of a piece of airspace.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Area {
+    /// prohibited or restricted
+    pub kind: String,
+    pub name: String,
+    /// [lat, lon] around the area.
+    pub ring: Vec<[f64; 2]>,
+}
+
 /// Surface wind on a coarse world grid. u is toward the east, v toward the north, m/s.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
@@ -312,6 +323,7 @@ pub struct GlobeData {
     pub radios: Vec<Radio>,
     pub cones: Vec<Cone>,
     pub perimeters: Vec<Cone>,
+    pub airspace: Vec<Area>,
     pub wind: Option<Wind>,
     /// Next passes over home for space stations and the brightest satellites.
     pub passes: Vec<Pass>,

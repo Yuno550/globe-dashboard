@@ -63,9 +63,11 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("air", "Air quality", "weather"),
     ("buoy", "Ocean buoys", "neutral"),
     ("aurora", "Aurora", "good"),
+    ("launch", "Rocket launches", "neutral"),
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
     ("squawk", "Plane emergencies", "bad"),
+    ("airspace", "Restricted airspace (US)", "bad"),
     ("ships", "Ships", "ship"),
     ("lightning", "Lightning", "bolt"),
     ("clouds", "Clouds", "weather"),
@@ -820,7 +822,7 @@ impl Ui {
             add(&self.card, &el("div", "cdetail", &e.detail));
         }
         word_chips(&self.card, &e.words);
-        add(&self.card, &el("div", "ctime", &format!("REPORTED {}", fmt::ago(now, e.t).to_uppercase())));
+        add(&self.card, &el("div", "ctime", &fmt::event_time(now, e)));
         self.badge_line(&self.card, e, now);
         let acts = el("div", "cacts", "");
         if e.link.starts_with("https://") {
@@ -1193,6 +1195,8 @@ impl Ui {
             ("Wind", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Hurricane cones", "NOAA NHC (US public domain)", "https://www.nhc.noaa.gov/gis/"),
             ("Wildfire outlines (opt-in, off)", "National Interagency Fire Center (WFIGS); the layer states no license", "https://data-nifc.opendata.arcgis.com/datasets/nifc::wfigs-current-interagency-fire-perimeters/about"),
+            ("Prohibited and restricted airspace, US", "Federal Aviation Administration, Aeronautical Information Services (\"for public use\"); not for navigation", "https://www.arcgis.com/home/item.html?id=dd0d1b726e504137ab3c41b21835d05b"),
+            ("Rocket launches", "The Space Devs, Launch Library 2 (free to use)", "https://github.com/TheSpaceDevs/Tutorials/blob/main/faqs/faq_TSD.md"),
             ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),
             ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
             ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),
