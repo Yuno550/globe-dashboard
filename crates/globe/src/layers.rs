@@ -332,14 +332,15 @@ impl Painter<'_> {
             let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
             // The label hangs in the cell's north-west corner, on a chip so names don't show through.
             let (x, y) = pts[18];
-            if hi - lo > 150.0 && on_screen(self, x, y, 1.0) {
+            let chip = [x + 3.0, y + 3.0, 152.0, 28.0];
+            if hi - lo > 150.0 && on_screen(self, x, y, 1.0) && !self.tags.borrow().iter().any(|&r| overlaps(r, chip)) {
                 c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("left");
                 c.set_text_baseline("middle");
                 let lines = ["GPS ACCURACY LOW · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)];
                 c.set_fill_style_str(crate::theme::pick("rgba(4,10,16,0.82)", crate::theme::CHIP));
                 c.fill_rect(x + 3.0, y + 3.0, 152.0, 28.0);
-                self.names.borrow_mut().push([x + 3.0, y + 3.0, 152.0, 28.0]);
+                self.names.borrow_mut().push(chip);
                 c.set_fill_style_str(crate::theme::pick("rgba(255,225,215,0.95)", crate::theme::ALERT));
                 for (i, text) in lines.iter().enumerate() {
                     c.fill_text(text, x + 8.0, y + 11.0 + 12.0 * i as f64).ok();
@@ -385,7 +386,7 @@ impl Painter<'_> {
                 let text = fire.name.to_uppercase();
                 let w = text.chars().count() as f64 * 5.6;
                 let rect = [lo.0 - w / 2.0, lo.1 - 16.0, w, 13.0];
-                if self.names.borrow().iter().any(|&r| overlaps(r, rect)) {
+                if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&r| overlaps(r, rect)) {
                     continue;
                 }
                 self.names.borrow_mut().push(rect);
@@ -399,7 +400,8 @@ impl Painter<'_> {
     }
 
     /// Prohibited (red) and restricted (violet) airspace: outlines, named once an
-    /// area is wide enough to read and its name covers no other name. Tags keep off them too.
+    /// area is wide enough to read and its name covers no other name, panel or bar.
+    /// Tags keep off them too.
     pub fn airspace(&self, areas: &[Area]) {
         let c = self.ctx;
         for a in areas {
@@ -452,7 +454,7 @@ impl Painter<'_> {
             let (x, y) = ((x0 + x1) / 2.0, y0 - 5.0);
             let w = text.chars().count() as f64 * 5.6;
             let rect = [x - w / 2.0, y - 10.0, w, 13.0];
-            if self.names.borrow().iter().any(|&r| overlaps(r, rect)) {
+            if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&r| overlaps(r, rect)) {
                 continue;
             }
             c.set_fill_style_str(match (banned, crate::theme::atlas()) {
