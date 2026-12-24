@@ -291,7 +291,9 @@ impl Painter<'_> {
                 c.set_font(&format!("600 9px {MONO}"));
                 c.set_text_align("center");
                 c.set_fill_style_str(crate::theme::pick("rgba(255,180,110,0.95)", crate::theme::ALERT));
-                self.halo(&fire.name.to_uppercase(), lo.0, lo.1 - 6.0);
+                let text = fire.name.to_uppercase();
+                self.halo(&text, lo.0, lo.1 - 6.0);
+                c.fill_text(&text, lo.0, lo.1 - 6.0).ok();
             }
         }
     }
