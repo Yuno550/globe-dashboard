@@ -104,6 +104,29 @@ json.dump(d, open(p, "w"))
 print("preview:", len(d["events"]), "events,", len(d["planes"]), "planes, recorded at", d["recorded_at"], d["textures"], "pictures,", len(d["clouds"]), "clouds")
 PY
 
+# The bundle goes into a public log. The weather agencies put contact addresses in their
+# messages: hidden here, in every data file of the bundle. Then checked, with the sightings.
+python3 - <<'PY'
+import glob, json, re
+address = re.compile(r"[\w.%+-]+@[\w.-]+")
+n = 0
+def clean(v):
+    global n
+    if isinstance(v, str):
+        v, k = address.subn("(address hidden)", v)
+        n += k
+        return v
+    if isinstance(v, list): return [clean(x) for x in v]
+    if isinstance(v, dict): return {k: clean(x) for k, x in v.items()}
+    return v
+for f in glob.glob("/tmp/preview/api/**/*.json", recursive=True):
+    d = clean(json.load(open(f, encoding="utf-8")))
+    json.dump(d, open(f, "w", encoding="utf-8"), ensure_ascii=False)
+    assert not address.search(open(f, encoding="utf-8").read()), f + " holds an email address"
+    if f.endswith("/globe.json"):
+        assert not d["sightings"], "the preview holds wildlife sightings"
+print("preview data:", n, "email addresses hidden, no wildlife sightings")
+PY
 cp -r $GITHUB_WORKSPACE/web/pkg $OUT/pkg
 du -sh $OUT/* ; find $OUT/tiles -type f | wc -l
 cd /tmp && tar czf preview.tgz preview && ls -la preview.tgz

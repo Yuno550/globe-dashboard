@@ -134,7 +134,7 @@ jobs:
           if [ -n "$first" ]; then
             curl -sfD raw.h "http://127.0.0.1:8790/api/raw/$first" > raw.txt
             grep -i "text/plain" raw.h
-            head -5 raw.txt
+            head -5 raw.txt | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
             grep -q "^Source: " raw.txt
           else
             echo "the recording has no pins; the raw view is checked in the live feeds check"
@@ -388,8 +388,8 @@ jobs:
           # The round 9 tools in one view: drawing, address search and a route together.
           node tools/ci/together_shot.mjs http://127.0.0.1:8791 || echo "TOGETHER PICTURES: FAILED"
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
-          if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
-          curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
+          if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25 | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'; fi
+          curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400 | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'; echo
           echo "--- public road cameras"
           curl -sf http://127.0.0.1:8791/api/cameras > cams.json
           python3 - <<'PY' > cam-ids.txt
