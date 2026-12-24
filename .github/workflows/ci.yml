@@ -546,6 +546,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What iNaturalist's wildlife sightings send now (round 10)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-wildlife.sh
       - name: What the bike share feeds send now (round 8)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-bikes.sh
