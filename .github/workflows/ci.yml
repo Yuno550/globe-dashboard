@@ -256,7 +256,9 @@ jobs:
         # preview builds. The "Live sources" job below turns the run red for it instead.
         id: live
         continue-on-error: true
-        timeout-minutes: 32
+        # A run with two city servers out took 29.5 minutes (Dec 2026); a slow Bavarian or Japanese
+        # server alone can add several more. Running out of time still fails "Live sources".
+        timeout-minutes: 45
         env:
           OPEN_BROWSER: "false"
           # Opt-in feeds are switched on here only to check that their addresses work.
@@ -382,8 +384,9 @@ jobs:
           # Printed here too: a source that is out further down ends this step before the pictures are printed.
           if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
           # Belo Horizonte's buildings (round 11), here because a city server being out further down ends this step.
-          r=$(curl -s -o bh.bin -w '%{http_code} %{time_total}' -m 120 http://127.0.0.1:8791/city/E0840910884); echo "Belo Horizonte square: $r $(stat -c %s bh.bin) bytes"
-          if [ "${r%% *}" = 502 ]; then echo "SKIP Belo Horizonte: $(head -c 160 bh.bin)"; else
+          r=$(curl -s -o bh.bin -w '%{http_code} %{time_total}' -m 300 http://127.0.0.1:8791/city/E0840910884); echo "Belo Horizonte square: $r $(stat -c %s bh.bin) bytes"
+          # Only a server that is out is a SKIP (the same rule as the city squares below); an answer the app can't read fails.
+          if [ "${r%% *}" = 502 ] && grep -Eq "couldn't reach|answered (429|5[0-9][0-9])|broke off" bh.bin; then echo "SKIP Belo Horizonte: $(head -c 160 bh.bin)"; else
             python3 tools/ci/city_summary.py bh.bin
             # The city stands about 850 m up and the camera aims at sea level: from further out, aimed past Praça Sete.
             node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=-19.9277,-43.9419,4500.00,0,200.0,50.0" shots/live-3d-belohorizonte.png 60 || true
