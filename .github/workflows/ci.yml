@@ -472,6 +472,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the bike share feeds send now (round 8)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-bikes.sh
       - name: What each camera catalog sends now
         run: bash tools/ci/cams-probe.sh
       - name: What the open city model catalog sends now
