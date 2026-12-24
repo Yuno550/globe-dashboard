@@ -28,13 +28,19 @@ await page.evaluate(() => {
 await sleep(3000);
 if (asked.length) throw new Error('the radar picture was fetched with the layer off');
 
-// Counts strongly coloured pixels in the middle of the view.
+// Saves a picture of the page and returns it (base64 PNG).
 async function look(name) {
   const png = await page.screenshot({ encoding: 'base64' });
   writeFileSync(`${dir}/${name}.png`, Buffer.from(png, 'base64'));
   // Into the log here: the step prints its pictures only when nothing after this fails.
   console.log(`=====SHOT ${name} BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 70, encoding: 'base64' })}\n=====SHOT END`);
-  return page.evaluate(async (b64) => {
+  return png;
+}
+
+// Counts the pixels in the middle of the view that differ between two pictures. Light
+// rain is a dull blue and a dry day has little of it, so any clear change counts.
+const changed = (a, b) => page.evaluate(async (...pics) => {
+  const [p, q] = await Promise.all(pics.map(async (b64) => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + b64;
     await img.decode();
@@ -43,20 +49,27 @@ async function look(name) {
     c.height = 600;
     const x = c.getContext('2d');
     x.drawImage(img, 450, 150, 700, 600, 0, 0, 700, 600);
-    const d = x.getImageData(0, 0, 700, 600).data;
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 110) n++;
-    return n;
-  }, png);
-}
+    return x.getImageData(0, 0, 700, 600).data;
+  }));
+  let n = 0;
+  for (let i = 0; i < p.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(p[i + k] - q[i + k]))) > 40) n++;
+  return n;
+}, a, b);
 
 const before = await look('live-radar-off');
+await sleep(6000);
+// What moves by itself with the layer still off.
+const idle = await changed(before, await page.screenshot({ encoding: 'base64' }));
 await page.evaluate(() => document.querySelector('.lrow[data-key="radar"]').click());
 for (let i = 0; i < 60 && !asked.length; i++) await sleep(500);
 await sleep(6000);
-const after = await look('live-radar');
+const wet = await changed(before, await look('live-radar'));
 const time = await page.evaluate(() => document.querySelector('.lrow[data-key="radar"] .lcount')?.textContent);
-console.log(`radar: picture asked for ${asked.length} time(s) ${asked}, coloured pixels ${before} -> ${after}, layer row says ${time}`);
+console.log(`radar: picture asked for ${asked.length} time(s) ${asked}, changed pixels ${wet} (${idle} with it off), layer row says ${time}`);
+// The same on the light Atlas map; the layer choice is remembered.
+await page.goto(`${base}/?setup=0&look=atlas#v=39.000,-97.000,2.60,0,0.0,0.0`, { waitUntil: 'load', timeout: 60000 });
+await sleep(15000);
+await look('live-radar-atlas');
 await browser.close();
 if (asked[0] !== 200) throw new Error('the radar picture did not arrive');
-if (after <= before) throw new Error('the radar layer changed nothing in the view');
+if (wet <= idle + 200) throw new Error('the radar layer changed nothing in the view');
