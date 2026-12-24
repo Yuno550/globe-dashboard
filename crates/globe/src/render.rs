@@ -499,6 +499,15 @@ impl Painter<'_> {
                 c.line_to(x + r * 1.1, y + r * 0.8);
                 c.line_to(x - r * 1.1, y + r * 0.8);
                 c.close_path();
+            } else if e.kind == "launch" {
+                // A small rocket: a pointed body on two fins.
+                c.move_to(x, y - r * 2.0);
+                c.line_to(x + r * 0.7, y - r * 0.4);
+                c.line_to(x + r * 1.2, y + r * 1.4);
+                c.line_to(x, y + r * 0.8);
+                c.line_to(x - r * 1.2, y + r * 1.4);
+                c.line_to(x - r * 0.7, y - r * 0.4);
+                c.close_path();
             } else if e.kind == "buoy" || e.kind == "river" {
                 c.move_to(x, y - r);
                 c.line_to(x + r, y);

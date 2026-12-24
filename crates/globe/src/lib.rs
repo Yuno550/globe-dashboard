@@ -2079,6 +2079,9 @@ impl App {
             if !self.off.contains("gnss") {
                 p.gnss(&self.gnss);
             }
+            if !self.off.contains("airspace") {
+                p.airspace(&d.airspace);
+            }
             if !self.off.contains("hazard") {
                 p.perimeters(&d.perimeters);
             }
@@ -2554,7 +2557,11 @@ impl App {
                 if !e.place.is_empty() {
                     rows.push(short(&e.place, 30).to_uppercase());
                 }
-                rows.push(format!("T    {}", fmt::ago(t, e.t).to_uppercase()));
+                if e.kind == "launch" {
+                    rows.push(fmt::event_time(t, e));
+                } else {
+                    rows.push(format!("T    {}", fmt::ago(t, e.t).to_uppercase()));
+                }
                 let color = match e.mood.as_str() {
                     "bad" => RET_RED,
                     "weather" => RET_AMBER,
@@ -2695,6 +2702,7 @@ fn alert_word(kind: &str) -> String {
         "volcano" => "VOLCANO".into(),
         "aurora" => "AURORA".into(),
         "tsunami" => "TSUNAMI".into(),
+        "launch" => "ROCKET LAUNCH".into(),
         k => k.to_uppercase(),
     }
 }

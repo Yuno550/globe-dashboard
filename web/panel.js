@@ -66,6 +66,7 @@ const ICON_OF = {
   tsunami: "wave", buoy: "wave", storm: "storm", cones: "storm", lightning: "bolt", wind: "wind", places: "pin",
   transit: "train", aurora: "aurora", clouds: "wind", labels: "tag", borders: "globe", grid: "grid", news: "tag",
   hazard: "bolt", volcano: "quake", river: "wave", flood: "wave", weather: "wind", air: "wind", radio: "tag", boxes: "grid",
+  airspace: "grid", launch: "sat",
 };
 function icon(name) {
   const s = svg("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
@@ -86,18 +87,18 @@ const MODES = {
     none: "No events in the feeds right now.",
   },
   air: {
-    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "gnss", "lightning", "storm", "cones", "wind", "places"],
+    name: "Air", title: "Airspace overview", layers: ["planes", "squawk", "gnss", "lightning", "storm", "cones", "wind", "places", "airspace"],
     stats: [["planes", "Airborne"], ["squawk", "Emergency", "alert"], ["mil", "Military"]],
     grid: ["planes", "mil-only", "squawk", "gnss", "lightning", "storm", "wind", "places"],
     feed: ["squawk", "storm", "volcano"], empty: "Pick a plane on the globe, or press G to follow a random one.",
     none: "No emergency squawks, storms or volcano alerts in the feeds right now.",
   },
   orbit: {
-    name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora"],
+    name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora", "launch"],
     stats: [["sats", "Tracked"], ["passes", "Passes 24 h"], ["up", "Up now", "ok"]],
     grid: ["sats", "aurora", "clouds", "labels", "borders", "grid"],
-    feed: ["aurora"], passes: true, empty: "Pick a satellite on the globe to see it here.",
-    none: "No passes over home or aurora alerts right now. Set a home spot to get passes.",
+    feed: ["aurora", "launch"], passes: true, empty: "Pick a satellite on the globe to see it here.",
+    none: "No passes over home, launches or aurora alerts right now. Set a home spot to get passes.",
   },
   sea: {
     name: "Sea", title: "Maritime overview", layers: ["ships", "buoy", "tsunami", "storm", "cones", "wxalert"],
@@ -483,7 +484,7 @@ export function panel() {
       if (m.feed && !m.feed.includes(e.kind)) continue;
       // Leave the place off when the title already says it ("Northern lights: 11% chance · Northern lights").
       const place = e.place && !String(e.title || "").toLowerCase().includes(String(e.place).toLowerCase()) ? e.place : "";
-      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level });
+      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level, dayOnly: e.day_only });
     }
     if (m.passes) {
       for (const p of s.passes || []) {
@@ -518,14 +519,14 @@ export function panel() {
       sec = now;
       const li = mk("li", `nlp-ev ${r.mood || ""} k-${r.kind}${r.ahead ? " ahead" : ""}`);
       const b = mk("button", "nlp-evbtn");
-      const when = mk("time", "nlp-evt", utc(r.t));
+      const when = mk("time", "nlp-evt", r.dayOnly ? dayOf(r.t) : utc(r.t));
       // Another day than today (UTC) gets its date too, so 20:00 yesterday does not read as tonight.
-      if (dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
+      if (!r.dayOnly && dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
       b.append(when, mk("i", "nlp-evdot"));
       const txt = mk("span", "nlp-evtext");
       txt.append(mk("b", "", r.kind === "pass" ? (r.future ? "Pass" : "Pass now") : r.kind === "lock" ? "Lock on" : r.kind), document.createTextNode(" " + r.title + (r.place ? " · " + r.place : "")));
       b.append(txt);
-      b.title = `${utc(r.t)} UTC · ${r.title}`;
+      b.title = r.dayOnly ? `${dayOf(r.t)}, time not set · ${r.title}` : `${utc(r.t)} UTC · ${r.title}`;
       if (r.id) b.addEventListener("click", () => appClick("data-id", r.id));
       else if (r.sat) b.addEventListener("click", () => appClick("data-sat", String(r.sat)));
       else b.disabled = true;

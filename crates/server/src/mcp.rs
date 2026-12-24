@@ -20,7 +20,7 @@ fn tools() -> Value {
             "name": "list_events",
             "description": "Events on the globe right now (earthquakes, storms, fires, headlines, alerts), newest first. Read-only.",
             "inputSchema": {"type": "object", "properties": {
-                "kind": {"type": "string", "description": "Optional: quake, storm, hazard, news, weather, alert, flood"},
+                "kind": {"type": "string", "description": "Optional: quake, storm, hazard, news, weather, alert, flood, launch (upcoming rocket launches, listed only when asked for)"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100}
             }}
         },
@@ -45,6 +45,16 @@ fn text(v: Value) -> Value {
     json!({"content": [{"type": "text", "text": v.to_string()}]})
 }
 
+/// Whether list_events shows an event. Launches lie days ahead, so newest-first they
+/// would crowd out what has happened: they are listed only when asked for by kind.
+fn listed(asked: &str, kind: &str) -> bool {
+    if asked.is_empty() {
+        kind != "launch"
+    } else {
+        asked == kind
+    }
+}
+
 fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
     let d = crate::globe_data(app);
     let num = |k: &str| args.get(k).and_then(Value::as_f64);
@@ -52,7 +62,7 @@ fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
         "list_events" => {
             let kind = args.get("kind").and_then(Value::as_str).unwrap_or("");
             let limit = num("limit").unwrap_or(20.0).clamp(1.0, 100.0) as usize;
-            let mut ev: Vec<&globe_core::model::Event> = d.events.iter().filter(|e| kind.is_empty() || e.kind == kind).collect();
+            let mut ev: Vec<&globe_core::model::Event> = d.events.iter().filter(|e| listed(kind, &e.kind)).collect();
             ev.sort_by(|a, b| b.t.partial_cmp(&a.t).unwrap_or(std::cmp::Ordering::Equal));
             let rows: Vec<Value> = ev
                 .iter()
@@ -155,6 +165,12 @@ mod tests {
         assert!(origin_ok(&h));
         h.insert("origin", HeaderValue::from_static("null"));
         assert!(!origin_ok(&h));
+    }
+
+    #[test]
+    fn launches_are_listed_only_when_asked_for() {
+        assert!(listed("", "quake") && listed("quake", "quake") && listed("launch", "launch"));
+        assert!(!listed("", "launch") && !listed("quake", "launch"));
     }
 
     #[test]

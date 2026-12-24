@@ -304,6 +304,11 @@ jobs:
               if n is not None and n < 8: poor.append(a)
           print("navigation accuracy as sent:", sorted(by.items(), key=lambda x: -x[1]))
           for a in poor[:40]: print("poor:", {k: a.get(k) for k in ["type", "version", "nac_p", "nic", "rc", "sil", "t", "gpsOkBefore"]}, round(a["lat"]), round(a["lon"]))
+          air = d.get("airspace", [])
+          print("airspace outlines:", len(air), {k: sum(a["kind"] == k for a in air) for k in ("prohibited", "restricted")},
+                "points:", sum(len(a["ring"]) for a in air), "bytes:", len(json.dumps(air)), [a["name"] for a in air[:3]])
+          rockets = [e for e in d["events"] if e["kind"] == "launch"]
+          print("launch pads:", len(rockets), [(e["title"], e["place"], e["detail"][:50]) for e in rockets[:4]])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -322,6 +327,17 @@ jobs:
             (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
             node tools/ci/radar_shot.mjs http://127.0.0.1:8791 shots
           else echo "SKIP radar picture: the feed has none now"; fi
+          # The FAA item's own terms, which CREDITS.md quotes.
+          curl -s -m 30 "https://www.arcgis.com/sharing/rest/content/items/dd0d1b726e504137ab3c41b21835d05b?f=json" | python3 -c "import json,sys;d=json.load(sys.stdin);print('airspace terms:', d.get('owner'), '|', d.get('licenseInfo'), '|', d.get('accessInformation'))" || true
+          # Restricted airspace over southern Nevada and California, then the next launch's card.
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=36.300,-116.300,25.00,0,0.0,0.0" shots/live-airspace.png 15 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0&look=atlas#v=36.300,-116.300,25.00,0,0.0,0.0" shots/live-airspace-atlas.png 15 || true
+          pad=$(python3 -c "import json;p=sorted((e for e in json.load(open('live.json'))['events'] if e['kind']=='launch'), key=lambda e: e['t']);print('#v=%.3f,%.3f,8.00,0,0.0,0.0&inspect=event:%s' % (p[0]['lat'],p[0]['lon'],p[0]['id']) if p else '')")
+          if [ -n "$pad" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0$pad" shots/live-launch.png 15 || true; fi
+          # Printed here too: a city server being out further down ends this step before the others are.
+          for f in shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
+            if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
+          done
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
