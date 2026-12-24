@@ -385,7 +385,8 @@ jobs:
           r=$(curl -s -o bh.bin -w '%{http_code} %{time_total}' -m 120 http://127.0.0.1:8791/city/E0840910884); echo "Belo Horizonte square: $r $(stat -c %s bh.bin) bytes"
           if [ "${r%% *}" = 502 ]; then echo "SKIP Belo Horizonte: $(head -c 160 bh.bin)"; else
             python3 tools/ci/city_summary.py bh.bin
-            node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=-19.9205,-43.9395,12000.00,0,200.0,60.0" shots/live-3d-belohorizonte.png 60 || true
+            # The city stands about 850 m up and the camera aims at sea level: from further out, aimed past Praça Sete.
+            node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=-19.9277,-43.9419,4500.00,0,200.0,50.0" shots/live-3d-belohorizonte.png 60 || true
             if [ -f shots/live-3d-belohorizonte.png ]; then echo "=====SHOT live-3d-belohorizonte BEGIN"; base64 -w0 shots/live-3d-belohorizonte.png; echo; echo "=====SHOT END"; fi
           fi
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.

@@ -343,7 +343,9 @@ models download inside the app only when you press their button.
   dados.pbh.gov.br: "Creative Commons Attribution" (cc-by, no version). Heights are the city's own
   estimate to the most common surface point (`ALT_EST_MODAMDE_MINMDT`); the one to the highest point
   often catches the tower next door. A slim tower on a wide podium comes out at its podium. Live
-  check: `tools/ci/probe-r11-countries.sh`. Left out:
+  check: `tools/ci/probe-r11-countries.sh`. Not fixed (older than this round): the close-up camera
+  aims at sea level (`cam3.rs`), so over high ground a close, tilted zoom ends up under the ground:
+  Belo Horizonte (about 850 m) at zoom 12000 and tilt 60 does; at 4500 and tilt 50 it is clear. Left out:
   - Bogotá ("Construcción", CC BY 4.0, ArcGIS query, GeoJSON): it has floor counts only. Its
     `CONALTURA` ("Altura") is a level code from -5 to 1, not metres. Heights would be guesses.
   - Medellín (cadastre layers with `altura`): no licence stated on the layer or its page; the city's
