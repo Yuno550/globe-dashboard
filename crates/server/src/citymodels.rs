@@ -124,8 +124,10 @@ impl CityModels {
     }
 
     fn path(&self, code: &str) -> PathBuf {
-        // San Francisco's towers changed height in December 2026: squares saved before are left unread.
-        let v = if opencity::providers_for(code).contains(&Provider::Sf) { "-2" } else { "" };
+        // Squares saved before December 24, 2026 are left unread where they were wrong: San
+        // Francisco's towers were too low, and Dutch squares may hold only their first pages.
+        let redo = opencity::providers_for(code).iter().any(|p| matches!(p, Provider::Sf | Provider::Bag));
+        let v = if redo { "-2" } else { "" };
         self.dir.join(format!("{code}{v}.gcm"))
     }
     fn none_path(&self, code: &str) -> PathBuf {
@@ -534,6 +536,10 @@ impl CityModels {
             let Some(u) = url.take() else { break };
             let v = self.get_json(&u, "application/json", "3DBAG").await?;
             let (bl, next) = opencity::parse_bag(&v);
+            // Never save a square cut short because its pages moved to an unknown address.
+            if next.is_none() && opencity::bag_has_next(&v) {
+                return Err("3DBAG's next page is at an address this app doesn't know".into());
+            }
             out.extend(bl);
             url = next;
         }

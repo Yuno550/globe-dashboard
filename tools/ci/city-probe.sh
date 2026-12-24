@@ -51,6 +51,6 @@ print(blk[:5000])
 PY
 gzip -c /tmp/city/b.gml | wc -c
 echo "=====3DBAG (one page in Amsterdam)"
-curl -sS -m 90 -A "$UA" -o /tmp/city/bag.json -w 'status %{http_code} bytes %{size_download} type %{content_type}\n' \
+curl -sSL -m 90 -A "$UA" -o /tmp/city/bag.json -w 'status %{http_code} bytes %{size_download} type %{content_type} from %{url_effective}\n' \
   "https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=10"
 python3 -c "import json;d=json.load(open('/tmp/city/bag.json'));print(d.get('type'),len(d.get('features',[])),'features',(d.get('metadata') or {}).get('transform'),[l.get('rel') for l in d.get('links',[])])" || true

@@ -287,6 +287,10 @@ models download inside the app only when you press their button.
     lists `citygml`, `glb` and `html` only). The app now reads CityGML; `tools/ci/probe-nrw.sh`
     prints the formats offered. The state's tile downloads on www.opengeodata.nrw.de time out
     from GitHub's runners, so they are no fallback here.
+  - The Netherlands (round 10): 3DBAG's API now redirects to archive.3dbag.nl, whose next-page
+    links the app didn't follow, so the Amsterdam square held 377 of its 2,173 buildings (NRW's
+    failure stopped the live check before it showed). The archive's links are followed now, a next
+    page at any other address fails the square, and Dutch squares saved before are fetched again.
   - Zurich, second pass: three CI runs in a row timed out on every stadt-zuerich.ch host (the
     city's own network, 194.56.34.x) while data.stadt-zuerich.ch (the CKAN catalogue, hosted
     elsewhere) answered; the catalogue confirms CC0 for "Bauten - Blockmodell (inkl. 3D)"

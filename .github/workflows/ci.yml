@@ -451,7 +451,9 @@ jobs:
               fi
               break
             done
-            python3 tools/ci/city_summary.py sq.bin
+            python3 tools/ci/city_summary.py sq.bin > sq.txt || { cat sq.txt; exit 1; }; cat sq.txt
+            # Amsterdam once came back with only the first page of each corner (377 of 2,173 buildings).
+            if [ $c = E1708414791 ]; then awk '/^buildings/ {n=$2} END {if (n < 1500) {print "Amsterdam was cut short: " n " buildings"; exit 1}}' sq.txt; fi
           done
           echo "city squares: $n asked, $out skipped (city server out)"
           [ $((out * 3)) -le "$n" ] || { echo "more than a third of the city servers were out at once"; exit 1; }

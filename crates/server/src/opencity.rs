@@ -478,13 +478,26 @@ pub fn parse_bag(v: &Value) -> (Vec<(String, Building)>, Option<String>) {
         .and_then(Value::as_array)
         .and_then(|l| l.iter().find(|x| x.get("rel").and_then(Value::as_str) == Some("next")))
         .and_then(|x| x.get("href").and_then(Value::as_str))
-        .filter(|h| h.starts_with(BAG_ITEMS) && !h.contains('@') && !h.contains('#'))
+        .filter(|h| bag_page(h))
         .map(str::to_string);
     (out, next)
 }
 
+/// True for a page of buildings at 3DBAG: its API, or the archive its API sends
+/// requests on to since December 2026 ("https://archive.3dbag.nl/v20250903/api/features/...").
+fn bag_page(h: &str) -> bool {
+    let known = h.starts_with(BAG_ITEMS) || (h.starts_with(BAG_ARCHIVE) && h.contains("/collections/pand/items?"));
+    known && !h.contains('@') && !h.contains('#') && !h.contains("..")
+}
+
+/// True when a 3DBAG answer names a next page, wherever it is.
+pub fn bag_has_next(v: &Value) -> bool {
+    v.get("links").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| x.get("rel").and_then(Value::as_str) == Some("next")))
+}
+
 pub const NRW_ITEMS: &str = "https://ogc-api.nrw.de/3dg/v1/collections/building/items?";
 pub const BAG_ITEMS: &str = "https://api.3dbag.nl/collections/pand/items?";
+pub const BAG_ARCHIVE: &str = "https://archive.3dbag.nl/v";
 
 /// The first page address for a piece of a square at NRW. The server offers CityGML,
 /// glTF and HTML; it stopped offering CityJSON in December 2026 (400 Bad Request).
@@ -712,6 +725,18 @@ mod tests {
         assert!(next.unwrap().starts_with(BAG_ITEMS));
         let bad = serde_json::json!({"features": [], "links": [{"rel": "next", "href": "https://evil.example.com/?x"}]});
         assert!(parse_bag(&bad).1.is_none());
+        assert!(bag_has_next(&bad) && !bag_has_next(&serde_json::json!({"features": [], "links": [{"rel": "self", "href": "x"}]})));
+        // The next page as 3DBAG's archive names it (Dec 24, 2026).
+        let next = "https://archive.3dbag.nl/v20250903/api/features/collections/pand/items?bbox=121000.0,487000.0,121200.0,487200.0&offset=11&limit=10";
+        let moved = serde_json::json!({"features": [], "links": [{"rel": "next", "href": next}]});
+        assert_eq!(parse_bag(&moved).1.as_deref(), Some(next));
+        for bad in [
+            "https://archive.3dbag.nl.example.com/v1/collections/pand/items?x",
+            "https://archive.3dbag.nl/v1/other?x",
+            "http://archive.3dbag.nl/v1/collections/pand/items?x",
+        ] {
+            assert!(!bag_page(bad), "{bad}");
+        }
         assert_eq!(bag_urls(52.37, 4.89, DLAT, DLON).len(), 4);
         assert!(nrw_url(50.9, 6.9, 51.0, 7.0, 250, 0).starts_with(NRW_ITEMS));
     }
