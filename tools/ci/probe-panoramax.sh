@@ -17,17 +17,29 @@ for i in json.load(sys.stdin)["instances"]:
     print(i["name"], i["url"], (c.get("license") or {}).get("id"), ",".join(c.get("pages") or []) or "-")
 ' > "$dir/list"
 cat "$dir/list"
-# Blurring is a setting of each instance, so read what each one says about it itself.
+# Blurring is a setting of each instance, so read what the two used by this app say about it
+# themselves. A page's address answers with its list of languages; the text is one link further.
 while read -r name url _ pages; do
+  case $name in osm-fr|ign) ;; *) continue;; esac
   for p in ${pages//,/ }; do
     case $p in -|custom-banner) continue;; esac
-    curl -sS -L -m 20 -A "$UA" -H 'Accept-Language: en' -o "$dir/page" -w "  $name $p: status %{http_code} bytes %{size_download}\n" "$url/api/pages/$p" 2>/dev/null || continue
+    curl -sS -L -m 20 -A "$UA" -o "$dir/langs" "$url/api/pages/$p" || continue
+    text=$(python3 -I -c '
+import json, sys
+from urllib.parse import urljoin
+l = {x["language"]: next(k["href"] for k in x["links"] if k.get("rel") == "self") for x in json.load(open(sys.argv[1]))["languages"]}
+print(urljoin(sys.argv[2], l.get("en") or l.get("fr") or next(iter(l.values()))))
+' "$dir/langs" "$url/api/pages/$p") || { head -c 400 "$dir/langs"; echo; continue; }
+    curl -sS -L -m 20 -A "$UA" -o "$dir/page" -w "  $name $p: $text status %{http_code} bytes %{size_download}\n" "$text" || continue
     python3 -I -c '
 import html, re, sys
 t = open(sys.argv[1], errors="replace").read()
 t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t)))
-for m in list(re.finditer(r"blur|flout|anonymi|verpixel|unkenntlich|difumin|vervag", t, re.I))[:3]:
-    print("  says:", sys.argv[2], "|", t[max(0, m.start() - 160):m.end() + 160])
+hits = list(re.finditer(r"blur|flout|anonymi", t, re.I))
+for m in hits[:5]:
+    print("  says:", sys.argv[2], "|", t[max(0, m.start() - 200):m.end() + 200])
+if not hits:
+    print("  says nothing about blurring:", sys.argv[2])
 ' "$dir/page" "$name $p"
   done
 done < "$dir/list"
