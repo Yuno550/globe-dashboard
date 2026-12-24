@@ -1057,7 +1057,6 @@ impl App {
             }),
             "wild" => d.sightings.iter().find(|s| s.id == id).map(|s| {
                 let mut fields = vec![
-                    ("SCIENTIFIC NAME".to_string(), s.species.clone()),
                     ("SEEN ON".to_string(), s.day.clone()),
                     ("POSITION, ABOUT".to_string(), globe_core::geo::format_lat_lon(s.lat, s.lon)),
                     ("LICENSE".to_string(), s.license.clone()),
@@ -1069,6 +1068,7 @@ impl App {
                     kind: format!("WILDLIFE SIGHTING · {}", s.group.to_uppercase()),
                     mood: "good".into(),
                     title: if s.name.is_empty() { s.species.clone() } else { s.name.clone() },
+                    sub: if s.name.is_empty() { String::new() } else { s.species.clone() },
                     fields,
                     note: "A person's record whose species others on iNaturalist agreed on. This app rounds the place to about 1 km and leaves out today's sightings and any whose place is hidden.".into(),
                     prov: format!("iNaturalist · {}", s.license),
