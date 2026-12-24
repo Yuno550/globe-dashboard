@@ -514,6 +514,9 @@ jobs:
       - name: What the round 7 city building sources send now (b11-cities)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b11-cities.sh
+      - name: What the NOAA rain radar sends now (round 8)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-radar.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
