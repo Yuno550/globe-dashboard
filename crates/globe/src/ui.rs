@@ -1224,6 +1224,7 @@ impl Ui {
             ("Rocket launches", "The Space Devs, Launch Library 2 (free to use)", "https://github.com/TheSpaceDevs/Tutorials/blob/main/faqs/faq_TSD.md"),
             ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),
             ("Directions (opt-in, off)", "OSRM routing server run by FOSSGIS e.V., data © OpenStreetMap contributors (ODbL 1.0); fix the map: openstreetmap.org/fixthemap", "https://routing.openstreetmap.de/about.html"),
+            ("Place and address search", "© OpenStreetMap contributors (ODbL 1.0), found with Photon by komoot; asked only when you press Enter on a place the built-in list lacks", "https://github.com/komoot/photon"),
             ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
             ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),
             ("Real 3D buildings in Japan", "出典：国土交通省 PLATEAU 3D city models (PDL1.0, compatible with CC BY 4.0). Converted into simple meshes by this app, not made or checked by MLIT; model copyright: each city", "https://www.mlit.go.jp/plateau/site-policy/"),

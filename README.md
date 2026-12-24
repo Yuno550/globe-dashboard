@@ -56,7 +56,8 @@ and serve it again later, without fetching anything:
 - `PLAY_FROM=recording.json` serves that file instead of the feeds. The page shows
   "Recorded <date> <time> UTC · not live" and runs its clock from that moment. Camera
   pictures are live only, so they don't show; zooming in close still loads the real
-  street map (set `CITY_3D=false` too for no network calls at all).
+  street map, and a typed address is still looked up online (set `CITY_3D=false` and
+  `PLACE_SEARCH=false` too for no network calls at all).
 
 A recording holds only what the feeds sent at that moment.
 
@@ -79,6 +80,11 @@ A recording holds only what the feeds sent at that moment.
   and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
+- Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
+  the built-in list. Other places after "fly to", and typed addresses, are looked up online with Photon
+  (OpenStreetMap) when you press Enter; other words only after you press SEARCH ONLINE. Nothing is looked
+  up while typing, for spoken commands or from the assistant, and the answer says when it went online.
+  Turn it off in the menu or with `PLACE_SEARCH=false`.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.

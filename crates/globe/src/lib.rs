@@ -2109,6 +2109,9 @@ impl App {
             p.notes(&notes);
         }
         p.drawings(&self.draw, &draw_tags);
+        if let Some(n) = &self.talk.place_pin {
+            p.notes(&[(n.lat, n.lon, n.text.as_str())]);
+        }
         if let Some(n) = &self.near {
             let ring = motion::ring(n.lat, n.lon, n.km, 96);
             p.ring(&ring, &format!("NEARBY · {}", fmt::dist(n.km, self.miles())));
@@ -3110,7 +3113,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.close_near();
                 }
                 "close-health" => ui::set_class(&s.ui.health, "hidden", true),
-                "close-answer" => s.ui.hide_answer(),
+                "close-answer" => {
+                    s.talk.place_pin = None;
+                    s.ui.hide_answer();
+                }
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
             }
             return;
@@ -3132,6 +3138,17 @@ fn wire(app: &Rc<RefCell<App>>) {
                         drop(s);
                         wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
                     }
+                }
+                "place-go" => {
+                    storage_set("gd_places_online", "1");
+                    drop(s);
+                    talk::search_online(&a);
+                }
+                "place-off" => {
+                    storage_set("gd_places_online", "0");
+                    s.talk.place_pin = None;
+                    s.note("ONLINE PLACE SEARCH OFF");
+                    s.ui.hide_answer();
                 }
                 "voice-panel" => {
                     drop(s);
@@ -3262,6 +3279,11 @@ fn wire(app: &Rc<RefCell<App>>) {
                 s.ui.search.set_value("");
                 ui::clear(&s.ui.results);
                 s.hits.clear();
+                if std::mem::take(&mut s.talk.place_open) {
+                    s.talk.place_pin = Some(talk::Note { lat: h.lat, lon: h.lon, text: h.name.clone() });
+                    let place = if h.sub.is_empty() { h.name } else { format!("{}, {}", h.name, h.sub) };
+                    s.answer(&format!("Flying to {place}."), talk::PLACE_CREDIT, false);
+                }
             }
             return;
         }
@@ -3424,6 +3446,8 @@ fn wire(app: &Rc<RefCell<App>>) {
     listen::<web_sys::Event>(input.as_ref(), "input", move |_| {
         let mut s = a.borrow_mut();
         let q = s.ui.search.value();
+        // The built-in list only: nothing goes online while typing.
+        s.talk.place_open = false;
         let hits = search::find(&q, &s.countries, &s.states, &s.cities, 6);
         s.ui.show_results(&hits);
         s.hits = hits;

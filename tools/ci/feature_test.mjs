@@ -308,6 +308,75 @@ await check('Ask a question', async () => {
   return t.slice(0, 120);
 });
 
+// The page's own request is answered here with what /api/places makes of a real Photon answer
+// (geocode.rs tests hold it), so this check doesn't depend on, or bother, the outside service.
+await check('Address search: only on Enter, says it went online, credits OpenStreetMap, switch works', async () => {
+  await page.evaluate(() => {
+    window.__places = [];
+    window.__fetch0 = window.fetch;
+    window.fetch = async function (r, ...rest) {
+      if (!/\/api\/places$/.test(r?.url || String(r))) return window.__fetch0.call(window, r, ...rest);
+      window.__places.push(await r.clone().json());
+      await new Promise((ok) => setTimeout(ok, 1200));
+      return new Response(JSON.stringify({ source: 'x', hits: [
+        { name: 'Empire State Building', sub: '350 5th Avenue, Manhattan, New York, United States', lat: 40.7484421, lon: -73.9856589, zoom: 9000 },
+        { name: 'WNEW-FM (New York)', sub: '350 5th Avenue, Manhattan, New York, United States', lat: 40.7484311, lon: -73.9856903, zoom: 9000 },
+      ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  const asked = () => page.evaluate(() => window.__places.length);
+  const says = (re, what) => until((src) => { const a = document.querySelector('.answer'); return a && !a.classList.contains('hidden') && new RegExp(src).test(a.textContent) && a.textContent; }, re, 10000, what);
+  try {
+    // A place the built-in list has stays off the network.
+    await typeSearch('fly to Oslo');
+    await says('Flying to Oslo', 'the Oslo answer');
+    await page.evaluate(() => { const s = document.querySelector('input.search'); s.value = ''; s.focus(); });
+    await page.keyboard.type('fly to 350 5th Ave, New York');
+    await sleep(600);
+    if (await asked()) throw new Error('looked up while typing');
+    await page.keyboard.press('Enter');
+    await says('Searching online', 'the note that it goes online');
+    const t = await says('Found online.*Empire State Building', 'the result');
+    if (!/OPENSTREETMAP CONTRIBUTORS/i.test(t)) throw new Error('no credit: ' + t);
+    const sent = await page.evaluate(() => JSON.stringify(window.__places));
+    if (sent !== '[{"q":"350 5th ave, new york"}]') throw new Error('sent ' + sent);
+    await until(() => /40\.7\d*°N 73\.9\d*°W/.test(document.querySelector('.coords')?.textContent || ''), null, 12000, 'the view to arrive');
+    await shot('places');
+    // The other match, then a plain word: offered, not sent by itself.
+    await page.evaluate(() => document.querySelectorAll('.results > *')[1].click());
+    await says('Flying to WNEW-FM', 'the second match');
+    await typeSearch('zzqxwv');
+    await says('look it up as a place online', 'the offer');
+    if ((await asked()) !== 1) throw new Error('a plain word was sent without a press');
+    // Spoken words and the assistant's commands stay on this computer.
+    for (const spoken of [true, false]) {
+      await page.evaluate(async (sp) => {
+        const m = await import('/pkg/globe.js');
+        if (!m.assistant_command(`fly to ${sp ? 7 : 9} Nowhere Street, Oslo`, sp)) throw new Error('not run as a command');
+      }, spoken);
+      await says(`couldn't find "${spoken ? 7 : 9} nowhere street.*Type it in the search bar`, 'the note that it stays offline');
+      await sleep(300);
+      if ((await asked()) !== 1) throw new Error((spoken ? 'spoken words' : "the assistant's command") + ' went online');
+    }
+    // Switched off in the menu: nothing is sent.
+    await page.evaluate(() => document.querySelector('.menu .placeswitch').click());
+    if (!/: off/.test(await page.evaluate(() => document.querySelector('.menu .placeswitch').textContent))) throw new Error('the switch does not say off');
+    await typeSearch('fly to 350 5th Ave, New York');
+    await says('Online place search is off', 'the off note');
+    if ((await asked()) !== 1) throw new Error('sent while switched off');
+    await shot('places-off');
+    await page.evaluate(() => document.querySelector('[data-talk="place-go"]').click());
+    await says('Found online', 'the result after turning it on');
+    if (!/: on/.test(await page.evaluate(() => document.querySelector('.menu .placeswitch').textContent))) throw new Error('the switch does not say on');
+  } finally {
+    await page.evaluate(() => { window.fetch = window.__fetch0; document.querySelector('[data-act="close-answer"]')?.click(); });
+    // Back out to the whole globe, where the checks after this one start.
+    await key('r');
+    await sleep(4000);
+  }
+  return 'one lookup for one Enter';
+});
+
 await check('Menu opens with M and closes', async () => {
   await key('m');
   if (!(await shown('.menu'))) throw new Error('menu did not open');
