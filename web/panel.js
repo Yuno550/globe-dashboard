@@ -483,7 +483,7 @@ export function panel() {
       if (m.feed && !m.feed.includes(e.kind)) continue;
       // Leave the place off when the title already says it ("Northern lights: 11% chance · Northern lights").
       const place = e.place && !String(e.title || "").toLowerCase().includes(String(e.place).toLowerCase()) ? e.place : "";
-      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level });
+      rows.push({ t: e.t, kind: e.kind, mood: e.mood, title: e.title, place, id: e.id, level: e.level, dayOnly: e.day_only });
     }
     if (m.passes) {
       for (const p of s.passes || []) {
@@ -518,14 +518,14 @@ export function panel() {
       sec = now;
       const li = mk("li", `nlp-ev ${r.mood || ""} k-${r.kind}${r.ahead ? " ahead" : ""}`);
       const b = mk("button", "nlp-evbtn");
-      const when = mk("time", "nlp-evt", utc(r.t));
+      const when = mk("time", "nlp-evt", r.dayOnly ? dayOf(r.t) : utc(r.t));
       // Another day than today (UTC) gets its date too, so 20:00 yesterday does not read as tonight.
-      if (dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
+      if (!r.dayOnly && dayOf(r.t) !== dayOf(s.now)) when.append(mk("small", "nlp-evday", dayOf(r.t)));
       b.append(when, mk("i", "nlp-evdot"));
       const txt = mk("span", "nlp-evtext");
       txt.append(mk("b", "", r.kind === "pass" ? (r.future ? "Pass" : "Pass now") : r.kind === "lock" ? "Lock on" : r.kind), document.createTextNode(" " + r.title + (r.place ? " · " + r.place : "")));
       b.append(txt);
-      b.title = `${utc(r.t)} UTC · ${r.title}`;
+      b.title = r.dayOnly ? `${dayOf(r.t)}, time not set · ${r.title}` : `${utc(r.t)} UTC · ${r.title}`;
       if (r.id) b.addEventListener("click", () => appClick("data-id", r.id));
       else if (r.sat) b.addEventListener("click", () => appClick("data-sat", String(r.sat)));
       else b.disabled = true;
