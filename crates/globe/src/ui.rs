@@ -86,6 +86,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("cones", "Storm cones", "bad"),
     ("transit", "Trains & buses", "plane"),
     ("bikes", "Bike share stations", "good"),
+    ("wildlife", "Wildlife sightings", "good"),
     ("places", "Places near home", "neutral"),
     ("radio", "Radio stations", "good"),
     ("cams", "Road cameras", "neutral"),
@@ -1349,6 +1350,7 @@ impl Ui {
             ("Bike share stations: Tokyo", "DOCOMO BIKESHARE, INC. / Association for Open Data of Public Transportation (CC BY 4.0); counts joined with their places by this app", "https://creativecommons.org/licenses/by/4.0/"),
             ("Bike share stations: Vienna, Zagreb, Gothenburg, Barcelona area", "WienMobil Rad, Bajs, Styr & Ställ and AMBici, through nextbike (CC0 1.0)", "https://creativecommons.org/publicdomain/zero/1.0/"),
             ("Bike share stations: Dublin, Lyon", "Source: JCDecaux (dublinbikes, Vélo'v), Licence Ouverte / Open Licence; each card gives the time of the last report", "https://developer.jcdecaux.com/files/Open-Licence-fr.pdf"),
+            ("Wildlife sightings", "iNaturalist contributors: only records under CC0 1.0, CC BY 4.0 or CC BY-SA 4.0. Each card names the license and, where it asks for credit, the person. Changed by this app: places rounded to about 1 km, day only. Records whose place is hidden are left out", "https://www.inaturalist.org/pages/terms"),
             ("Street photos", "Panoramax contributors, through OpenStreetMap France (CC BY-SA 4.0) and IGN (Licence Ouverte 2.0). Asked only when you press STREET PHOTOS; each photo carries its author, license and date", "https://panoramax.fr/"),
             ("Fonts", "Your system's monospace font", ""),
         ];

@@ -2,7 +2,7 @@
 # Live check of iNaturalist's API: how many recent animal sightings name an open license, how many
 # are non-commercial (left out), and what one record looks like. iNaturalist asks for about one
 # request a second at most, so this waits 2 seconds between a handful of requests.
-# This log is public: the names of the people who made the sightings are never printed.
+# This log is public: who made a sighting is never printed, and its place only to about 10 km.
 set -u
 . "$(dirname "$0")/outside.sh"
 UA="northern-lights/0.3 (personal dashboard)"
@@ -23,7 +23,7 @@ count "non-commercial or no-derivatives" "license=cc-by-nc,cc-by-nc-sa,cc-by-nc-
 count "open, location open" "license=cc0,cc-by,cc-by-sa&geoprivacy=open&taxon_geoprivacy=open"
 
 sleep 2
-F="(id:!t,uri:!t,observed_on:!t,license_code:!t,geojson:!t,obscured:!t,geoprivacy:!t,taxon_geoprivacy:!t,public_positional_accuracy:!t,quality_grade:!t,captive:!t,place_guess:!t,taxon:(id:!t,name:!t,preferred_common_name:!t,iconic_taxon_name:!t,rank:!t),user:(login:!t,name:!t))"
+F="(id:!t,uri:!t,observed_on:!t,license_code:!t,geojson:!t,obscured:!t,geoprivacy:!t,taxon_geoprivacy:!t,public_positional_accuracy:!t,quality_grade:!t,captive:!t,taxon:(id:!t,name:!t,preferred_common_name:!t,iconic_taxon_name:!t,rank:!t),user:(login:!t,name:!t))"
 if out_get "$dir/page" "one page of 200" -g -m 60 -D "$dir/head" -A "$UA" "$API?$base&license=cc0,cc-by,cc-by-sa&order_by=created_at&order=desc&per_page=200&fields=$F"; then
   grep -iE '^(cache-control|x-ratelimit|retry-after)' "$dir/head" || true
   python3 -I - "$dir/page" <<'PY' || bad=1
@@ -41,26 +41,13 @@ for o in r[:3] + ([hidden] if hidden else []):
     for k in list((o.get("user") or {})):
         if k in ("login", "name"):
             o["user"][k] = "(hidden)" if o["user"][k] else o["user"][k]
+    o["user"].pop("id", None)
+    o["geojson"]["coordinates"] = [round(c, 1) for c in o["geojson"]["coordinates"]]
     print("  record:", json.dumps(o, ensure_ascii=False))
 assert r, "no sightings"
 assert all(o.get("license_code") in ("cc0", "cc-by", "cc-by-sa") for o in r), "a license that was not asked for"
 PY
 fi
 
-# The rules this app follows, in iNaturalist's own words.
-for p in "https://www.inaturalist.org/pages/api+recommended+practices" "https://www.inaturalist.org/pages/developers" "https://www.inaturalist.org/pages/terms"; do
-  sleep 2
-  out_get "$dir/terms" "$p" -L -m 40 -A "$UA" "$p" || continue
-  python3 -I - "$dir/terms" <<'PY' || true
-import html, re, sys
-t = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-t = re.sub(r"(?s)<(script|style).*?</\1>", " ", t)
-t = html.unescape(re.sub(r"<[^>]+>", " ", t))
-t = re.sub(r"[\w.+-]+@[\w.-]+", "(address hidden)", re.sub(r"\s+", " ", t))
-for s in re.split(r"(?<=[.!?])\s", t):
-    if re.search(r"per second|per minute|API requests|scraping|User Agent|you agree to license|CC BY|media per|throttle|obscur|caching|artificial", s, re.I):
-        print("   >", s.strip()[:420])
-PY
-done
 out_verdict wildlife || bad=1
 exit $bad

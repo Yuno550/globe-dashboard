@@ -47,13 +47,14 @@ pub mod transit_world;
 pub mod tsunami;
 pub mod volcanoes;
 pub mod weather;
+pub mod wildlife;
 pub mod wind;
 pub mod wxwarn;
 
 use crate::config::Config;
 use crate::http::Fetcher;
 use crate::state::Store;
-use globe_core::model::{Area, BikeStation, BikeSystem, Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
+use globe_core::model::{Area, BikeStation, BikeSystem, Cone, Event, Plane, Poi, Radio, Ship, SideItem, Sighting, Vehicle, Wind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -89,6 +90,7 @@ pub struct Out {
     pub airspace: Vec<Area>,
     pub bikes: Vec<BikeStation>,
     pub bike_systems: Vec<BikeSystem>,
+    pub sightings: Vec<Sighting>,
     pub wind: Option<Wind>,
     /// Time (ms) of the saved rain radar picture; 0 for every other feed.
     pub radar: f64,
@@ -187,6 +189,7 @@ pub enum Id {
     Airspace,
     Launches,
     Bikes,
+    Wildlife,
 }
 
 pub const ALL: &[Id] = &[
@@ -273,6 +276,7 @@ pub const ALL: &[Id] = &[
     Id::Airspace,
     Id::Launches,
     Id::Bikes,
+    Id::Wildlife,
 ];
 
 /// The registry row for one feed.
@@ -634,6 +638,20 @@ impl Id {
                 watched_only: true,
                 ..base
             },
+            Id::Wildlife => Info {
+                key: "wildlife",
+                label: "Wildlife sightings (iNaturalist, openly licensed records)",
+                // Five requests per refresh, 2 seconds apart.
+                ttl_s: 3600,
+                retry_s: 1800,
+                max_retry_s: 21_600,
+                license: "Each record's own license: CC0 1.0, CC BY 4.0 or CC BY-SA 4.0",
+                license_url: wildlife::TERMS,
+                main: wildlife::API,
+                refreshable: false,
+                watched_only: true,
+                ..base
+            },
             Id::Osm => Info {
                 key: "osm",
                 label: "Places near home (OpenStreetMap via Overpass)",
@@ -982,6 +1000,7 @@ impl Id {
             Id::Airspace => c.airspace,
             Id::Launches => c.launches,
             Id::Bikes => c.bikes,
+            Id::Wildlife => c.wildlife,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -1030,6 +1049,7 @@ impl Id {
             Id::Airspace => airspace::fetch(f).await,
             Id::Launches => launches::fetch(f).await,
             Id::Bikes => bikes::fetch(f).await,
+            Id::Wildlife => wildlife::fetch(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1127,6 +1147,7 @@ mod tests {
         assert!(ALL.contains(&Id::FirePerimeters) && Id::FirePerimeters.info().optin, "the NIFC layer states no license");
         assert!(ALL.contains(&Id::Radar) && !Id::Radar.info().optin, "NWS data is in the public domain, on by default");
         assert!(ALL.contains(&Id::Bikes) && !Id::Bikes.info().optin, "every bike system listed names an open license");
+        assert!(ALL.contains(&Id::Wildlife) && !Id::Wildlife.info().optin, "only records with an open license are kept");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [

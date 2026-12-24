@@ -7,7 +7,7 @@ use crate::render::{overlaps, Painter, MONO};
 use crate::view::View;
 use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
 use globe_core::gnss::{Cell, Level};
-use globe_core::model::{Area, BikeStation, Cone, Poi, Radio, Ship, Vehicle, Wind};
+use globe_core::model::{Area, BikeStation, Cone, Poi, Radio, Ship, Sighting, Vehicle, Wind};
 
 /// Lightning stays on the globe this long, fading.
 pub const STRIKE_MS: f64 = 15.0 * 60_000.0;
@@ -162,6 +162,8 @@ const VEHICLE_CELL: f64 = 14.0;
 /// The room a bike station's numbered dot takes, and the zoom its number shows from.
 const BIKE_CELL: f64 = 12.0;
 const BIKES_COUNT_ZOOM: f64 = 100.0;
+/// The zoom wildlife sightings are named from.
+const WILDLIFE_NAMES_ZOOM: f64 = 6.0;
 
 /// True (and the spot is kept) when nothing kept so far sits within `cell` pixels of (x, y).
 fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, cell: f64) -> bool {
@@ -644,6 +646,50 @@ impl Painter<'_> {
                 c.begin_path();
                 c.arc(x, y, 11.0, 0.0, std::f64::consts::TAU).ok();
                 c.stroke();
+            }
+        }
+    }
+
+    /// Wildlife sightings: pink diamonds, named once you're close and there's room.
+    pub fn sightings(&self, list: &[Sighting], mark: Option<&str>) {
+        let c = self.ctx;
+        c.set_font(&format!("600 9px {MONO}"));
+        c.set_text_align("left");
+        c.set_text_baseline("middle");
+        let named = self.view.zoom >= WILDLIFE_NAMES_ZOOM;
+        let r = if self.view.zoom >= 4.0 { 4.0 } else { 3.0 };
+        let fill = crate::theme::deepen("#ff9ad5", 3.0);
+        for s in list {
+            let (x, y, z) = self.view.project(to_vec(s.lat, s.lon));
+            if !on_screen(self, x, y, z) {
+                continue;
+            }
+            c.set_fill_style_str(&fill);
+            c.begin_path();
+            c.move_to(x, y - r);
+            c.line_to(x + r, y);
+            c.line_to(x, y + r);
+            c.line_to(x - r, y);
+            c.close_path();
+            c.fill();
+            if mark == Some(s.id.as_str()) {
+                c.set_stroke_style_str(crate::theme::pick("#ffffff", crate::theme::INK));
+                c.set_line_width(1.5);
+                c.begin_path();
+                c.arc(x, y, 9.0, 0.0, std::f64::consts::TAU).ok();
+                c.stroke();
+            }
+            if named {
+                let name = if s.name.is_empty() { &s.species } else { &s.name };
+                let w = c.measure_text(name).map(|m| m.width()).unwrap_or_else(|_| poi_name_w(name));
+                let rect = poi_name_box(x, y, w);
+                if self.names.borrow().iter().chain(self.tags.borrow().iter()).any(|&t| overlaps(t, rect)) {
+                    continue;
+                }
+                self.names.borrow_mut().push(rect);
+                c.set_fill_style_str(crate::theme::pick("rgba(255,205,235,0.95)", crate::theme::INK_2));
+                self.halo(name, x + 7.0, y);
+                c.fill_text(name, x + 7.0, y).ok();
             }
         }
     }

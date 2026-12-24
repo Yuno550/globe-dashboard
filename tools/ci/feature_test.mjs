@@ -252,6 +252,18 @@ await check('Rain radar layer: off at first, switches on, remembered', async () 
   if (await on()) throw new Error('did not switch off');
 });
 
+await check('Wildlife layer: off at first, switches on and off', async () => {
+  const sel = '.lrow[data-key="wildlife"]';
+  const on = () => page.evaluate((s) => document.querySelector(s).classList.contains('on'), sel);
+  if (await on()) throw new Error('on before anyone asked for it');
+  await click(sel);
+  await sleep(400);
+  const mid = await on();
+  await click(sel);
+  await sleep(400);
+  if (!mid || (await on())) throw new Error(`on after one click: ${mid}`);
+});
+
 await check('All layers / fewer layers', async () => {
   const n0 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
   await click('.mixmore');

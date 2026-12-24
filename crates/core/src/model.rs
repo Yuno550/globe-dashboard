@@ -262,6 +262,29 @@ pub struct BikeSystem {
     pub site: String,
 }
 
+/// A wild animal somebody recorded on iNaturalist under an open license.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Sighting {
+    /// iNaturalist's number for the record.
+    pub id: String,
+    /// The common name; may be empty.
+    pub name: String,
+    /// The scientific name.
+    pub species: String,
+    /// Bird, Mammal, Insect...
+    pub group: String,
+    /// Rounded to about 1 km.
+    pub lat: f64,
+    pub lon: f64,
+    /// "2026-12-24": the day only.
+    pub day: String,
+    /// Who to credit, where the license asks for it.
+    pub credit: String,
+    pub license: String,
+    pub license_url: String,
+}
+
 /// A hurricane's forecast cone (outline) and track points.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
@@ -382,6 +405,7 @@ pub struct GlobeData {
     pub airspace: Vec<Area>,
     pub bikes: Vec<BikeStation>,
     pub bike_systems: Vec<BikeSystem>,
+    pub sightings: Vec<Sighting>,
     pub wind: Option<Wind>,
     /// Next passes over home for space stations and the brightest satellites.
     pub passes: Vec<Pass>,
