@@ -32,6 +32,8 @@ if (asked.length) throw new Error('the radar picture was fetched with the layer 
 async function look(name) {
   const png = await page.screenshot({ encoding: 'base64' });
   writeFileSync(`${dir}/${name}.png`, Buffer.from(png, 'base64'));
+  // Into the log here: the step prints its pictures only when nothing after this fails.
+  console.log(`=====SHOT ${name} BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 70, encoding: 'base64' })}\n=====SHOT END`);
   return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + b64;

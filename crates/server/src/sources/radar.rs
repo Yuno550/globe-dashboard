@@ -19,6 +19,8 @@ const EXPORT: &str =
 const WIDTH: u32 = 3904;
 const HEIGHT: u32 = 1952;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
+/// The service draws the picture when asked: 4 seconds on a good day, over 20 on a busy one.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(90);
 /// The service runs about half an hour behind. A picture older than this is not shown as the radar now.
 pub const MAX_AGE_MS: f64 = 90.0 * 60_000.0;
 
@@ -91,7 +93,7 @@ pub async fn fetch(fx: &Fetcher, c: &crate::config::Config) -> Result<Out, Strin
     }
     let path = file(&c.data_dir, t);
     if !path.is_file() {
-        let png = fx.bytes(&picture_url(t), "image/png", MAX_BYTES).await?;
+        let png = fx.bytes_slow(&picture_url(t), "image/png", MAX_BYTES, WAIT).await?;
         if !is_radar_png(&png) {
             return Err("the radar service didn't send a picture".into());
         }
