@@ -242,6 +242,8 @@ struct App {
     wind: layers::WindField,
     /// Cloud picture times asked for, and the one showing.
     clouds_started: HashSet<i64>,
+    /// The radar picture asked for last (ms), 0 for none.
+    radar_asked: i64,
     /// When the close-up 3D view was last drawn (ms).
     last_3d: f64,
     cloud_at: Option<i64>,
@@ -1267,6 +1269,7 @@ impl App {
         }
         let list: Vec<&str> = self.off.iter().map(String::as_str).collect();
         storage_set("gd_layers_off", &list.join(","));
+        storage_set("gd_radar_seen", "1");
     }
 
     fn set_quiet(&mut self, q: bool) {
@@ -1418,6 +1421,24 @@ impl App {
         }
     }
 
+    /// Asks for the newest radar picture, once, while its layer is on (it is a big
+    /// picture on the GPU), and lets go of it when the layer goes off or no picture is current.
+    fn tend_radar(&mut self) {
+        let want = self.data.as_ref().map(|d| d.radar as i64).filter(|t| *t > 0 && !self.off.contains("radar"));
+        let Some(g) = self.earth.as_mut() else { return };
+        match want {
+            None => {
+                g.clear_radar();
+                self.radar_asked = 0;
+            }
+            Some(t) if t != self.radar_asked => {
+                self.radar_asked = t;
+                load_radar(t);
+            }
+            _ => {}
+        }
+    }
+
     /// The cloud slider and its label.
     fn update_timebar(&self, d: &GlobeData) {
         let u = &self.ui;
@@ -1562,6 +1583,12 @@ impl App {
         self.prep_planes(&d, t);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
+            if key == "radar" {
+                // The time of the picture instead of a count.
+                let at = if d.radar > 0.0 { format!("{}Z", fmt::utc_clock(d.radar).get(..5).unwrap_or("")) } else { "0".into() };
+                count.set_text_content(Some(&at));
+                continue;
+            }
             let n = match key.as_str() {
                 "sats" => d.sats.len(),
                 "planes" => d.planes.len(),
@@ -1867,6 +1894,7 @@ impl App {
         if let Some(g) = &mut self.earth {
             g.cloud = if show_clouds { cloud_at } else { None };
         }
+        self.tend_radar();
         if !self.off.contains("wind") {
             if let Some(w) = self.data.as_ref().and_then(|d| d.wind.clone()) {
                 self.wind.step(&w, dt / 1000.0);
@@ -2689,6 +2717,28 @@ fn load_cloud(t: i64) {
     img.set_src(&format!("/tex/clouds-{t}"));
 }
 
+/// Loads the rain radar picture made at this time.
+fn load_radar(t: i64) {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    let img = HtmlImageElement::new().expect("image");
+    let img2 = img.clone();
+    let onload = Closure::once_into_js(move || {
+        img2.set_onload(None);
+        let mut a = app.borrow_mut();
+        // Switched off, or a newer one asked for, while this was on its way.
+        if a.radar_asked != t {
+            return;
+        }
+        if let Some(g) = a.earth.as_mut() {
+            if let Err(e) = g.set_radar(&img2) {
+                web_sys::console::warn_1(&format!("Radar picture {t}: {e}").into());
+            }
+        }
+    });
+    img.set_onload(Some(onload.unchecked_ref()));
+    img.set_src(&format!("/tex/radar-{t}"));
+}
+
 thread_local! {
     static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
 }
@@ -3363,8 +3413,12 @@ pub fn start() -> Result<(), JsValue> {
     let (lat, lon, zoom, mode) = (sh.lat, sh.lon, sh.zoom, sh.mode);
     let mut first_view = View::new(lat, lon, zoom);
     first_view.orient(sh.hdg, sh.tilt);
-    let off: HashSet<String> =
+    let mut off: HashSet<String> =
         storage_get("gd_layers_off").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
+    // The rain radar covers the map in colour, so it starts off until a layer choice has been saved with it in the list.
+    if storage_get("gd_radar_seen").is_none() {
+        off.insert("radar".into());
+    }
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {
         view: first_view,
@@ -3453,6 +3507,7 @@ pub fn start() -> Result<(), JsValue> {
         cam: None,
         wind: layers::WindField::default(),
         clouds_started: HashSet::new(),
+        radar_asked: 0,
         last_3d: 0.0,
         cloud_at: None,
         cloud_follow_latest: true,

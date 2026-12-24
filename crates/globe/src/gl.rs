@@ -32,6 +32,9 @@ uniform float u_has_day;
 uniform float u_has_night;
 uniform sampler2D u_clouds;
 uniform float u_has_clouds;
+uniform sampler2D u_radar;
+uniform float u_has_radar;
+uniform vec4 u_radar_box;
 uniform float u_time;
 uniform int u_mode;
 uniform sampler2D u_relief;
@@ -83,6 +86,16 @@ vec4 tex4(sampler2D s, vec2 uv) {
   vec2 dxA = dFdx(uv), dyA = dFdy(uv), dxB = dFdx(uvB), dyB = dFdy(uvB);
   bool useB = fwidth(uv.x) > fwidth(uvB.x) + 1e-6;
   return textureGrad(s, uv, useB ? dxB : dxA, useB ? dyB : dyA);
+}
+
+// The rain radar over the picture so far, in its own colours day and night.
+// The texture's colours are already multiplied by their coverage.
+vec3 radar(vec3 col, vec2 uv) {
+  vec2 deg = vec2(uv.x * 360.0 - 180.0, 90.0 - uv.y * 180.0);
+  vec2 r = vec2((deg.x - u_radar_box.x) / (u_radar_box.z - u_radar_box.x), (u_radar_box.w - deg.y) / (u_radar_box.w - u_radar_box.y));
+  vec4 e = textureGrad(u_radar, r, dFdx(r), dFdy(r));
+  float inside = step(0.0, r.x) * step(r.x, 1.0) * step(0.0, r.y) * step(r.y, 1.0) * u_has_radar;
+  return col * (1.0 - e.a * 0.8 * inside) + e.rgb * 0.8 * inside;
 }
 
 vec3 tex(sampler2D s, vec2 uv) {
@@ -170,6 +183,7 @@ void main() {
       float cl = smoothstep(0.38, 0.84, dot(cc.rgb, vec3(0.333))) * cc.a * reach;
       colA = mix(colA, vec3(0.97, 0.975, 0.98), cl * 0.55);
     }
+    colA = radar(colA, uv);
     // A slightly darker edge, then a pale rim, so the ball reads on the paper.
     colA *= 0.9 + 0.1 * z;
     colA = mix(colA, vec3(0.86, 0.9, 0.94), pow(1.0 - z, 4.0) * 0.5);
@@ -205,6 +219,7 @@ void main() {
     vec3 cloudc = vec3(0.93, 0.95, 0.97) * (0.05 + 0.95 * smoothstep(-0.12, 0.3, sunD));
     col = mix(col, cloudc, cl * 0.82);
   }
+  col = radar(col, uv);
   // Sun glint on open water.
   vec3 sv = vec3(dot(u_row0, u_sun), dot(u_row1, u_sun), dot(u_row2, u_sun));
   vec3 hv = normalize(sv + vec3(0.0, 0.0, 1.0));
@@ -228,6 +243,8 @@ pub struct EarthGl {
     /// Cloud pictures by time (ms), and the one to show.
     clouds: Vec<(i64, WebGlTexture)>,
     pub cloud: Option<i64>,
+    /// The rain radar picture, while its layer is on.
+    radar: Option<WebGlTexture>,
     max_tex: u32,
     /// Ground and sea-floor relief (see `relief_pixels`), once built.
     relief: RefCell<Option<WebGlTexture>>,
@@ -302,6 +319,9 @@ impl EarthGl {
             "u_has_night",
             "u_clouds",
             "u_has_clouds",
+            "u_radar",
+            "u_has_radar",
+            "u_radar_box",
             "u_time",
             "u_mode",
             "u_relief",
@@ -321,6 +341,7 @@ impl EarthGl {
             night: None,
             clouds: vec![],
             cloud: None,
+            radar: None,
             max_tex: max_tex.min(16384),
             relief: RefCell::new(None),
             relief_inbox: Rc::new(RefCell::new(None)),
@@ -391,6 +412,39 @@ impl EarthGl {
         Ok(())
     }
 
+    /// Uploads the rain radar picture in place of the last one.
+    pub fn set_radar(&mut self, img: &HtmlImageElement) -> Result<(), String> {
+        if img.natural_width() > self.max_tex {
+            return Err("wider than this graphics card takes".into());
+        }
+        let gl = &self.gl;
+        let tex = gl.create_texture().ok_or("no texture")?;
+        gl.bind_texture(GL::TEXTURE_2D, Some(&tex));
+        // Colours times coverage, so the edge of a shower doesn't blend towards black.
+        gl.pixel_storei(GL::UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+        let up =
+            gl.tex_image_2d_with_u32_and_u32_and_html_image_element(GL::TEXTURE_2D, 0, GL::RGBA as i32, GL::RGBA, GL::UNSIGNED_BYTE, img);
+        gl.pixel_storei(GL::UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+        if up.is_err() {
+            gl.delete_texture(Some(&tex));
+            return Err("upload".into());
+        }
+        gl.generate_mipmap(GL::TEXTURE_2D);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::LINEAR_MIPMAP_LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
+        gl.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        self.clear_radar();
+        self.radar = Some(tex);
+        Ok(())
+    }
+
+    pub fn clear_radar(&mut self) {
+        if let Some(old) = self.radar.take() {
+            self.gl.delete_texture(Some(&old));
+        }
+    }
+
     /// Cloud times already on the GPU.
     pub fn cloud_times(&self) -> Vec<i64> {
         self.clouds.iter().map(|(k, _)| *k).collect()
@@ -439,6 +493,12 @@ impl EarthGl {
         gl.bind_texture(GL::TEXTURE_2D, relief);
         gl.uniform1i(self.loc("u_relief"), 3);
         gl.uniform1f(self.loc("u_has_relief"), if relief.is_some() { 1.0 } else { 0.0 });
+        gl.active_texture(GL::TEXTURE4);
+        gl.bind_texture(GL::TEXTURE_2D, self.radar.as_ref());
+        gl.uniform1i(self.loc("u_radar"), 4);
+        gl.uniform1f(self.loc("u_has_radar"), if self.radar.is_some() { 1.0 } else { 0.0 });
+        let [west, south, east, north] = globe_core::model::RADAR_BOX;
+        gl.uniform4f(self.loc("u_radar_box"), west as f32, south as f32, east as f32, north as f32);
         gl.uniform1f(self.loc("u_fx"), if low { 0.0 } else { 1.0 });
         gl.uniform1f(self.loc("u_atlas"), if crate::theme::atlas() { 1.0 } else { 0.0 });
         gl.draw_arrays(GL::TRIANGLES, 0, 3);

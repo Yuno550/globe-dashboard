@@ -55,6 +55,8 @@ pub struct Config {
     pub lightning: bool,
     pub wind: bool,
     pub clouds: bool,
+    /// Rain radar picture over the US from NOAA (RADAR).
+    pub radar: bool,
     pub osm: bool,
     /// Agency feeds with their own terms: off unless turned on.
     pub subway: bool,
@@ -301,6 +303,7 @@ impl Config {
             lightning: flag("LIGHTNING", true),
             wind: flag("WIND", true),
             clouds: flag("CLOUDS", true),
+            radar: flag("RADAR", true),
             floods: flag("FLOODS", true),
             canada_alerts: flag("CANADA_ALERTS", true),
             typhoons: flag("TYPHOONS", true),

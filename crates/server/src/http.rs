@@ -52,6 +52,11 @@ impl Fetcher {
         self.bytes_with(url, accept, max, None, None).await
     }
 
+    /// Bytes from a server that takes its time to draw a picture.
+    pub async fn bytes_slow(&self, url: &str, accept: &str, max: usize, wait: Duration) -> Result<Vec<u8>, String> {
+        self.bytes_with(url, accept, max, None, Some(wait)).await
+    }
+
     /// Bytes with one extra request header (Entur's ET-Client-Name, for one).
     pub async fn bytes_with_header(&self, url: &str, accept: &str, max: usize, name: &str, value: &str) -> Result<Vec<u8>, String> {
         self.bytes_with(url, accept, max, Some((name, value)), None).await

@@ -235,6 +235,20 @@ await check('Layer switch turns a layer off and on', async () => {
   if (before === mid || before !== after) throw new Error(`on: ${before} → ${mid} → ${after}`);
 });
 
+await check('Rain radar layer: off at first, switches on, remembered', async () => {
+  const on = () => page.evaluate(() => { const r = document.querySelector('.lrow[data-key="radar"]'); if (!r) throw new Error('no radar row'); return r.classList.contains('on'); });
+  if (await on()) throw new Error('on before anyone asked for it');
+  await click('.lrow[data-key="radar"]');
+  await sleep(400);
+  if (!(await on())) throw new Error('did not switch on');
+  await fresh('/?setup=0');
+  const kept = await on();
+  await click('.lrow[data-key="radar"]');
+  await sleep(400);
+  if (!kept) throw new Error('forgotten after a reload');
+  if (await on()) throw new Error('did not switch off');
+});
+
 await check('All layers / fewer layers', async () => {
   const n0 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
   await click('.mixmore');
