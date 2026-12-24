@@ -6,6 +6,7 @@ pub mod adsb;
 pub mod air;
 pub mod ais;
 pub mod aurora;
+pub mod bikes;
 pub mod buoys;
 pub mod cameras;
 pub mod cameras2;
@@ -49,7 +50,7 @@ pub mod wxwarn;
 use crate::config::Config;
 use crate::http::Fetcher;
 use crate::state::Store;
-use globe_core::model::{Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
+use globe_core::model::{BikeStation, BikeSystem, Cone, Event, Plane, Poi, Radio, Ship, SideItem, Vehicle, Wind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -81,6 +82,8 @@ pub struct Out {
     pub cones: Vec<Cone>,
     /// Wildfire outlines.
     pub perimeters: Vec<Cone>,
+    pub bikes: Vec<BikeStation>,
+    pub bike_systems: Vec<BikeSystem>,
     pub wind: Option<Wind>,
 }
 
@@ -173,6 +176,7 @@ pub enum Id {
     CamGeonet,
     CamUsgs,
     FirePerimeters,
+    Bikes,
 }
 
 pub const ALL: &[Id] = &[
@@ -255,6 +259,7 @@ pub const ALL: &[Id] = &[
     Id::CamGeonet,
     Id::CamUsgs,
     Id::FirePerimeters,
+    Id::Bikes,
 ];
 
 /// The registry row for one feed.
@@ -565,6 +570,17 @@ impl Id {
                 license_url: perimeters::TERMS,
                 main: perimeters::URL,
                 optin: true,
+                watched_only: true,
+                ..base
+            },
+            Id::Bikes => Info {
+                key: "bikes",
+                label: "Bike share stations (GBFS, openly licensed systems)",
+                ttl_s: 300,
+                retry_s: 300,
+                license: "Open license named in each system's own feed: ODbL 1.0, CC BY 4.0, CC0 1.0 or Licence Ouverte",
+                license_url: bikes::TERMS,
+                main: bikes::MAIN,
                 watched_only: true,
                 ..base
             },
@@ -912,6 +928,7 @@ impl Id {
             Id::Wind => c.wind,
             Id::Osm => c.osm,
             Id::FirePerimeters => c.fire_perimeters,
+            Id::Bikes => c.bikes,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -956,6 +973,7 @@ impl Id {
             Id::Nws => nws::fetch(f, c).await,
             Id::Sats => sats::fetch(f).await,
             Id::FirePerimeters => perimeters::fetch(f).await,
+            Id::Bikes => bikes::fetch(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1051,6 +1069,7 @@ mod tests {
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
         assert!(ALL.contains(&Id::FirePerimeters) && Id::FirePerimeters.info().optin, "the NIFC layer states no license");
+        assert!(ALL.contains(&Id::Bikes) && !Id::Bikes.info().optin, "every bike system listed names an open license");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [

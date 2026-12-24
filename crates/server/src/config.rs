@@ -89,6 +89,8 @@ pub struct Config {
     pub volcanoes: bool,
     /// US wildfire outlines from NIFC (FIRE_PERIMETERS, opt-in).
     pub fire_perimeters: bool,
+    /// Bike share stations from openly licensed GBFS feeds (BIKES).
+    pub bikes: bool,
     /// Felt quakes in New Zealand from GeoNet (NZ_QUAKES).
     pub nz_quakes: bool,
     /// Rivers in flood: NWS gauges (US) and Environment Agency warnings (England) (RIVERS).
@@ -314,6 +316,7 @@ impl Config {
             buoys: flag("BUOYS", true),
             volcanoes: flag("VOLCANOES", true),
             fire_perimeters: flag("FIRE_PERIMETERS", false),
+            bikes: flag("BIKES", true),
             nz_quakes: flag("NZ_QUAKES", true),
             rivers: flag("RIVERS", true),
             transit_qld: flag("TRANSIT_QLD", true),

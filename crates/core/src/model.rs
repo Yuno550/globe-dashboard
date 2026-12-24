@@ -211,6 +211,35 @@ pub struct Radio {
     pub link: String,
 }
 
+/// A bike share station and what it held when it last reported.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct BikeStation {
+    /// "<system key>-<the system's own station id>"
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub bikes: u32,
+    /// Free places to park a bike, when the system says.
+    pub docks: Option<u32>,
+    /// False while the station is closed for renting.
+    pub renting: bool,
+    pub t: f64,
+}
+
+/// Who runs a set of bike share stations, and the license their feed names.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct BikeSystem {
+    pub key: String,
+    pub name: String,
+    pub city: String,
+    pub license: String,
+    pub license_url: String,
+    pub site: String,
+}
+
 /// A hurricane's forecast cone (outline) and track points.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
@@ -312,6 +341,8 @@ pub struct GlobeData {
     pub radios: Vec<Radio>,
     pub cones: Vec<Cone>,
     pub perimeters: Vec<Cone>,
+    pub bikes: Vec<BikeStation>,
+    pub bike_systems: Vec<BikeSystem>,
     pub wind: Option<Wind>,
     /// Next passes over home for space stations and the brightest satellites.
     pub passes: Vec<Pass>,
