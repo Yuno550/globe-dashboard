@@ -1,0 +1,17 @@
+name: r10 explore
+on:
+  push:
+    branches: ["claude/r10-look"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          U='https://api.3dbag.nl/collections/pand/items?bbox=121000,487000,121200,487200&limit=10'
+          curl -sS -m 60 -D - -o /dev/null "$U"
+          curl -sSL -m 60 -o a.json -w '%{http_code} %{url_effective} %{num_redirects}\n' "$U"
+          python3 -c "
+          import json;d=json.load(open('a.json'));print(len(d['features']),{k:d.get(k) for k in ('numberMatched','numberReturned')},(d.get('metadata') or {}).get('transform'));print(json.dumps(d.get('links'),indent=1))"
