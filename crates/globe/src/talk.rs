@@ -58,6 +58,8 @@ pub struct Talk {
     pub asked: u32,
     /// The results list shows online matches (they need OpenStreetMap's credit when picked).
     pub place_open: bool,
+    /// Marks the online match the view flew to; never saved, gone with its answer or the next place.
+    pub place_pin: Option<Note>,
 }
 
 /// What an online result is credited to, on every answer that uses one.
@@ -461,6 +463,7 @@ impl App {
         };
         self.aim(&h.name);
         self.fly_to(h.lat, h.lon, h.zoom);
+        self.talk.place_pin = Some(Note { lat: h.lat, lon: h.lon, text: clean(&h.name, 60) });
         let place = if h.sub.is_empty() { h.name.clone() } else { format!("{}, {}", h.name, h.sub) };
         let more = if hits.len() > 1 { " Other matches are in the list." } else { "" };
         self.answer_with(&format!("Found online. Flying to {place}.{more}"), PLACE_CREDIT, &off, false);
@@ -531,6 +534,9 @@ pub fn submit(app: &Rc<RefCell<App>>, text: &str, spoken: bool) {
     let pending = {
         let mut a = app.borrow_mut();
         a.talk.asked += 1;
+        if matches!(cmd, Command::FlyTo(_) | Command::ClearNotes | Command::Home | Command::Reset) {
+            a.talk.place_pin = None;
+        }
         if std::mem::take(&mut a.talk.place_open) {
             // Matches of the last online search are not what this one is about.
             ui::clear(&a.ui.results);

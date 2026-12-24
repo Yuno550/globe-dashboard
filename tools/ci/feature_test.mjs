@@ -357,6 +357,9 @@ await check('Address search: only on Enter, says it went online, credits OpenStr
     if (!/: on/.test(await page.evaluate(() => document.querySelector('.menu .placeswitch').textContent))) throw new Error('the switch does not say on');
   } finally {
     await page.evaluate(() => { window.fetch = window.__fetch0; document.querySelector('[data-act="close-answer"]')?.click(); });
+    // Back out to the whole globe, where the checks after this one start.
+    await key('r');
+    await sleep(4000);
   }
   return 'one lookup for one Enter';
 });

@@ -2098,6 +2098,9 @@ impl App {
             let notes: Vec<(f64, f64, &str)> = self.talk.notes.iter().map(|n| (n.lat, n.lon, n.text.as_str())).collect();
             p.notes(&notes);
         }
+        if let Some(n) = &self.talk.place_pin {
+            p.notes(&[(n.lat, n.lon, n.text.as_str())]);
+        }
         if let Some(n) = &self.near {
             let ring = motion::ring(n.lat, n.lon, n.km, 96);
             p.ring(&ring, &format!("NEARBY · {}", fmt::dist(n.km, self.miles())));
@@ -3084,7 +3087,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.close_near();
                 }
                 "close-health" => ui::set_class(&s.ui.health, "hidden", true),
-                "close-answer" => s.ui.hide_answer(),
+                "close-answer" => {
+                    s.talk.place_pin = None;
+                    s.ui.hide_answer();
+                }
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
             }
             return;
@@ -3110,6 +3116,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 }
                 "place-off" => {
                     storage_set("gd_places_online", "0");
+                    s.talk.place_pin = None;
                     s.note("ONLINE PLACE SEARCH OFF");
                     s.ui.hide_answer();
                 }
@@ -3243,6 +3250,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 ui::clear(&s.ui.results);
                 s.hits.clear();
                 if std::mem::take(&mut s.talk.place_open) {
+                    s.talk.place_pin = Some(talk::Note { lat: h.lat, lon: h.lon, text: h.name.clone() });
                     let place = if h.sub.is_empty() { h.name } else { format!("{}, {}", h.name, h.sub) };
                     s.answer(&format!("Flying to {place}."), talk::PLACE_CREDIT, false);
                 }
