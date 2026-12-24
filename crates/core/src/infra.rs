@@ -156,8 +156,12 @@ mod tests {
         let all = cables(CABLES);
         assert_eq!(all.len(), rows(CABLES).count(), "every row is a cable");
         assert!(all.len() > 1500, "{}", all.len());
-        assert!(CABLES.starts_with("# © OpenStreetMap contributors, ODbL 1.0"), "the copy carries its license");
-        assert!(as_of(CABLES).starts_with("20") && as_of(CABLES).len() == 10);
+        for copy in [CABLES, CENTERS] {
+            let first = copy.lines().next().unwrap();
+            assert!(first.starts_with("# © OpenStreetMap contributors, ODbL 1.0"), "the copy carries its license");
+            assert!(first.contains("https://opendatacommons.org/licenses/odbl/1-0/"), "and the license's own address");
+            assert!(as_of(copy).starts_with("20") && as_of(copy).len() == 10, "and its day");
+        }
         // Real entries: the Tata Atlantic cable, whose mappers call its route speculative.
         let tata = all.iter().find(|c| c.id == "78444071").expect("Tata Atlantic South");
         assert_eq!((tata.name.as_str(), tata.operator.as_str()), ("Tata Atlantic South", "Tata Telecoms"));

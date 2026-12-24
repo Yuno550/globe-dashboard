@@ -1,4 +1,4 @@
-# © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
+# © OpenStreetMap contributors, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), https://www.openstreetmap.org/copyright. A simplified selection, under the same license.
 # kind (t telecom, p power, u not said; ~ route is approximate)|way id|name|operator|lat,lon ...
 # as of 2026-12-24
 p|61349975|||53.620,8.059 53.625,8.051 53.638,8.091 53.669,8.146 53.733,8.088 53.792,8.098 53.824,8.179

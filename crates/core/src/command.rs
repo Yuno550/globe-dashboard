@@ -500,6 +500,11 @@ mod tests {
         assert_eq!(parse("show gps interference"), Command::Layer { key: "gnss", on: true });
         assert_eq!(parse("show military flights only"), Command::Layer { key: MIL_ONLY, on: true });
         assert_eq!(parse("turn off the military filter"), Command::Layer { key: MIL_ONLY, on: false });
+        assert_eq!(parse("show undersea cables"), Command::Layer { key: "cables", on: true });
+        assert_eq!(parse("hide the submarine cables"), Command::Layer { key: "cables", on: false });
+        assert_eq!(parse("turn on data centers"), Command::Layer { key: "datacenters", on: true });
+        assert_eq!(parse("data centres off"), Command::Layer { key: "datacenters", on: false });
+        assert_eq!(parse("show the dams"), Command::Layer { key: "dams", on: true });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
         // Volcanoes are the volcano alert layer, fires the EONET fires layer.
         assert_eq!(parse("show volcanoes"), Command::Layer { key: "volcano", on: true });

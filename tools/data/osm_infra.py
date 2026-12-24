@@ -152,7 +152,7 @@ def main():
         lines = rows(answer)
         at = answer["osm3s"]["timestamp_osm_base"][:10]
         with open(f"{out}/{name}.txt", "w", encoding="utf-8", newline="\n") as f:
-            f.write(f"# © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright\n# {what}\n# as of {at}\n")
+            f.write(f"# © OpenStreetMap contributors, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), https://www.openstreetmap.org/copyright. A simplified selection, under the same license.\n# {what}\n# as of {at}\n")
             f.write("\n".join(lines) + "\n")
         print(name, len(lines), "rows, as of", at)
 

@@ -1,4 +1,4 @@
-# © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
+# © OpenStreetMap contributors, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), https://www.openstreetmap.org/copyright. A simplified selection, under the same license.
 # id (n node, w way, r relation)|name|operator|lat|lon
 # as of 2026-12-24
 n599587508|Cellnex||52.1681|5.8966
