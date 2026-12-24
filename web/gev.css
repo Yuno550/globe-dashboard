@@ -48,3 +48,16 @@
 /* The noir and anime looks tint the HUD like the other looks do. */
 .hud-root.mode-noir { --cyan: #dfe7ee; --line: rgba(223, 231, 238, 0.28); --glow: 0 0 10px rgba(223, 231, 238, 0.3); }
 .hud-root.mode-anime { --cyan: #ff8fc8; --line: rgba(255, 143, 200, 0.3); --glow: 0 0 12px rgba(255, 143, 200, 0.4); }
+
+/* Drawing on the globe (K): the bar while a tool is on, and the name boxes. Here so the
+   static preview, which loads only styles.css and this file, has it too. */
+.drawbar { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: min(540px, calc(100vw - 28px)); padding: 8px 10px; background: rgba(5, 8, 11, 0.94); border: 1px solid rgba(255, 138, 222, 0.6); color: #e9eef2; font: 12px/1.4 var(--sans, system-ui, sans-serif); letter-spacing: 0; }
+.drawtext { font-variant-numeric: tabular-nums; }
+.drawname { min-width: 0; width: 150px; padding: 5px 8px; border: 1px solid rgba(233, 238, 242, 0.28); background: rgba(233, 238, 242, 0.06); color: #e9eef2; font: inherit; }
+.drawname:focus-visible { outline: 2px solid #ff8ade; outline-offset: 1px; }
+.drawpane .drawname { width: 100%; box-sizing: border-box; margin-bottom: 4px; font-weight: 600; }
+.tc > .drawbar { position: relative; left: auto; top: auto; transform: none; margin: 6px auto 0; max-width: 100%; box-sizing: border-box; }
+html.atlas .drawbar { background: var(--nl-surface); border-color: #8f1560; color: var(--nl-text); box-shadow: var(--nl-shadow); }
+html.atlas .drawname { background: var(--nl-surface); border-color: var(--nl-border-strong); color: var(--nl-text); }
+html.atlas .drawname:focus-visible { outline-color: #8f1560; }
+@media (max-width: 900px) { .hud-root > .drawbar { top: 164px; } .drawbar .btn.small { min-height: 36px; padding: 3px 12px; } }

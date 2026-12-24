@@ -5,6 +5,9 @@
 // checks that need a plane or a pin use one from the recording, and say so
 // when it has none instead of failing.
 // Usage: node feature_test.mjs <base url>
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const base = (process.argv[2] || 'http://127.0.0.1:8792').replace(/\/$/, '');
@@ -303,6 +306,75 @@ await check('Ask a question', async () => {
   await shot('ask');
   await page.evaluate(() => document.querySelector('[data-act="close-answer"]')?.click());
   return t.slice(0, 120);
+});
+
+// The page's own request is answered here with what /api/places makes of a real Photon answer
+// (geocode.rs tests hold it), so this check doesn't depend on, or bother, the outside service.
+await check('Address search: only on Enter, says it went online, credits OpenStreetMap, switch works', async () => {
+  await page.evaluate(() => {
+    window.__places = [];
+    window.__fetch0 = window.fetch;
+    window.fetch = async function (r, ...rest) {
+      if (!/\/api\/places$/.test(r?.url || String(r))) return window.__fetch0.call(window, r, ...rest);
+      window.__places.push(await r.clone().json());
+      await new Promise((ok) => setTimeout(ok, 1200));
+      return new Response(JSON.stringify({ source: 'x', hits: [
+        { name: 'Empire State Building', sub: '350 5th Avenue, Manhattan, New York, United States', lat: 40.7484421, lon: -73.9856589, zoom: 9000 },
+        { name: 'WNEW-FM (New York)', sub: '350 5th Avenue, Manhattan, New York, United States', lat: 40.7484311, lon: -73.9856903, zoom: 9000 },
+      ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  const asked = () => page.evaluate(() => window.__places.length);
+  const says = (re, what) => until((src) => { const a = document.querySelector('.answer'); return a && !a.classList.contains('hidden') && new RegExp(src).test(a.textContent) && a.textContent; }, re, 10000, what);
+  try {
+    // A place the built-in list has stays off the network.
+    await typeSearch('fly to Oslo');
+    await says('Flying to Oslo', 'the Oslo answer');
+    await page.evaluate(() => { const s = document.querySelector('input.search'); s.value = ''; s.focus(); });
+    await page.keyboard.type('fly to 350 5th Ave, New York');
+    await sleep(600);
+    if (await asked()) throw new Error('looked up while typing');
+    await page.keyboard.press('Enter');
+    await says('Searching online', 'the note that it goes online');
+    const t = await says('Found online.*Empire State Building', 'the result');
+    if (!/OPENSTREETMAP CONTRIBUTORS/i.test(t)) throw new Error('no credit: ' + t);
+    const sent = await page.evaluate(() => JSON.stringify(window.__places));
+    if (sent !== '[{"q":"350 5th ave, new york"}]') throw new Error('sent ' + sent);
+    await until(() => /40\.7\d*°N 73\.9\d*°W/.test(document.querySelector('.coords')?.textContent || ''), null, 12000, 'the view to arrive');
+    await shot('places');
+    // The other match, then a plain word: offered, not sent by itself.
+    await page.evaluate(() => document.querySelectorAll('.results > *')[1].click());
+    await says('Flying to WNEW-FM', 'the second match');
+    await typeSearch('zzqxwv');
+    await says('look it up as a place online', 'the offer');
+    if ((await asked()) !== 1) throw new Error('a plain word was sent without a press');
+    // Spoken words and the assistant's commands stay on this computer.
+    for (const spoken of [true, false]) {
+      await page.evaluate(async (sp) => {
+        const m = await import('/pkg/globe.js');
+        if (!m.assistant_command(`fly to ${sp ? 7 : 9} Nowhere Street, Oslo`, sp)) throw new Error('not run as a command');
+      }, spoken);
+      await says(`couldn't find "${spoken ? 7 : 9} nowhere street.*Type it in the search bar`, 'the note that it stays offline');
+      await sleep(300);
+      if ((await asked()) !== 1) throw new Error((spoken ? 'spoken words' : "the assistant's command") + ' went online');
+    }
+    // Switched off in the menu: nothing is sent.
+    await page.evaluate(() => document.querySelector('.menu .placeswitch').click());
+    if (!/: off/.test(await page.evaluate(() => document.querySelector('.menu .placeswitch').textContent))) throw new Error('the switch does not say off');
+    await typeSearch('fly to 350 5th Ave, New York');
+    await says('Online place search is off', 'the off note');
+    if ((await asked()) !== 1) throw new Error('sent while switched off');
+    await shot('places-off');
+    await page.evaluate(() => document.querySelector('[data-talk="place-go"]').click());
+    await says('Found online', 'the result after turning it on');
+    if (!/: on/.test(await page.evaluate(() => document.querySelector('.menu .placeswitch').textContent))) throw new Error('the switch does not say on');
+  } finally {
+    await page.evaluate(() => { window.fetch = window.__fetch0; document.querySelector('[data-act="close-answer"]')?.click(); });
+    // Back out to the whole globe, where the checks after this one start.
+    await key('r');
+    await sleep(4000);
+  }
+  return 'one lookup for one Enter';
 });
 
 await check('Menu opens with M and closes', async () => {
@@ -612,6 +684,160 @@ await check('Measure distance (X and two clicks)', async () => {
   await key('x');
   const said = await page.evaluate(() => [...document.querySelectorAll('.toasts > .note')].map((n) => n.textContent).find((x) => /HEADING/.test(x)));
   return said || String(t);
+});
+
+// Drawing on the globe. The list as saved in the browser, and the words on the bar.
+const drawn = () => page.evaluate(() => { const t = localStorage.getItem('gd_draw'); return t ? JSON.parse(t).features : []; });
+const barSays = (re, what) => until((src) => { const b = document.querySelector('.drawbar:not(.hidden) .drawtext'); return b && new RegExp(src).test(b.textContent) && b.textContent; }, re.source, 6000, what);
+const inDraw = (act) => click(`.drawpane [data-draw="${act}"]`);
+async function wantDrawn(n, when) {
+  const got = (await drawn()).length;
+  if (got !== n) throw new Error(`${when}: ${got} drawings saved, expected ${n}`);
+}
+
+await check('Draw a line, an area and a named pin (K), with undo', async () => {
+  await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0');
+  const vp = page.viewport();
+  const [cx, cy] = [vp.width / 2, vp.height / 2];
+  const at = async (dx, dy) => { await page.mouse.click(cx + dx, cy + dy); await sleep(250); };
+  await key('k');
+  await until(() => document.querySelector('.drawer:not(.hidden) .drawpane'), null, 5000, 'the draw panel');
+  await inDraw('line');
+  await barSays(/^Line · click where it starts/, 'the line tool');
+  // Left of the alerts, which can sit over the globe and take a click.
+  await at(-420, 120);
+  await at(-340, -60);
+  await at(-260, 60);
+  await barSays(/^Line · 3 points · [\d,]+ km \([\d,]+ mi\)$/, 'the length of three points');
+  await key('Backspace');
+  await barSays(/^Line · 2 points/, 'undo to take a point back');
+  await at(-220, 110);
+  const line = await barSays(/^Line · 3 points/, 'the third point again');
+  await key('Enter');
+  await wantDrawn(1, 'after the line');
+  await key('Escape');
+  if (await shown('.drawbar')) throw new Error('Esc did not put the tool away');
+  await key('k');
+  await inDraw('area');
+  await at(-180, 90);
+  await at(-10, 100);
+  await at(0, -80);
+  await at(-160, -100);
+  const area = await barSays(/^Area · 4 points · [\d,]+ km² \([\d,]+ mi²\) · [\d,]+ km \([\d,]+ mi\) round the edge$/, 'the area of four corners');
+  await shot('draw-area-open');
+  await click('.drawbar [data-draw="finish"]');
+  await wantDrawn(2, 'after the area');
+  await click('.drawbar [data-draw="stop"]');
+  await until(() => document.querySelector('.drawer:not(.hidden) .drawpane'), null, 5000, 'the panel after DONE');
+  await inDraw('pin');
+  // A name with page code in it has to stay plain words.
+  await page.click('.drawbar .drawname');
+  await page.keyboard.type('Camp <b>one</b>');
+  await page.keyboard.press('Enter');
+  // A double click makes one pin, and doesn't zoom in.
+  await page.mouse.click(cx - 90, cy - 170, { count: 2 });
+  await sleep(400);
+  await wantDrawn(3, 'after a double click for the pin');
+  await click('.drawbar [data-draw="stop"]');
+  await sleep(400);
+  const list = await page.evaluate(() => ({ names: [...document.querySelectorAll('.drawpane .crow .drawname')].map((i) => i.value), code: !!document.querySelector('.drawer b, .toasts b, .drawbar b') }));
+  if (list.names.join('|') !== 'Camp <b>one</b>|Area 1|Line 1' || list.code) throw new Error('the list says ' + JSON.stringify(list));
+  await shot('draw');
+  // The saved line's length matches the sum of its own points.
+  const f = (await drawn())[0];
+  const rad = Math.PI / 180;
+  const km = f.geometry.coordinates.slice(1).reduce((sum, [lo, la], i) => {
+    const [lo0, la0] = f.geometry.coordinates[i];
+    return sum + 6371 * Math.acos(Math.min(1, Math.sin(la * rad) * Math.sin(la0 * rad) + Math.cos(la * rad) * Math.cos(la0 * rad) * Math.cos((lo - lo0) * rad)));
+  }, 0);
+  if (Math.abs(km - f.properties.length_km) > 0.5) throw new Error(`the line says ${f.properties.length_km} km, its points say ${km}`);
+  return `${line} · ${area}`;
+});
+
+await check('Drawings: kept after a reload, renamed, exported, cleared, undone, imported', async () => {
+  await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0');
+  await click('[data-key="draw"]');
+  await until(() => document.querySelectorAll('.drawpane .crow').length === 3, null, 5000, 'the three drawings after a reload');
+  await page.click('.drawpane .crow .drawname', { clickCount: 3 });
+  await page.keyboard.type('Base camp');
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  if ((await drawn())[2].properties.name !== 'Base camp') throw new Error('the new name was not saved');
+  // Export: read the file the page hands to the browser.
+  await page.evaluate(() => {
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b) => { b.text().then((t) => { window.__export = t; }); return make(b); };
+  });
+  await inDraw('export');
+  const text = await until(() => window.__export, null, 5000, 'the exported file');
+  const file = JSON.parse(text);
+  const kinds = file.features.map((f) => f.geometry.type).join(' ');
+  if (file.type !== 'FeatureCollection' || kinds !== 'LineString Polygon Point') throw new Error('the file holds ' + kinds);
+  await inDraw('clear');
+  await sleep(300);
+  await wantDrawn(0, 'after CLEAR ALL');
+  await inDraw('undo');
+  await sleep(300);
+  await wantDrawn(3, 'after undoing the clear');
+  await inDraw('clear');
+  // Import the same file, and one that isn't GeoJSON.
+  const dir = mkdtempSync(join(tmpdir(), 'draw-'));
+  const give = async (name, body) => {
+    writeFileSync(join(dir, name), body);
+    await (await page.$('.drawpane .drawfile')).uploadFile(join(dir, name));
+  };
+  await give('bad.geojson', '{"hello":1}');
+  await noteSays(/ISN'T GEOJSON/, 'the note about a wrong file');
+  await give('good.geojson', text);
+  await noteSays(/3 DRAWINGS IMPORTED/, 'the import note');
+  const back = await drawn();
+  if (JSON.stringify(back) !== JSON.stringify(file.features)) throw new Error('the import differs from the export');
+  // Another tab adds a pin: it shows here, and the next save here keeps it. A plain file
+  // from the same address is enough of a tab, and quick.
+  const other = await page.browser().newPage();
+  try {
+    await other.goto(base + '/styles.css');
+    await other.evaluate(() => {
+      const f = JSON.parse(localStorage.getItem('gd_draw'));
+      f.features.push({ type: 'Feature', properties: { name: 'Other tab' }, geometry: { type: 'Point', coordinates: [9, 46] } });
+      localStorage.setItem('gd_draw', JSON.stringify(f));
+    });
+  } finally {
+    await other.close();
+  }
+  await page.bringToFront();
+  await until(() => document.querySelector('.drawpane .crow .drawname')?.value === 'Other tab', null, 5000, 'the pin from the other tab');
+  await click('.drawpane .crow:last-of-type [data-draw="del"]');
+  await sleep(300);
+  if (!(await drawn()).some((f) => f.properties.name === 'Other tab')) throw new Error("a save here wrote over the other tab's pin");
+  await inDraw('undo');
+  await inDraw('undo');
+  await sleep(300);
+  await wantDrawn(3, 'after undoing the delete and the other tab');
+  await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  return `${kinds} · ${text.length} bytes`;
+});
+
+await check('Drawing on a phone: the bar fits and the globe stays clear', async () => {
+  try {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await fresh('/?setup=0#v=46.500,8.000,6.00,0,0.0,0.0');
+    await click('[data-key="draw"]');
+    await inDraw('area');
+    if (await shown('.drawer')) throw new Error('the panel still covers the globe');
+    for (const [x, y] of [[120, 330], [240, 340], [230, 460]]) { await page.touchscreen.tap(x, y); await sleep(600); }
+    const t = await barSays(/^Area · 3 points/, 'three taps');
+    const r = await page.evaluate(() => { const b = document.querySelector('.drawbar').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom].map(Math.round); });
+    await shot('draw-phone');
+    if (r[0] < 0 || r[1] > 390) throw new Error('the bar runs off the screen: ' + r);
+    await key('Escape');
+    await key('Escape');
+    await wantDrawn(3, 'after dropping the unfinished area');
+    return t;
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
+    await fresh('/');
+  }
 });
 
 await check('Follow a random plane (G)', async () => {
@@ -1329,6 +1555,24 @@ await check('Atlas look: GPS interference cells', async () => {
   return `${c.low} of ${c.planes} planes, share ${(c.share * 100).toFixed(1)}%`;
 });
 
+await check('Atlas look: drawings', async () => {
+  if (!(await drawn()).length) throw new Error('the drawings made earlier are gone');
+  await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await sleep(2000);
+  await key('k');
+  await sleep(500);
+  await shot('atlas-draw');
+  await inDraw('line');
+  const c = await atlasContrast(['.drawbar .drawtext', '.drawbar .btn']);
+  await key('Escape');
+  // Leave nothing behind for the checks that follow.
+  await page.evaluate(() => localStorage.removeItem('gd_draw'));
+  await fresh('/?setup=0&mode=atlas');
+  if (c.bad) throw new Error('bar text below WCAG AA: ' + c.bad);
+  return `${c.n} text parts at AA or better`;
+});
+
 await check('Atlas look: side panel on a phone (Orbit)', async () => {
   try {
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
@@ -1414,6 +1658,159 @@ await check('Atlas look picked in first-run setup, then the command look again',
   await until(() => !document.documentElement.classList.contains('atlas') && document.querySelector('.hud-root.ops'), null, 30000, 'the command look after setup');
   if (c.bad) throw new Error('setup text below WCAG AA in Atlas: ' + c.bad);
   return `${c.n} text parts at AA or better`;
+});
+
+await check('Street photos are asked for only on a press', async () => {
+  const asked = [];
+  const note = (r) => { if (/\/(api\/photos|photo\/)/.test(r.url())) asked.push(r.url()); };
+  page.on('request', note);
+  await fresh('/?setup=0#v=48.8530,2.3499,1500.00,0,0.0,0.0&near=100');
+  await until(() => document.querySelector('.drawer [data-photos]'), null, 30000, 'STREET PHOTOS in the Nearby list');
+  await sleep(3000);
+  if (asked.length) throw new Error('asked before the press: ' + asked[0]);
+  await page.evaluate(() => document.querySelector('.drawer [data-photos]').click());
+  // A recording holds no photos and says so; the live check shows real ones.
+  await until(() => /this is a recording/.test(document.querySelector('.drawer')?.textContent || ''), null, 10000, 'the answer in the drawer');
+  if (asked.length !== 1 || !/lat=48\.8530&lon=2\.3499$/.test(asked[0])) throw new Error('asked for ' + JSON.stringify(asked));
+  await page.evaluate(() => document.querySelector('.drawer [data-near]').click());
+  await until(() => /ITEMS/.test(document.querySelector('.drawer')?.textContent || ''), null, 5000, 'the Nearby list again');
+  // The same button on an event's card asks for that event's place; a plane's card has none.
+  if (!pin) throw new Error('the recording has no pin to open');
+  const card = async (id, p) => {
+    await fresh(`/?setup=0${at(p)}&inspect=${id}`);
+    await until(() => document.querySelector('.card:not(.hidden) [data-near]'), null, 15000, 'the card of ' + id);
+  };
+  asked.length = 0;
+  await card('event:' + pin.id, pin);
+  if (asked.length) throw new Error('an open card asked before the press: ' + asked[0]);
+  const b = await page.evaluate(() => {
+    const e = document.querySelector('.card [data-photos]');
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 ? { at: e.dataset.photos } : null;
+  });
+  if (!b) throw new Error("no STREET PHOTOS on the event's card");
+  const [la, lo] = b.at.split(',').map(Number);
+  if (Math.abs(la - pin.lat) > 1e-4 || Math.abs(lo - pin.lon) > 1e-4) throw new Error(`the button is for ${b.at}, the event is at ${pin.lat},${pin.lon}`);
+  await page.evaluate(() => document.querySelector('.card [data-photos]').scrollIntoView({ block: 'center' }));
+  await click('.card [data-photos]');
+  await until(() => /^STREET PHOTOS[^]*this is a recording/.test(document.querySelector('.drawer:not(.hidden)')?.textContent || ''), null, 10000, "the answer to the card's button");
+  if (asked.length !== 1 || !asked[0].endsWith(`lat=${b.at.replace(',', '&lon=')}`)) throw new Error('the card asked for ' + JSON.stringify(asked));
+  await shot('street-photos-card');
+  if (plane) {
+    await card('plane:' + plane.id, plane);
+    if (await page.evaluate(() => !!document.querySelector('.card [data-photos]'))) throw new Error('a plane has a STREET PHOTOS button');
+  }
+  page.off('request', note);
+  return 'one request each from Nearby and an event card, after the press';
+});
+
+const where = at;
+// The round 9 tools share the globe's clicks, the drawer and the top of the page. Directions are
+// off with a recording, so the page is told here that they are on; no route is asked for.
+await check('Drawing, directions, measuring, Nearby and search take turns', async () => {
+  const id = await page.evaluateOnNewDocument(() => {
+    const real = window.fetch;
+    window.fetch = async function (r, ...rest) {
+      const a = await real.call(window, r, ...rest);
+      if (!/\/api\/globe$/.test(r?.url || String(r)) || !a.ok) return a;
+      const d = await a.json();
+      d.directions = true;
+      setTimeout(() => { window.__renewed = (window.__renewed || 0) + 1; }, 1000);
+      return new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  const vp = page.viewport();
+  const at = async (dx, dy) => { await page.mouse.click(vp.width / 2 + dx, vp.height / 2 + dy); await sleep(400); };
+  const drawer = (re, what) => until((src) => new RegExp(src).test(document.querySelector('.drawer:not(.hidden)')?.textContent || ''), re.source, 10000, what);
+  // New data on the page, asked for with REFRESH NOW in Feed Health.
+  const renew = async () => {
+    const n = await page.evaluate(() => window.__renewed || 0);
+    await click('.mixfeeds');
+    await until(() => document.querySelector('.modal.health:not(.hidden) [data-key="refresh"]'), null, 5000, 'REFRESH NOW');
+    await click('.modal.health [data-key="refresh"]');
+    await click('[data-act="close-health"]');
+    await until((was) => (window.__renewed || 0) > was, n, 90000, 'new data');
+  };
+  const buttons = () => page.evaluate(() => [...document.querySelectorAll('.card .cacts :is(button, a)')].map((b) => {
+    const r = b.getBoundingClientRect();
+    const c = document.querySelector('.card').getBoundingClientRect();
+    return [b.textContent, r.width > 0 && r.left >= c.left && r.right <= c.right + 1];
+  }));
+  const says = [];
+  try {
+    if (!pin) throw new Error('the recording has no pin to open');
+    for (const phone of [false, true]) {
+      if (phone) await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+      await fresh(`/?setup=0${where(pin)}&inspect=event:${pin.id}`);
+      await until(() => document.querySelector('.card:not(.hidden) [data-route]'), null, 30000, "DIRECTIONS on the event's card");
+      const b = await buttons();
+      for (const w of ['NEARBY', 'STREET PHOTOS', 'DIRECTIONS']) if (!b.some(([t]) => t === w)) throw new Error(`no ${w} on the card: ${JSON.stringify(b)}`);
+      const out = b.filter(([, ok]) => !ok).map(([t]) => t);
+      await page.evaluate(() => document.querySelector('.card [data-route]').scrollIntoView({ block: 'center' }));
+      await shot(phone ? 'together-card-phone' : 'together-card');
+      if (out.length) throw new Error(`${phone ? 'phone: ' : ''}buttons run off the card: ${out}`);
+    }
+    await page.setViewport(vp);
+    await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0&near=100');
+    await drawer(/ITEMS/, 'the Nearby list');
+    await until(() => document.querySelector('.hud-root') && document.querySelector('.lrow[data-key="planes"]'), null, 10000, 'the layers');
+    // Each list takes the drawer from Nearby and keeps it when new data comes in.
+    await key('k');
+    await renew();
+    if (!(await shown('.drawer .drawpane'))) throw new Error('the Nearby list took the drawer back from DRAW');
+    await key('b');
+    await drawer(/ITEMS/, 'the Nearby list again');
+    await key('y');
+    await renew();
+    await drawer(/GET ROUTE/, 'directions to keep the drawer');
+    // Picking an end, then a drawing tool: the click is the drawing's.
+    await click('.drawer [data-route="pick-to"]');
+    await key('k');
+    await inDraw('line');
+    await at(-300, 60);
+    await barSays(/^Line · click the next point/, "the click to go to the drawing");
+    if (await shown('.drawer')) throw new Error('the click also picked an end for directions');
+    // The other way round: picking an end puts the drawing tool away.
+    await key('y');
+    await click('.drawer [data-route="pick-to"]');
+    if (await shown('.drawbar')) throw new Error('the drawing bar stayed while picking an end');
+    await at(-300, -60);
+    await drawer(/Picked on the globe/, 'the end picked');
+    if ((await drawn()).length) throw new Error('the click also drew something');
+    // Picking, then measuring.
+    await click('.drawer [data-route="pick-to"]');
+    await key('x');
+    await at(-300, 60);
+    if (await shown('.drawer')) throw new Error('the click went to directions, not to measuring');
+    await at(-200, 60);
+    await noteSays(/KM|MI/i, 'the measured distance');
+    await key('x');
+    // A search while drawing: the bar and the answer both stay readable, in both layouts.
+    for (const classic of [false, true]) {
+      await fresh(`/?setup=0${classic ? '&look=classic' : ''}#v=46.500,8.000,8.00,0,0.0,0.0`);
+      await key('k');
+      await inDraw('line');
+      await typeSearch('help');
+      await until(() => document.querySelector('.answer:not(.hidden)'), null, 8000, 'the answer');
+      await sleep(500);
+      await shot(classic ? 'together-classic' : 'together-search');
+      const hit = await page.evaluate(() => {
+        const [a, b, c] = ['.drawbar', '.answer', '.bar'].map((s) => document.querySelector(s).getBoundingClientRect());
+        const over = (p, q) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+        return [over(a, b) && 'answer', over(a, c) && 'search bar', (a.top < 0 || a.bottom > innerHeight) && 'edge of the screen'].filter(Boolean).join(', ');
+      });
+      if (hit) throw new Error(`${classic ? 'classic' : 'new'} look: the drawing bar covers the ${hit}`);
+      says.push(classic ? 'classic' : 'new look');
+      await page.evaluate(() => document.querySelector('[data-act="close-answer"]')?.click());
+      await key('Escape');
+    }
+  } finally {
+    await page.removeScriptToEvaluateOnNewDocument(id.identifier);
+    await page.setViewport(vp);
+    await fresh('/');
+  }
+  return 'clicks go to one tool at a time; bar clear in the ' + says.join(' and the ');
 });
 
 await check('No script errors on the page', async () => {

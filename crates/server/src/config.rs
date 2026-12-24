@@ -91,12 +91,18 @@ pub struct Config {
     pub volcanoes: bool,
     /// US wildfire outlines from NIFC (FIRE_PERIMETERS, opt-in).
     pub fire_perimeters: bool,
+    /// Directions from FOSSGIS's OSRM server, on a press only (DIRECTIONS, opt-in).
+    pub directions: bool,
     /// US prohibited and restricted airspace from the FAA (AIRSPACE).
     pub airspace: bool,
     /// Upcoming rocket launches from Launch Library 2 (LAUNCHES).
     pub launches: bool,
     /// Bike share stations from openly licensed GBFS feeds (BIKES).
     pub bikes: bool,
+    /// Look up typed places and addresses online with Photon (PLACE_SEARCH).
+    pub place_search: bool,
+    /// Street-level photos from Panoramax, fetched only when asked for (STREET_PHOTOS).
+    pub street_photos: bool,
     /// Felt quakes in New Zealand from GeoNet (NZ_QUAKES).
     pub nz_quakes: bool,
     /// Rivers in flood: NWS gauges (US) and Environment Agency warnings (England) (RIVERS).
@@ -323,9 +329,12 @@ impl Config {
             buoys: flag("BUOYS", true),
             volcanoes: flag("VOLCANOES", true),
             fire_perimeters: flag("FIRE_PERIMETERS", false),
+            directions: flag("DIRECTIONS", false),
             airspace: flag("AIRSPACE", true),
             launches: flag("LAUNCHES", true),
             bikes: flag("BIKES", true),
+            place_search: flag("PLACE_SEARCH", true),
+            street_photos: flag("STREET_PHOTOS", true),
             nz_quakes: flag("NZ_QUAKES", true),
             rivers: flag("RIVERS", true),
             transit_qld: flag("TRANSIT_QLD", true),

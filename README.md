@@ -56,7 +56,8 @@ and serve it again later, without fetching anything:
 - `PLAY_FROM=recording.json` serves that file instead of the feeds. The page shows
   "Recorded <date> <time> UTC · not live" and runs its clock from that moment. Camera
   pictures are live only, so they don't show; zooming in close still loads the real
-  street map (set `CITY_3D=false` too for no network calls at all).
+  street map, and a typed address is still looked up online (set `CITY_3D=false` and
+  `PLACE_SEARCH=false` too for no network calls at all).
 
 A recording holds only what the feeds sent at that moment.
 
@@ -78,10 +79,20 @@ A recording holds only what the feeds sent at that moment.
   New Zealand's felt quakes (GeoNet), rivers in flood (NOAA NWS gauges, England's Environment Agency),
   and live buses, trains and ferries in South East Queensland (Translink), Norway (Entur), the Helsinki
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
+- Street photos near a place, on request (STREET PHOTOS on a card or in Nearby): openly licensed pictures
+  from Panoramax with author, license and date. Mostly France, with some elsewhere.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
+- Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
+  the built-in list. Other places after "fly to", and typed addresses, are looked up online with Photon
+  (OpenStreetMap) when you press Enter; other words only after you press SEARCH ONLINE. Nothing is looked
+  up while typing, for spoken commands or from the assistant, and the answer says when it went online.
+  Turn it off in the menu or with `PLACE_SEARCH=false`.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.
+- Directions for a drive, a bike ride or a walk (opt-in, `DIRECTIONS=true`): DIRECTIONS on a card, or `Y`,
+  then pick the ends on the globe or start at home. Drawn on the globe with length, time and steps,
+  from the OSRM server FOSSGIS runs. It is asked only when you press GET ROUTE, and there is no live traffic in the time.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest
@@ -139,6 +150,11 @@ A recording holds only what the feeds sent at that moment.
   Lake), Parakeet's int8 files hear wrong words, so the app keeps Parakeet off there and
   suggests Whisper (or Moonshine for English on a small computer); Voice and Ask and Feed
   Health say so and name the processor.
+- Draw on the globe (`K`, or Menu, Draw): lines, areas and named pins, with length and area as you
+  click, undo and clear. Drawings are saved only in your browser on that device and are never sent
+  anywhere. Export them as GeoJSON, or import a GeoJSON file (longitude and latitude in degrees;
+  holes in areas are left out, and it says so). Sizes use a round Earth: lengths are good to about half a
+  percent, areas to about one.
 - Alerts get quieter for kinds you keep ignoring (never louder), and open one to undo it.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
@@ -167,7 +183,7 @@ Drag to move, wheel to zoom, double-click to fly in. Right-drag (or Shift-drag) 
 tilts the camera. `/` search, `1`-`5` sensor looks (normal, NVG, thermal, CRT, tactical),
 `Q` quiet, `R` reset, arrow keys and `+`/`-` move the camera, `,` and `.` turn it,
 `PageUp`/`PageDown` tilt it, `T` tilt on or off, `N` north up, `B` Nearby around the
-centre, `F` follow the tracked item again, `Esc` closes cards.
+centre, `F` follow the tracked item again, `X` measure, `K` draw, `Y` directions (when switched on), `Esc` closes cards.
 
 Mode tabs (ATLAS, AIR, ORBIT, SEA, CITIES) in the top bar pick which layers are on and
 what the side panel shows; the choice is remembered, and ATLAS brings back your own mix.

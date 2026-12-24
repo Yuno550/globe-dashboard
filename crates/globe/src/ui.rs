@@ -3,6 +3,7 @@
 
 use crate::fmt;
 use globe_core::model::{Dossier, Event, Pass, SideItem, SourceStatus};
+use globe_core::photos::StreetPhoto;
 use globe_core::replay::Seen;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsCast;
@@ -46,6 +47,14 @@ pub fn link(href: &str, text: &str) -> HtmlElement {
         a.set_attribute("rel", "noopener noreferrer").ok();
     }
     a
+}
+
+/// Asks for street photos of a place; nothing is fetched until it is pressed.
+fn photos_button(lat: f64, lon: f64, label: &str) -> HtmlElement {
+    let b = el("button", "btn small", "STREET PHOTOS");
+    b.set_attribute("data-photos", &format!("{lat:.4},{lon:.4}")).ok();
+    b.set_attribute("data-near-label", label).ok();
+    b
 }
 
 pub const LAYERS: &[(&str, &str, &str)] = &[
@@ -238,9 +247,14 @@ impl Ui {
         add(&tr, &row);
         // Second row: the Phase 3 drawers and the replay file.
         let row2 = el("div", "tools", "");
-        for (key, text) in
-            [("passes", "PASSES"), ("dossiers", "DOSSIERS"), ("away", "WHILE AWAY"), ("voice", "VOICE & ASK"), ("scenes", "SCENES")]
-        {
+        for (key, text) in [
+            ("passes", "PASSES"),
+            ("dossiers", "DOSSIERS"),
+            ("away", "WHILE AWAY"),
+            ("voice", "VOICE & ASK"),
+            ("scenes", "SCENES"),
+            ("draw", "DRAW"),
+        ] {
             let b = el("button", "btn", text);
             b.set_attribute("data-key", key).ok();
             add(&row2, &b);
@@ -864,6 +878,72 @@ impl Ui {
         n.set_attribute("data-near-label", label).ok();
         add(&row, &n);
         add(&self.card, &row);
+        // Things in the air, in orbit or at sea have no street under them.
+        if !["plane:", "sat:", "ship:"].iter().any(|k| key.starts_with(k)) {
+            let row = el("div", "cacts", "");
+            add(&row, &photos_button(lat, lon, label));
+            crate::route::card_button(&row, key, lat, lon, label);
+            add(&self.card, &row);
+        }
+    }
+
+    /// True while the drawer still shows "looking for photos" of this place.
+    pub fn waiting_for_photos(&self, at: &str) -> bool {
+        !self.drawer.class_list().contains("hidden")
+            && self.drawer.query_selector("[data-photos-wait]").ok().flatten().and_then(|e| e.get_attribute("data-photos-wait")).as_deref()
+                == Some(at)
+    }
+
+    /// The street photos drawer: looking (None), what went wrong, or the photos, each
+    /// with its author, license, server and date.
+    pub fn show_photos(&self, at: &str, label: &str, got: Option<&Result<Vec<StreetPhoto>, String>>, miles: bool) {
+        self.drawer_head(&format!("STREET PHOTOS · {}", label.to_uppercase()));
+        let back = el("button", "btn small", "‹ NEARBY");
+        back.set_attribute("data-near", at).ok();
+        back.set_attribute("data-near-label", label).ok();
+        add(&self.drawer, &back);
+        let list = match got {
+            None => {
+                let wait = el("div", "empty", "LOOKING FOR PHOTOS…");
+                wait.set_attribute("data-photos-wait", at).ok();
+                add(&self.drawer, &wait);
+                return;
+            }
+            Some(Err(why)) => {
+                add(&self.drawer, &el("div", "empty", why));
+                return;
+            }
+            Some(Ok(l)) => l,
+        };
+        if list.is_empty() {
+            add(&self.drawer, &el("div", "empty", "NO OPEN STREET PHOTOS WITHIN ABOUT 250 M OF HERE"));
+        } else {
+            add(
+                &self.drawer,
+                &el(
+                    "p",
+                    "dim",
+                    "From Panoramax servers that say they blur faces and number plates by default before publishing; some can be missed. \
+                     Open a photo's page to see it in full or report it. This app does no face recognition.",
+                ),
+            );
+        }
+        for p in list {
+            let wrap = el("div", "camwrap sphoto", "");
+            let img: web_sys::HtmlImageElement = doc().create_element("img").expect("img").dyn_into().expect("img element");
+            img.set_class_name("camimg");
+            let day = if p.t > 0.0 { fmt::utc_stamp(p.t).chars().take(10).collect() } else { "date not given".to_string() };
+            img.set_alt(&format!("Street photo by {}, {day}", p.author));
+            img.set_attribute("loading", "lazy").ok();
+            img.set_src(&format!("/photo/{}", p.id));
+            add(&wrap, &img);
+            let note = el("div", "camnote", &format!("{} AWAY · {day} · © {} · {} · ", fmt::height(p.m, miles), p.author, p.host));
+            add(&note, &link(&p.license_url, &format!("{} ↗", p.license)));
+            add(&note, &el("span", "", " · "));
+            add(&note, &link(&p.page, "PHOTO PAGE ↗"));
+            add(&wrap, &note);
+            add(&self.drawer, &wrap);
+        }
     }
 
     /// The Inspect card for a plane or satellite: a grid of facts, then Track, Nearby and Raw.
@@ -946,7 +1026,7 @@ impl Ui {
     }
 
     /// The Nearby drawer: everything within the circle, closest first.
-    pub fn show_nearby(&self, label: &str, km: f64, rows: &[NearRow], units_mi: bool) {
+    pub fn show_nearby(&self, label: &str, km: f64, rows: &[NearRow], units_mi: bool, at: (f64, f64)) {
         clear(&self.drawer);
         set_class(&self.drawer, "hidden", false);
         let head = el("div", "chead", "");
@@ -963,6 +1043,9 @@ impl Ui {
             add(&pick, &b);
         }
         add(&self.drawer, &pick);
+        let acts = el("div", "cacts", "");
+        add(&acts, &photos_button(at.0, at.1, label));
+        add(&self.drawer, &acts);
         let planes = rows.iter().filter(|r| r.attr == "data-plane").count();
         let sats = rows.iter().filter(|r| r.attr == "data-sat").count();
         add(&self.drawer, &el("div", "prov", &format!("{} ITEMS · {planes} PLANES · {sats} SATELLITES", rows.len())));
@@ -1217,6 +1300,8 @@ impl Ui {
             ("Prohibited and restricted airspace, US", "Federal Aviation Administration, Aeronautical Information Services (\"for public use\"); not for navigation", "https://www.arcgis.com/home/item.html?id=dd0d1b726e504137ab3c41b21835d05b"),
             ("Rocket launches", "The Space Devs, Launch Library 2 (free to use)", "https://github.com/TheSpaceDevs/Tutorials/blob/main/faqs/faq_TSD.md"),
             ("Places near home", "© OpenStreetMap contributors (ODbL 1.0), via Overpass", "https://www.openstreetmap.org/copyright"),
+            ("Directions (opt-in, off)", "OSRM routing server run by FOSSGIS e.V., data © OpenStreetMap contributors (ODbL 1.0); fix the map: openstreetmap.org/fixthemap", "https://routing.openstreetmap.de/about.html"),
+            ("Place and address search", "© OpenStreetMap contributors (ODbL 1.0), found with Photon by komoot; asked only when you press Enter on a place the built-in list lacks", "https://github.com/komoot/photon"),
             ("Subway, buses, radio (opt-in, off)", "MTA, MBTA and Radio Browser, each under its own terms; off unless you turn them on", ""),
             ("Close-up 3D city", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap (ODbL 1.0)", "https://www.openstreetmap.org/copyright"),
             ("Real 3D buildings in Japan", "出典：国土交通省 PLATEAU 3D city models (PDL1.0, compatible with CC BY 4.0). Converted into simple meshes by this app, not made or checked by MLIT; model copyright: each city", "https://www.mlit.go.jp/plateau/site-policy/"),
@@ -1264,6 +1349,7 @@ impl Ui {
             ("Bike share stations: Tokyo", "DOCOMO BIKESHARE, INC. / Association for Open Data of Public Transportation (CC BY 4.0); counts joined with their places by this app", "https://creativecommons.org/licenses/by/4.0/"),
             ("Bike share stations: Vienna, Zagreb, Gothenburg, Barcelona area", "WienMobil Rad, Bajs, Styr & Ställ and AMBici, through nextbike (CC0 1.0)", "https://creativecommons.org/publicdomain/zero/1.0/"),
             ("Bike share stations: Dublin, Lyon", "Source: JCDecaux (dublinbikes, Vélo'v), Licence Ouverte / Open Licence; each card gives the time of the last report", "https://developer.jcdecaux.com/files/Open-Licence-fr.pdf"),
+            ("Street photos", "Panoramax contributors, through OpenStreetMap France (CC BY-SA 4.0) and IGN (Licence Ouverte 2.0). Asked only when you press STREET PHOTOS; each photo carries its author, license and date", "https://panoramax.fr/"),
             ("Fonts", "Your system's monospace font", ""),
         ];
         let t = el("div", "ctable", "");

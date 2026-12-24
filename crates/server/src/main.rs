@@ -11,11 +11,13 @@ mod cache;
 mod citymodels;
 mod config;
 mod cpu;
+mod directions;
 mod dossier;
 mod embed;
 mod footprints;
 mod footprints_eu;
 mod footprints_world;
+mod geocode;
 mod gibs;
 mod history;
 mod http;
@@ -28,6 +30,7 @@ mod models;
 mod opencity;
 mod opencity_hk;
 mod opentiles;
+mod photos;
 mod recording;
 mod registry;
 mod settings;
@@ -61,16 +64,22 @@ struct App {
     history: Mutex<history::History>,
     tiles: Arc<tiles::Tiles>,
     city: citymodels::CityModels,
+    /// Directions, asked for by hand (directions.rs). Off while a recording plays.
+    directions: directions::Directions,
     baselines: Mutex<globe_core::baseline::Baselines>,
     fx: Fetcher,
     /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
+    /// Street photo searches of the last few minutes (photos.rs).
+    photos: photos::Photos,
     /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
     play: Option<recording::Recording>,
     /// The talk-to-the-app assistant (its keys live in the OS credential store).
     assistant: assistant::Assistant,
     /// A home saved from the page's setup since the program started (settings.rs).
     home_live: std::sync::RwLock<Option<globe_core::model::Home>>,
+    /// Typed place and address search online (geocode.rs).
+    places: geocode::Places,
 }
 
 /// Home as the page should see it now: a home saved from the setup since the
@@ -119,11 +128,14 @@ async fn main() {
         history: Mutex::new(hist),
         tiles: tiles.clone(),
         city: citymodels::CityModels::new(&cfg.data_dir, cfg.city3d && cfg.city_models),
+        directions: directions::Directions::new(cfg.directions && play.is_none()),
         baselines: Mutex::new(if play.is_some() { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
+        photos: Default::default(),
         play,
         home_live: std::sync::RwLock::new(None),
+        places: geocode::Places::new(cfg.place_search),
         assistant: assistant::Assistant::new(&cfg.data_dir),
     });
 
@@ -172,8 +184,12 @@ async fn main() {
         .route("/api/history", get(history_since))
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
+        .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
+        .route("/api/places", post(geocode::post_places))
         .route("/cam/{id}", get(camera_picture))
+        .route("/api/photos", get(photos_near))
+        .route("/photo/{id}", get(photo_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .route("/city/{code}", get(city_model))
@@ -281,6 +297,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
         // The radar picture itself isn't in a recording: shown only when that very one is still on disk.
         d.radar = sources::radar::saved(&app.cfg.data_dir, d.radar);
         d.city3d = app.tiles.on;
+        d.directions = app.directions.on;
         return d;
     }
     let mut data = build::build(&app.store, saved_home.as_ref().unwrap_or(&app.cfg.home), now, tex);
@@ -289,6 +306,7 @@ fn globe_data(app: &App) -> globe_core::model::GlobeData {
     data.clouds = gibs::cloud_ready(&app.cfg);
     data.radar = sources::radar::current(&app.cfg.data_dir, data.radar, now);
     data.city3d = app.tiles.on;
+    data.directions = app.directions.on;
     // Which speech model hears the mic, and why when it isn't the one chosen (cpu.rs).
     #[cfg(feature = "voice")]
     data.sources.insert("speech".into(), models::speech_status(&app.cfg.data_dir));
@@ -748,6 +766,18 @@ async fn ask_post(State(app): State<Arc<App>>, headers: HeaderMap, body: axum::b
     }
 }
 
+/// A route between two places: ?mode=car|bike|foot and flat, flon, tlat, tlon. One press, one request.
+async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
+    match app.directions.get(&app.fx, &query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
+        Ok(r) => no_store(Json(r).into_response()),
+        Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
+    }
+}
+
 async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
     let name = name.trim_end_matches(".jpg").trim_end_matches(".png");
     let (p, kind) = if name.starts_with("clouds-") {
@@ -901,6 +931,44 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         }
     }
     send(kind, b)
+}
+
+/// Street-level photos around a place, only when the page asks (a press of STREET PHOTOS).
+async fn photos_near(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    if app.play.is_some() {
+        return (StatusCode::NOT_FOUND, "Street photos come live only; this is a recording.").into_response();
+    }
+    if !app.cfg.street_photos {
+        return (StatusCode::NOT_FOUND, "Street photos are turned off (STREET_PHOTOS=false in .env).").into_response();
+    }
+    let (Some(lat), Some(lon)) = (query_num(&uri, "lat"), query_num(&uri, "lon")) else {
+        return (StatusCode::BAD_REQUEST, "needs lat and lon").into_response();
+    };
+    if !util::valid_lat_lon(lat, lon) {
+        return (StatusCode::BAD_REQUEST, "that isn't a place on Earth").into_response();
+    }
+    match app.photos.near(&app.fx, lat, lon).await {
+        Ok(list) => no_store(Json(list).into_response()),
+        Err(e) => (StatusCode::BAD_GATEWAY, format!("No street photos right now: {e}.")).into_response(),
+    }
+}
+
+/// One street photo's small picture, only for a photo a recent search found, and
+/// only from its own server's address. Never written to disk.
+async fn photo_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let Some(url) = app.photos.thumb(&id) else { return StatusCode::NOT_FOUND.into_response() };
+    let b = match app.fx.bytes(&url, "image/jpeg, image/webp", 4 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(e) => return (StatusCode::BAD_GATEWAY, e).into_response(),
+    };
+    let Some(kind) = sources::cameras::image_type(&b) else {
+        return (StatusCode::BAD_GATEWAY, "Panoramax sent something that isn't a picture").into_response();
+    };
+    let mut res = Response::new(Body::from(b));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"));
+    res
 }
 
 async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response {

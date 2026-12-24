@@ -6,6 +6,7 @@ import { calm } from "./calm.js";
 import { mix } from "./mix.js";
 import { ops, opsWanted, effectsLow } from "./ops.js";
 import { update } from "./update.js";
+import { places } from "./places.js";
 import { setup } from "./setup.js";
 import { wordmark, brandClassic } from "./brand.js";
 import { atlasEarly } from "./atlas.js";
@@ -143,6 +144,8 @@ try {
   import("./panel.js").then((m) => m.panel()).catch((e) => console.warn("side panel off:", e));
   // The update note and its menu switch (update.js); only adds to the page.
   try { update(); } catch (e) { console.warn("update note off:", e); }
+  // The menu switch for looking up typed places online (places.js).
+  try { places(); } catch (e) { console.warn("place search switch off:", e); }
   // The talk-to-the-app assistant: its own file, loaded last; if it fails, the rest runs as before.
   import("./assistant.js").then((m) => m.assistant()).catch((e) => console.warn("assistant off:", e));
   if (seq) {
