@@ -35,6 +35,8 @@ const SIZE: usize = 1024;
 const TABLE: usize = 32 * 1024;
 const TILE_MAX: usize = 8 * 1024 * 1024;
 const TILES_MAX: usize = 25;
+/// The most one press downloads of a picture. The largest seen would be 21 MB.
+const PRESS_MAX: usize = 40 * 1024 * 1024;
 const AT_ONCE: usize = 4;
 const KEEP: usize = 6;
 const KEEP_MS: f64 = 3_600_000.0;
@@ -108,6 +110,10 @@ fn scene(item: &Value) -> Option<Scene> {
     let m: Vec<f64> = a["proj:transform"].as_array()?.iter().filter_map(Value::as_f64).collect();
     // North-up with square pixels, in a UTM zone: the only layout Sentinel-2 comes in.
     if m.len() < 6 || m[0] <= 0.0 || m[0] != -m[4] || m[1] != 0.0 || m[3] != 0.0 || !matches!(epsg, 32601..=32660 | 32701..=32760) {
+        return None;
+    }
+    // Sentinel-2 pixels are 10 m or more, and UTM places lie within these.
+    if !(1.0..=1000.0).contains(&m[0]) || m[2].abs() > 2e7 || m[5].abs() > 2e7 {
         return None;
     }
     Some(Scene {
@@ -194,6 +200,10 @@ pub fn levels(b: &[u8]) -> Option<Vec<Level>> {
     let mut at = u32at(4)? as usize;
     while at != 0 && out.len() < 10 {
         let count = u16at(at)? as usize;
+        // These files have 19 entries at most; thousands would only cost time.
+        if count > 200 {
+            return None;
+        }
         let mut tags: HashMap<u64, Vec<u64>> = HashMap::new();
         for i in 0..count {
             let e = at + 2 + 12 * i;
@@ -374,6 +384,11 @@ pub struct Sentinel {
     made: Mutex<VecDeque<Made>>,
 }
 
+/// How much the tiles needed weigh together.
+fn press_bytes(l: &Level, need: &[usize]) -> usize {
+    need.iter().map(|t| l.tiles[*t].1).sum()
+}
+
 /// Part of a file, by its first byte and length.
 async fn part(fx: &Fetcher, url: &str, from: u64, len: usize) -> Result<Vec<u8>, String> {
     let range = format!("bytes={from}-{}", from + len as u64 - 1);
@@ -438,7 +453,7 @@ impl Sentinel {
         let grid = Grid { sq, epsg: sc.epsg, origin: sc.origin, res };
         // An empty tile has no bytes to ask for.
         let need: Vec<usize> = grid.tiles(&level).into_iter().filter(|t| level.tiles[*t].1 > 0).collect();
-        if need.len() > TILES_MAX || need.iter().any(|t| level.tiles[*t].1 > TILE_MAX) {
+        if need.len() > TILES_MAX || need.iter().any(|t| level.tiles[*t].1 > TILE_MAX) || press_bytes(&level, &need) > PRESS_MAX {
             return Err(bad("the picture is larger than expected"));
         }
         let mut raw: HashMap<usize, Vec<u8>> = HashMap::new();
@@ -638,6 +653,13 @@ mod tests {
             assert!((1..=TILES_MAX).contains(&need.len()), "{half} km: {}", need.len());
             assert!(need.iter().all(|t| *t < all[i].tiles.len()));
         }
+        // Nor does it download more than CREDITS says, wherever in the scene it is.
+        for (half, at) in (5..=40).flat_map(|h| (0..100).map(move |k| (h as f64, k))) {
+            let (lat, lon) = (38.0 + 0.08 * (at / 10) as f64, -9.9 + 0.09 * (at % 10) as f64);
+            let (i, res) = level_for(&all, sc.m_px, half * 2000.0 / SIZE as f64);
+            let need = Grid { sq: square(lat, lon, half), epsg: sc.epsg, origin: sc.origin, res }.tiles(&all[i]);
+            assert!(need.len() <= TILES_MAX && press_bytes(&all[i], &need) < 25_000_000, "{half} km at {lat} {lon}");
+        }
     }
 
     const SIZES: [(usize, usize, usize); 5] = [(10_980, 1024, 121), (5490, 512, 121), (2745, 512, 36), (1373, 512, 9), (687, 512, 4)];
@@ -689,6 +711,45 @@ mod tests {
         assert_eq!(levels(&jpeg), None);
         let l = &levels(&b).unwrap()[0];
         assert_eq!(unpack(l, b"not deflate"), None);
+    }
+
+    #[test]
+    fn a_damaged_table_never_panics() {
+        let good = tiny();
+        let first = levels(&good).unwrap()[0].tiles[0].0 as usize;
+        for at in 0..first {
+            for v in [0, 1, 0x7f, 0xff] {
+                let mut b = good.clone();
+                b[at] = v;
+                let Some(all) = levels(&b) else { continue };
+                let (i, res) = level_for(&all, 250.0, 450.0);
+                let (e, n) = utm(32629, 38.72, -9.0);
+                let g = Grid { sq: square(38.72, -9.0, 2.0), epsg: 32629, origin: (e - 5000.0, n + 5000.0), res };
+                for t in g.tiles(&all[i]).into_iter().take(2) {
+                    let (from, len) = all[i].tiles[t];
+                    if let Some(raw) = b.get(from as usize..(from as usize).saturating_add(len)) {
+                        unpack(&all[i], raw);
+                    }
+                }
+            }
+        }
+        // A table that claims more entries than any real one.
+        let mut many = b"II*\0\x08\0\0\0".to_vec();
+        many.extend_from_slice(&[0xff; 32 * 1024]);
+        assert_eq!(levels(&many), None);
+    }
+
+    #[test]
+    fn a_scene_with_impossible_numbers_is_left_out() {
+        for (i, v) in [(0usize, 1e-300), (0, 1e300), (2, 1e300), (5, -1e300)] {
+            let mut s = sample();
+            let m = &mut s["features"][0]["assets"]["visual"]["proj:transform"];
+            m[i] = v.into();
+            if i == 0 {
+                m[4] = (-v).into();
+            }
+            assert_eq!(pick(&s, LISBON).unwrap_err().0, 404, "{i} {v}");
+        }
     }
 
     #[test]

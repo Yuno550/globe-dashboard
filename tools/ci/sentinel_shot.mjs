@@ -1,6 +1,6 @@
 // CI helper (not shipped): presses SAT PHOTO over Lisbon in the live app, checks that nothing was
-// asked before the press, that the photo arrives with its date and credit, and that it changes the
-// map, then takes it off again. Saves pictures.
+// asked before the press, that the photo arrives with its date and credit, and that the map credits
+// it too, then takes it off again. Saves pictures.
 // Usage: node sentinel_shot.mjs <base url> <folder>
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'node:fs';
@@ -15,6 +15,8 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 const asked = [];
+let sent = 0;
+page.on('request', (r) => { if (/\/sentinel/.test(r.url())) sent += 1; });
 page.on('response', (r) => { if (/\/sentinel/.test(r.url())) asked.push(r.status()); });
 page.on('pageerror', (e) => console.log('page error:', e.message));
 const attrib = () => page.evaluate(() => document.querySelector('.attrib')?.textContent ?? '');
@@ -23,10 +25,11 @@ const text = () => page.evaluate(() => document.querySelector('.drawer')?.textCo
 async function look(name, extra) {
   await page.goto('about:blank');
   asked.length = 0;
+  sent = 0;
   await page.goto(`${base}/?setup=0${extra}#v=38.7100,-9.1500,900.00,0,0.0,0.0`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForSelector('[data-key="sentinel"]', { timeout: 40000 });
   await sleep(8000);
-  if (asked.length || /SATELLITE PHOTO/.test(await attrib())) throw new Error('a satellite photo was fetched before the press');
+  if (sent || /SATELLITE PHOTO/.test(await attrib())) throw new Error('a satellite photo was fetched before the press');
   const t0 = Date.now();
   await page.evaluate(() => document.querySelector('[data-key="sentinel"]').click());
   await page.waitForFunction(() => document.querySelector('.drawer .satimg')?.naturalWidth > 0 || !document.querySelector('[data-sentinel-wait]'), { timeout: 90000 });

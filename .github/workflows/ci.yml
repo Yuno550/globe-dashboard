@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       live: ${{ steps.live.outcome }}
+      satphoto: ${{ steps.satphoto.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -541,7 +542,9 @@ jobs:
             echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"
           done
       - name: Satellite photo pictures (live)
-        # On its own, as the live feeds check has no minutes to spare. Asks outside servers, so it holds nothing back.
+        # On its own, as the live feeds check has no minutes to spare. Asks outside servers, so it holds no
+        # other build back; the "Live sources" job below turns the run red when it fails.
+        id: satphoto
         if: ${{ !cancelled() && steps.live.outcome != 'skipped' }}
         continue-on-error: true
         timeout-minutes: 5
@@ -571,6 +574,16 @@ jobs:
         run: |
           if [ "$LIVE" != success ]; then
             echo "::error title=Live sources::The live feeds check failed. Open 'Build and test (Linux)', step 'Live feeds check', to see which source."
+            exit 1
+          fi
+      - name: Did the satellite photo check pass?
+        # Skipped only when the live feeds check was, which the step above reports.
+        if: ${{ !cancelled() && needs.linux.outputs.satphoto != 'skipped' }}
+        env:
+          SATPHOTO: ${{ needs.linux.outputs.satphoto }}
+        run: |
+          if [ "$SATPHOTO" != success ]; then
+            echo "::error title=Satellite photo::The satellite photo check failed. Open 'Build and test (Linux)', step 'Satellite photo pictures (live)', to see why."
             exit 1
           fi
 
