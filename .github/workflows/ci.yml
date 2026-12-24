@@ -574,6 +574,9 @@ jobs:
       - name: What the NOAA rain radar sends now (round 8)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-radar.sh
+      - name: What the Panoramax street photos send now (round 9)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-panoramax.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
