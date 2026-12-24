@@ -34,7 +34,8 @@ async function look(name, extra) {
   writeFileSync(`${dir}/${name}.png`, Buffer.from(await page.screenshot({ encoding: 'base64' }), 'base64'));
   console.log(`=====SHOT ${name} BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 75, encoding: 'base64' })}\n=====SHOT END`);
   console.log(`street photos on the page (${name}): ${got.length}, answers ${asked}`);
-  for (const g of got) console.log('  ', g.join(' | '));
+  // This log is public: the credits are checked below, without the people's names in the text.
+  for (const g of got) console.log('  ', g.join(' | ').replace(/© [^·]+·/, '© (name) ·'));
   if (!got.some((g) => g[0] > 0)) throw new Error('no street photo loaded');
   if (got.some((g) => /[^\s@]@[\w-]/.test(g[2]))) throw new Error('a credit shows an email address');
   if (!got.every((g) => /©.+(CC BY-SA 4\.0|Licence Ouverte 2\.0)/.test(g[2]))) throw new Error('a photo has no credit');

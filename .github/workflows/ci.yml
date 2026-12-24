@@ -383,7 +383,7 @@ jobs:
           if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
-          python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', l[:1])" || head -c 400 photos.json
+          python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', [{k: v for k, v in p.items() if k not in ('author', 'id', 'page')} for p in l[:1]])" || grep -v author photos.json | head -c 400 || true
           node tools/ci/photos_shot.mjs http://127.0.0.1:8791 shots || echo "street photos picture: not made"
           # The round 9 tools in one view: drawing, address search and a route together.
           node tools/ci/together_shot.mjs http://127.0.0.1:8791 || echo "TOGETHER PICTURES: FAILED"
@@ -1048,6 +1048,7 @@ jobs:
           name: perf-linux
           path: |
             perf-out/*.json
+            !perf-out/rec*.json
             perf-out/*.jpg
           retention-days: 14
 
@@ -1110,5 +1111,6 @@ jobs:
           name: perf-windows
           path: |
             perf-out/*.json
+            !perf-out/rec*.json
             perf-out/*.jpg
           retention-days: 14

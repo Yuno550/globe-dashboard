@@ -364,7 +364,7 @@ pub fn parse(input: &str) -> Command {
 
     // Layers.
     for (heads, on) in [
-        (&["show ", "turn on ", "show me the ", "enable ", "display "][..], true),
+        (&["show me ", "show ", "turn on ", "enable ", "display "][..], true),
         (&["hide ", "turn off ", "disable ", "remove ", "no more "][..], false),
     ] {
         if let Some(r) = after(t, heads) {
@@ -509,6 +509,8 @@ mod tests {
         assert_eq!(parse("turn on data centers"), Command::Layer { key: "datacenters", on: true });
         assert_eq!(parse("data centres off"), Command::Layer { key: "datacenters", on: false });
         assert_eq!(parse("show the dams"), Command::Layer { key: "dams", on: true });
+        assert_eq!(parse("show wildlife sightings"), Command::Layer { key: "wildlife", on: true });
+        assert_eq!(parse("show me radio"), Command::Layer { key: "radio", on: true });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
         // Volcanoes are the volcano alert layer, fires the EONET fires layer.
         assert_eq!(parse("show volcanoes"), Command::Layer { key: "volcano", on: true });
@@ -524,6 +526,20 @@ mod tests {
         // An address with "kev" in it isn't the KEV list.
         assert_eq!(parse("fly to 5 Kevin Street, Dublin"), Command::FlyTo("5 kevin street, dublin".into()));
         assert_eq!(parse("where is Lagos"), Command::FlyTo("lagos".into()));
+    }
+
+    #[test]
+    fn show_me_the_works_for_every_layer() {
+        for (name, key) in LAYERS {
+            // "aurora", "tsunami" and the rest: the same words with and without "me the".
+            assert_eq!(parse(&format!("show me the {name}")), parse(&format!("show {name}")), "{name}");
+            if !MODES.iter().any(|(m, _)| m == name) {
+                assert_eq!(parse(&format!("show me the {name}")), Command::Layer { key, on: true }, "{name}");
+            }
+        }
+        // Places are still flown to.
+        assert_eq!(parse("show me Paris"), Command::FlyTo("paris".into()));
+        assert_eq!(parse("show me the Grand Canyon"), Command::FlyTo("the grand canyon".into()));
     }
 
     #[test]
