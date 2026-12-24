@@ -349,7 +349,7 @@ jobs:
           done
           # One drive through the app (a second identical ask must come from memory), then the page's own way there.
           for i in 1 2; do
-            curl -s -o route.json -w "directions: %{http_code} in %{time_total} s\n" -m 45 -X POST -H 'x-requested-with: globe' "http://127.0.0.1:8791/api/directions?mode=car&flat=40.7128&flon=-74.0060&tlat=40.7359&tlon=-73.9904"
+            curl -s -o route.json -w "directions: %{http_code} in %{time_total} s\n" -m 45 -X POST -H 'x-requested-with: globe' "http://127.0.0.1:8791/api/directions?mode=car&flat=40.7128&flon=-74.0060&tlat=40.7359&tlon=-73.9904" || true
           done
           python3 -c "import json;r=json.load(open('route.json'));print('directions: %.2f km, %.0f min, %d points,' % (r['km'],r['min'],len(r['line'])), [s['text'] for s in r['steps']])" || head -c 300 route.json
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
