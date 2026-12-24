@@ -326,7 +326,7 @@ impl Painter<'_> {
                 c.set_text_baseline("middle");
                 let lines = ["GPS ACCURACY LOW · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)];
                 c.set_fill_style_str(crate::theme::pick("rgba(4,10,16,0.82)", crate::theme::CHIP));
-                c.fill_rect(x + 3.0, y + 3.0, 128.0, 28.0);
+                c.fill_rect(x + 3.0, y + 3.0, 152.0, 28.0);
                 c.set_fill_style_str(crate::theme::pick("rgba(255,225,215,0.95)", crate::theme::ALERT));
                 for (i, text) in lines.iter().enumerate() {
                     c.fill_text(text, x + 8.0, y + 11.0 + 12.0 * i as f64).ok();

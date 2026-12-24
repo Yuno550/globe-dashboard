@@ -569,6 +569,8 @@ await check('Military flights only: hides the rest, remembered, and off again', 
   await click(sel);
   await sleep(800);
   await want(true, mil, 'switched on');
+  await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel);
+  await sleep(300);
   await shot('military-only');
   await fresh(view);
   await want(true, mil, 'after a reload');

@@ -294,8 +294,7 @@ jobs:
           for p in d["planes"][:1500]:
               try:
                   raw = urllib.request.urlopen(f'http://127.0.0.1:8791/api/raw/plane-{p["id"]}', timeout=10).read().decode()
-                  a = json.loads(raw)
-                  a = a if "hex" in a else json.loads(a["raw"])
+                  a = json.loads(raw[raw.index("{"):])
               except Exception as e:
                   by[("unread", type(e).__name__, "")] += 1
                   continue
