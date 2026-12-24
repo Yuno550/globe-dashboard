@@ -1416,6 +1416,24 @@ await check('Atlas look picked in first-run setup, then the command look again',
   return `${c.n} text parts at AA or better`;
 });
 
+await check('Street photos are asked for only on a press', async () => {
+  const asked = [];
+  const note = (r) => { if (/\/(api\/photos|photo\/)/.test(r.url())) asked.push(r.url()); };
+  page.on('request', note);
+  await fresh('/?setup=0#v=48.8530,2.3499,1500.00,0,0.0,0.0&near=100');
+  await until(() => document.querySelector('.drawer [data-photos]'), null, 30000, 'STREET PHOTOS in the Nearby list');
+  await sleep(3000);
+  if (asked.length) throw new Error('asked before the press: ' + asked[0]);
+  await page.evaluate(() => document.querySelector('.drawer [data-photos]').click());
+  // A recording holds no photos and says so; the live check shows real ones.
+  await until(() => /this is a recording/.test(document.querySelector('.drawer')?.textContent || ''), null, 10000, 'the answer in the drawer');
+  if (asked.length !== 1 || !/lat=48\.8530&lon=2\.3499$/.test(asked[0])) throw new Error('asked for ' + JSON.stringify(asked));
+  await page.evaluate(() => document.querySelector('.drawer [data-near]').click());
+  await until(() => /ITEMS/.test(document.querySelector('.drawer')?.textContent || ''), null, 5000, 'the Nearby list again');
+  page.off('request', note);
+  return 'one request, after the press';
+});
+
 await check('No script errors on the page', async () => {
   if (errors.length) throw new Error(errors.slice(0, 5).join(' | '));
 });

@@ -28,6 +28,7 @@ mod models;
 mod opencity;
 mod opencity_hk;
 mod opentiles;
+mod photos;
 mod recording;
 mod registry;
 mod settings;
@@ -65,6 +66,8 @@ struct App {
     fx: Fetcher,
     /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
+    /// Street photo searches of the last few minutes (photos.rs).
+    photos: photos::Photos,
     /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
     play: Option<recording::Recording>,
     /// The talk-to-the-app assistant (its keys live in the OS credential store).
@@ -122,6 +125,7 @@ async fn main() {
         baselines: Mutex::new(if play.is_some() { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
+        photos: Default::default(),
         play,
         home_live: std::sync::RwLock::new(None),
         assistant: assistant::Assistant::new(&cfg.data_dir),
@@ -174,6 +178,8 @@ async fn main() {
         .route("/api/cameras", get(cameras_list))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/cam/{id}", get(camera_picture))
+        .route("/api/photos", get(photos_near))
+        .route("/photo/{id}", get(photo_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .route("/city/{code}", get(city_model))
@@ -901,6 +907,44 @@ async fn camera_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
         }
     }
     send(kind, b)
+}
+
+/// Street-level photos around a place, only when the page asks (a press of STREET PHOTOS).
+async fn photos_near(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    if app.play.is_some() {
+        return (StatusCode::NOT_FOUND, "Street photos come live only; this is a recording.").into_response();
+    }
+    if !app.cfg.street_photos {
+        return (StatusCode::NOT_FOUND, "Street photos are turned off (STREET_PHOTOS=false in .env).").into_response();
+    }
+    let (Some(lat), Some(lon)) = (query_num(&uri, "lat"), query_num(&uri, "lon")) else {
+        return (StatusCode::BAD_REQUEST, "needs lat and lon").into_response();
+    };
+    if !util::valid_lat_lon(lat, lon) {
+        return (StatusCode::BAD_REQUEST, "that isn't a place on Earth").into_response();
+    }
+    match app.photos.near(&app.fx, lat, lon).await {
+        Ok(list) => no_store(Json(list).into_response()),
+        Err(e) => (StatusCode::BAD_GATEWAY, format!("No street photos right now: {e}.")).into_response(),
+    }
+}
+
+/// One street photo's small picture, only for a photo a recent search found, and
+/// only from its own server's address. Never written to disk.
+async fn photo_picture(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let Some(url) = app.photos.thumb(&id) else { return StatusCode::NOT_FOUND.into_response() };
+    let b = match app.fx.bytes(&url, "image/jpeg, image/webp", 4 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(e) => return (StatusCode::BAD_GATEWAY, e).into_response(),
+    };
+    let Some(kind) = sources::cameras::image_type(&b) else {
+        return (StatusCode::BAD_GATEWAY, "Panoramax sent something that isn't a picture").into_response();
+    };
+    let mut res = Response::new(Body::from(b));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"));
+    res
 }
 
 async fn page(State(app): State<Arc<App>>, method: Method, uri: Uri) -> Response {

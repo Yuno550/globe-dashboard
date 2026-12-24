@@ -145,6 +145,31 @@ impl Fetcher {
         parse_json(&b, &host(url))
     }
 
+    /// JSON for a search the person asked for, with this app named in the User-Agent. When
+    /// the service says to slow down (429), the error carries how many seconds to wait.
+    pub async fn json_or_wait(&self, url: &str, user_agent: &str) -> Result<serde_json::Value, (String, Option<u64>)> {
+        let res = self
+            .client
+            .get(url)
+            .header("Accept", "application/geo+json, application/json")
+            .header(reqwest::header::USER_AGENT, user_agent)
+            .send()
+            .await
+            .map_err(|e| (format!("couldn't reach {}: {}", host(url), why(&e)), None))?;
+        let status = res.status().as_u16();
+        if status == 429 {
+            return Err((format!("{} asked for a pause", host(url)), Some(wait_secs(res.headers().get("retry-after")))));
+        }
+        if !res.status().is_success() {
+            return Err((format!("{} answered {status}", host(url)), None));
+        }
+        if res.content_length().is_some_and(|n| n as usize > MAX_BYTES) {
+            return Err((format!("{} sent too much data", host(url)), None));
+        }
+        let body = res.bytes().await.map_err(|e| (format!("{} broke off: {}", host(url), why(&e)), None))?;
+        parse_json(&body, &host(url)).map_err(|e| (e, None))
+    }
+
     /// Tries each address in turn (main, then backup) and returns the first
     /// answer that passes `check`, with the address it came from.
     pub async fn json_from<F>(&self, urls: &[&str], check: F) -> Result<(serde_json::Value, String), String>
@@ -160,6 +185,12 @@ impl Fetcher {
         }
         Err(if errs.is_empty() { "no address to fetch".into() } else { errs.join("; then ") })
     }
+}
+
+/// How long a Retry-After header asks us to wait: its seconds, at most an hour, or five
+/// minutes when it gives a date or nothing.
+fn wait_secs(h: Option<&reqwest::header::HeaderValue>) -> u64 {
+    h.and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok()).map_or(300, |s| s.clamp(1, 3600))
 }
 
 /// Schema check: the answer must have `key` holding a list.
@@ -220,6 +251,15 @@ fn drop_url(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waits_as_long_as_asked() {
+        let h = |s: &str| reqwest::header::HeaderValue::from_str(s).unwrap();
+        assert_eq!(wait_secs(Some(&h("120"))), 120);
+        assert_eq!(wait_secs(Some(&h("999999"))), 3600);
+        assert_eq!(wait_secs(Some(&h("Wed, 21 Oct 2026 07:28:00 GMT"))), 300);
+        assert_eq!(wait_secs(None), 300);
+    }
 
     #[test]
     fn refuses_web_pages_and_bad_json() {
