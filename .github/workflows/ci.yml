@@ -325,6 +325,10 @@ jobs:
               print(f"{f} (OpenStreetMap copy that ships with the app):", sum(not r.startswith("#") for r in rows), rows[2])
           dams = json.load(urllib.request.urlopen("http://127.0.0.1:8791/api/dams", timeout=20))
           print("large US dams:", len(dams["dams"]), "with different ids:", len({x["id"] for x in dams["dams"]}), "no river:", sum(not x["river"] for x in dams["dams"]), dams["dams"][:2], [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "dams"])
+          # Counts only: this log is public, so no record, name or place is printed.
+          wild, C = d.get("sightings", []), collections.Counter
+          print("wildlife sightings:", len(wild), dict(C(w["license"] for w in wild)), dict(C(w["group"] for w in wild)), dict(C(w["day"] for w in wild)), [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "wildlife"])
+          assert all(w["license"] in ("CC0 1.0", "CC BY 4.0", "CC BY-SA 4.0") and bool(w["credit"]) != (w["license"] == "CC0 1.0") for w in wild), "open licenses only, credited where asked"
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -370,6 +374,8 @@ jobs:
           # Place search: one address through the app, then the same typed into the page.
           curl -s -m 60 -X POST -H 'x-requested-with: globe' -d '{"q":"10 Downing Street, London"}' http://127.0.0.1:8791/api/places | python3 -c "import json,sys;d=json.load(sys.stdin);print('place search:', d.get('error') or [(h['name'], h['sub'], h['lat'], h['lon'], round(h['zoom'])) for h in d['hits']], '|', d.get('source'))" || true
           node tools/ci/places_shot.mjs http://127.0.0.1:8791 || echo "PLACES PICTURE FAILED"
+          # Wildlife sightings, a layer that starts off: switched on, then two cards opened.
+          node tools/ci/wildlife_shot.mjs http://127.0.0.1:8791 shots || echo "WILDLIFE PICTURES: FAILED"
           # Bike share stations over one city, with a station's card open: the first system that is renting.
           bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b[6] and b[4]>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0][2],l[0][3],l[0][0]) if l else '')")
           if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
@@ -556,6 +562,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What iNaturalist's wildlife sightings send now (round 10)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-wildlife.sh
       - name: What the bike share feeds send now (round 8)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-bikes.sh

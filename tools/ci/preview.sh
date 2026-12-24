@@ -11,7 +11,8 @@ OUT=/tmp/preview && rm -rf $OUT && mkdir -p $OUT/api/raw $OUT/tex $OUT/tiles
 # 1. A live run: it records what the feeds send (RECORD_TO) and saves the Earth
 #    pictures, clouds and 3D tiles.
 mkdir -p /tmp/plive && cp $B /tmp/plive/ && cd /tmp/plive
-OPEN_BROWSER=false FETCH_AHEAD=false RECORD_TO=/tmp/plive/rec.json RECORD_AFTER=90 ./northern-lights --no-browser --port 8795 > live.log 2>&1 &
+# No wildlife sightings: the bundle is printed into a public log, and they name people and places.
+WILDLIFE=false OPEN_BROWSER=false FETCH_AHEAD=false RECORD_TO=/tmp/plive/rec.json RECORD_AFTER=90 ./northern-lights --no-browser --port 8795 > live.log 2>&1 &
 LIVE=$!
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:8795/api/health >/dev/null && break; sleep 1; done
 for i in $(seq 1 60); do

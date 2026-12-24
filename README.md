@@ -82,6 +82,7 @@ A recording holds only what the feeds sent at that moment.
 - Street photos near a place, on request (STREET PHOTOS on a card or in Nearby): openly licensed pictures
   from Panoramax with author, license and date. Mostly France, with some elsewhere.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
+- Recent wildlife sightings from iNaturalist, openly licensed records only (off until you switch the layer on).
 - Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
   the built-in list. Other places after "fly to", and typed addresses, are looked up online with Photon
   (OpenStreetMap) when you press Enter; other words only after you press SEARCH ONLINE. Nothing is looked

@@ -1059,6 +1059,32 @@ impl App {
                     ..Default::default()
                 }
             }),
+            "wild" => d.sightings.iter().find(|s| s.id == id).map(|s| {
+                let mut fields = vec![
+                    ("SEEN ON".to_string(), s.day.clone()),
+                    ("POSITION, ABOUT".to_string(), globe_core::geo::format_lat_lon(s.lat, s.lon)),
+                    ("LICENSE".to_string(), s.license.clone()),
+                ];
+                if !s.credit.is_empty() {
+                    fields.push(("CREDIT".to_string(), s.credit.clone()));
+                }
+                ui::Inspect {
+                    kind: format!("WILDLIFE SIGHTING · {}", s.group.to_uppercase()),
+                    mood: "good".into(),
+                    title: if s.name.is_empty() { s.species.clone() } else { s.name.clone() },
+                    sub: if s.name.is_empty() { String::new() } else { s.species.clone() },
+                    fields,
+                    note: "A person's record whose species others on iNaturalist agreed on. This app rounds the place to about 1 km and leaves out today's sightings and any whose place is hidden.".into(),
+                    prov: format!("iNaturalist · {}", s.license),
+                    lat: s.lat,
+                    lon: s.lon,
+                    links: vec![
+                        (format!("https://www.inaturalist.org/observations/{}", s.id), "RECORD ON INATURALIST ↗".to_string()),
+                        (s.license_url.clone(), "LICENSE ↗".to_string()),
+                    ],
+                    ..Default::default()
+                }
+            }),
             _ => None,
         };
         let Some(info) = info else { return };
@@ -1357,6 +1383,7 @@ impl App {
         storage_set("gd_layers_off", &list.join(","));
         storage_set("gd_radar_seen", "1");
         storage_set("gd_infra_seen", "1");
+        storage_set("gd_wildlife_seen", "1");
     }
 
     fn set_quiet(&mut self, q: bool) {
@@ -1604,7 +1631,7 @@ impl App {
             "event" => self.select(id, true),
             "plane" => self.select_plane(id, true),
             "ship" => self.select_ship(id, true),
-            "radio" | "poi" | "vehicle" | "cam" | "bike" => {
+            "radio" | "poi" | "vehicle" | "cam" | "bike" | "wild" => {
                 self.select_misc(key);
                 let cam = self.cams.cams.iter().find(|c| kind == "cam" && c.0 == id).map(|c| (c.2, c.3));
                 let at = cam.or_else(|| {
@@ -1612,6 +1639,7 @@ impl App {
                         "radio" => d.radios.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         "poi" => d.pois.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         "bike" => d.bikes.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                        "wild" => d.sightings.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         _ => d.vehicles.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                     })
                 });
@@ -1708,6 +1736,7 @@ impl App {
                 "places" => d.pois.len(),
                 "radio" => d.radios.len(),
                 "bikes" => d.bikes.len(),
+                "wildlife" => d.sightings.len(),
                 "airspace" => d.airspace.len(),
                 "cams" => self.cams.cams.len(),
                 "cables" | "datacenters" | "dams" => self.infra.count(key).unwrap_or(usize::MAX),
@@ -2186,6 +2215,9 @@ impl App {
             }
             if !self.off.contains("bikes") {
                 p.bikes(&d.bikes, self.sel_misc.as_deref().and_then(|k| k.strip_prefix("bike:")));
+            }
+            if !self.off.contains("wildlife") {
+                p.sightings(&d.sightings, self.sel_misc.as_deref().and_then(|k| k.strip_prefix("wild:")));
             }
             if !self.off.contains("places") {
                 p.pois(&d.pois);
@@ -2745,6 +2777,12 @@ impl App {
             for b in &d.bikes {
                 let (px, py, z) = self.view.project(to_vec(b.lat, b.lon));
                 consider(px, py, z, 8.0, 3.0, Pick::Misc(format!("bike:{}", b.id)));
+            }
+        }
+        if !self.off.contains("wildlife") {
+            for s in &d.sightings {
+                let (px, py, z) = self.view.project(to_vec(s.lat, s.lon));
+                consider(px, py, z, 8.0, 2.5, Pick::Misc(format!("wild:{}", s.id)));
             }
         }
         if !self.off.contains("places") && self.view.zoom >= 4.0 {
@@ -3699,6 +3737,10 @@ pub fn start() -> Result<(), JsValue> {
     // Undersea cables, data centers and dams start off in the same way.
     if storage_get("gd_infra_seen").is_none() {
         off.extend(infra::KEYS.map(String::from));
+    }
+    // Wildlife sightings start off in the same way.
+    if storage_get("gd_wildlife_seen").is_none() {
+        off.insert("wildlife".into());
     }
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {
