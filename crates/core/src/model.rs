@@ -212,7 +212,7 @@ pub struct Radio {
 }
 
 /// A bike share station and what it held when it last reported. Thousands are sent at
-/// once, so each travels as a plain list (`BikeRow`), less than half the size.
+/// once, so each travels as a plain list (`BikeRow`), a bit over half the size.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(from = "BikeRow", into = "BikeRow"))]
 pub struct BikeStation {
