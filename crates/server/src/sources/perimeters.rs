@@ -12,7 +12,7 @@ use serde_json::Value;
 pub const URL: &str = "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?where=1%3D1&outFields=poly_IncidentName,poly_GISAcres,attr_PercentContained&orderByFields=poly_GISAcres+DESC&resultRecordCount=300&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.002&f=geojson";
 pub const TERMS: &str = "https://data-nifc.opendata.arcgis.com/datasets/nifc::wfigs-current-interagency-fire-perimeters/about";
 
-/// A fire in many pieces shows its first few; slivers add nothing on a globe.
+/// A fire in many pieces shows its largest few; slivers add nothing on a globe.
 const MAX_PARTS: usize = 6;
 const MAX_POINTS: usize = 2000;
 
@@ -28,6 +28,11 @@ fn ring(v: &Value) -> Vec<[f64; 2]> {
         .collect();
     let step = all.len().div_ceil(MAX_POINTS).max(1);
     all.into_iter().step_by(step).collect()
+}
+
+/// A ring's size in square degrees, enough to rank the pieces of one fire.
+fn size(ring: &[[f64; 2]]) -> f64 {
+    ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| a[1] * b[0] - b[1] * a[0]).sum::<f64>().abs() / 2.0
 }
 
 /// Outer rings only; unburned holes are left out.
@@ -47,11 +52,13 @@ pub fn parse(v: &Value) -> Vec<Cone> {
         let coords = g.get("coordinates").and_then(Value::as_array);
         let outers: Vec<&Value> = match g.get("type").and_then(Value::as_str) {
             Some("Polygon") => coords.and_then(|c| c.first()).into_iter().collect(),
-            Some("MultiPolygon") => coords.into_iter().flatten().filter_map(|p| p.get(0)).take(MAX_PARTS).collect(),
+            Some("MultiPolygon") => coords.into_iter().flatten().filter_map(|p| p.get(0)).collect(),
             _ => continue,
         };
-        // A fire in several pieces is named once.
-        for ring in outers.into_iter().map(ring).filter(|r| r.len() >= 3) {
+        // A fire in several pieces is named once, on its largest: the source lists them in no order.
+        let mut rings: Vec<_> = outers.into_iter().map(ring).filter(|r| r.len() >= 3).collect();
+        rings.sort_by(|a, b| size(b).total_cmp(&size(a)));
+        for ring in rings.into_iter().take(MAX_PARTS) {
             out.push(Cone { storm: String::new(), name: std::mem::take(&mut label), ring });
         }
     }
@@ -84,5 +91,20 @@ mod tests {
         assert_eq!(p[0].name, "Test fire · 1200 acres · 40% contained");
         assert_eq!(p[0].ring[0], [38.0, -120.0]);
         assert_eq!(p[1].name, "Fire");
+    }
+
+    #[test]
+    fn a_fire_in_many_pieces_keeps_and_names_its_largest() {
+        let square = |lon: f64, side: f64| {
+            serde_json::json!([[[lon, 38.0], [lon + side, 38.0], [lon + side, 38.0 + side], [lon, 38.0 + side], [lon, 38.0]]])
+        };
+        // Eight specks, then the main body last.
+        let mut parts: Vec<Value> = (0..8).map(|i| square(-105.0 + i as f64 * 0.01, 0.001)).collect();
+        parts.push(square(-105.3, 0.2));
+        let v = serde_json::json!({"features": [{"properties": {"poly_IncidentName": "Big"}, "geometry": {"type": "MultiPolygon", "coordinates": parts}}]});
+        let p = parse(&v);
+        assert_eq!(p.len(), MAX_PARTS);
+        assert_eq!((p[0].name.as_str(), p[0].ring[0]), ("Big fire", [38.0, -105.3]));
+        assert!(p[1..].iter().all(|c| c.name.is_empty()));
     }
 }

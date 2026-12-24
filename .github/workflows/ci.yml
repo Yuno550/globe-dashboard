@@ -325,8 +325,9 @@ jobs:
           assert d["recorded_at"] == 0, "live mode"
           assert len(ok) >= 5, "at least five live feeds loaded"
           PY
-          at=$(python3 -c "import json;p=json.load(open('live.json')).get('perimeters',[]);print('%.3f,%.3f' % tuple(p[0]['ring'][0]) if p else '')")
-          if [ -n "$at" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$at,700.00,0,0.0,0.0" shots/live-fire.png 60 || true; fi
+          # The largest fire, from the middle of its outline and high enough to see all of it.
+          at=$(python3 -c "import json;p=json.load(open('live.json')).get('perimeters',[]);r=p[0]['ring'] if p else [];mid=lambda i:(min(q[i] for q in r)+max(q[i] for q in r))/2;print('%.3f,%.3f' % (mid(0),mid(1)) if r else '')")
+          if [ -n "$at" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=$at,250.00,0,0.0,0.0" shots/live-fire.png 60 || true; fi
           # The radar layer switched on over the lower 48 states: the picture must arrive and change the view.
           rt=$(python3 -c "import json;print(int(json.load(open('live.json')).get('radar',0)))")
           if [ "$rt" -gt 0 ]; then
