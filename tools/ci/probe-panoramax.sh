@@ -45,10 +45,16 @@ f = d.get("features", [])
 print("  pictures:", len(f), "keys:", list(d))
 print("  licenses:", collections.Counter(x["properties"].get("license") for x in f))
 print("  picture hosts:", collections.Counter(urlparse(a["href"]).hostname for x in f for a in x.get("assets", {}).values()))
-if f and sys.argv[2] == "0":
-    print("  first picture, whole:", json.dumps(f[0], ensure_ascii=False)[:9000])
-for x in f[:3]:
-    print("  sample:", json.dumps({"providers": x.get("providers"), "links": x.get("links"), "p": {k: v for k, v in x["properties"].items() if k != "exif"}}, ensure_ascii=False)[:2500])
+# One whole picture entry per instance, without the camera's own EXIF block and the
+# markings drawn on the picture: the samples in crates/server/src/photos.rs come from here.
+seen = set()
+for x in f:
+    via = next((l.get("instance_name") for l in x["links"] if l["rel"] == "via"), "?")
+    if via in seen: continue
+    seen.add(via)
+    x["properties"].pop("exif", None)
+    x["properties"].pop("annotations", None)
+    print("  sample from", via + ":", json.dumps(x, ensure_ascii=False, separators=(",", ":")))
 PY
     [ $? = 0 ] || exit 1
     n=$((n+1))
