@@ -29,6 +29,7 @@ pub mod opensky;
 pub mod osm;
 pub mod perimeters;
 pub mod quakes;
+pub mod radar;
 pub mod radio;
 pub mod rivers;
 pub mod sats;
@@ -82,6 +83,8 @@ pub struct Out {
     /// Wildfire outlines.
     pub perimeters: Vec<Cone>,
     pub wind: Option<Wind>,
+    /// Time (ms) of the saved rain radar picture; 0 for every other feed.
+    pub radar: f64,
 }
 
 /// Everything a fetch may need.
@@ -173,6 +176,7 @@ pub enum Id {
     CamGeonet,
     CamUsgs,
     FirePerimeters,
+    Radar,
 }
 
 pub const ALL: &[Id] = &[
@@ -255,6 +259,7 @@ pub const ALL: &[Id] = &[
     Id::CamGeonet,
     Id::CamUsgs,
     Id::FirePerimeters,
+    Id::Radar,
 ];
 
 /// The registry row for one feed.
@@ -565,6 +570,18 @@ impl Id {
                 license_url: perimeters::TERMS,
                 main: perimeters::URL,
                 optin: true,
+                watched_only: true,
+                ..base
+            },
+            Id::Radar => Info {
+                key: "radar",
+                label: "Rain radar, US (NOAA NWS, MRMS)",
+                group: "sky",
+                ttl_s: 600,
+                retry_s: 120,
+                license: PD_US,
+                license_url: NWS_TERMS,
+                main: radar::SERVICE,
                 watched_only: true,
                 ..base
             },
@@ -912,6 +929,7 @@ impl Id {
             Id::Wind => c.wind,
             Id::Osm => c.osm,
             Id::FirePerimeters => c.fire_perimeters,
+            Id::Radar => c.radar,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -956,6 +974,7 @@ impl Id {
             Id::Nws => nws::fetch(f, c).await,
             Id::Sats => sats::fetch(f).await,
             Id::FirePerimeters => perimeters::fetch(f).await,
+            Id::Radar => radar::fetch(f, c).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1051,6 +1070,7 @@ mod tests {
         }
         assert!(Id::TransitNl.info().optin, "OVapi names no standard license");
         assert!(ALL.contains(&Id::FirePerimeters) && Id::FirePerimeters.info().optin, "the NIFC layer states no license");
+        assert!(ALL.contains(&Id::Radar) && !Id::Radar.info().optin, "NWS data is in the public domain, on by default");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [

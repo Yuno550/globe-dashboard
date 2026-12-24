@@ -138,6 +138,7 @@ pub const DEFAULT_LAYERS: &[&str] = &[
     "ships",
     "lightning",
     "clouds",
+    "radar",
     "wind",
     "cones",
     "transit",

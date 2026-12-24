@@ -97,7 +97,7 @@ A recording holds only what the feeds sent at that moment.
   the ring always points north.
 
 - Ships (Baltic AIS), trains across Finland (Digitraffic), lightning (NOAA GOES over the Americas,
-  FMI and DMI over Northern Europe), wind, cloud pictures you
+  FMI and DMI over Northern Europe), wind, rain radar over the US (off until you switch the layer on), cloud pictures you
   can scrub through time, hurricane forecast cones, airports, power plants and hospitals near
   home, satellite passes over home, place dossiers, and a "while you were away" replay. Ships
   off Norway (Kystverket AIS), Dutch buses and trains (OVapi, or every operator's KV6 stream

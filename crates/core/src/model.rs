@@ -277,6 +277,9 @@ pub struct Dossier {
     pub items: Vec<DossierItem>,
 }
 
+/// What the rain radar picture covers: west, south, east, north in degrees.
+pub const RADAR_BOX: [f64; 4] = [-178.0, 10.0, -56.0, 71.0];
+
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct GlobeData {
@@ -318,4 +321,6 @@ pub struct GlobeData {
     pub dossiers: Vec<Dossier>,
     /// Times (ms) of the saved cloud pictures, oldest first; the picture is /tex/clouds-<ms>.
     pub clouds: Vec<f64>,
+    /// Time (ms) of the saved rain radar picture, 0 when there is none; the picture is /tex/radar-<ms>.
+    pub radar: f64,
 }

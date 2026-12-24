@@ -286,6 +286,7 @@ jobs:
                 "radios:", len(d["radios"]), "cones:", len(d["cones"]), "wind:", bool(d.get("wind")), "passes:", len(d["passes"]),
                 "dossiers:", len(d["dossiers"]), "clouds:", len(d["clouds"]))
           print("fire outlines:", len(d.get("perimeters", [])), [p["name"] for p in d.get("perimeters", [])[:3]])
+          print("rain radar:", d.get("radar", 0), [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "radar"])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -297,6 +298,13 @@ jobs:
           PY
           at=$(python3 -c "import json;p=json.load(open('live.json')).get('perimeters',[]);print('%.3f,%.3f' % tuple(p[0]['ring'][0]) if p else '')")
           if [ -n "$at" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$at,700.00,0,0.0,0.0" shots/live-fire.png 60 || true; fi
+          # The radar layer switched on over the lower 48 states: the picture must arrive and change the view.
+          rt=$(python3 -c "import json;print(int(json.load(open('live.json')).get('radar',0)))")
+          if [ "$rt" -gt 0 ]; then
+            curl -sf -o radar.png -w 'radar picture %{http_code} %{content_type} %{size_download} bytes\n' "http://127.0.0.1:8791/tex/radar-$rt"
+            (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+            node tools/ci/radar_shot.mjs http://127.0.0.1:8791 shots
+          else echo "SKIP radar picture: the feed has none now"; fi
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
