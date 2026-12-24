@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Live check of the directions server (OSRM run by FOSSGIS): what a drive, a bike ride and a
+# walk look like, and what it says when there is no way there. Its usage policy allows one
+# request a second at most and no heavy use, so this asks four times, 3 seconds apart.
+set -u
+. "$(dirname "$0")/outside.sh"
+UA="northern-lights/0.3 (personal dashboard)"
+S="https://routing.openstreetmap.de"
+dir=$(mktemp -d)
+bad=0
+
+ask() { # name server lon,lat;lon,lat
+  sleep 3
+  OUT_SLEEP=30 out_get "$dir/$1" "$1" -m 40 -A "$UA" "$S/$2/route/v1/driving/$3?overview=full&geometries=geojson&steps=true&alternatives=false" || return
+  python3 -I - "$dir/$1" "$1" <<'PY' || bad=1
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(sys.argv[2], "code:", d.get("code"), d.get("message", ""))
+if d.get("code") == "Ok":
+    r = d["routes"][0]
+    print("  metres:", r["distance"], "seconds:", r["duration"], "points:", len(r["geometry"]["coordinates"]), "steps:", len(r["legs"][0]["steps"]))
+    print("  way:", [(s["maneuver"]["type"], s["maneuver"].get("modifier", ""), s["name"]) for s in r["legs"][0]["steps"]][:12])
+    assert r["distance"] > 0 and r["duration"] > 0
+PY
+}
+
+# City Hall Park to Union Square, New York.
+ask car routed-car "-74.0060,40.7128;-73.9904,40.7359"
+ask bike routed-bike "-74.0060,40.7128;-73.9904,40.7359"
+ask foot routed-foot "-74.0060,40.7128;-73.9904,40.7359"
+# Across the Atlantic: there is no road.
+ask none routed-car "-74.0060,40.7128;-9.1393,38.7223"
+if [ "${1:-}" = sample ]; then for f in car foot none; do echo "=====SAMPLE $f"; head -c 60000 "$dir/$f"; echo; done; fi
+out_verdict directions || bad=1
+exit $bad
