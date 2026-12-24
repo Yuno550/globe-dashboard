@@ -7,7 +7,7 @@ use crate::render::{overlaps, Painter, MONO};
 use crate::view::View;
 use globe_core::geo::{distance_km, great_circle, to_vec, Vec3, RAD};
 use globe_core::gnss::{Cell, Level};
-use globe_core::model::{Area, Cone, Poi, Radio, Ship, Vehicle, Wind};
+use globe_core::model::{Area, BikeStation, Cone, Poi, Radio, Ship, Vehicle, Wind};
 
 /// Lightning stays on the globe this long, fading.
 pub const STRIKE_MS: f64 = 15.0 * 60_000.0;
@@ -158,6 +158,10 @@ impl WindField {
 
 /// Room, in pixels, that one lettered vehicle square needs (it is 12 px wide).
 const VEHICLE_CELL: f64 = 14.0;
+
+/// The room a bike station's numbered dot takes, and the zoom its number shows from.
+const BIKE_CELL: f64 = 12.0;
+const BIKES_COUNT_ZOOM: f64 = 100.0;
 
 /// True (and the spot is kept) when nothing kept so far sits within `cell` pixels of (x, y).
 fn room_for(taken: &mut std::collections::HashSet<(i64, i64)>, x: f64, y: f64, cell: f64) -> bool {
@@ -592,6 +596,45 @@ impl Painter<'_> {
             c.begin_path();
             c.arc(x, y, r, 0.0, std::f64::consts::TAU).ok();
             c.fill();
+        }
+    }
+
+    /// Bike share stations: green dots, grey when empty or closed, with the number of
+    /// bikes inside where there's room for it.
+    pub fn bikes(&self, list: &[BikeStation], mark: Option<&str>) {
+        let zoom = self.view.zoom;
+        if zoom < CAMS_SHOW_ZOOM {
+            return;
+        }
+        let c = self.ctx;
+        c.set_font(&format!("700 9px {MONO}"));
+        c.set_text_align("center");
+        c.set_text_baseline("middle");
+        let (some, none) = (crate::theme::deepen("#3ee6a0", 4.5), crate::theme::deepen("#8a9aa5", 4.5));
+        let dot = if zoom >= CAMS_FULL_ZOOM { 2.4 } else { 1.0 };
+        let mut taken = std::collections::HashSet::new();
+        for s in list {
+            let (x, y, z) = self.view.project(to_vec(s.lat, s.lon));
+            if !on_screen(self, x, y, z) {
+                continue;
+            }
+            let marked = mark == Some(s.id.as_str());
+            let big = zoom >= BIKES_COUNT_ZOOM && (marked || room_for(&mut taken, x, y, BIKE_CELL));
+            c.set_fill_style_str(if s.renting && s.bikes > 0 { &some } else { &none });
+            c.begin_path();
+            c.arc(x, y, if big { 8.0 } else { dot }, 0.0, std::f64::consts::TAU).ok();
+            c.fill();
+            if big {
+                c.set_fill_style_str(crate::theme::pick("#041016", "#ffffff"));
+                c.fill_text(&s.bikes.to_string(), x, y + 0.5).ok();
+            }
+            if marked {
+                c.set_stroke_style_str(crate::theme::pick("#ffffff", crate::theme::INK));
+                c.set_line_width(1.5);
+                c.begin_path();
+                c.arc(x, y, 11.0, 0.0, std::f64::consts::TAU).ok();
+                c.stroke();
+            }
         }
     }
 

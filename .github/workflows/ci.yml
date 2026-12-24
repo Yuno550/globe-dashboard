@@ -309,6 +309,11 @@ jobs:
                 "points:", sum(len(a["ring"]) for a in air), "bytes:", len(json.dumps(air)), [a["name"] for a in air[:3]])
           rockets = [e for e in d["events"] if e["kind"] == "launch"]
           print("launch pads:", len(rockets), [(e["title"], e["place"], e["detail"][:50]) for e in rockets[:4]])
+          sysk = {s["key"]: s for s in d.get("bike_systems", [])}
+          per = {k: [b for b in d.get("bikes", []) if b[0].split("-")[0] == k] for k in sysk}
+          print("bike stations:", len(d.get("bikes", [])), {s["city"]: (len(per[k]), sum(b[4] for b in per[k]), s["license"]) for k, s in sysk.items()})
+          print("bike stations KB in this answer:", round(len(json.dumps(d.get("bikes", []), ensure_ascii=False, separators=(",", ":")).encode()) / 1024))
+          for k in sysk: print("bike station:", per[k][0])
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])
@@ -338,6 +343,11 @@ jobs:
           for f in shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
             if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
           done
+          # Bike share stations over one city, with a station's card open: the first system that is renting.
+          bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b[6] and b[4]>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0][2],l[0][3],l[0][0]) if l else '')")
+          if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
+          # Printed here too: a source that is out further down ends this step before the pictures are printed.
+          if [ -f shots/live-bikes.png ]; then echo "=====SHOT live-bikes BEGIN"; base64 -w0 shots/live-bikes.png; echo; echo "=====SHOT END"; fi
           first=$(python3 -c "import json;d=json.load(open('live.json'));print(next((e['id'] for e in d['events']),''))")
           if [ -n "$first" ]; then echo "--- raw payload for $first"; curl -sf "http://127.0.0.1:8791/api/raw/$first" | head -25; fi
           curl -sf "http://127.0.0.1:8791/api/history?since=0" | head -c 400; echo
@@ -513,6 +523,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the bike share feeds send now (round 8)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-bikes.sh
       - name: What each camera catalog sends now
         run: bash tools/ci/cams-probe.sh
       - name: What the open city model catalog sends now

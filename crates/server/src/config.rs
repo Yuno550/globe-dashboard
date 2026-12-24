@@ -95,6 +95,8 @@ pub struct Config {
     pub airspace: bool,
     /// Upcoming rocket launches from Launch Library 2 (LAUNCHES).
     pub launches: bool,
+    /// Bike share stations from openly licensed GBFS feeds (BIKES).
+    pub bikes: bool,
     /// Felt quakes in New Zealand from GeoNet (NZ_QUAKES).
     pub nz_quakes: bool,
     /// Rivers in flood: NWS gauges (US) and Environment Agency warnings (England) (RIVERS).
@@ -323,6 +325,7 @@ impl Config {
             fire_perimeters: flag("FIRE_PERIMETERS", false),
             airspace: flag("AIRSPACE", true),
             launches: flag("LAUNCHES", true),
+            bikes: flag("BIKES", true),
             nz_quakes: flag("NZ_QUAKES", true),
             rivers: flag("RIVERS", true),
             transit_qld: flag("TRANSIT_QLD", true),

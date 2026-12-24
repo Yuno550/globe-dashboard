@@ -362,9 +362,9 @@ fn read_hash() -> Option<Shared> {
     parse_hash(&h)
 }
 
-/// "cam:<id>" with an id made only of letters, digits, '.', '_' and '-'.
+/// "cam:<id>" or "bike:<id>" with an id made only of letters, digits, '.', '_' and '-'.
 fn is_cam_key(k: &str) -> bool {
-    k.strip_prefix("cam:").is_some_and(|id| {
+    k.strip_prefix("cam:").or(k.strip_prefix("bike:")).is_some_and(|id| {
         !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     })
 }
@@ -1024,6 +1024,28 @@ impl App {
                     ..Default::default()
                 }
             }),
+            "bike" => d.bikes.iter().find(|b| b.id == id).map(|b| {
+                let sys = b.id.split_once('-').and_then(|(k, _)| d.bike_systems.iter().find(|s| s.key == k)).cloned().unwrap_or_default();
+                let mut fields = vec![("BIKES".to_string(), b.bikes.to_string())];
+                if let Some(n) = b.docks {
+                    fields.push(("FREE DOCKS".to_string(), n.to_string()));
+                }
+                fields.push(("RENTING".to_string(), if b.renting { "YES" } else { "NOT NOW" }.to_string()));
+                fields.push(("LAST REPORT".to_string(), fmt::ago(t, b.t).to_uppercase()));
+                fields.push(("POSITION".to_string(), globe_core::geo::format_lat_lon(b.lat, b.lon)));
+                ui::Inspect {
+                    kind: "BIKE SHARE STATION".into(),
+                    mood: if b.renting && b.bikes > 0 { "good" } else { "neutral" }.into(),
+                    title: b.name.clone(),
+                    sub: format!("{} · {}", sys.name, sys.city),
+                    fields,
+                    prov: format!("{} · {}", sys.name, sys.license),
+                    lat: b.lat,
+                    lon: b.lon,
+                    links: vec![(sys.site, "BIKE SHARE SITE ↗".to_string()), (sys.license_url, "LICENSE ↗".to_string())],
+                    ..Default::default()
+                }
+            }),
             _ => None,
         };
         let Some(info) = info else { return };
@@ -1551,13 +1573,14 @@ impl App {
             "event" => self.select(id, true),
             "plane" => self.select_plane(id, true),
             "ship" => self.select_ship(id, true),
-            "radio" | "poi" | "vehicle" | "cam" => {
+            "radio" | "poi" | "vehicle" | "cam" | "bike" => {
                 self.select_misc(key);
                 let cam = self.cams.cams.iter().find(|c| kind == "cam" && c.0 == id).map(|c| (c.2, c.3));
                 let at = cam.or_else(|| {
                     self.data.as_ref().and_then(|d| match kind {
                         "radio" => d.radios.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         "poi" => d.pois.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
+                        "bike" => d.bikes.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                         _ => d.vehicles.iter().find(|r| r.id == id).map(|r| (r.lat, r.lon)),
                     })
                 });
@@ -1652,6 +1675,7 @@ impl App {
                 "transit" => d.vehicles.len(),
                 "places" => d.pois.len(),
                 "radio" => d.radios.len(),
+                "bikes" => d.bikes.len(),
                 "cams" => self.cams.cams.len(),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
@@ -1734,7 +1758,12 @@ impl App {
                 }
             }
         }
-        let cam_link = self.pending_inspect.as_deref().is_some_and(|k| k.starts_with("cam:"));
+        // A shared link that opens a bike station's card waits until the stations are here.
+        let bike = |k: &mut String| k.strip_prefix("bike:").is_some_and(|id| self.data.iter().any(|d| d.bikes.iter().any(|b| b.id == id)));
+        if let Some(k) = self.pending_inspect.take_if(bike) {
+            self.select_misc(&k);
+        }
+        let cam_link = self.pending_inspect.as_deref().is_some_and(is_cam_key);
         if let Some(tg) = if cam_link { None } else { self.pending_inspect.take().and_then(|k| Target::parse(&k)) } {
             match tg {
                 Target::Plane(id) => self.select_plane(&id, false),
@@ -2102,6 +2131,9 @@ impl App {
             if !self.off.contains("cams") {
                 let mark = self.sel_misc.as_deref().and_then(|k| k.strip_prefix("cam:"));
                 p.cameras(self.cams.cams.iter().map(|c| (c.2, c.3, mark == Some(c.0.as_str()))));
+            }
+            if !self.off.contains("bikes") {
+                p.bikes(&d.bikes, self.sel_misc.as_deref().and_then(|k| k.strip_prefix("bike:")));
             }
             if !self.off.contains("places") {
                 p.pois(&d.pois);
@@ -2653,6 +2685,12 @@ impl App {
             for r in &d.radios {
                 let (px, py, z) = self.view.project(to_vec(r.lat, r.lon));
                 consider(px, py, z, 6.0, 4.0, Pick::Misc(format!("radio:{}", r.id)));
+            }
+        }
+        if !self.off.contains("bikes") && self.view.zoom >= layers::CAMS_FULL_ZOOM {
+            for b in &d.bikes {
+                let (px, py, z) = self.view.project(to_vec(b.lat, b.lon));
+                consider(px, py, z, 8.0, 3.0, Pick::Misc(format!("bike:{}", b.id)));
             }
         }
         if !self.off.contains("places") && self.view.zoom >= 4.0 {
@@ -3844,6 +3882,7 @@ mod tests {
         let s = crate::parse_hash("#v=51.6,-0.01,5,0,0,0&inspect=cam:cam-tfl-00002.00865").unwrap();
         assert_eq!(s.inspect.as_deref(), Some("cam:cam-tfl-00002.00865"));
         assert!(crate::parse_hash("#v=1,2,3&inspect=cam:x<y").unwrap().inspect.is_none());
+        assert_eq!(crate::parse_hash("#v=1,2,3&inspect=bike:yvr-0008").unwrap().inspect.as_deref(), Some("bike:yvr-0008"));
     }
 
     #[test]

@@ -144,6 +144,7 @@ pub const DEFAULT_LAYERS: &[&str] = &[
     "wind",
     "cones",
     "transit",
+    "bikes",
     "places",
     "radio",
     "cams",
