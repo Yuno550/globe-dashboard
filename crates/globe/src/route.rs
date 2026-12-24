@@ -250,6 +250,7 @@ pub fn click(app: &Rc<RefCell<App>>, ev: &web_sys::Event) -> bool {
             // One tool at a time gets the clicks on the globe.
             s.draw_off();
             s.measure = None;
+            s.drop_matches();
             s.trip.picking = Some(if from { Which::From } else { Which::To });
             // Out of the way: on a phone the drawer covers the globe.
             ui::set_class(&s.ui.drawer, "hidden", true);

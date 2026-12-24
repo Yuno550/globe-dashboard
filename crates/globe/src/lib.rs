@@ -729,6 +729,7 @@ impl App {
         } else {
             self.draw_off();
             route::drop_pick(self);
+            self.drop_matches();
             self.measure = Some(Vec::new());
             self.note("MEASURE: CLICK TWO PLACES ON THE GLOBE");
         }
@@ -3133,6 +3134,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 "close-health" => ui::set_class(&s.ui.health, "hidden", true),
                 "close-answer" => {
                     s.talk.place_pin = None;
+                    s.drop_matches();
                     s.ui.hide_answer();
                 }
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
@@ -3165,6 +3167,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 "place-off" => {
                     storage_set("gd_places_online", "0");
                     s.talk.place_pin = None;
+                    s.drop_matches();
                     s.note("ONLINE PLACE SEARCH OFF");
                     s.ui.hide_answer();
                 }
@@ -3547,6 +3550,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                     return;
                 }
                 s.talk.place_pin = None;
+                s.drop_matches();
                 s.ui.hide_answer();
                 if s.cam.is_some() {
                     s.untrack();

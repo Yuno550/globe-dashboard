@@ -44,9 +44,10 @@ try {
     const hit = await page.evaluate(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect();
       const a = box('.drawbar');
-      return ['.answer', '.results', '.bar', '.mixhead'].filter((s) => { const b = box(s); return b && b.width && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }).join(' ');
+      return ['.answer', '.results', '.bar', '.mixhead', '.asstlaunch'].filter((s) => { const b = box(s); return b && b.width && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }).join(' ');
     });
     if (hit) problems.push(`${name}: the drawing bar covers ${hit}`);
+    if (await page.evaluate(() => document.querySelector('.results').children.length)) problems.push(`${name}: the matches stayed over the globe while drawing`);
     await page.keyboard.press('Escape');
     // The route from home to a place picked on the globe, from the drawer.
     await page.keyboard.press('Escape');

@@ -457,6 +457,14 @@ impl App {
         }
     }
 
+    /// Takes the list of online matches away, if it is up: it covers much of a small screen.
+    pub(crate) fn drop_matches(&mut self) {
+        if std::mem::take(&mut self.talk.place_open) {
+            ui::clear(&self.ui.results);
+            self.hits.clear();
+        }
+    }
+
     /// The answer of an online search: flies to the best match and lists the others.
     fn place_found(&mut self, q: &str, mut hits: Vec<search::Hit>) {
         // More rows than this would cover the middle of the view, where the place is.
@@ -542,11 +550,8 @@ pub fn submit(app: &Rc<RefCell<App>>, text: &str, spoken: bool) {
         if matches!(cmd, Command::FlyTo(_) | Command::ClearNotes | Command::Home | Command::Reset) {
             a.talk.place_pin = None;
         }
-        if std::mem::take(&mut a.talk.place_open) {
-            // Matches of the last online search are not what this one is about.
-            ui::clear(&a.ui.results);
-            a.hits.clear();
-        }
+        // Matches of the last online search are not what this one is about.
+        a.drop_matches();
         a.run(cmd, spoken)
     };
     if std::mem::take(&mut app.borrow_mut().talk.place_go) {

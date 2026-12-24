@@ -556,7 +556,9 @@ jobs:
       - name: What the Berlin and Bavarian 3D tiles send now
         run: bash tools/ci/probe-build3d.sh
       - name: What the alert and air feeds send now
-        run: bash tools/ci/probe-alerts.sh
+        shell: bash
+        # Agencies put contact addresses in their feeds: not printed in this public log.
+        run: bash tools/ci/probe-alerts.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What the train, ship and new camera feeds send now
         run: bash tools/ci/probe-move.sh
       - name: What the round 1 cameras send now
@@ -569,7 +571,9 @@ jobs:
         run: bash tools/ci/probe-feeds.sh
       - name: What the European weather warning feeds send now (round 5)
         if: ${{ !cancelled() }}
-        run: bash tools/ci/probe-b1-alerts.sh
+        shell: bash
+        # Agencies put contact addresses in their feeds: not printed in this public log.
+        run: bash tools/ci/probe-b1-alerts.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What the New York and San Francisco footprints send now (round 5)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-b2-cities.sh
@@ -593,7 +597,9 @@ jobs:
         run: bash tools/ci/probe-b11-cities.sh
       - name: What the NOAA rain radar sends now (round 8)
         if: ${{ !cancelled() }}
-        run: bash tools/ci/probe-radar.sh
+        shell: bash
+        # Agencies put contact addresses in their feeds: not printed in this public log.
+        run: bash tools/ci/probe-radar.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What the directions server sends now (round 9)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-directions.sh

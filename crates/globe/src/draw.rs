@@ -722,6 +722,7 @@ impl App {
     fn draw_start(&mut self, kind: Kind) {
         self.measure = None;
         crate::route::drop_pick(self);
+        self.drop_matches();
         self.draw.tool = Some(kind);
         self.draw.now = None;
         self.draw.clicked = None;
