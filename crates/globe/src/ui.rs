@@ -66,6 +66,7 @@ pub const LAYERS: &[(&str, &str, &str)] = &[
     ("sats", "Satellites", "neutral"),
     ("planes", "Planes", "plane"),
     ("squawk", "Plane emergencies", "bad"),
+    ("gnss", "GPS interference (estimate)", "bad"),
     ("ships", "Ships", "ship"),
     ("lightning", "Lightning", "bolt"),
     ("clouds", "Clouds", "weather"),
@@ -138,6 +139,8 @@ pub struct Ui {
     pub coords: HtmlElement,
     pub buttons: Vec<(String, HtmlElement)>,
     pub layer_rows: Vec<(String, HtmlElement, HtmlElement)>,
+    /// The "Military flights only" switch under Planes, and its count.
+    pub mil_row: (HtmlElement, HtmlElement),
     pub mode_btns: Vec<HtmlElement>,
     pub tele: BTreeMap<&'static str, HtmlElement>,
     pub spark: web_sys::HtmlCanvasElement,
@@ -259,6 +262,14 @@ impl Ui {
         let left = el("div", "panel left", "");
         add(&left, &el("div", "ptitle", "LAYERS"));
         let mut layer_rows = Vec::new();
+        // A filter, not a layer, so it has no lrow class: the layer lists and modes leave it alone.
+        let mil_row = (el("button", "lfilter", ""), el("span", "lcount", ""));
+        mil_row.0.set_attribute("data-key", globe_core::command::MIL_ONLY).ok();
+        mil_row.0.set_title("Show only planes flagged as military in the open aircraft database adsb.lol uses");
+        add(&mil_row.0, &el("span", "dot plane", ""));
+        add(&mil_row.0, &el("span", "lname", "MILITARY FLIGHTS ONLY"));
+        add(&mil_row.0, &mil_row.1);
+        add(&mil_row.0, &el("span", "sw", ""));
         for (key, name, mood) in LAYERS {
             let r = el("button", "lrow on", "");
             r.set_attribute("data-key", key).ok();
@@ -269,6 +280,9 @@ impl Ui {
             add(&r, &el("span", "sw", ""));
             add(&left, &r);
             layer_rows.push((key.to_string(), r, count));
+            if *key == "planes" {
+                add(&left, &mil_row.0);
+            }
         }
         add(&left, &el("div", "ptitle", "SENSOR"));
         let modes = el("div", "modes", "");
@@ -374,6 +388,7 @@ impl Ui {
             coords,
             buttons,
             layer_rows,
+            mil_row,
             mode_btns,
             tele,
             spark,
@@ -1174,6 +1189,7 @@ impl Ui {
             ("World weather", "Open-Meteo (CC BY 4.0; free API for non-commercial use)", "https://open-meteo.com/en/license"),
             ("Satellites", "CelesTrak (orbit data; fetched once per update as its policy asks)", "https://celestrak.org/usage-policy.php"),
             ("Planes", "adsb.lol (ODbL 1.0)", "https://opendatacommons.org/licenses/odbl/1-0/"),
+            ("GPS interference (estimate)", "Worked out by this app from the navigation accuracy in adsb.lol's plane data (ODbL 1.0); method after the gpsjam.org FAQ", "https://gpsjam.org/faq/"),
             ("Planes (opt-in, off)", "OpenSky Network (non-commercial only; off unless you turn it on)", "https://opensky-network.org/about/terms-of-use"),
             ("Exploited bugs", "CISA KEV (US public domain; mirror on GitHub is CC0)", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"),
             ("Attack chance", "EPSS by FIRST (free to use with credit)", "https://www.first.org/epss/"),

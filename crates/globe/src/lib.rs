@@ -183,6 +183,10 @@ struct App {
     borders: Vec<Vec<Vec3>>,
     state_lines: Vec<Vec<Vec3>>,
     off: HashSet<String>,
+    /// Show only planes flagged as military (the switch under Planes).
+    mil_only: bool,
+    /// GPS interference cells worked out from the planes now loaded.
+    gnss: Vec<globe_core::gnss::Cell>,
     mode: usize,
     selected: Option<String>,
     sel_sat: Option<u64>,
@@ -549,6 +553,34 @@ impl App {
         self.data.as_ref()?.planes.iter().find(|p| p.id == id)
     }
 
+    /// Whether the "Military flights only" switch leaves a plane on the globe. The one you
+    /// picked or locked on to stays, so its card never points at nothing.
+    fn plane_shown(&self, pl: &Plane) -> bool {
+        !self.mil_only
+            || pl.mil
+            || self.sel_plane.as_deref() == Some(pl.id.as_str())
+            || matches!(&self.target, Some(Target::Plane(id)) if *id == pl.id)
+    }
+
+    fn set_mil_only(&mut self, on: bool) {
+        self.mil_only = on;
+        storage_set("gd_mil_only", if on { "1" } else { "0" });
+        ui::set_class(&self.ui.mil_row.0, "on", on);
+        if let Some(d) = &self.data {
+            self.count_planes(&d.planes);
+        }
+        self.note(if on { "MILITARY FLIGHTS ONLY · FLAGGED IN THE OPEN AIRCRAFT DATABASE" } else { "ALL FLIGHTS" });
+    }
+
+    /// The Planes count (what the switch leaves) and the number flagged military.
+    fn count_planes(&self, planes: &[Plane]) {
+        let mil = planes.iter().filter(|p| p.mil).count();
+        self.ui.mil_row.1.set_text_content(Some(&mil.to_string()));
+        if let Some((_, _, count)) = self.ui.layer_rows.iter().find(|r| r.0 == "planes") {
+            count.set_text_content(Some(&(if self.mil_only { mil } else { planes.len() }).to_string()));
+        }
+    }
+
     /// Where a plane is drawn now: pushed forward from its last report, sliding in from where it was.
     fn plane_pos(&self, pl: &Plane, t: f64) -> (f64, f64) {
         let at = self.data.as_ref().map(|d| d.planes_at).unwrap_or(t);
@@ -564,7 +596,7 @@ impl App {
         let near = |la: f64, lo: f64| distance_km(clat, clon, la, lo) <= reach;
         let mut out = Vec::new();
         if !self.off.contains("planes") {
-            for pl in &d.planes {
+            for pl in d.planes.iter().filter(|p| self.plane_shown(p)) {
                 let (la, lo) = self.plane_pos(pl, t);
                 if near(la, lo) {
                     let selected = self.sel_plane.as_deref() == Some(pl.id.as_str());
@@ -713,7 +745,7 @@ impl App {
     /// G: follow a random plane that is in the air.
     fn random_plane(&mut self) {
         let id = self.data.as_ref().and_then(|d| {
-            let air: Vec<&Plane> = d.planes.iter().filter(|p| p.alt_m > 300.0).collect();
+            let air: Vec<&Plane> = d.planes.iter().filter(|p| p.alt_m > 300.0 && (!self.mil_only || p.mil)).collect();
             let n = air.len();
             (n > 0).then(|| air[((js_sys::Math::random() * n as f64) as usize).min(n - 1)].id.clone())
         });
@@ -973,6 +1005,25 @@ impl App {
                 lon: v.lon,
                 ..Default::default()
             }),
+            "gnss" => self.gnss.iter().find(|c| c.key() == id).map(|c| {
+                let (lat, lon) = c.center();
+                ui::Inspect {
+                    kind: "GPS INTERFERENCE · ESTIMATE".into(),
+                    mood: "bad".into(),
+                    title: format!("{} of {} planes report poor navigation accuracy", c.low, c.planes),
+                    sub: format!("In a map cell about {} across", fmt::dist(c.size_km(), self.miles())),
+                    fields: vec![
+                        ("ESTIMATE".to_string(), format!("{:.0}% AFFECTED", c.share() * 100.0)),
+                        ("COUNTED AS POOR".to_string(), format!("NACP BELOW {}", globe_core::gnss::GOOD_NAC_P)),
+                        ("CELL CENTER".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
+                    ],
+                    note: "Worked out by this app from the accuracy each plane sends with its position, leaving one plane out so a single faulty one can't mark a cell. Interference is one possible cause; old equipment or a fault looks the same. Not for navigation.".into(),
+                    prov: fmt::provenance(&d.planes_source, d.planes_at, t),
+                    lat,
+                    lon,
+                    ..Default::default()
+                }
+            }),
             _ => None,
         };
         let Some(info) = info else { return };
@@ -1153,7 +1204,7 @@ impl App {
             }
         }
         if !self.off.contains("planes") {
-            for pl in &d.planes {
+            for pl in d.planes.iter().filter(|p| self.plane_shown(p)) {
                 let (la, lo) = self.plane_pos(pl, t);
                 let km = distance_km(n.lat, n.lon, la, lo);
                 if km <= n.km {
@@ -1581,6 +1632,7 @@ impl App {
         let near = if (d.city3d || self.cam == Some("station")) && self.ground.is_some() { view::MAX_ZOOM } else { view::THREE_D };
         self.view.limit_zoom(near);
         self.prep_planes(&d, t);
+        self.gnss = globe_core::gnss::cells(&d.planes);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
             if key == "radar" {
@@ -1593,6 +1645,7 @@ impl App {
                 "sats" => d.sats.len(),
                 "planes" => d.planes.len(),
                 "ships" => d.ships.len(),
+                "gnss" => self.gnss.iter().filter(|c| c.level() != globe_core::gnss::Level::Fine).count(),
                 "lightning" => d.strikes.len(),
                 "clouds" => d.clouds.len(),
                 "cones" => d.cones.len(),
@@ -1605,6 +1658,7 @@ impl App {
             };
             count.set_text_content(Some(&if n == usize::MAX { String::new() } else { n.to_string() }));
         }
+        self.count_planes(&d.planes);
         self.ui.set_sources(&d.sources, t);
         self.ui.set_side(&d.side, t);
         let (chip, warn) = live_words(&d);
@@ -2022,6 +2076,9 @@ impl App {
         let miles = self.miles();
         if let Some(d) = &self.data {
             // Phase 3 layers, under the planes and pins.
+            if !self.off.contains("gnss") {
+                p.gnss(&self.gnss);
+            }
             if !self.off.contains("hazard") {
                 p.perimeters(&d.perimeters);
             }
@@ -2089,6 +2146,7 @@ impl App {
                 plane_pts = d
                     .planes
                     .iter()
+                    .filter(|pl| self.plane_shown(pl))
                     .map(|pl| {
                         let (la, lo) = self.plane_pos(pl, clock);
                         (la, lo, pl.hdg, pl)
@@ -2605,11 +2663,16 @@ impl App {
             }
         }
         if !self.off.contains("planes") {
-            for pl in &d.planes {
+            for pl in d.planes.iter().filter(|p| self.plane_shown(p)) {
                 let (la, lo) = self.plane_pos(pl, t);
                 let (px, py, z) = self.view.project_alt(to_vec(la, lo), pl.alt_m);
                 consider(px, py, z, 10.0, 0.0, Pick::Plane(pl.id.clone()));
             }
+        }
+        if best.is_none() && !self.off.contains("gnss") {
+            // Nothing else there: a marked GPS interference cell opens its card.
+            let c = layers::gnss_at(&self.view, &self.gnss, x, y)?;
+            return Some(Pick::Misc(format!("gnss:{}", c.key())));
         }
         best.map(|b| b.1)
     }
@@ -3220,6 +3283,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                         ui::set_class(b, "on", on);
                     }
                 }
+                globe_core::command::MIL_ONLY => {
+                    let on = !s.mil_only;
+                    s.set_mil_only(on);
+                }
                 layer => s.toggle_layer(layer),
             }
             return;
@@ -3436,6 +3503,8 @@ pub fn start() -> Result<(), JsValue> {
         borders: vec![],
         state_lines: vec![],
         off,
+        mil_only: storage_get("gd_mil_only").as_deref() == Some("1"),
+        gnss: vec![],
         mode: 0,
         selected: None,
         sel_sat: None,
@@ -3539,6 +3608,7 @@ pub fn start() -> Result<(), JsValue> {
         for (k, row, _) in &a.ui.layer_rows {
             ui::set_class(row, "on", !off.contains(k));
         }
+        ui::set_class(&a.ui.mil_row.0, "on", a.mil_only);
         let spin = a.spin;
         if let Some(b) = a.ui.button("spin") {
             ui::set_class(b, "on", spin);

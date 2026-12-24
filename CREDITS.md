@@ -64,6 +64,7 @@ the linked official page.
 | World weather | [Open-Meteo](https://open-meteo.com/en/license) | CC BY 4.0 data; the free API is for non-commercial use. Labeled in the app. | Yes |
 | Satellites | [CelesTrak](https://celestrak.org/usage-policy.php) | No license stated; the app follows its usage policy (one download per 2-hour update, stops on errors) | Yes |
 | Planes | [adsb.lol](https://www.adsb.lol/) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | Yes |
+| GPS interference (estimate) | Worked out by this app from the navigation accuracy field (`nac_p`) in the same [adsb.lol](https://www.adsb.lol/) plane data; nothing more is fetched. The formula and color steps follow the [gpsjam.org FAQ](https://gpsjam.org/faq/); no gpsjam.org data is used. | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (adsb.lol) | Yes |
 | Planes, wider | [OpenSky Network](https://opensky-network.org/about/terms-of-use) | Non-commercial use only | No, opt-in (`OPENSKY=true`) |
 | Exploited bugs | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog); backup [cisagov/kev-data](https://github.com/cisagov/kev-data) | US public domain; the GitHub mirror is CC0 | Yes |
 | Attack chance | [EPSS by FIRST](https://www.first.org/epss/) | Free to use; FIRST asks for credit. FIRST's own terms, not one of the standard licenses above. | Yes |
