@@ -25,6 +25,8 @@
 //!   Edmonton Open Data Terms of Use), the same way; see footprints_world.rs.
 //! - Vienna (City of Vienna Baukörpermodell building parts with eaves heights,
 //!   CC BY 4.0): stood up as blocks the same way; see footprints_eu.rs.
+//! - Belo Horizonte, Brazil (the city's building footprints with surveyed heights,
+//!   Creative Commons Attribution): the same way; see footprints_south.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -49,6 +51,7 @@ pub enum Provider {
     Boston,
     Edmonton,
     Vienna,
+    BeloHorizonte,
 }
 
 pub struct ProviderInfo {
@@ -246,6 +249,18 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://www.data.gv.at/katalog/dataset/76c2e577-268f-4a93-bccd-7d5b43b14efd",
         // The City of Vienna (squares over Lower Austria around it find no buildings).
         area: &[[48.11, 16.18, 48.33, 16.58]],
+    },
+    ProviderInfo {
+        provider: Provider::BeloHorizonte,
+        key: "citymodels-belohorizonte",
+        label: "3D buildings (Prefeitura de Belo Horizonte, Brazil)",
+        source: "PBH",
+        credit: "Edificação: Prefeitura de Belo Horizonte / Prodabel, dados.pbh.gov.br (Creative Commons Attribution), from the 2015 aerial survey. Changed by this app: each building stood up as a simple block from its lowest ground to its most common roof height.",
+        license: "Creative Commons Attribution (cc-by, no version named)",
+        license_url: "https://dados.pbh.gov.br/dataset/edificacao",
+        url: "https://dados.pbh.gov.br/dataset/edificacao",
+        // The city (squares over its neighbours, like Contagem, find no buildings).
+        area: &[[-20.06, -44.07, -19.77, -43.85]],
     },
 ];
 
@@ -569,6 +584,8 @@ mod tests {
         // Vienna is outside Bavaria, and has its own provider.
         assert_eq!(providers_for(&square_code(48.2082, 16.3738).expect("Vienna")), vec![Provider::Vienna]);
         assert!(square_code(48.1486, 17.1077).is_none(), "Bratislava has no provider");
+        assert_eq!(providers_for(&square_code(-19.9191, -43.9386).expect("Praça Sete")), vec![Provider::BeloHorizonte]);
+        assert!(square_code(-22.9068, -43.1729).is_none(), "Rio de Janeiro has no provider");
         let potsdam = square_code(52.3906, 13.0645).expect("Potsdam");
         assert_eq!(providers_for(&potsdam), vec![Provider::Brandenburg]);
         assert_eq!(providers_for(&square_code(51.7563, 14.3329).expect("Cottbus")), vec![Provider::Brandenburg]);
