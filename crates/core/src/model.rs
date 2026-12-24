@@ -351,6 +351,8 @@ pub struct GlobeData {
     pub recorded_at: f64,
     /// True when the close-up 3D map (streets, buildings, terrain) can be served.
     pub city3d: bool,
+    /// True when the server may ask for directions (DIRECTIONS, opt-in; route.rs).
+    pub directions: bool,
     pub home: Home,
     /// [lat, lon] of the point under the sun.
     pub sun: [f64; 2],

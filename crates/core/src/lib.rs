@@ -14,6 +14,7 @@ pub mod geo;
 pub mod gnss;
 pub mod model;
 pub mod replay;
+pub mod route;
 
 #[cfg(feature = "feeds")]
 pub mod countries;

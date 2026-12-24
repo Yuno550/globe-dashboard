@@ -18,6 +18,7 @@ mod net;
 mod panel;
 mod prof;
 mod render;
+mod route;
 mod search;
 mod setup;
 mod talk;
@@ -264,6 +265,8 @@ struct App {
     talk: talk::Talk,
     /// The measuring tool (X): None when off, else the places clicked so far (at most two).
     measure: Option<Vec<(f64, f64)>>,
+    /// Directions: the two ends, the way of travelling and the route drawn (route.rs).
+    trip: route::Trip,
     /// Public road cameras, their feeds, and when the open card's picture last changed.
     cams: CamList,
     cam_pic_at: f64,
@@ -1656,6 +1659,7 @@ impl App {
         self.view.limit_zoom(near);
         self.prep_planes(&d, t);
         self.gnss = globe_core::gnss::cells(&d.planes);
+        route::set_on(d.directions);
         // Counts per layer.
         for (key, _, count) in &self.ui.layer_rows {
             if key == "radar" {
@@ -2173,6 +2177,7 @@ impl App {
             if let Some(pts) = &self.measure {
                 p.measure(pts);
             }
+            p.route(&self.trip, route::covered(&self.ui.drawer), miles);
             let tracked_plane = match &self.target {
                 Some(Target::Plane(id)) => Some(id.as_str()),
                 _ => None,
@@ -3037,7 +3042,11 @@ fn wire(app: &Rc<RefCell<App>>) {
         if !s.muted && s.audio.is_none() {
             s.audio = web_sys::AudioContext::new().ok();
         }
-        if !s.moved && !s.rotating && !s.measure_click(e.client_x() as f64, e.client_y() as f64) {
+        if !s.moved
+            && !s.rotating
+            && !route::pick_click(&mut s, e.client_x() as f64, e.client_y() as f64)
+            && !s.measure_click(e.client_x() as f64, e.client_y() as f64)
+        {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
                 Some(Pick::Event(id)) => s.select(&id, false),
                 Some(Pick::Sat(sat)) => s.select_sat(sat),
@@ -3072,6 +3081,9 @@ fn wire(app: &Rc<RefCell<App>>) {
     let a = app.clone();
     listen::<web_sys::MouseEvent>(ui_root.as_ref(), "click", move |e| {
         let ev: &web_sys::Event = e.as_ref();
+        if route::click(&a, ev) {
+            return;
+        }
         let mut s = a.borrow_mut();
         if !s.muted && s.audio.is_none() {
             s.audio = web_sys::AudioContext::new().ok();
@@ -3450,6 +3462,9 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.note("MEASURE OFF");
                     return;
                 }
+                if route::stop_picking(&mut s) {
+                    return;
+                }
                 s.ui.hide_answer();
                 if s.cam.is_some() {
                     s.untrack();
@@ -3462,6 +3477,7 @@ fn wire(app: &Rc<RefCell<App>>) {
             }
             "r" | "R" => s.reset(),
             "x" | "X" => s.toggle_measure(),
+            "y" | "Y" => route::open(&mut s, None),
             "g" | "G" => s.random_plane(),
             "q" | "Q" => {
                 let q = !s.quiet;
@@ -3635,6 +3651,7 @@ pub fn start() -> Result<(), JsValue> {
         file_mode: false,
         dossier_ring: None,
         measure: None,
+        trip: route::Trip::default(),
         cams: CamList::default(),
         cam_pic_at: 0.0,
         hover: None,

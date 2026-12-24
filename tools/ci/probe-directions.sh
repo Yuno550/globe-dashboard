@@ -28,8 +28,8 @@ PY
 ask car routed-car "-74.0060,40.7128;-73.9904,40.7359"
 ask bike routed-bike "-74.0060,40.7128;-73.9904,40.7359"
 ask foot routed-foot "-74.0060,40.7128;-73.9904,40.7359"
-# Across the Atlantic: there is no road.
+# Across the Atlantic there is no road: it says "Ok" with a drive that starts in Portugal,
+# which the app turns away (directions.rs).
 ask none routed-car "-74.0060,40.7128;-9.1393,38.7223"
-if [ "${1:-}" = sample ]; then for f in car foot none; do echo "=====SAMPLE $f"; head -c 60000 "$dir/$f"; echo; done; fi
 out_verdict directions || bad=1
 exit $bad

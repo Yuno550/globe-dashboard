@@ -262,6 +262,7 @@ jobs:
           RADIO: "true"
           CAMERAS_EXTRA: "true"
           FIRE_PERIMETERS: "true"
+          DIRECTIONS: "true"
         run: |
           ./target/release/northern-lights --no-browser --port 8791 &
           # Ships, lightning, transit and clouds load only while someone is looking.
@@ -346,6 +347,13 @@ jobs:
           for f in shots/live-fire.png shots/live-airspace.png shots/live-airspace-atlas.png shots/live-launch.png; do
             if [ -f "$f" ]; then echo "=====SHOT $(basename "${f%.png}") BEGIN"; base64 -w0 "$f"; echo; echo "=====SHOT END"; fi
           done
+          # One drive through the app (a second identical ask must come from memory), then the page's own way there.
+          for i in 1 2; do
+            curl -s -o route.json -w "directions: %{http_code} in %{time_total} s\n" -m 45 -X POST -H 'x-requested-with: globe' "http://127.0.0.1:8791/api/directions?mode=car&flat=40.7128&flon=-74.0060&tlat=40.7359&tlon=-73.9904"
+          done
+          python3 -c "import json;r=json.load(open('route.json'));print('directions: %.2f km, %.0f min, %d points,' % (r['km'],r['min'],len(r['line'])), [s['text'] for s in r['steps']])" || head -c 300 route.json
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/directions_shot.mjs http://127.0.0.1:8791 shots || echo "directions pictures: FAILED"
           # Bike share stations over one city, with a station's card open: the first system that is renting.
           bike=$(python3 -c "import json;l=[b for b in json.load(open('live.json')).get('bikes',[]) if b[6] and b[4]>0];print('%.4f,%.4f,2500.00,0,0.0,0.0&inspect=bike:%s' % (l[0][2],l[0][3],l[0][0]) if l else '')")
           if [ -n "$bike" ]; then node tools/ci/shoot.mjs "http://127.0.0.1:8791/#v=$bike" shots/live-bikes.png 60 || true; fi
@@ -576,7 +584,7 @@ jobs:
         run: bash tools/ci/probe-radar.sh
       - name: What the directions server sends now (round 9)
         if: ${{ !cancelled() }}
-        run: bash tools/ci/probe-directions.sh sample
+        run: bash tools/ci/probe-directions.sh
       - name: What NSW and Surrey camera pictures answer now (the app's HEAD check)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-setup.sh
