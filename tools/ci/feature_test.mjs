@@ -5,6 +5,9 @@
 // checks that need a plane or a pin use one from the recording, and say so
 // when it has none instead of failing.
 // Usage: node feature_test.mjs <base url>
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const base = (process.argv[2] || 'http://127.0.0.1:8792').replace(/\/$/, '');
@@ -612,6 +615,138 @@ await check('Measure distance (X and two clicks)', async () => {
   await key('x');
   const said = await page.evaluate(() => [...document.querySelectorAll('.toasts > .note')].map((n) => n.textContent).find((x) => /HEADING/.test(x)));
   return said || String(t);
+});
+
+// Drawing on the globe. The list as saved in the browser, and the words on the bar.
+const drawn = () => page.evaluate(() => { const t = localStorage.getItem('gd_draw'); return t ? JSON.parse(t).features : []; });
+const barSays = (re, what) => until((src) => { const b = document.querySelector('.drawbar:not(.hidden) .drawtext'); return b && new RegExp(src).test(b.textContent) && b.textContent; }, re.source, 6000, what);
+const inDraw = (act) => click(`.drawpane [data-draw="${act}"]`);
+async function wantDrawn(n, when) {
+  const got = (await drawn()).length;
+  if (got !== n) throw new Error(`${when}: ${got} drawings saved, expected ${n}`);
+}
+
+await check('Draw a line, an area and a named pin (K), with undo', async () => {
+  await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0');
+  const vp = page.viewport();
+  const [cx, cy] = [vp.width / 2, vp.height / 2];
+  const at = async (dx, dy) => { await page.mouse.click(cx + dx, cy + dy); await sleep(250); };
+  await key('k');
+  await until(() => document.querySelector('.drawer:not(.hidden) .drawpane'), null, 5000, 'the draw panel');
+  await inDraw('line');
+  await barSays(/^Line · click where it starts/, 'the line tool');
+  // Left of the alerts, which can sit over the globe and take a click.
+  await at(-420, 120);
+  await at(-340, -60);
+  await at(-260, 60);
+  await barSays(/^Line · 3 points · [\d,]+ km \([\d,]+ mi\)$/, 'the length of three points');
+  await key('Backspace');
+  await barSays(/^Line · 2 points/, 'undo to take a point back');
+  await at(-220, 110);
+  const line = await barSays(/^Line · 3 points/, 'the third point again');
+  await key('Enter');
+  await wantDrawn(1, 'after the line');
+  await key('Escape');
+  if (await shown('.drawbar')) throw new Error('Esc did not put the tool away');
+  await key('k');
+  await inDraw('area');
+  await at(-180, 90);
+  await at(-10, 100);
+  await at(0, -80);
+  await at(-160, -100);
+  const area = await barSays(/^Area · 4 points · [\d,]+ km² \([\d,]+ mi²\) · [\d,]+ km \([\d,]+ mi\) round the edge$/, 'the area of four corners');
+  await shot('draw-area-open');
+  await click('.drawbar [data-draw="finish"]');
+  await wantDrawn(2, 'after the area');
+  await click('.drawbar [data-draw="stop"]');
+  await until(() => document.querySelector('.drawer:not(.hidden) .drawpane'), null, 5000, 'the panel after DONE');
+  await inDraw('pin');
+  // A name with page code in it has to stay plain words.
+  await page.click('.drawbar .drawname');
+  await page.keyboard.type('Camp <b>one</b>');
+  await page.keyboard.press('Enter');
+  // A double click makes one pin, and doesn't zoom in.
+  await page.mouse.click(cx - 90, cy - 170, { count: 2 });
+  await sleep(400);
+  await wantDrawn(3, 'after a double click for the pin');
+  await click('.drawbar [data-draw="stop"]');
+  await sleep(400);
+  const list = await page.evaluate(() => ({ names: [...document.querySelectorAll('.drawpane .crow .drawname')].map((i) => i.value), code: !!document.querySelector('.drawer b, .toasts b, .drawbar b') }));
+  if (list.names.join('|') !== 'Camp <b>one</b>|Area 1|Line 1' || list.code) throw new Error('the list says ' + JSON.stringify(list));
+  await shot('draw');
+  // The saved line's length matches the sum of its own points.
+  const f = (await drawn())[0];
+  const rad = Math.PI / 180;
+  const km = f.geometry.coordinates.slice(1).reduce((sum, [lo, la], i) => {
+    const [lo0, la0] = f.geometry.coordinates[i];
+    return sum + 6371 * Math.acos(Math.min(1, Math.sin(la * rad) * Math.sin(la0 * rad) + Math.cos(la * rad) * Math.cos(la0 * rad) * Math.cos((lo - lo0) * rad)));
+  }, 0);
+  if (Math.abs(km - f.properties.length_km) > 0.5) throw new Error(`the line says ${f.properties.length_km} km, its points say ${km}`);
+  return `${line} · ${area}`;
+});
+
+await check('Drawings: kept after a reload, renamed, exported, cleared, undone, imported', async () => {
+  await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0');
+  await click('[data-key="draw"]');
+  await until(() => document.querySelectorAll('.drawpane .crow').length === 3, null, 5000, 'the three drawings after a reload');
+  await page.click('.drawpane .crow .drawname', { clickCount: 3 });
+  await page.keyboard.type('Base camp');
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  if ((await drawn())[2].properties.name !== 'Base camp') throw new Error('the new name was not saved');
+  // Export: read the file the page hands to the browser.
+  await page.evaluate(() => {
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b) => { b.text().then((t) => { window.__export = t; }); return make(b); };
+  });
+  await inDraw('export');
+  const text = await until(() => window.__export, null, 5000, 'the exported file');
+  const file = JSON.parse(text);
+  const kinds = file.features.map((f) => f.geometry.type).join(' ');
+  if (file.type !== 'FeatureCollection' || kinds !== 'LineString Polygon Point') throw new Error('the file holds ' + kinds);
+  await inDraw('clear');
+  await sleep(300);
+  await wantDrawn(0, 'after CLEAR ALL');
+  await inDraw('undo');
+  await sleep(300);
+  await wantDrawn(3, 'after undoing the clear');
+  await inDraw('clear');
+  // Import the same file, and one that isn't GeoJSON.
+  const dir = mkdtempSync(join(tmpdir(), 'draw-'));
+  const give = async (name, body) => {
+    writeFileSync(join(dir, name), body);
+    await (await page.$('.drawpane .drawfile')).uploadFile(join(dir, name));
+  };
+  await give('bad.geojson', '{"hello":1}');
+  await noteSays(/ISN'T GEOJSON/, 'the note about a wrong file');
+  await give('good.geojson', text);
+  await noteSays(/3 DRAWINGS IMPORTED/, 'the import note');
+  const back = await drawn();
+  if (JSON.stringify(back) !== JSON.stringify(file.features)) throw new Error('the import differs from the export');
+  await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  return `${kinds} · ${text.length} bytes`;
+});
+
+await check('Drawing on a phone: the bar fits and the globe stays clear', async () => {
+  try {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await fresh('/?setup=0#v=46.500,8.000,6.00,0,0.0,0.0');
+    await click('[data-key="draw"]');
+    await inDraw('area');
+    if (await shown('.drawer')) throw new Error('the panel still covers the globe');
+    for (const [x, y] of [[120, 330], [240, 340], [230, 460]]) { await page.touchscreen.tap(x, y); await sleep(600); }
+    const t = await barSays(/^Area · 3 points/, 'three taps');
+    const r = await page.evaluate(() => { const b = document.querySelector('.drawbar').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom].map(Math.round); });
+    await shot('draw-phone');
+    if (r[0] < 0 || r[1] > 390) throw new Error('the bar runs off the screen: ' + r);
+    await key('Escape');
+    await key('Escape');
+    await wantDrawn(3, 'after dropping the unfinished area');
+    return t;
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
+    await fresh('/');
+  }
 });
 
 await check('Follow a random plane (G)', async () => {
@@ -1327,6 +1462,24 @@ await check('Atlas look: GPS interference cells', async () => {
   await sleep(2500);
   await shot('atlas-gps-interference');
   return `${c.low} of ${c.planes} planes, share ${(c.share * 100).toFixed(1)}%`;
+});
+
+await check('Atlas look: drawings', async () => {
+  if (!(await drawn()).length) throw new Error('the drawings made earlier are gone');
+  await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0');
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('atlas')))) throw new Error('Atlas was not kept');
+  await sleep(2000);
+  await key('k');
+  await sleep(500);
+  await shot('atlas-draw');
+  await inDraw('line');
+  const c = await atlasContrast(['.drawbar .drawtext', '.drawbar .btn']);
+  await key('Escape');
+  // Leave nothing behind for the checks that follow.
+  await page.evaluate(() => localStorage.removeItem('gd_draw'));
+  await fresh('/?setup=0&mode=atlas');
+  if (c.bad) throw new Error('bar text below WCAG AA: ' + c.bad);
+  return `${c.n} text parts at AA or better`;
 });
 
 await check('Atlas look: side panel on a phone (Orbit)', async () => {

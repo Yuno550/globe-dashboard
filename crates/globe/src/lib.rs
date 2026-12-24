@@ -4,6 +4,7 @@ mod assistant;
 mod cam3;
 mod city;
 mod data;
+mod draw;
 mod fmt;
 mod gev;
 mod gl;
@@ -264,6 +265,8 @@ struct App {
     talk: talk::Talk,
     /// The measuring tool (X): None when off, else the places clicked so far (at most two).
     measure: Option<Vec<(f64, f64)>>,
+    /// The user's own lines, areas and pins (K).
+    draw: draw::Draw,
     /// Public road cameras, their feeds, and when the open card's picture last changed.
     cams: CamList,
     cam_pic_at: f64,
@@ -721,6 +724,7 @@ impl App {
         if self.measure.take().is_some() {
             self.note("MEASURE OFF");
         } else {
+            self.draw_off();
             self.measure = Some(Vec::new());
             self.note("MEASURE: CLICK TWO PLACES ON THE GLOBE");
         }
@@ -2076,8 +2080,10 @@ impl App {
             }
         }
         prof::mark("borders");
+        let draw_tags = p.draw_tags(&self.draw, self.miles());
         if !self.off.contains("labels") {
             let mut taken = self.hud_boxes.clone();
+            taken.extend(draw::keepout(&draw_tags));
             if let Some(d) = &self.data {
                 for e in d.events.iter().filter(|e| self.visible(e)) {
                     let (x, y, z) = self.view.project(to_vec(e.lat, e.lon));
@@ -2098,6 +2104,7 @@ impl App {
             let notes: Vec<(f64, f64, &str)> = self.talk.notes.iter().map(|n| (n.lat, n.lon, n.text.as_str())).collect();
             p.notes(&notes);
         }
+        p.drawings(&self.draw, &draw_tags);
         if let Some(n) = &self.near {
             let ring = motion::ring(n.lat, n.lon, n.km, 96);
             p.ring(&ring, &format!("NEARBY · {}", fmt::dist(n.km, self.miles())));
@@ -2772,7 +2779,7 @@ fn label_keepout(hud: &[[f64; 4]]) -> Vec<[f64; 4]> {
 fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
     let Ok(list) = root.query_selector_all(
-        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off)",
+        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar",
     ) else {
         return out;
     };
@@ -3037,7 +3044,8 @@ fn wire(app: &Rc<RefCell<App>>) {
         if !s.muted && s.audio.is_none() {
             s.audio = web_sys::AudioContext::new().ok();
         }
-        if !s.moved && !s.rotating && !s.measure_click(e.client_x() as f64, e.client_y() as f64) {
+        let (cx, cy) = (e.client_x() as f64, e.client_y() as f64);
+        if !s.moved && !s.rotating && !s.draw_click(cx, cy, e.time_stamp()) && !s.measure_click(cx, cy) {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
                 Some(Pick::Event(id)) => s.select(&id, false),
                 Some(Pick::Sat(sat)) => s.select_sat(sat),
@@ -3062,6 +3070,10 @@ fn wire(app: &Rc<RefCell<App>>) {
     let a = app.clone();
     listen::<web_sys::MouseEvent>(ct, "dblclick", move |e| {
         let mut s = a.borrow_mut();
+        if s.draw.on() {
+            s.draw_finish();
+            return;
+        }
         if let Some((lat, lon)) = s.view.unproject(e.client_x() as f64, e.client_y() as f64) {
             let z = s.view.zoom * 2.5;
             s.fly_to(lat, lon, z);
@@ -3087,6 +3099,10 @@ fn wire(app: &Rc<RefCell<App>>) {
                 "close-answer" => s.ui.hide_answer(),
                 _ => ui::set_class(&s.ui.credits, "hidden", true),
             }
+            return;
+        }
+        if let Some(act) = find_attr(ev, "data-draw") {
+            s.draw_act(&act, &find_attr(ev, "data-id").unwrap_or_default());
             return;
         }
         if let Some(act) = find_attr(ev, "data-talk") {
@@ -3299,6 +3315,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                     return;
                 }
                 "scenes" => s.ui.show_scenes(&s.talk.scenes, s.talk.playing.is_some()),
+                "draw" => s.show_draw(),
                 "dossiers" => s.open_dossiers(),
                 "away" => {
                     if s.file_mode {
@@ -3421,9 +3438,18 @@ fn wire(app: &Rc<RefCell<App>>) {
     let a = app.clone();
     listen::<web_sys::KeyboardEvent>(window().as_ref(), "keydown", move |e| {
         let typing = e.target().and_then(|t| t.dyn_into::<Element>().ok()).is_some_and(|t| t.tag_name() == "INPUT");
+        if !typing && (e.ctrl_key() || e.meta_key()) && !e.shift_key() && !e.alt_key() && e.key().eq_ignore_ascii_case("z") {
+            let mut s = a.borrow_mut();
+            if s.draw.on() || s.draw_panel_open() {
+                e.prevent_default();
+                s.draw_undo();
+            }
+            return;
+        }
         if typing || e.ctrl_key() || e.meta_key() || e.alt_key() {
             return;
         }
+        let on_button = e.target().and_then(|t| t.dyn_into::<Element>().ok()).is_some_and(|t| t.tag_name() == "BUTTON");
         let mut s = a.borrow_mut();
         let (lat, lon, z) = (s.view.lat, s.view.lon, s.view.zoom);
         let (h, ti) = (s.view.hdg, s.view.tilt);
@@ -3446,6 +3472,9 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.note("SCENES STOPPED");
                     return;
                 }
+                if s.draw_escape() {
+                    return;
+                }
                 if s.measure.take().is_some() {
                     s.note("MEASURE OFF");
                     return;
@@ -3462,6 +3491,10 @@ fn wire(app: &Rc<RefCell<App>>) {
             }
             "r" | "R" => s.reset(),
             "x" | "X" => s.toggle_measure(),
+            "k" | "K" => s.toggle_draw(),
+            // On a button, Enter already presses it.
+            "Enter" if s.draw.on() && !on_button => s.draw_finish(),
+            "Backspace" if s.draw.on() => s.draw_undo(),
             "g" | "G" => s.random_plane(),
             "q" | "Q" => {
                 let q = !s.quiet;
@@ -3635,6 +3668,7 @@ pub fn start() -> Result<(), JsValue> {
         file_mode: false,
         dossier_ring: None,
         measure: None,
+        draw: draw::Draw::load(),
         cams: CamList::default(),
         cam_pic_at: 0.0,
         hover: None,
@@ -3672,6 +3706,7 @@ pub fn start() -> Result<(), JsValue> {
     APP.with(|s| *s.borrow_mut() = Some(app.clone()));
     wire(&app);
     talk::wire(&app);
+    draw::wire(&app);
     wasm_bindgen_futures::spawn_local(load_places(app.clone()));
     {
         let a = app.clone();

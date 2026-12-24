@@ -238,9 +238,14 @@ impl Ui {
         add(&tr, &row);
         // Second row: the Phase 3 drawers and the replay file.
         let row2 = el("div", "tools", "");
-        for (key, text) in
-            [("passes", "PASSES"), ("dossiers", "DOSSIERS"), ("away", "WHILE AWAY"), ("voice", "VOICE & ASK"), ("scenes", "SCENES")]
-        {
+        for (key, text) in [
+            ("passes", "PASSES"),
+            ("dossiers", "DOSSIERS"),
+            ("away", "WHILE AWAY"),
+            ("voice", "VOICE & ASK"),
+            ("scenes", "SCENES"),
+            ("draw", "DRAW"),
+        ] {
             let b = el("button", "btn", text);
             b.set_attribute("data-key", key).ok();
             add(&row2, &b);

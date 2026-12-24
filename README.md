@@ -139,6 +139,10 @@ A recording holds only what the feeds sent at that moment.
   Lake), Parakeet's int8 files hear wrong words, so the app keeps Parakeet off there and
   suggests Whisper (or Moonshine for English on a small computer); Voice and Ask and Feed
   Health say so and name the processor.
+- Draw on the globe (`K`, or Menu, Draw): lines, areas and named pins, with length and area as you
+  click, undo and clear. Drawings are saved only in your browser on that device and are never sent
+  anywhere. Export them as GeoJSON, or import a GeoJSON file (longitude and latitude in degrees;
+  holes in areas are left out, and it says so). Sizes use a round Earth, good to about half a percent.
 - Alerts get quieter for kinds you keep ignoring (never louder), and open one to undo it.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
@@ -167,7 +171,7 @@ Drag to move, wheel to zoom, double-click to fly in. Right-drag (or Shift-drag) 
 tilts the camera. `/` search, `1`-`5` sensor looks (normal, NVG, thermal, CRT, tactical),
 `Q` quiet, `R` reset, arrow keys and `+`/`-` move the camera, `,` and `.` turn it,
 `PageUp`/`PageDown` tilt it, `T` tilt on or off, `N` north up, `B` Nearby around the
-centre, `F` follow the tracked item again, `Esc` closes cards.
+centre, `F` follow the tracked item again, `X` measure, `K` draw, `Esc` closes cards.
 
 Mode tabs (ATLAS, AIR, ORBIT, SEA, CITIES) in the top bar pick which layers are on and
 what the side panel shows; the choice is remembered, and ATLAS brings back your own mix.
