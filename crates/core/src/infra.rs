@@ -47,7 +47,7 @@ pub struct DataCenter {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
 pub struct Dam {
-    /// Its NID number.
+    /// Its Federal ID in the inventory.
     pub id: String,
     pub name: String,
     pub river: String,

@@ -217,7 +217,7 @@ impl Infra {
                 if !d.river.is_empty() {
                     fields.push(("RIVER".into(), up(&d.river)));
                 }
-                fields.push(("NID NUMBER".into(), d.id.clone()));
+                fields.push(("FEDERAL ID".into(), d.id.clone()));
                 fields.push(("POSITION".into(), format_lat_lon(d.lat, d.lon)));
                 Inspect {
                     kind: "DAM".into(),
@@ -279,8 +279,7 @@ impl Painter<'_> {
                 continue;
             }
             for rough in [false, true] {
-                c.set_stroke_style_str(&theme::deepen(col, 3.0));
-                c.set_line_width(if zoom >= SHORT_CABLE_ZOOM { 1.3 } else { 0.9 });
+                let width = if zoom >= SHORT_CABLE_ZOOM { 1.3 } else { 0.9 };
                 if rough {
                     c.set_line_dash(&js_sys::Array::of2(&5.0.into(), &4.0.into())).ok();
                 }
@@ -288,6 +287,14 @@ impl Painter<'_> {
                 for cable in list.iter().filter(|k| k.carries == carries && k.rough == rough) {
                     self.trace(cable);
                 }
+                if theme::atlas() {
+                    // The light look's sea is a deep blue: a white edge keeps the dark lines readable there.
+                    c.set_stroke_style_str("rgba(255,255,255,0.6)");
+                    c.set_line_width(width + 2.0);
+                    c.stroke();
+                }
+                c.set_stroke_style_str(&theme::deepen(col, 3.0));
+                c.set_line_width(width);
                 c.stroke();
                 c.set_line_dash(&js_sys::Array::new()).ok();
             }
