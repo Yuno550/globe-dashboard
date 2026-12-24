@@ -455,7 +455,9 @@ impl App {
     }
 
     /// The answer of an online search: flies to the best match and lists the others.
-    fn place_found(&mut self, q: &str, hits: Vec<search::Hit>) {
+    fn place_found(&mut self, q: &str, mut hits: Vec<search::Hit>) {
+        // More rows than this would cover the middle of the view, where the place is.
+        hits.truncate(3);
         let off = [("place-off", "TURN OFF ONLINE SEARCH")];
         let Some(h) = hits.first().cloned() else {
             self.answer_with(&format!("Nothing found online for \"{}\".", clean(q, 60)), PLACE_CREDIT, &off, false);
