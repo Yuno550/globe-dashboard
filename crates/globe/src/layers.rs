@@ -297,11 +297,9 @@ impl Painter<'_> {
     }
 
     /// Prohibited (red) and restricted (violet) airspace: outlines, named once an
-    /// area is wide enough to read and its name doesn't cover another's.
+    /// area is wide enough to read and its name covers no other name. Tags keep off them too.
     pub fn airspace(&self, areas: &[Area]) {
         let c = self.ctx;
-        c.set_line_width(1.0);
-        let mut named: Vec<[f64; 4]> = Vec::new();
         for a in areas {
             let pts: Vec<(f64, f64)> = a
                 .ring
@@ -339,6 +337,8 @@ impl Painter<'_> {
                 (false, false) => "rgba(190,150,255,0.7)",
                 (false, true) => "rgba(104,62,170,0.8)",
             });
+            // Set each time: a name's halo leaves a wider line behind.
+            c.set_line_width(1.0);
             c.stroke();
             if a.name.is_empty() || x1 - x0 < 60.0 {
                 continue;
@@ -350,7 +350,7 @@ impl Painter<'_> {
             let (x, y) = ((x0 + x1) / 2.0, y0 - 5.0);
             let w = text.chars().count() as f64 * 5.6;
             let rect = [x - w / 2.0, y - 10.0, w, 13.0];
-            if named.iter().any(|r| overlaps(*r, rect)) {
+            if self.names.borrow().iter().any(|&r| overlaps(r, rect)) {
                 continue;
             }
             c.set_fill_style_str(match (banned, crate::theme::atlas()) {
@@ -361,7 +361,7 @@ impl Painter<'_> {
             });
             self.halo(&text, x, y);
             c.fill_text(&text, x, y).ok();
-            named.push(rect);
+            self.names.borrow_mut().push(rect);
         }
     }
 

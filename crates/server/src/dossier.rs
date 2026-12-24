@@ -70,6 +70,10 @@ pub fn one(e: &Event, events: &[Event], d: &GlobeData, now: f64) -> Dossier {
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     let words = place_words(&e.place);
     for o in events.iter().filter(|o| o.id != e.id) {
+        // A rocket's planned liftoff is no part of what happened here.
+        if o.kind == "launch" {
+            continue;
+        }
         let dk = near(o.lat, o.lon);
         let named = o.kind == "news" && words.iter().any(|w| o.title.to_ascii_lowercase().contains(w.as_str()));
         if (dk <= km && o.kind != "weather" && (o.t - e.t).abs() < 3.0 * 86_400_000.0) || named {
@@ -247,11 +251,21 @@ mod tests {
             strikes: vec![[1.0, 19.5, -155.0]],
             ..Default::default()
         };
-        let evs = vec![q, aftershock, far, news];
+        let launch = Event {
+            id: "l".into(),
+            kind: "launch".into(),
+            title: "Electron".into(),
+            lat: 19.8,
+            lon: -155.2,
+            t: 900.0,
+            ..Default::default()
+        };
+        let evs = vec![q, aftershock, far, news, launch];
         let all = build(&evs, &d, 500.0);
         assert_eq!(all.len(), 1, "only the big quake gets a dossier");
         let dz = &all[0];
         assert_eq!(dz.counts.get("quake"), Some(&1));
+        assert!(!dz.counts.contains_key("launch"), "a planned launch is not linked");
         assert_eq!(dz.counts.get("news"), Some(&1), "the headline names Hawaii");
         assert_eq!(dz.counts.get("plane"), Some(&1));
         assert!(!dz.counts.contains_key("ship") && !dz.counts.contains_key("hazard"));
