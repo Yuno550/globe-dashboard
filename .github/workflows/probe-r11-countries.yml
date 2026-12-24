@@ -1,4 +1,4 @@
-# Temporary: one look at Belo Horizonte's building layer. Removed before the piece is done.
+# Temporary: one look at Bogota's building layer. Removed before the piece is done.
 name: Probe r11 countries
 on:
   push:
@@ -14,30 +14,39 @@ jobs:
       - name: Look
         run: |
           UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
-          W=https://bhmap.pbh.gov.br/v2/api/idebhgeo/wfs
+          W=https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services/catastro/construccion/MapServer/0
           d=$(mktemp -d)
-          curl -sSL -m 90 -A "$UA" -o $d/cap -w 'caps %{http_code} %{size_download} %{url_effective}\n' "$W?service=WFS&version=2.0.0&request=GetCapabilities" || true
-          head -c 600 $d/cap; echo
-          grep -ioE '<(Name|ows:Fees|ows:AccessConstraints)[^>]*>[^<]*' $d/cap | grep -iE 'edific|fees|constraint' | head -20
-          grep -oE '<ows:Value>[^<]*json[^<]*' $d/cap | sort -u
-          L=ide_bhgeo:EDIFICACAO
-          echo "layer $L"
-          curl -sSL -m 60 -A "$UA" "$W?service=WFS&version=2.0.0&request=DescribeFeatureType&typeNames=$L&outputFormat=application/json" | head -c 3000; echo
-          # Praca Sete, downtown
-          for b in "-19.924000,-43.943000,-19.914000,-43.933000,urn:ogc:def:crs:EPSG::4326" "-43.943000,-19.924000,-43.933000,-19.914000,EPSG:4326"; do
-            curl -sSL -m 90 -A "$UA" -o $d/a -w 'square %{http_code} %{size_download} %{time_total}s\n' "$W?service=WFS&version=2.0.0&request=GetFeature&typeNames=$L&outputFormat=application/json&srsName=EPSG:4326&sortBy=ID_EDIF&count=2000&startIndex=0&bbox=$b" || true
-            python3 -I - $d/a <<'PY' || head -c 600 $d/a
+          curl -sSL -m 60 -A "$UA" "$W?f=json" | python3 -I -c "
+          import json,sys;v=json.load(sys.stdin)
+          for k in ('name','currentVersion','maxRecordCount','supportedQueryFormats','advancedQueryCapabilities','copyrightText','description','sourceSpatialReference'): print(k, v.get(k))
+          for f in v.get('fields',[]): print(f['name'],f['type'],f.get('alias'),str(f.get('domain'))[:300])" || true
+          for b in "-74.077000,4.606333,-74.060500,4.618667" "-74.052000,4.665000,-74.046000,4.671000"; do
+          curl -sSL -m 120 -A "$UA" -o $d/a -w 'square %{http_code} %{size_download} %{time_total}s\n' "$W/query?where=1%3D1&geometry=$b&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelEnvelopeIntersects&outFields=*&returnZ=false&outSR=4326&orderByFields=OBJECTID&resultOffset=0&resultRecordCount=2000&f=geojson" || true
+          python3 -I - $d/a <<'PY' || head -c 600 $d/a
           import json, sys
+          from collections import Counter, defaultdict
           v = json.load(open(sys.argv[1])); f = v.get("features", [])
-          print(len(f), {k: v.get(k) for k in ("numberMatched", "numberReturned", "totalFeatures", "crs")})
-          for x in f[:2]: print(json.dumps(x)[:1800])
-          def g(k): return sorted((x["properties"].get(k) or 0) for x in f)
-          for k in ("ALT_EST_MAXMDE_MINMDT", "ALT_EST_MODAMDE_MINMDT", "COTA_MIN_MDT", "COTA_MAX_MDE"):
-              a = g(k); print(k, a[:3], a[len(a)//2], a[-8:])
-          from collections import Counter
-          print(Counter(x["properties"].get("OBSERVACAO_MAXMDE_MINMDT") for x in f), Counter(x["geometry"]["type"] for x in f if x["geometry"]))
-          t = sorted(f, key=lambda x: -(x["properties"].get("ALT_EST_MAXMDE_MINMDT") or 0))[:25]
-          for x in t: print({k: v for k, v in x["properties"].items() if k.startswith(("ALT", "AREA", "MED", "MODA", "COTA", "DESV"))})
+          print(len(f), {k: x for k, x in v.items() if k != "features"}, Counter(x["geometry"]["type"] for x in f if x.get("geometry")))
+          for x in f[:3]: print(json.dumps(x)[:1300])
+          P = [x["properties"] for x in f]
+          for k in ("CONNPISOS", "CONALTURA", "CONELEVACI"):
+              a = sorted(p.get(k) or 0 for p in P); print(k, "none", sum(p.get(k) is None for p in P), "zero", sum(p.get(k) == 0 for p in P), a[:4], a[len(a)//2], a[-12:])
+          h = defaultdict(list)
+          for p in P:
+              if p.get("CONALTURA"): h[p.get("CONNPISOS")].append(p["CONALTURA"])
+          print({k: (len(a), min(a), sorted(a)[len(a)//2], max(a)) for k, a in sorted(h.items(), key=lambda t: t[0] or 0)})
+          for p in sorted(P, key=lambda p: -(p.get("CONNPISOS") or 0))[:15]: print({k: p[k] for k in p if k.startswith("CON")})
           PY
           done
-          curl -sSL -m 60 -A "$UA" "https://ckan.pbh.gov.br/api/3/action/package_show?id=edificacao" | python3 -I -c "import json,sys;r=json.load(sys.stdin)['result'];print(r.get('title'),'|',r.get('license_id'),r.get('license_title'),r.get('license_url'),'|',r.get('metadata_modified'));print(r.get('notes'))" || true
+          curl -sSL -m 60 -A "$UA" "https://datosabiertos.bogota.gov.co/api/3/action/package_show?id=construccion" | python3 -I -c "
+          import json,sys;r=json.load(sys.stdin)['result'];print(r.get('title'),'|',r.get('license_id'),r.get('license_title'),r.get('license_url'),'|',r.get('metadata_modified'));print(r.get('notes'))
+          for x in r['resources']: print(x.get('format'),x.get('name'),x.get('url'))" || true
+          curl -sSL -m 60 -A "$UA" -o $d/b "https://bhmap.pbh.gov.br/v2/api/idebhgeo/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=ide_bhgeo:EDIFICACAO&outputFormat=application/json&srsName=EPSG:4326&sortBy=ID_EDIF&count=2000&startIndex=0&bbox=-19.927000,-43.952000,-19.914667,-43.935500,urn:ogc:def:crs:EPSG::4326"
+          python3 -I - $d/b <<'PY'
+          import json, sys
+          v = json.load(open(sys.argv[1])); f = v["features"]; print("BH", len(f), v["numberMatched"])
+          for x in [x for x in f if x["properties"].get("OBSERVACAO_MODAMDE_MINMDT")][:4]: print(json.dumps(x, ensure_ascii=False)[:1500])
+          for x in [x for x in f if len(x["geometry"]["coordinates"][0]) > 1][:2]: print(json.dumps(x, ensure_ascii=False)[:1800])
+          t = [x for x in f if x["properties"]["ALT_EST_MODAMDE_MINMDT"] and x["properties"]["ALT_EST_MODAMDE_MINMDT"] > 90 and len(json.dumps(x)) < 1700]
+          for x in t[:2]: print(json.dumps(x, ensure_ascii=False))
+          PY
