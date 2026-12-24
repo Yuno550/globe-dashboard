@@ -2329,6 +2329,7 @@ impl App {
                 }
             }
         }
+        p.draw_marks(&self.draw, &draw_tags);
         prof::mark("boxes");
         // The radar scope beside a locked plane or ship.
         gev::radar(self, clock);

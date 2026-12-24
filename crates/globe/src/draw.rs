@@ -10,7 +10,6 @@ use globe_core::geo::{commas, distance_km, dot, format_lat_lon, from_vec, great_
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
-use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, HtmlInputElement};
 
@@ -547,6 +546,7 @@ impl Painter<'_> {
         out
     }
 
+    /// Lines and areas, under the planes and pins. Also keeps the spots of the name tags free.
     pub fn drawings(&self, d: &Draw, tags: &[Tag]) {
         let c = self.ctx;
         let ink = theme::pick("#ff8ade", "#8f1560");
@@ -556,46 +556,58 @@ impl Painter<'_> {
         let project = |v: Vec3| self.view.project(v);
         c.save();
         c.set_line_join("round");
-        for s in d.shapes.iter().map(|s| s.as_ref()).chain(d.now.iter()) {
-            let open = d.now.as_ref().is_some_and(|n| std::ptr::eq(n, s));
-            if s.kind != Kind::Pin {
-                let (runs, all) = visible(&s.path, eye, &project);
-                // Up close, an area with corners out of sight can't be filled truthfully.
-                if s.kind == Kind::Area && s.pts.len() > 2 && (all || !self.view.is_3d()) {
-                    c.begin_path();
-                    for (i, p) in runs.iter().flatten().enumerate() {
-                        if i == 0 {
-                            c.move_to(p.0, p.1);
-                        } else {
-                            c.line_to(p.0, p.1);
-                        }
-                    }
-                    c.close_path();
-                    c.set_fill_style_str(fill);
-                    c.fill();
-                }
-                c.begin_path();
-                for r in &runs {
-                    for (i, p) in r.iter().enumerate() {
-                        if i == 0 {
-                            c.move_to(p.0, p.1);
-                        } else {
-                            c.line_to(p.0, p.1);
-                        }
-                    }
-                }
-                // A dark (or, on Atlas, white) edge first, so the line reads over city lights.
-                c.set_stroke_style_str(edge);
-                c.set_line_width(4.0);
-                c.stroke();
-                if open {
-                    c.set_line_dash(&js_sys::Array::of2(&7.0.into(), &4.0.into())).ok();
-                }
-                c.set_stroke_style_str(ink);
-                c.set_line_width(2.0);
-                c.stroke();
-                c.set_line_dash(&js_sys::Array::new()).ok();
+        for (s, open) in d.shapes.iter().map(|s| (s.as_ref(), false)).chain(d.now.iter().map(|s| (s, true))) {
+            if s.kind == Kind::Pin {
+                continue;
             }
+            let (runs, all) = visible(&s.path, eye, &project);
+            // Up close, an area with corners out of sight can't be filled truthfully.
+            if s.kind == Kind::Area && s.pts.len() > 2 && (all || !self.view.is_3d()) {
+                c.begin_path();
+                for (i, p) in runs.iter().flatten().enumerate() {
+                    if i == 0 {
+                        c.move_to(p.0, p.1);
+                    } else {
+                        c.line_to(p.0, p.1);
+                    }
+                }
+                c.close_path();
+                c.set_fill_style_str(fill);
+                c.fill();
+            }
+            c.begin_path();
+            for r in &runs {
+                for (i, p) in r.iter().enumerate() {
+                    if i == 0 {
+                        c.move_to(p.0, p.1);
+                    } else {
+                        c.line_to(p.0, p.1);
+                    }
+                }
+            }
+            // A dark (or, on Atlas, white) edge first, so the line reads over city lights.
+            c.set_stroke_style_str(edge);
+            c.set_line_width(4.0);
+            c.stroke();
+            if open {
+                c.set_line_dash(&js_sys::Array::of2(&7.0.into(), &4.0.into())).ok();
+            }
+            c.set_stroke_style_str(ink);
+            c.set_line_width(2.0);
+            c.stroke();
+            c.set_line_dash(&js_sys::Array::new()).ok();
+        }
+        c.restore();
+        self.tags.borrow_mut().extend(tags.iter().map(|t| t.rect));
+    }
+
+    /// Pins, the corners of the shape being drawn and every name tag, over everything else.
+    pub fn draw_marks(&self, d: &Draw, tags: &[Tag]) {
+        let c = self.ctx;
+        let ink = theme::pick("#ff8ade", "#8f1560");
+        let edge = theme::pick("rgba(4,10,16,0.85)", "rgba(255,255,255,0.9)");
+        c.save();
+        for (s, open) in d.shapes.iter().map(|s| (s.as_ref(), false)).chain(d.now.iter().map(|s| (s, true))) {
             if s.kind == Kind::Pin || open {
                 for p in &s.pts {
                     let (x, y, z) = self.view.project(to_vec(p.0, p.1));
@@ -623,7 +635,6 @@ impl Painter<'_> {
             c.stroke_rect(x, y, w, h);
             c.set_fill_style_str(theme::pick("#ffd3f3", "#8f1560"));
             c.fill_text(&t.text, x + 6.0, y + h / 2.0 + 0.5).ok();
-            self.tags.borrow_mut().push(t.rect);
         }
         c.restore();
     }
