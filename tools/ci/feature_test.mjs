@@ -723,6 +723,28 @@ await check('Drawings: kept after a reload, renamed, exported, cleared, undone, 
   await noteSays(/3 DRAWINGS IMPORTED/, 'the import note');
   const back = await drawn();
   if (JSON.stringify(back) !== JSON.stringify(file.features)) throw new Error('the import differs from the export');
+  // Another tab adds a pin: it shows here, and the next save here keeps it. A plain file
+  // from the same address is enough of a tab, and quick.
+  const other = await page.browser().newPage();
+  try {
+    await other.goto(base + '/styles.css');
+    await other.evaluate(() => {
+      const f = JSON.parse(localStorage.getItem('gd_draw'));
+      f.features.push({ type: 'Feature', properties: { name: 'Other tab' }, geometry: { type: 'Point', coordinates: [9, 46] } });
+      localStorage.setItem('gd_draw', JSON.stringify(f));
+    });
+  } finally {
+    await other.close();
+  }
+  await page.bringToFront();
+  await until(() => document.querySelector('.drawpane .crow .drawname')?.value === 'Other tab', null, 5000, 'the pin from the other tab');
+  await click('.drawpane .crow:last-of-type [data-draw="del"]');
+  await sleep(300);
+  if (!(await drawn()).some((f) => f.properties.name === 'Other tab')) throw new Error("a save here wrote over the other tab's pin");
+  await inDraw('undo');
+  await inDraw('undo');
+  await sleep(300);
+  await wantDrawn(3, 'after undoing the delete and the other tab');
   await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
   return `${kinds} · ${text.length} bytes`;
 });

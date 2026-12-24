@@ -17,6 +17,9 @@ const STORE: &str = "gd_draw";
 const MAX_SHAPES: usize = 500;
 /// Points in all drawings together, so every frame stays quick.
 const MAX_POINTS: usize = 10_000;
+/// The same, counting the points added along long edges: without this, a small file of
+/// lines right round the Earth could stall the page on every visit.
+const MAX_PATH: usize = 60_000;
 const MAX_UNDO: usize = 50;
 const MAX_FILE: f64 = 5.0 * 1024.0 * 1024.0;
 const NAME_LEN: usize = 60;
@@ -185,6 +188,20 @@ fn edges_cross(pts: &[Pt]) -> bool {
     false
 }
 
+/// How many pieces an edge is drawn in, about one a degree.
+fn steps(a: Pt, b: Pt) -> usize {
+    ((distance_km(a.0, a.1, b.0, b.1) / 111.195).ceil() as usize).clamp(1, 180)
+}
+
+/// How many points `curve` makes of these, without making them.
+fn path_len(pts: &[Pt], closed: bool) -> usize {
+    let open: usize = 1 + pts.windows(2).map(|w| steps(w[0], w[1])).sum::<usize>();
+    match (closed && pts.len() > 2, pts.first(), pts.last()) {
+        (true, Some(a), Some(b)) => open + steps(*b, *a),
+        _ => open,
+    }
+}
+
 /// The points with more between them, about one a degree, along the shortest way.
 fn curve(pts: &[Pt], closed: bool) -> Vec<Vec3> {
     let Some(first) = pts.first() else { return vec![] };
@@ -194,8 +211,7 @@ fn curve(pts: &[Pt], closed: bool) -> Vec<Vec3> {
     }
     let mut out = vec![to_vec(first.0, first.1)];
     for w in all.windows(2) {
-        let deg = distance_km(w[0].0, w[0].1, w[1].0, w[1].1) / 111.195;
-        let steps = (deg.ceil() as usize).clamp(1, 180);
+        let steps = steps(w[0], w[1]);
         // The end point itself, not its rounded copy.
         let mid = great_circle(w[0], w[1], steps);
         out.extend(mid[1..steps].iter().map(|p| to_vec(p.0, p.1)));
@@ -282,6 +298,9 @@ struct Import {
     /// Holes in areas, which this tool doesn't keep.
     holes: usize,
     points: usize,
+    /// Points along the edges, and the most there may be.
+    path: usize,
+    max_path: usize,
 }
 
 impl Import {
@@ -306,11 +325,13 @@ impl Import {
             self.skipped += 1;
             return;
         }
-        if self.shapes.len() >= MAX_SHAPES || self.points + pts.len() > MAX_POINTS {
+        let path = path_len(&pts, kind == Kind::Area);
+        if self.shapes.len() >= MAX_SHAPES || self.points + pts.len() > MAX_POINTS || self.path + path > self.max_path {
             self.skipped += 1;
             return;
         }
         self.points += pts.len();
+        self.path += path;
         self.shapes.push(Rc::new(Shape::new(kind, name, pts)));
     }
 
@@ -369,8 +390,24 @@ fn position(c: &Value) -> Option<Pt> {
 
 /// Reads a GeoJSON file. `held` is how many drawings and points there already are.
 fn from_geojson(text: &str, held: &[Rc<Shape>]) -> Result<Import, &'static str> {
+    read_geojson(text, held, MAX_PATH)
+}
+
+/// The drawings saved in this browser. They were in bounds when made, and rounding may have
+/// added a step to an edge since, so the edge limit isn't applied again: nothing saved is lost.
+fn saved() -> Option<Vec<Rc<Shape>>> {
+    read_geojson(&storage_get(STORE)?, &[], usize::MAX).ok().map(|i| i.shapes)
+}
+
+fn read_geojson(text: &str, held: &[Rc<Shape>], max_path: usize) -> Result<Import, &'static str> {
     let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "THAT FILE ISN'T GEOJSON THIS PAGE CAN READ")?;
-    let mut out = Import { shapes: held.to_vec(), points: held.iter().map(|s| s.pts.len()).sum(), ..Default::default() };
+    let mut out = Import {
+        shapes: held.to_vec(),
+        points: held.iter().map(|s| s.pts.len()).sum(),
+        path: held.iter().map(|s| s.path.len()).sum(),
+        max_path,
+        ..Default::default()
+    };
     match v["type"].as_str() {
         Some("FeatureCollection") => v["features"].as_array().map(|a| a.as_slice()).unwrap_or_default().iter().for_each(|f| out.feature(f)),
         Some("Feature") => out.feature(&v),
@@ -462,8 +499,7 @@ pub struct Draw {
 
 impl Draw {
     pub fn load() -> Draw {
-        let shapes = storage_get(STORE).and_then(|t| from_geojson(&t, &[]).ok()).map(|i| i.shapes).unwrap_or_default();
-        Draw { shapes, ..Default::default() }
+        Draw { shapes: saved().unwrap_or_default(), ..Default::default() }
     }
 
     pub fn on(&self) -> bool {
@@ -492,7 +528,11 @@ impl Draw {
     }
 
     fn full(&self, more: usize) -> bool {
-        self.shapes.len() >= MAX_SHAPES || self.shapes.iter().map(|s| s.pts.len()).sum::<usize>() + self.pts().len() + more > MAX_POINTS
+        let all = || self.shapes.iter().map(|s| s.as_ref()).chain(self.now.iter());
+        // One more point adds two edges at most.
+        self.shapes.len() >= MAX_SHAPES
+            || all().map(|s| s.pts.len()).sum::<usize>() + more > MAX_POINTS
+            || all().map(|s| s.path.len()).sum::<usize>() + more * 360 > MAX_PATH
     }
 
     fn status(&self) -> String {
@@ -737,7 +777,7 @@ impl App {
             }
         }
         if self.draw.full(1) {
-            self.note(&format!("DRAWING IS FULL ({MAX_SHAPES} SHAPES OR {} POINTS)", commas(MAX_POINTS as f64)));
+            self.note(&format!("DRAWING IS FULL ({MAX_SHAPES} SHAPES, {} POINTS OR TOO MANY LONG EDGES)", commas(MAX_POINTS as f64)));
             return true;
         }
         let mut pts = self.draw.pts().to_vec();
@@ -790,11 +830,26 @@ impl App {
 
     /// Saves in this browser, and shows the list again if it is open.
     fn draw_save(&mut self) {
+        self.draw_store();
+        if self.draw_panel_open() {
+            self.show_draw();
+        }
+    }
+
+    fn draw_store(&mut self) {
         let text = to_geojson(&self.draw.shapes);
         storage_set(STORE, &text);
         if storage_get(STORE).as_deref() != Some(text.as_str()) {
             self.note("THIS BROWSER COULDN'T SAVE THE DRAWING · EXPORT IT TO KEEP IT");
         }
+    }
+
+    /// Another tab saved its drawings: show those here too. Without this, the next save here
+    /// would write over what was drawn there. Undo can take the change back.
+    fn draw_sync(&mut self) {
+        let Some(shapes) = saved() else { return };
+        self.draw.remember();
+        self.draw.shapes = shapes;
         if self.draw_panel_open() {
             self.show_draw();
         }
@@ -859,7 +914,7 @@ impl App {
         self.draw.remember();
         self.draw.shapes[i] = Rc::new(Shape { name, ..(*old).clone() });
         // Not draw_save: drawing the list again would take the box being typed in away.
-        storage_set(STORE, &to_geojson(&self.draw.shapes));
+        self.draw_store();
     }
 
     fn draw_import(&mut self, text: &str) {
@@ -960,7 +1015,7 @@ impl App {
         }
         ui::add(
             &d,
-            &ui::el("p", "dim", "Sizes are worked out along the ground of a perfectly round Earth, without hills, so they can be off by about half a percent."),
+            &ui::el("p", "dim", "Sizes are worked out along the ground of a perfectly round Earth, without hills, so lengths can be off by about half a percent and areas by about one."),
         );
     }
 }
@@ -981,7 +1036,7 @@ fn download(name: &str, text: &str) -> Option<()> {
     Some(())
 }
 
-/// The name boxes and the import button.
+/// The name boxes, the import button, and drawings saved by another tab.
 pub fn wire(app: &Rc<RefCell<App>>) {
     let root = app.borrow().ui.root.clone();
     let a = app.clone();
@@ -1012,6 +1067,13 @@ pub fn wire(app: &Rc<RefCell<App>>) {
                 None => s.note("COULDN'T READ THAT FILE"),
             }
         });
+    });
+    let a = app.clone();
+    // The browser sends this only to the other tabs, never to the one that saved.
+    listen::<web_sys::StorageEvent>(crate::window().as_ref(), "storage", move |e| {
+        if e.key().as_deref() == Some(STORE) {
+            a.borrow_mut().draw_sync();
+        }
     });
     listen::<web_sys::KeyboardEvent>(root.as_ref(), "keydown", move |e| {
         let input = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok());
@@ -1131,6 +1193,27 @@ mod tests {
         let held = vec![got.shapes[2].clone(); MAX_SHAPES - 1];
         let more = from_geojson(text, &held).unwrap();
         assert_eq!((more.shapes.len(), more.skipped), (1, 7));
+    }
+
+    #[test]
+    fn long_edges_count_toward_the_limit() {
+        for (pts, closed) in
+            [(vec![(0.0, 0.0), (0.0, 90.0), (90.0, 0.0)], true), (vec![(10.0, 20.0), (-10.0, -159.0), (10.0, 20.0)], false)]
+        {
+            assert_eq!(path_len(&pts, closed), curve(&pts, closed).len());
+        }
+        // 5,000 points, each half the Earth from the last: few points, but a very long path.
+        let zigzag: Vec<Value> = (0..5000).map(|i| json!([if i % 2 == 0 { 0 } else { 179 }, 0])).collect();
+        let text = json!({ "type": "LineString", "coordinates": zigzag }).to_string();
+        let got = from_geojson(&text, &[]).unwrap();
+        assert_eq!((got.shapes.len(), got.skipped), (0, 1));
+        // The same number of points close together is fine.
+        let near: Vec<Value> = (0..5000).map(|i| json!([i as f64 * 0.01, 0])).collect();
+        let text = json!({ "type": "LineString", "coordinates": near }).to_string();
+        assert_eq!(from_geojson(&text, &[]).unwrap().shapes.len(), 1);
+        // GeometryCollections inside each other without end are refused, not followed.
+        let deep = format!("{}{}", r#"{"type":"GeometryCollection","geometries":["#.repeat(5000), "]}".repeat(5000));
+        assert!(from_geojson(&deep, &[]).is_err());
     }
 
     #[test]

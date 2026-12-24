@@ -142,7 +142,8 @@ A recording holds only what the feeds sent at that moment.
 - Draw on the globe (`K`, or Menu, Draw): lines, areas and named pins, with length and area as you
   click, undo and clear. Drawings are saved only in your browser on that device and are never sent
   anywhere. Export them as GeoJSON, or import a GeoJSON file (longitude and latitude in degrees;
-  holes in areas are left out, and it says so). Sizes use a round Earth, good to about half a percent.
+  holes in areas are left out, and it says so). Sizes use a round Earth: lengths are good to about half a
+  percent, areas to about one.
 - Alerts get quieter for kinds you keep ignoring (never louder), and open one to undo it.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
