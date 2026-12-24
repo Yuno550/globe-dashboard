@@ -877,12 +877,12 @@ impl Ui {
         n.set_attribute("data-near", &format!("{lat:.4},{lon:.4}")).ok();
         n.set_attribute("data-near-label", label).ok();
         add(&row, &n);
-        crate::route::card_button(&row, key, lat, lon, label);
         add(&self.card, &row);
         // Things in the air, in orbit or at sea have no street under them.
         if !["plane:", "sat:", "ship:"].iter().any(|k| key.starts_with(k)) {
             let row = el("div", "cacts", "");
             add(&row, &photos_button(lat, lon, label));
+            crate::route::card_button(&row, key, lat, lon, label);
             add(&self.card, &row);
         }
     }

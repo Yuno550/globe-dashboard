@@ -56,7 +56,8 @@
 .drawname { min-width: 0; width: 150px; padding: 5px 8px; border: 1px solid rgba(233, 238, 242, 0.28); background: rgba(233, 238, 242, 0.06); color: #e9eef2; font: inherit; }
 .drawname:focus-visible { outline: 2px solid #ff8ade; outline-offset: 1px; }
 .drawpane .drawname { width: 100%; box-sizing: border-box; margin-bottom: 4px; font-weight: 600; }
+.tc > .drawbar { position: relative; left: auto; top: auto; transform: none; margin: 6px auto 0; max-width: 100%; box-sizing: border-box; }
 html.atlas .drawbar { background: var(--nl-surface); border-color: #8f1560; color: var(--nl-text); box-shadow: var(--nl-shadow); }
 html.atlas .drawname { background: var(--nl-surface); border-color: var(--nl-border-strong); color: var(--nl-text); }
 html.atlas .drawname:focus-visible { outline-color: #8f1560; }
-@media (max-width: 900px) { .drawbar { top: 164px; } .drawbar .btn.small { min-height: 36px; padding: 3px 12px; } }
+@media (max-width: 900px) { .hud-root > .drawbar { top: 164px; } .drawbar .btn.small { min-height: 36px; padding: 3px 12px; } }

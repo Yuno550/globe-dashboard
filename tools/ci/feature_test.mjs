@@ -1705,6 +1705,114 @@ await check('Street photos are asked for only on a press', async () => {
   return 'one request each from Nearby and an event card, after the press';
 });
 
+const where = at;
+// The round 9 tools share the globe's clicks, the drawer and the top of the page. Directions are
+// off with a recording, so the page is told here that they are on; no route is asked for.
+await check('Drawing, directions, measuring, Nearby and search take turns', async () => {
+  const id = await page.evaluateOnNewDocument(() => {
+    const real = window.fetch;
+    window.fetch = async function (r, ...rest) {
+      const a = await real.call(window, r, ...rest);
+      if (!/\/api\/globe$/.test(r?.url || String(r)) || !a.ok) return a;
+      const d = await a.json();
+      d.directions = true;
+      setTimeout(() => { window.__renewed = (window.__renewed || 0) + 1; }, 1000);
+      return new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  const vp = page.viewport();
+  const at = async (dx, dy) => { await page.mouse.click(vp.width / 2 + dx, vp.height / 2 + dy); await sleep(400); };
+  const drawer = (re, what) => until((src) => new RegExp(src).test(document.querySelector('.drawer:not(.hidden)')?.textContent || ''), re.source, 10000, what);
+  // New data on the page, asked for with REFRESH NOW in Feed Health.
+  const renew = async () => {
+    const n = await page.evaluate(() => window.__renewed || 0);
+    await click('.mixfeeds');
+    await until(() => document.querySelector('.modal.health:not(.hidden) [data-key="refresh"]'), null, 5000, 'REFRESH NOW');
+    await click('.modal.health [data-key="refresh"]');
+    await click('[data-act="close-health"]');
+    await until((was) => (window.__renewed || 0) > was, n, 90000, 'new data');
+  };
+  const buttons = () => page.evaluate(() => [...document.querySelectorAll('.card .cacts :is(button, a)')].map((b) => {
+    const r = b.getBoundingClientRect();
+    const c = document.querySelector('.card').getBoundingClientRect();
+    return [b.textContent, r.width > 0 && r.left >= c.left && r.right <= c.right + 1];
+  }));
+  const says = [];
+  try {
+    if (!pin) throw new Error('the recording has no pin to open');
+    for (const phone of [false, true]) {
+      if (phone) await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+      await fresh(`/?setup=0${where(pin)}&inspect=event:${pin.id}`);
+      await until(() => document.querySelector('.card:not(.hidden) [data-route]'), null, 30000, "DIRECTIONS on the event's card");
+      const b = await buttons();
+      for (const w of ['NEARBY', 'STREET PHOTOS', 'DIRECTIONS']) if (!b.some(([t]) => t === w)) throw new Error(`no ${w} on the card: ${JSON.stringify(b)}`);
+      const out = b.filter(([, ok]) => !ok).map(([t]) => t);
+      await page.evaluate(() => document.querySelector('.card [data-route]').scrollIntoView({ block: 'center' }));
+      await shot(phone ? 'together-card-phone' : 'together-card');
+      if (out.length) throw new Error(`${phone ? 'phone: ' : ''}buttons run off the card: ${out}`);
+    }
+    await page.setViewport(vp);
+    await fresh('/?setup=0#v=46.500,8.000,8.00,0,0.0,0.0&near=100');
+    await drawer(/ITEMS/, 'the Nearby list');
+    await until(() => document.querySelector('.hud-root') && document.querySelector('.lrow[data-key="planes"]'), null, 10000, 'the layers');
+    // Each list takes the drawer from Nearby and keeps it when new data comes in.
+    await key('k');
+    await renew();
+    if (!(await shown('.drawer .drawpane'))) throw new Error('the Nearby list took the drawer back from DRAW');
+    await key('b');
+    await drawer(/ITEMS/, 'the Nearby list again');
+    await key('y');
+    await renew();
+    await drawer(/GET ROUTE/, 'directions to keep the drawer');
+    // Picking an end, then a drawing tool: the click is the drawing's.
+    await click('.drawer [data-route="pick-to"]');
+    await key('k');
+    await inDraw('line');
+    await at(-300, 60);
+    await barSays(/^Line · click the next point/, "the click to go to the drawing");
+    if (await shown('.drawer')) throw new Error('the click also picked an end for directions');
+    // The other way round: picking an end puts the drawing tool away.
+    await key('y');
+    await click('.drawer [data-route="pick-to"]');
+    if (await shown('.drawbar')) throw new Error('the drawing bar stayed while picking an end');
+    await at(-300, -60);
+    await drawer(/Picked on the globe/, 'the end picked');
+    if ((await drawn()).length) throw new Error('the click also drew something');
+    // Picking, then measuring.
+    await click('.drawer [data-route="pick-to"]');
+    await key('x');
+    await at(-300, 60);
+    if (await shown('.drawer')) throw new Error('the click went to directions, not to measuring');
+    await at(-200, 60);
+    await noteSays(/KM|MI/i, 'the measured distance');
+    await key('x');
+    // A search while drawing: the bar and the answer both stay readable, in both layouts.
+    for (const classic of [false, true]) {
+      await fresh(`/?setup=0${classic ? '&look=classic' : ''}#v=46.500,8.000,8.00,0,0.0,0.0`);
+      await key('k');
+      await inDraw('line');
+      await typeSearch('help');
+      await until(() => document.querySelector('.answer:not(.hidden)'), null, 8000, 'the answer');
+      await sleep(500);
+      await shot(classic ? 'together-classic' : 'together-search');
+      const hit = await page.evaluate(() => {
+        const [a, b, c] = ['.drawbar', '.answer', '.bar'].map((s) => document.querySelector(s).getBoundingClientRect());
+        const over = (p, q) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+        return [over(a, b) && 'answer', over(a, c) && 'search bar', (a.top < 0 || a.bottom > innerHeight) && 'edge of the screen'].filter(Boolean).join(', ');
+      });
+      if (hit) throw new Error(`${classic ? 'classic' : 'new'} look: the drawing bar covers the ${hit}`);
+      says.push(classic ? 'classic' : 'new look');
+      await page.evaluate(() => document.querySelector('[data-act="close-answer"]')?.click());
+      await key('Escape');
+    }
+  } finally {
+    await page.removeScriptToEvaluateOnNewDocument(id.identifier);
+    await page.setViewport(vp);
+    await fresh('/');
+  }
+  return 'clicks go to one tool at a time; bar clear in the ' + says.join(' and the ');
+});
+
 await check('No script errors on the page', async () => {
   if (errors.length) throw new Error(errors.slice(0, 5).join(' | '));
 });

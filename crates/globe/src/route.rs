@@ -114,11 +114,12 @@ pub fn open(app: &mut App, to: Option<End>) {
     if to.is_some() {
         app.trip.set(Which::To, to);
     }
-    app.close_near();
     show(app);
 }
 
-fn show(app: &App) {
+fn show(app: &mut App) {
+    // The Nearby list redraws itself in this same drawer, so it stops first.
+    app.close_near();
     let t = &app.trip;
     app.ui.drawer_head("DIRECTIONS");
     let d = &app.ui.drawer;
@@ -246,6 +247,9 @@ pub fn click(app: &Rc<RefCell<App>>, ev: &web_sys::Event) -> bool {
         }
         "pick-from" | "pick-to" => {
             let from = act == "pick-from";
+            // One tool at a time gets the clicks on the globe.
+            s.draw_off();
+            s.measure = None;
             s.trip.picking = Some(if from { Which::From } else { Which::To });
             // Out of the way: on a phone the drawer covers the globe.
             ui::set_class(&s.ui.drawer, "hidden", true);
@@ -272,7 +276,7 @@ pub fn click(app: &Rc<RefCell<App>>, ev: &web_sys::Event) -> bool {
         }
         _ => return true,
     }
-    show(&s);
+    show(&mut s);
     true
 }
 
@@ -292,6 +296,11 @@ pub fn pick_click(app: &mut App, x: f64, y: f64) -> bool {
     true
 }
 
+/// Another tool takes the clicks on the globe from here.
+pub fn drop_pick(app: &mut App) {
+    app.trip.picking = None;
+}
+
 /// Esc while picking an end: back to the drawer.
 pub fn stop_picking(app: &mut App) -> bool {
     if app.trip.picking.take().is_none() {
@@ -307,7 +316,7 @@ async fn ask(app: Rc<RefCell<App>>) {
         let Some(path) = s.trip.path().filter(|_| !s.trip.busy) else { return };
         s.trip.changed();
         s.trip.busy = true;
-        show(&s);
+        show(&mut s);
         (path, s.trip.turn)
     };
     let got = match net::post(&path).await {
@@ -337,7 +346,7 @@ async fn ask(app: Rc<RefCell<App>>) {
         Err(why) => s.trip.problem = why,
     }
     if showing(&s) {
-        show(&s);
+        show(&mut s);
     } else if s.trip.found.is_some() {
         s.note("ROUTE READY: Y OPENS THE STEPS");
     } else {

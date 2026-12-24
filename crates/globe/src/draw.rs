@@ -577,7 +577,8 @@ impl Painter<'_> {
             let rect = match s.kind {
                 Kind::Area => [x - w / 2.0, y - 9.0, w, 18.0],
                 Kind::Line => [x - w / 2.0, y - 26.0, w, 18.0],
-                Kind::Pin => [x + 9.0, y - 9.0, w, 18.0],
+                // Clear of the note that marks a place found by a search, for a pin put right on it.
+                Kind::Pin => [x + 9.0, y - 2.0, w, 18.0],
             };
             if !out.iter().any(|t| overlaps(t.rect, rect)) {
                 out.push(Tag { text, rect });
@@ -720,6 +721,7 @@ impl App {
 
     fn draw_start(&mut self, kind: Kind) {
         self.measure = None;
+        crate::route::drop_pick(self);
         self.draw.tool = Some(kind);
         self.draw.now = None;
         self.draw.clicked = None;
@@ -957,7 +959,14 @@ impl App {
             ui::add(&root, &finish);
             ui::add(&root, &button("UNDO", "undo"));
             ui::add(&root, &button("DONE", "stop"));
-            ui::add(&self.ui.root, &root);
+            // In the classic look the search bar is at the top too: there the drawing bar goes
+            // under it and its answers, not over them.
+            let classic = !self.ui.root.class_list().contains("mix");
+            let under = self.ui.root.query_selector(".hud.tc").ok().flatten().filter(|_| classic);
+            match under.and_then(|t| t.dyn_into::<HtmlElement>().ok()) {
+                Some(t) => ui::add(&t, &root),
+                None => ui::add(&self.ui.root, &root),
+            }
             self.draw.bar = Some(Bar { root, text, name, finish });
         }
         let Some(b) = &self.draw.bar else { return };
@@ -967,7 +976,9 @@ impl App {
         ui::set_class(&b.root, "hidden", !self.draw.on());
     }
 
-    pub(crate) fn show_draw(&self) {
+    pub(crate) fn show_draw(&mut self) {
+        // The Nearby list redraws itself in this same drawer, so it stops first.
+        self.close_near();
         self.ui.drawer_head("DRAW ON THE GLOBE");
         let d = ui::el("div", "drawpane", "");
         ui::add(&self.ui.drawer, &d);

@@ -728,6 +728,7 @@ impl App {
             self.note("MEASURE OFF");
         } else {
             self.draw_off();
+            route::drop_pick(self);
             self.measure = Some(Vec::new());
             self.note("MEASURE: CLICK TWO PLACES ON THE GLOBE");
         }
@@ -3545,6 +3546,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 if route::stop_picking(&mut s) {
                     return;
                 }
+                s.talk.place_pin = None;
                 s.ui.hide_answer();
                 if s.cam.is_some() {
                     s.untrack();
