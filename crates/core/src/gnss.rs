@@ -47,9 +47,11 @@ pub struct Cell {
 
 /// The accuracy to count for an aircraft, from the feed's own words. Only positions
 /// the aircraft sent itself count: a position worked out on the ground (MLAT, TIS-B)
-/// says nothing about its GPS.
-pub fn nac_p(source_type: &str, nac_p: Option<f64>) -> Option<u8> {
-    let own = source_type.starts_with("adsb") || source_type.starts_with("adsr");
+/// says nothing about its GPS. ADS-B version 0 has no accuracy message, so any figure
+/// with it is the receiver's guess from the position type, and old transponders would
+/// read as interference wherever many of them fly.
+pub fn nac_p(source_type: &str, version: Option<f64>, nac_p: Option<f64>) -> Option<u8> {
+    let own = (source_type.starts_with("adsb") || source_type.starts_with("adsr")) && version.is_some_and(|v| v >= 1.0);
     nac_p.filter(|v| own && (0.0..=11.0).contains(v)).map(|v| v as u8)
 }
 
@@ -143,13 +145,16 @@ mod tests {
 
     #[test]
     fn counts_only_what_aircraft_sent_themselves() {
-        assert_eq!(nac_p("adsb_icao", Some(10.0)), Some(10));
-        assert_eq!(nac_p("adsr_icao", Some(8.0)), Some(8));
-        assert_eq!(nac_p("adsb_icao", Some(0.0)), Some(0), "0 is a real answer: accuracy unknown or very poor");
-        assert_eq!(nac_p("mlat", Some(0.0)), None);
-        assert_eq!(nac_p("tisb_other", Some(0.0)), None);
-        assert_eq!(nac_p("adsb_icao", None), None);
-        assert_eq!(nac_p("adsb_icao", Some(99.0)), None);
+        let v2 = Some(2.0);
+        assert_eq!(nac_p("adsb_icao", v2, Some(10.0)), Some(10));
+        assert_eq!(nac_p("adsr_icao", Some(1.0), Some(8.0)), Some(8));
+        assert_eq!(nac_p("adsb_icao", v2, Some(0.0)), Some(0), "0 is a real answer: accuracy unknown or very poor");
+        assert_eq!(nac_p("mlat", v2, Some(0.0)), None);
+        assert_eq!(nac_p("tisb_other", v2, Some(0.0)), None);
+        assert_eq!(nac_p("adsb_icao", v2, None), None);
+        assert_eq!(nac_p("adsb_icao", v2, Some(99.0)), None);
+        assert_eq!(nac_p("adsb_icao", Some(0.0), Some(6.0)), None, "version 0 sends no accuracy");
+        assert_eq!(nac_p("adsb_icao", None, Some(6.0)), None);
     }
 
     #[test]

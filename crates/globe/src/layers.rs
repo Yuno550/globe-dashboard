@@ -318,17 +318,18 @@ impl Painter<'_> {
             c.set_line_width(1.1);
             c.stroke();
             let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
-            let (la, ln) = cell.center();
-            let (x, y, z) = self.view.project(to_vec(la, ln));
-            if hi - lo > 110.0 && on_screen(self, x, y, z) {
+            // The label hangs in the cell's north-west corner, on a chip so names don't show through.
+            let (x, y) = pts[18];
+            if hi - lo > 130.0 && on_screen(self, x, y, 1.0) {
                 c.set_font(&format!("600 9px {MONO}"));
-                c.set_text_align("center");
+                c.set_text_align("left");
+                c.set_text_baseline("middle");
+                let lines = ["GPS ACCURACY LOW · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)];
+                c.set_fill_style_str(crate::theme::pick("rgba(4,10,16,0.82)", crate::theme::CHIP));
+                c.fill_rect(x + 3.0, y + 3.0, 128.0, 28.0);
                 c.set_fill_style_str(crate::theme::pick("rgba(255,225,215,0.95)", crate::theme::ALERT));
-                for (i, text) in ["GPS DISTURBED · EST.".to_string(), format!("{} OF {} PLANES", cell.low, cell.planes)].iter().enumerate()
-                {
-                    let y = y + 12.0 * i as f64 - 4.0;
-                    self.halo(text, x, y);
-                    c.fill_text(text, x, y).ok();
+                for (i, text) in lines.iter().enumerate() {
+                    c.fill_text(text, x + 8.0, y + 11.0 + 12.0 * i as f64).ok();
                 }
             }
         }

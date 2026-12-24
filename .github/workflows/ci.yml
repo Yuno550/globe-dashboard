@@ -288,6 +288,23 @@ jobs:
           print("fire outlines:", len(d.get("perimeters", [])), [p["name"] for p in d.get("perimeters", [])[:3]])
           nac = [p["nac_p"] for p in d["planes"] if p.get("nac_p") is not None]
           print("planes reporting navigation accuracy:", len(nac), "of", len(d["planes"]), "poor (below 8):", sum(n < 8 for n in nac), "military:", sum(bool(p["mil"]) for p in d["planes"]))
+          # The same planes as adsb.lol sent them: accuracy by ADS-B version, and a few in full.
+          import collections, urllib.request
+          by, poor, good = collections.Counter(), [], []
+          for p in d["planes"][:1500]:
+              try:
+                  raw = urllib.request.urlopen(f'http://127.0.0.1:8791/api/raw/plane-{p["id"]}', timeout=10).read().decode()
+                  a = json.loads(raw)
+                  a = a if "hex" in a else json.loads(a["raw"])
+              except Exception as e:
+                  by[("unread", type(e).__name__, "")] += 1
+                  continue
+              n = a.get("nac_p")
+              by[(a.get("type"), "v%s" % a.get("version"), "none" if n is None else "poor" if n < 8 else "good")] += 1
+              if n is not None: (poor if n < 8 else good).append(a)
+          print("navigation accuracy as sent:", sorted(by.items(), key=lambda x: -x[1]))
+          for a in poor: print("poor:", {k: a.get(k) for k in ["type", "version", "nac_p", "nic", "rc", "sil", "t", "gpsOkBefore"]}, round(a["lat"]), round(a["lon"]))
+          for a in poor[:2] + good[:2]: print("payload:", json.dumps(a))
           print("sat groups:", sorted({s.get("group","") for s in d["sats"]}))
           for p in d["passes"][:4]: print("pass:", p["name"], round(p["max_el"]), "deg")
           for x in d["dossiers"][:3]: print("dossier:", x["title"][:60], x["counts"])

@@ -561,13 +561,16 @@ await check('Military flights only: hides the rest, remembered, and off again', 
     const s = await st();
     if (s.on !== on || Number(s.mil) !== mil || Number(s.planes) !== planes) throw new Error(`${when}: ${JSON.stringify(s)}, expected on ${on}, ${planes} planes, ${mil} military`);
   };
-  await fresh('/#v=45.000,5.000,2.50,0,0.0,0.0');
+  const one = (data.planes || []).find((p) => p.mil) || { lat: 45, lon: 5 };
+  const view = `/#v=${one.lat.toFixed(3)},${one.lon.toFixed(3)},6.00,0,0.0,0.0`;
+  await fresh(view);
   await want(false, total, 'at the start');
+  await click('.mixmore');
   await click(sel);
   await sleep(800);
   await want(true, mil, 'switched on');
   await shot('military-only');
-  await fresh('/#v=45.000,5.000,2.50,0,0.0,0.0');
+  await fresh(view);
   await want(true, mil, 'after a reload');
   await click(sel);
   await sleep(300);
