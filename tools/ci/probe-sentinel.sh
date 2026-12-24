@@ -52,6 +52,7 @@ while at and at < len(b) and n < 9:
     at = struct.unpack_from("<I", b, at + 2 + 12 * cnt)[0]
     n += 1
 print("  tables end at", end)
+print("  tables:", base64.b64encode(b[:end]).decode())
 PY
   fi
 fi

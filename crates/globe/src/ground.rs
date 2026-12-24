@@ -650,10 +650,9 @@ impl Ground {
     pub fn map_credit(&self) -> Option<String> {
         let aerial = self.tiles.values().any(|t| t.aerial && t.used + 2 >= self.tick);
         let photo = aerial.then(|| "AERIAL PHOTOS: USDA, USGS THE NATIONAL MAP".to_string());
-        match (photo, self.city_credit()) {
-            (Some(a), Some(b)) => Some(format!("{a} · {b}")),
-            (a, b) => a.or(b),
-        }
+        let sat = crate::sentinel::credit(&|hit| self.tiles.iter().any(|(k, t)| t.used + 2 >= self.tick && hit(k.0, k.1, k.2)));
+        let all: Vec<String> = [photo, sat, self.city_credit()].into_iter().flatten().collect();
+        (!all.is_empty()).then(|| all.join(" · "))
     }
 
     pub fn city_credit(&self) -> Option<String> {
@@ -918,6 +917,22 @@ impl Ground {
             self.sq_loading.borrow_mut().remove(&code);
         }
         self.shown = (0, 0);
+    }
+
+    /// Lets go of the tiles `hit` names, so they are painted again.
+    pub fn redo(&mut self, hit: &dyn Fn(u32, u32, u32) -> bool) {
+        let keys: Vec<Key> = self.tiles.keys().filter(|k| hit(k.0, k.1, k.2)).copied().collect();
+        for t in keys.iter().filter_map(|k| self.tiles.remove(k)).collect::<Vec<_>>() {
+            self.free(t);
+        }
+        let loading = &self.loading;
+        self.inbox.borrow_mut().retain(|l| {
+            let old = hit(l.key.0, l.key.1, l.key.2);
+            if old {
+                loading.borrow_mut().remove(&l.key);
+            }
+            !old
+        });
     }
 
     fn free(&self, t: Tile) {
@@ -1564,6 +1579,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
     let mut spans = Vec::new();
     let frame = mesh::tile_frame(z, x, y);
     let mut have_map = false;
+    let mut streets = Vec::new();
     if let Some(go) = vt_go {
         if let Ok(b) = net::bytes_of(go, &vt_url).await {
             let layers = mvt::decode(&b);
@@ -1590,6 +1606,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
                 if z >= 13 {
                     (bld, spans) = mesh::buildings_with_spans(&layers, z, x, y, &frame, terrain.as_deref());
                 }
+                streets = layers;
             }
         }
     }
@@ -1597,6 +1614,10 @@ async fn load(key: Key) -> Result<Loaded, String> {
         // Far tiles with no street map: a pale wash, so the ground matches the paper.
         ctx.set_fill_style_str("rgba(242,240,234,0.6)");
         ctx.fill_rect(0.0, 0.0, PIC, PIC);
+    }
+    // A satellite photo the person asked for goes over all of it, with the main streets on top.
+    if crate::sentinel::paint(&ctx, PIC, z, x, y) {
+        paint_over_photo(&ctx, &streets, z);
     }
     if !have_photo && !have_map && aerial == 0 {
         return Err("no picture or map for this tile".into());
