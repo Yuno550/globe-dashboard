@@ -54,6 +54,8 @@ pub struct Talk {
     pub place_q: String,
     /// Set when `place_q` should be looked up online now; `submit` or the button sends it.
     pub place_go: bool,
+    /// The command came through the assistant, which never looks places up online.
+    pub from_assistant: bool,
     /// Counts what was asked, so a late answer never moves the view after something newer.
     pub asked: u32,
     /// The results list shows online matches (they need OpenStreetMap's credit when picked).
@@ -434,11 +436,12 @@ impl App {
     }
 
     /// A place the built-in list doesn't have. Typed ones are looked up online, if
-    /// that's on, and the answer says so; spoken ones never are, since speech can be misheard.
+    /// that's on, and the answer says so; spoken ones never are, since speech can be misheard,
+    /// and neither are the assistant's.
     fn place_miss(&mut self, place: &str, spoken: bool) {
         let name = clean(place, 60);
-        if spoken {
-            self.answer(&format!("I couldn't find \"{name}\" in the place list. Type it to search online."), "", spoken);
+        if spoken || self.talk.from_assistant {
+            self.answer(&format!("I couldn't find \"{name}\" in the place list. Type it in the search bar to search online."), "", spoken);
             return;
         }
         self.talk.place_q = clean(place, 160);

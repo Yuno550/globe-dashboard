@@ -101,7 +101,9 @@ pub fn assistant_command(text: &str, spoken: bool) -> bool {
         return false;
     }
     let Some(app) = app() else { return false };
+    app.borrow_mut().talk.from_assistant = true;
     talk::submit(&app, text, spoken);
+    app.borrow_mut().talk.from_assistant = false;
     true
 }
 

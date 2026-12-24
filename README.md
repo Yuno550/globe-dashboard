@@ -81,9 +81,10 @@ A recording holds only what the feeds sent at that moment.
   region (HSL), Adelaide (Adelaide Metro), Calgary and Halifax.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
 - Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
-  the built-in list; anything else you type is looked up online with Photon (OpenStreetMap) when you press
-  Enter, never while typing or for spoken commands, and the answer says so. Turn it off in the menu or with
-  `PLACE_SEARCH=false`.
+  the built-in list. Other places after "fly to", and typed addresses, are looked up online with Photon
+  (OpenStreetMap) when you press Enter; other words only after you press SEARCH ONLINE. Nothing is looked
+  up while typing, for spoken commands or from the assistant, and the answer says when it went online.
+  Turn it off in the menu or with `PLACE_SEARCH=false`.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
 - GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.

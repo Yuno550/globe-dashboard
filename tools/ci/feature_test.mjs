@@ -345,6 +345,16 @@ await check('Address search: only on Enter, says it went online, credits OpenStr
     await typeSearch('zzqxwv');
     await says('look it up as a place online', 'the offer');
     if ((await asked()) !== 1) throw new Error('a plain word was sent without a press');
+    // Spoken words and the assistant's commands stay on this computer.
+    for (const spoken of [true, false]) {
+      await page.evaluate(async (sp) => {
+        const m = await import('/pkg/globe.js');
+        if (!m.assistant_command(`fly to ${sp ? 7 : 9} Nowhere Street, Oslo`, sp)) throw new Error('not run as a command');
+      }, spoken);
+      await says(`couldn't find "${spoken ? 7 : 9} nowhere street.*Type it in the search bar`, 'the note that it stays offline');
+      await sleep(300);
+      if ((await asked()) !== 1) throw new Error((spoken ? 'spoken words' : "the assistant's command") + ' went online');
+    }
     // Switched off in the menu: nothing is sent.
     await page.evaluate(() => document.querySelector('.menu .placeswitch').click());
     if (!/: off/.test(await page.evaluate(() => document.querySelector('.menu .placeswitch').textContent))) throw new Error('the switch does not say off');
