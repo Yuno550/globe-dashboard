@@ -622,6 +622,27 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_table_of_a_real_file() {
+        // The first 3,622 bytes of that scene's TCI.tif, as the bucket sent them on December 24, 2026.
+        // Contains Copernicus Sentinel data 2026.
+        let b = include_bytes!("testdata/sentinel-tci-head.tif");
+        assert!(b.len() < TABLE / 4, "with room to spare in the first request");
+        let all = levels(b).unwrap();
+        assert_eq!(all.iter().map(|l| (l.w, l.tw, l.tiles.len())).collect::<Vec<_>>(), SIZES);
+        assert!(all.iter().all(|l| l.predictor == 2 && l.tiles.iter().all(|t| t.0 as usize >= b.len() && t.1 <= TILE_MAX)));
+        // However wide the area, a press asks for few enough tiles, all of them in the file.
+        let sc = pick(&sample(), LISBON).unwrap();
+        for half in [5.0, 6.0, 8.0, 10.0, 13.0, 16.0, 20.0, 26.0, 33.0, 40.0] {
+            let (i, res) = level_for(&all, sc.m_px, half * 2000.0 / SIZE as f64);
+            let need = Grid { sq: square(38.4, -9.5, half), epsg: sc.epsg, origin: sc.origin, res }.tiles(&all[i]);
+            assert!((1..=TILES_MAX).contains(&need.len()), "{half} km: {}", need.len());
+            assert!(need.iter().all(|t| *t < all[i].tiles.len()));
+        }
+    }
+
+    const SIZES: [(usize, usize, usize); 5] = [(10_980, 1024, 121), (5490, 512, 121), (2745, 512, 36), (1373, 512, 9), (687, 512, 4)];
+
+    #[test]
     fn cuts_the_right_ground_out_of_a_file() {
         let b = tiny();
         let all = levels(&b).unwrap();

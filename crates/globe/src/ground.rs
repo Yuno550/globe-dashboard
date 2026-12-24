@@ -1015,7 +1015,9 @@ impl Ground {
         let aspect = cam.w / cam.h.max(1.0);
         let sun_up = globe_core::geo::dot(crate::cam3::norm(eye), sun);
         // Atlas: always day, paper-coloured haze, light from a fixed high south-east.
-        let dayk = if atlas { 1.0 } else { smooth(-0.1, 0.14, sun_up) as f32 };
+        // Over a satellite photo too: it was taken by day, and at night it would hardly be seen.
+        let lit = atlas || crate::sentinel::over(cam.lat, cam.lon);
+        let dayk = if lit { 1.0 } else { smooth(-0.1, 0.14, sun_up) as f32 };
         let fog = if atlas {
             [0.955, 0.95, 0.93]
         } else {
@@ -1026,7 +1028,7 @@ impl Ground {
         };
         let eye_h = cam.eye_height().max(10.0);
         let fogd = (60_000.0 + eye_h * 5.0) as f32;
-        let sunl = if atlas {
+        let sunl = if lit {
             [0.38, -0.42, 0.82]
         } else {
             [globe_core::geo::dot(sun, f.e) as f32, globe_core::geo::dot(sun, f.n) as f32, globe_core::geo::dot(sun, f.u) as f32]

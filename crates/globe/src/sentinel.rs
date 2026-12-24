@@ -32,6 +32,12 @@ pub fn paint(ctx: &CanvasRenderingContext2d, pic: f64, z: u32, x: u32, y: u32) -
     })
 }
 
+/// Whether the photo lies at this place.
+pub fn over(lat: f64, lon: f64) -> bool {
+    let inside = |b: [f64; 4]| (b[0]..=b[2]).contains(&lon) && (b[1]..=b[3]).contains(&lat);
+    ON_MAP.with(|m| m.borrow().as_ref().is_some_and(|m| inside(m.shot.bounds)))
+}
+
 fn day(shot: &SatShot) -> String {
     fmt::utc_stamp(shot.t).chars().take(10).collect()
 }
@@ -54,6 +60,8 @@ pub fn credit(any: &dyn Fn(&dyn Fn(u32, u32, u32) -> bool) -> bool) -> Option<St
 fn put(app: &mut App, new: Option<OnMap>) {
     let mut areas: Vec<[f64; 4]> = new.iter().map(|m| m.shot.bounds).collect();
     let old = ON_MAP.with(|m| m.replace(new));
+    // The credit line has to read on top of any photo.
+    app.attrib.class_list().toggle_with_force("onphoto", !areas.is_empty()).ok();
     areas.extend(old.iter().map(|m| m.shot.bounds));
     if let Some(g) = app.ground.as_mut() {
         g.redo(&|z, x, y| areas.iter().any(|b| satshot::on_tile(*b, z, x, y).is_some()));
