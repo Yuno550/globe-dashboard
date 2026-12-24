@@ -20,7 +20,7 @@ jobs:
           head -c 600 $d/cap; echo
           grep -ioE '<(Name|ows:Fees|ows:AccessConstraints)[^>]*>[^<]*' $d/cap | grep -iE 'edific|fees|constraint' | head -20
           grep -oE '<ows:Value>[^<]*json[^<]*' $d/cap | sort -u
-          L=$(grep -ioE '<Name[^>]*>[^<]*edificacao[^<]*' $d/cap | sed 's/.*>//' | grep -i 3d | head -1); L=${L:-ide_bhgeo:EDIFICACAO_3D}
+          L=ide_bhgeo:EDIFICACAO
           echo "layer $L"
           curl -sSL -m 60 -A "$UA" "$W?service=WFS&version=2.0.0&request=DescribeFeatureType&typeNames=$L&outputFormat=application/json" | head -c 3000; echo
           # Praca Sete, downtown
