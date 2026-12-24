@@ -1430,8 +1430,35 @@ await check('Street photos are asked for only on a press', async () => {
   if (asked.length !== 1 || !/lat=48\.8530&lon=2\.3499$/.test(asked[0])) throw new Error('asked for ' + JSON.stringify(asked));
   await page.evaluate(() => document.querySelector('.drawer [data-near]').click());
   await until(() => /ITEMS/.test(document.querySelector('.drawer')?.textContent || ''), null, 5000, 'the Nearby list again');
+  // The same button on an event's card asks for that event's place; a plane's card has none.
+  if (!pin) throw new Error('the recording has no pin to open');
+  const card = async (id, p) => {
+    await fresh(`/?setup=0${at(p)}&inspect=${id}`);
+    await until(() => document.querySelector('.card:not(.hidden) [data-near]'), null, 15000, 'the card of ' + id);
+  };
+  asked.length = 0;
+  await card('event:' + pin.id, pin);
+  if (asked.length) throw new Error('an open card asked before the press: ' + asked[0]);
+  const b = await page.evaluate(() => {
+    const e = document.querySelector('.card [data-photos]');
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 ? { at: e.dataset.photos } : null;
+  });
+  if (!b) throw new Error("no STREET PHOTOS on the event's card");
+  const [la, lo] = b.at.split(',').map(Number);
+  if (Math.abs(la - pin.lat) > 1e-4 || Math.abs(lo - pin.lon) > 1e-4) throw new Error(`the button is for ${b.at}, the event is at ${pin.lat},${pin.lon}`);
+  await page.evaluate(() => document.querySelector('.card [data-photos]').scrollIntoView({ block: 'center' }));
+  await click('.card [data-photos]');
+  await until(() => /^STREET PHOTOS[^]*this is a recording/.test(document.querySelector('.drawer:not(.hidden)')?.textContent || ''), null, 10000, "the answer to the card's button");
+  if (asked.length !== 1 || !asked[0].endsWith(`lat=${b.at.replace(',', '&lon=')}`)) throw new Error('the card asked for ' + JSON.stringify(asked));
+  await shot('street-photos-card');
+  if (plane) {
+    await card('plane:' + plane.id, plane);
+    if (await page.evaluate(() => !!document.querySelector('.card [data-photos]'))) throw new Error('a plane has a STREET PHOTOS button');
+  }
   page.off('request', note);
-  return 'one request, after the press';
+  return 'one request each from Nearby and an event card, after the press';
 });
 
 await check('No script errors on the page', async () => {

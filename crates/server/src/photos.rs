@@ -9,9 +9,10 @@
 //!
 //! What is shown: only pictures whose own `license` field names one of the two
 //! licenses Panoramax publishes under, with an author to credit, and only from the
-//! two servers in HOSTS. Blurring faces and number plates is a setting of each
-//! server, so the small ones that don't say whether they do it are left out. This
-//! app does not look at what is in a picture at all.
+//! two servers in HOSTS, the ones run by the project's founders. Panoramax says faces
+//! and number plates are blurred before publishing, but that is a setting of each
+//! server, so the others are left out. This app does not look at what is in a picture
+//! at all. An account named with an email address is credited without its domain.
 
 use crate::http::Fetcher;
 use crate::util;
@@ -78,6 +79,26 @@ fn link<'a>(item: &'a Value, rel: &str) -> Option<&'a Value> {
     util::arr(item, "links").iter().find(|l| l["rel"] == rel)
 }
 
+/// A name with the domain of any email address (or name@server handle) in it hidden:
+/// some accounts are named with one, and an address is never shown.
+fn hide_email(name: &str) -> String {
+    let word = |c: char| c.is_alphanumeric() || "._%+-".contains(c);
+    let mut out = String::new();
+    let mut rest = name;
+    while let Some(i) = rest.find(['@', '\u{ff20}']) {
+        let (before, sign) = rest.split_at(i);
+        let after = sign.trim_start_matches(['@', '\u{ff20}']);
+        out.push_str(before);
+        out.push('@');
+        rest = after;
+        if before.ends_with(word) && after.starts_with(word) {
+            out.push('…');
+            rest = after.trim_start_matches(word);
+        }
+    }
+    out + rest
+}
+
 /// One catalogue entry, or None when it may not be shown.
 fn one(item: &Value, lat: f64, lon: f64) -> Option<Found> {
     let p = &item["properties"];
@@ -94,9 +115,9 @@ fn one(item: &Value, lat: f64, lon: f64) -> Option<Found> {
     let (_, host, places) = HOSTS.iter().find(|h| h.0 == name)?;
     let thumb = item["assets"]["thumb"]["href"].as_str().filter(|u| places.contains(&exact_host(u)))?;
     // Some servers name the account and the photographer: both are credited.
-    let mut names: Vec<&str> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
     let producers = util::arr(item, "providers").iter().filter(|x| util::arr(x, "roles").iter().any(|r| r == "producer"));
-    for n in producers.filter_map(|x| x["name"].as_str()).chain(p["geovisio:producer"].as_str()).map(str::trim) {
+    for n in producers.filter_map(|x| x["name"].as_str()).chain(p["geovisio:producer"].as_str()).map(|n| hide_email(n.trim())) {
         if !n.is_empty() && !names.contains(&n) {
             names.push(n);
         }
@@ -115,7 +136,7 @@ fn one(item: &Value, lat: f64, lon: f64) -> Option<Found> {
             lat: plat,
             lon: plon,
             t: p["datetime"].as_str().and_then(util::parse_time).unwrap_or(0.0),
-            author: util::cap(&names.join(", "), 120),
+            author: names.join(", ").chars().take(120).collect(),
             license: license.into(),
             license_url: license_url.into(),
             host: (*host).into(),
@@ -277,6 +298,25 @@ mod tests {
         x["assets"]["thumb"]["href"] = "https://panoramax.openstreetmap.fr/a.jpg".into();
         let l = parse(&v, 40.4160, -3.7043).unwrap();
         assert_eq!(l[0].photo.author, "mapcomplete, Juan Romero B");
+    }
+
+    #[test]
+    fn never_shows_an_email_address() {
+        let mut v = sample();
+        let list = v["features"].as_array_mut().unwrap();
+        list.retain(|x| x["id"] == PARIS);
+        // As one IGN account is named (made-up address here), in both places a name comes from.
+        list[0]["providers"][0]["name"] = "someone@example.org".into();
+        list[0]["properties"]["geovisio:producer"] = "someone@example.org".into();
+        let l = parse(&v, 48.857, 2.352).unwrap();
+        assert_eq!(l[0].photo.author, "someone@…", "credited once, without the domain");
+        assert!(!serde_json::to_string(&l[0].photo).unwrap().contains("example"));
+        assert_eq!(hide_email("Ann <ann.b+x@mail.example.org>, Bob"), "Ann <ann.b+x@…>, Bob");
+        assert_eq!(hide_email("a@b.fr c@d.fr"), "a@… c@…");
+        assert_eq!(hide_email("@ann@example.social"), "@ann@…");
+        for same in ["Benoît C MdP", "@ann", "Ann @ IGN", "ann@", ""] {
+            assert_eq!(hide_email(same), same);
+        }
     }
 
     #[test]

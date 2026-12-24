@@ -21,7 +21,7 @@ cat "$dir/list"
 while read -r name url _ pages; do
   for p in ${pages//,/ }; do
     case $p in -|custom-banner) continue;; esac
-    curl -sS -L -m 20 -A "$UA" -H 'Accept-Language: en' -o "$dir/page" "$url/api/pages/$p" 2>/dev/null || continue
+    curl -sS -L -m 20 -A "$UA" -H 'Accept-Language: en' -o "$dir/page" -w "  $name $p: status %{http_code} bytes %{size_download}\n" "$url/api/pages/$p" 2>/dev/null || continue
     python3 -I -c '
 import html, re, sys
 t = open(sys.argv[1], errors="replace").read()
@@ -38,7 +38,7 @@ for place in "paris 2.3522,48.8566" "lyon 4.8357,45.7640" "brussels 4.3517,50.84
   box=$(python3 -c "print('%.5f,%.5f,%.5f,%.5f' % ($lon-0.0025,$lat-0.0018,$lon+0.0025,$lat+0.0018))")
   if out_get "$dir/$1" "$1" -m 60 -A "$UA" "$A/search?bbox=$box&limit=12"; then
     python3 -I - "$dir/$1" "$n" <<'PY'
-import collections, json, sys
+import collections, json, re, sys
 from urllib.parse import urlparse
 d = json.load(open(sys.argv[1]))
 f = d.get("features", [])
@@ -54,7 +54,8 @@ for x in f:
     seen.add(via)
     x["properties"].pop("exif", None)
     x["properties"].pop("annotations", None)
-    print("  sample from", via + ":", json.dumps(x, ensure_ascii=False, separators=(",", ":")))
+    # Some accounts are named with an email address: not printed in this public log.
+    print("  sample from", via + ":", re.sub(r"[\w.%+-]+@[\w.-]+", "(address hidden)", json.dumps(x, ensure_ascii=False, separators=(",", ":"))))
 PY
     [ $? = 0 ] || exit 1
     n=$((n+1))
