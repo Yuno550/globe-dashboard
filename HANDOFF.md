@@ -341,7 +341,9 @@ models download inside the app only when you press their button.
   terms (https://www.swisstopo.admin.ch/ogd-conditions) allow any use, commercial too, with the source
   named. The STAC list gives the newest CityGML sheet for a square; central Zurich's is 258 MB zipped
   and 2.46 GB unpacked, so it is read tag by tag from the zip (about 10 s on a CI runner) and never
-  held whole; four zips are kept on disk. Walls start about 3 m under the earth in the data and are cut
+  held whole; four zips are kept on disk, for two weeks. Nothing is downloaded on zooming in: the
+  square answers 428 and the page shows a button with the size; its press (`POST /api/city-sheets`)
+  allows two sheets, and a failed one takes the permission back (`sheets_left` in citymodels.rs). Walls start about 3 m under the earth in the data and are cut
   at `GELAENDEPUNKT` (top minus that equals `measuredHeight`). Live check: `tools/ci/probe-r12-zurich.sh`
   and the Grossmünster square E1648415083. The rest of Switzerland is not switched on: many sheets
   (Geneva, Lausanne, Chur, Zermatt) have no CityGML, only DWG and FileGDB; Bern, Basel and Lugano do,

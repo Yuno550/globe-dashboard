@@ -26,6 +26,19 @@ print(best[1])
 PY
   if [ -s "$D/url" ] && out_get "$D/b" "newest sheet, first bytes" -sS -m 60 -A "$UA" -r 0-1 -D "$D/h" "$(cat "$D/url")"; then
     cat "$D/url"; grep -i '^content-range' "$D/h"
+    curl -sSL -m 60 -A "$UA" "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissbuildings3d_3_0/items?bbox=8.448,47.32,8.626,47.435&limit=100" -o "$D/all" || true
+    python3 - "$D/all" "$UA" <<'PY' || true
+import json, sys, urllib.request
+best = {}
+for f in json.load(open(sys.argv[1]))["features"]:
+    files = [a["href"] for k, a in f["assets"].items() if k.endswith(".citygml.zip")]
+    p = f["id"].split("_")
+    if len(p) == 5 and files:
+        best[p[4]] = max(best.get(p[4], ("", "")), (p[3], files[0]))
+for s, (y, u) in sorted(best.items()):
+    r = urllib.request.urlopen(urllib.request.Request(u, method="HEAD", headers={"User-Agent": sys.argv[2]}), timeout=30)
+    print("   sheet", s, y, round(int(r.headers["Content-Length"]) / 1e6), "MB")
+PY
     [ "$(head -c 2 "$D/b")" = PK ] || { echo "  the sheet isn't a zip"; fail=1; }
   fi
 fi

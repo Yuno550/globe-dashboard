@@ -7,13 +7,17 @@
 //! metres (LV95, heights LN02). Central Zurich's sheet is about 260 MB zipped and 2.5 GB
 //! unpacked, so it is read as a stream, keeping only the buildings near the square.
 
-use std::io::BufRead;
+use std::io::{BufRead, Read};
 
 use crate::citymodels::Building;
 
 pub const ITEMS: &str = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissbuildings3d_3_0/items";
 /// The only folder sheets may come from.
 pub const FILES: &str = "https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/";
+/// What a square answers while its sheet isn't saved and the person hasn't asked for the download.
+pub const ASK: &str = "swisstopo's map sheet is a big download; the page asks first";
+/// The longest run of the file up to one ">" (a ring of corners is a few KB).
+const MAX_RUN: u64 = 16 * 1024 * 1024;
 /// Buildings are kept when their first corner is within this many metres of the square.
 const PAD: f64 = 400.0;
 /// Canopies (a roof with nothing under it) and what lies underground are not stood up.
@@ -97,9 +101,14 @@ pub fn sheets(v: &serde_json::Value, square: Box95) -> Vec<Sheet> {
     best.into_iter().map(|(_, _, s)| s).collect()
 }
 
+/// Opens a zipped sheet; half a file or a web page is an error.
+pub fn open_zip(file: std::fs::File) -> Result<zip::ZipArchive<std::io::BufReader<std::fs::File>>, String> {
+    zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|_| "swisstopo's sheet wasn't a zip this app could read".into())
+}
+
 /// The buildings near the square in a zipped sheet.
 pub fn read_zip(file: std::fs::File, square: Box95) -> Result<Vec<(String, Building)>, String> {
-    let mut z = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|_| "swisstopo's sheet wasn't a zip this app could read")?;
+    let mut z = open_zip(file)?;
     let mut out = Vec::new();
     let mut seen = false;
     for i in 0..z.len() {
@@ -152,8 +161,12 @@ pub fn read(mut r: impl BufRead, sq: Box95) -> Result<Vec<(String, Building)>, S
     let mut whole = false;
     loop {
         tok.clear();
-        if r.read_until(b'>', &mut tok).map_err(|_| "swisstopo's sheet broke off")? == 0 {
+        let n = r.by_ref().take(MAX_RUN).read_until(b'>', &mut tok).map_err(|_| "swisstopo's sheet broke off")?;
+        if n == 0 {
             break;
+        }
+        if n as u64 == MAX_RUN {
+            return Err("swisstopo's sheet wasn't CityGML this app could read".into());
         }
         let Some(lt) = tok.iter().rposition(|&c| c == b'<') else { continue };
         let text = &tok[..lt];
@@ -190,7 +203,7 @@ pub fn read(mut r: impl BufRead, sq: Box95) -> Result<Vec<(String, Building)>, S
             b"/bldg:WallSurface" | b"/bldg:RoofSurface" | b"/bldg:GroundSurface" => face = None,
             b"bldg:lod2Solid" => solid = true,
             b"/bldg:lod2Solid" => solid = false,
-            b"gen:stringAttribute" | b"gen:doubleAttribute" => {
+            b"gen:stringAttribute" | b"gen:doubleAttribute" | b"gen:intAttribute" => {
                 key = match attr(tag, "name=\"") {
                     Some("OBJEKTART") => "kind",
                     Some("GELAENDEPUNKT") => "ground",
@@ -350,6 +363,15 @@ mod tests {
         assert!(read(canopy.as_bytes(), EVERYWHERE).unwrap().is_empty());
         // A sheet that stops half way is an error, not a short list.
         assert!(read(&REAL.as_bytes()[..REAL.len() - 40], EVERYWHERE).is_err());
+        // Nor is a file that never closes a tag read into memory whole.
+        assert!(read(std::io::BufReader::new(std::io::repeat(b'x')), EVERYWHERE).is_err());
+        // An attribute with no value doesn't hand its name to the next one.
+        let bare = REAL
+            .replacen("<gen:value>Gebaeude Einzelhaus</gen:value>", "", 1)
+            .replacen("<gen:stringAttribute name=\"GRUND_AENDERUNG\">", "<gen:intAttribute name=\"GRUND_AENDERUNG\">", 1)
+            .replacen("Verbessert", "Flugdach", 1);
+        assert_ne!(bare, REAL);
+        assert_eq!(read(bare.as_bytes(), EVERYWHERE).unwrap().len(), 1);
         // A part without a kind or ground of its own takes the building's.
         let part = REAL
             .replacen("<bldg:lod2Solid>", "<bldg:consistsOfBuildingPart><bldg:BuildingPart><bldg:lod2Solid>", 1)

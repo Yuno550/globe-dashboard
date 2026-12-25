@@ -135,7 +135,8 @@ A recording holds only what the feeds sent at that moment.
   Department's footprints and heights, through the CSDI Portal), all of France (IGN BD TOPO),
   Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), Vienna
   (City of Vienna) and Belo Horizonte in Brazil (Prefeitura de Belo Horizonte), and real roofs in
-  Zurich (swisstopo; the first look downloads up to about 260 MB per 4 by 3 km map sheet).
+  Zurich (swisstopo; nothing is downloaded until you press the button shown there, since a 4 by 3 km
+  map sheet is up to about 260 MB).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
