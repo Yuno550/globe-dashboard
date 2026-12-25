@@ -52,7 +52,7 @@ pub struct View {
     pub c3: Option<Cam3>,
     /// Height of the 3D camera's target above sea level (a plane's altitude in chase view).
     pub alt: f64,
-    /// The ground under the 3D camera's target, and the lean a hill behind it takes off.
+    /// The ground under the 3D camera's target, and the lean a hill on the eye's side takes off.
     pub on: Stand,
     /// A fixed 3D camera distance in metres (the cockpit view sits right at the plane).
     pub dist_override: Option<f64>,
@@ -229,11 +229,12 @@ impl View {
 
     /// A drag of (dx, dy) screen pixels as a change in (lat, lon), allowing for heading and tilt.
     pub fn drag_to_move(&self, dx: f64, dy: f64) -> (f64, f64) {
-        let k = match &self.c3 {
-            Some(c) => c.m_per_px() / (EARTH_KM * 1000.0) / RAD,
-            None => self.deg_per_px(),
+        // Close up, a hill may have taken some of the lean off.
+        let (k, tilt) = match &self.c3 {
+            Some(c) => (c.m_per_px() / (EARTH_KM * 1000.0) / RAD, c.tilt),
+            None => (self.deg_per_px(), self.tilt),
         };
-        let up = dy * k / (self.tilt * RAD).cos().max(0.35);
+        let up = dy * k / (tilt * RAD).cos().max(0.35);
         let right = -dx * k;
         let (sh, ch) = (self.hdg * RAD).sin_cos();
         let north = up * ch - right * sh;

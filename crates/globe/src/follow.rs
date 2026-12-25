@@ -1,5 +1,5 @@
 //! Keeps the close-up camera above the ground: the point it looks at rides at the
-//! ground's height, and the lean gives way when a hill would stand over the eye.
+//! ground's height, and the lean gives way when a hill would stand over the eye or in front of it.
 //! Plain maths over a height lookup, so it is tested without a browser.
 
 use crate::cam3::{scale, Frame, EARTH_M};
@@ -39,47 +39,50 @@ fn clearance(dist: f64) -> f64 {
     (dist * 0.02).clamp(2.0, 60.0)
 }
 
-/// The eye for a lean, over a target at `ground`: its spot, and its height above sea level.
-fn eye_at(a: &Aim, frame: &Frame, ground: f64, tilt: f64) -> (f64, f64, f64) {
+/// How far over the line from the target to the eye a hill may stand, as a share of its
+/// distance from the eye (about 3 degrees), so small bumps don't take off lean.
+const PEEK: f64 = 0.05;
+/// How many spots along that line are looked at.
+const SPOTS: usize = 16;
+
+/// A spot `f` of the way from a target at `ground` to the eye: where, and its height above sea level.
+fn on_line(a: &Aim, frame: &Frame, ground: f64, tilt: f64, f: f64) -> (f64, f64, f64) {
     let (sh, ch) = (a.hdg * RAD).sin_cos();
     let (st, ct) = (tilt * RAD).sin_cos();
-    let p = frame.world([-sh * a.dist * st, -ch * a.dist * st, ground + a.dist * ct]);
+    let d = a.dist * f;
+    let p = frame.world([-sh * d * st, -ch * d * st, ground + d * ct]);
     let r = dot(p, p).sqrt();
     let (la, lo) = from_vec(scale(p, 1.0 / r));
     (la, lo, r - EARTH_M)
 }
 
-/// The furthest lean, up to the one asked for, that keeps the eye clear of the ground.
-/// Straight down always does: `settle` keeps the target within a tenth of the distance.
+/// The furthest lean, up to the one asked for, that keeps the eye clear of the ground and no
+/// hill between it and the target. Straight down always is: `settle` keeps the target within
+/// a tenth of the distance. Leaning further lowers the whole line faster than `PEEK` gives
+/// way, so past the first lean that is blocked every other is too, and halving finds it.
 fn clear_lean(a: &Aim, ground: f64, height: &dyn Fn(f64, f64) -> Option<f64>) -> f64 {
     let frame = Frame::at(a.lat, a.lon);
     let clear = |t: f64| {
-        let (la, lo, h) = eye_at(a, &frame, ground, t);
-        // Nothing loaded under the eye yet: take it to be as high as the target's ground.
-        h - height(la, lo).unwrap_or(ground) >= clearance(a.dist)
+        (1..=SPOTS).rev().all(|i| {
+            let f = i as f64 / SPOTS as f64;
+            let (la, lo, h) = on_line(a, &frame, ground, t, f);
+            // Nothing loaded there yet: take it to be as high as the target's ground.
+            h - height(la, lo).unwrap_or(ground) >= clearance(a.dist) - PEEK * (1.0 - f) * a.dist
+        })
     };
     if clear(a.tilt) {
         return a.tilt;
     }
-    let mut bad = a.tilt;
-    while bad > 0.0 {
-        let next = (bad - 2.0).max(0.0);
-        if clear(next) {
-            // Narrow it down, so the lean moves smoothly rather than in steps.
-            let (mut lo, mut hi) = (next, bad);
-            for _ in 0..12 {
-                let mid = (lo + hi) / 2.0;
-                if clear(mid) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            return lo;
+    let (mut lo, mut hi) = (0.0, a.tilt);
+    for _ in 0..14 {
+        let mid = (lo + hi) / 2.0;
+        if clear(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
         }
-        bad = next;
     }
-    0.0
+    lo
 }
 
 impl Follow {
@@ -146,7 +149,7 @@ mod tests {
 
     /// How far the eye is above the ground under it.
     fn above(a: &Aim, s: Stand, height: &dyn Fn(f64, f64) -> Option<f64>) -> f64 {
-        let (la, lo, h) = eye_at(a, &Frame::at(a.lat, a.lon), s.ground, a.tilt - s.lean_off);
+        let (la, lo, h) = on_line(a, &Frame::at(a.lat, a.lon), s.ground, a.tilt - s.lean_off, 1.0);
         h - height(la, lo).unwrap()
     }
 
@@ -227,6 +230,38 @@ mod tests {
     }
 
     #[test]
+    fn a_ridge_between_the_eye_and_the_target_does_not_hide_it() {
+        // A town at 1,600 m with a ridge 1,000 m higher 2 km to the south, low again behind it.
+        let ridge = |la: f64, _: f64| {
+            let south_m = (BH.0 - la) * RAD * EARTH_M;
+            Some(1_600.0 + 1_000.0 * (-((south_m - 2_000.0) / 400.0).powi(2)).exp())
+        };
+        let mut a = aim(4_000.0, 0.0, 80.0);
+        // How far the line to the target runs over the ridge's top.
+        let over = |a: &Aim, lean: f64| {
+            let f = 2_000.0 / (a.dist * (lean * RAD).sin());
+            on_line(a, &Frame::at(a.lat, a.lon), 1_600.0, lean, f).2 - 2_600.0
+        };
+        // Leaning all the way over, the eye itself is in the clear behind the ridge.
+        assert!(above(&a, Stand { ground: 1_600.0, lean_off: 0.0 }, &ridge) > 500.0 && over(&a, 80.0) < -600.0);
+        // Followed from straight down, it stops while the town still shows, without a leap.
+        let (mut f, mut last) = (Follow::default(), 0.0);
+        for i in 0..=160 {
+            a.tilt = i as f64 * 0.5;
+            let lean = a.tilt - f.step(&a, 16.0, &ridge).lean_off;
+            assert!(lean >= last - 0.01 && lean - last < 0.6, "{last} to {lean}");
+            last = lean;
+        }
+        assert!((50.0..70.0).contains(&last) && over(&a, last) > -PEEK * a.dist, "{last}");
+        // Opened there from a link, the answer is the same.
+        let s = Follow::default().step(&a, 16.0, &ridge);
+        assert!((a.tilt - s.lean_off - last).abs() < 0.02);
+        // A low rise in between takes nothing off.
+        let rise = |la: f64, lo: f64| ridge(la, lo).map(|h| 1_600.0 + (h - 1_600.0) * 0.05);
+        assert_eq!(Follow::default().step(&a, 16.0, &rise).lean_off, 0.0);
+    }
+
+    #[test]
     fn a_fast_move_over_a_cliff_never_buries_the_eye() {
         let cliff = |la: f64, _: f64| Some(if la > BH.0 { 1_500.0 } else { 200.0 });
         let mut f = Follow::default();
@@ -264,6 +299,10 @@ mod tests {
         assert!((la - BH.0).abs() < 1e-6 && (lo - BH.1).abs() < 1e-6);
         // The near edge goes by the height above the ground, so close ground isn't cut away.
         assert!(c.near < 10.0, "{}", c.near);
+        // A drag goes by the lean on screen, not the one asked for.
+        let k = c.m_per_px() / EARTH_M / RAD / (60.0 * RAD).cos();
+        let (dn, de) = v.drag_to_move(0.0, 10.0);
+        assert!(((dn * dn + (de * (BH.0 * RAD).cos()).powi(2)).sqrt() - 10.0 * k).abs() < 1e-9);
         // A plane's height still counts from sea level.
         let (_, low, _) = v.project_alt(globe_core::geo::to_vec(BH.0, BH.1), 850.0);
         assert!((low - 400.0).abs() < 1e-3);

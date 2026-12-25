@@ -391,12 +391,13 @@ jobs:
             python3 tools/ci/city_summary.py bh.bin
           fi
           # High ground: Belo Horizonte stands about 850 m up, and Zermatt lies in a valley with slopes
-          # 1,000 m and more over it. Close and leaning over, the eye stays above the ground under it.
+          # 1,000 m and more over it. Close and leaning over, the eye stays above the ground under it
+          # and in sight of the town (the last two numbers: how high the town's ground may read).
           for v in "belohorizonte -19.9191,-43.9386,12000.00,0,200.0,65.0" "zermatt 46.0207,7.7491,3500.00,0,90.0,82.0"; do
             name=${v%% *}
             node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=${v#* }" shots/live-3d-$name.png 60 | tee high.txt || true
             if [ -f shots/live-3d-$name.png ]; then echo "=====SHOT live-3d-$name BEGIN"; base64 -w0 shots/live-3d-$name.png; echo; echo "=====SHOT END"; fi
-            python3 tools/ci/high_ground.py $name high.txt
+            python3 tools/ci/high_ground.py $name high.txt $([ $name = zermatt ] && echo 1400 1800 || echo 750 1000)
           done
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"

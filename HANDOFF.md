@@ -344,7 +344,8 @@ models download inside the app only when you press their button.
   estimate to the most common surface point (`ALT_EST_MODAMDE_MINMDT`); the one to the highest point
   often catches the tower next door. A slim tower on a wide podium comes out at its podium. Live
   check: `tools/ci/probe-r11-countries.sh`. The close-up camera
-  stands on the ground's height since round 12 (`follow.rs`; checked by `tools/ci/high_ground.py`). Left out:
+  stands on the ground's height since round 12 and leans less where a hill would cover it or the town
+  (`follow.rs`; checked by `tools/ci/high_ground.py`). Left out:
   - Bogotá ("Construcción", CC BY 4.0, ArcGIS query, GeoJSON): it has floor counts only. Its
     `CONALTURA` ("Altura") is a level code from -5 to 1, not metres. Heights would be guesses.
   - Medellín (cadastre layers with `altura`): no licence stated on the layer or its page; the city's
