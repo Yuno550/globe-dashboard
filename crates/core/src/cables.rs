@@ -15,6 +15,9 @@ pub const NEAR_KM: f64 = 2.0;
 const NEAR_ROUGH_KM: f64 = 5.0;
 /// The widest reach a group may ask for: a line on an ocean chart is a few km wide itself.
 pub const NEAR_MOST_KM: f64 = 8.0;
+/// Two lines of one map this close are one line sent twice (NOAA's charts hold some). Half of
+/// STEP_KM and a little more, since the points compared may lie that far apart along the line.
+const SAME_KM: f64 = 0.6;
 /// Running beside a drawn line for less than this is only a crossing or a shared landing.
 const BESIDE_KM: f64 = 15.0;
 /// Joined pieces and left-over stretches shorter than this are left out, as in the
@@ -203,15 +206,25 @@ fn long_enough(lines: Vec<Line>) -> Vec<Line> {
 }
 
 /// What each group adds to what is drawn. Lines are compared with everything before their
-/// group and never with each other, so two cables one chart shows side by side both stay.
+/// group. Within it only a line sent twice is dropped, so two cables one chart shows side by
+/// side both stay.
 /// Put the most exact group first.
 pub fn additions(drawn: &mut Drawn, groups: Vec<Group>) -> Vec<Line> {
     let mut out: Vec<Line> = vec![];
     for Group { near_km, lines } in groups {
         let near_km = near_km.clamp(NEAR_KM, NEAR_MOST_KM);
         let from = out.len();
+        let mut own = Drawn::default();
         for l in long_enough(lines.into_iter().filter(|l| l.path.len() > 1).collect()) {
-            for (n, path) in drawn.new_parts(&l, near_km).into_iter().enumerate() {
+            let mut parts = vec![];
+            for path in drawn.new_parts(&l, near_km) {
+                let part = Line { path, ..l.clone() };
+                parts.extend(own.new_parts(&part, SAME_KM));
+            }
+            for path in &parts {
+                own.add(path, l.carries, SAME_KM);
+            }
+            for (n, path) in parts.into_iter().enumerate() {
                 let id = if n == 0 { l.id.clone() } else { format!("{}-{n}", l.id) };
                 out.push(Line { id, path, ..l.clone() });
             }
@@ -330,6 +343,15 @@ mod tests {
         // The harbour chart shows two cables side by side; the ocean chart shows them again.
         let got = additions(&mut Drawn::default(), vec![group(two("near1", "near2")), group(two("far1", "far2"))]);
         assert_eq!(ids(&got), ["near1", "near2"]);
+        // The same line twice, once the other way round, and a second one that ends further on.
+        let sent = vec![
+            line("a", Carries::Unsaid, &[(30.0, -70.0), (30.1, -69.0)]),
+            line("a2", Carries::Unsaid, &[(30.1, -69.0), (30.0, -70.0)]),
+            line("b", Carries::Telecom, &[(30.0, -70.0), (30.1, -69.0), (31.0, -69.0)]),
+        ];
+        let got = additions(&mut Drawn::default(), one(sent));
+        assert_eq!(ids(&got), ["a", "b"]);
+        assert!((95.0..101.0).contains(&got[1].km()), "only what a lacks: {}", got[1].km());
         // An ocean chart may be 7 km off; a harbour chart is not.
         let off = |near_km| {
             vec![group(two("a", "b")), Group { near_km, lines: vec![line("c", Carries::Unsaid, &[(30.07, -70.0), (30.07, -69.0)])] }]
