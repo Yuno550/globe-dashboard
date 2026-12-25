@@ -7,4 +7,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -I tools/ci/probe-r12-zurich.py
+      - run: |
+          rustc --edition 2021 -O -o /tmp/look tools/ci/r12tmp/look.rs
+          curl -sSo /tmp/z.zip -m 300 https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/swissbuildings3d_3_0_2025_1091-41/swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip
+          curl -s -o /dev/null -r 0-0 -w 'range %{http_code}\n' https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/swissbuildings3d_3_0_2025_1091-41/swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip
+          echo "=====R12 BEGIN"; unzip -p /tmp/z.zip | /tmp/look; unzip -p /tmp/z.zip | python3 -I tools/ci/r12tmp/sample.py; echo "=====R12 END"
