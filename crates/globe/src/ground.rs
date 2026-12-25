@@ -809,7 +809,7 @@ impl Ground {
             let built = (*built as f64).max(0.1);
             let want = if o.len > 0.0 { o.len } else { built };
             // Pixels per metre where the vehicle is, roughly: m_per_px grows with distance.
-            let near = cam.eye_height().max(50.0);
+            let near = (cam.eye_height() - cam.ground).max(50.0);
             let scale_at = |alt: f64| {
                 let pos = crate::cam3::ecef(o.lat, o.lon, alt);
                 let d = crate::cam3::sub(pos, eye);
@@ -1143,14 +1143,18 @@ impl Ground {
         let now = js_sys::Date::now();
         if now - self.last_log > 3000.0 {
             self.last_log = now;
+            let eye_at = globe_core::geo::from_vec(crate::cam3::norm(eye));
             web_sys::console::log_1(
                 &format!(
-                    "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m",
+                    "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m, ground {:.0} m, under the eye {:.0} m",
                     wanted.len(),
                     self.tiles.len(),
                     self.loading.borrow().len(),
                     self.failed.borrow().len(),
-                    eye_h
+                    cam.eye_height(),
+                    cam.ground,
+                    // NaN when no heights have loaded there.
+                    self.ground_height(eye_at.0, eye_at.1).unwrap_or(f64::NAN)
                 )
                 .into(),
             );

@@ -110,6 +110,8 @@ pub struct Cam3 {
     pub lat: f64,
     pub lon: f64,
     pub alt: f64,
+    /// Height of the ground around the target (metres above sea level); 0 up in the air.
+    pub ground: f64,
     /// Camera distance from the target, metres.
     pub dist: f64,
     pub hdg: f64,
@@ -138,6 +140,7 @@ impl Cam3 {
             lat,
             lon,
             alt: 0.0,
+            ground: 0.0,
             dist,
             hdg,
             tilt,
@@ -175,7 +178,9 @@ impl Cam3 {
         self.view = [r[0], u[0], -f[0], 0.0, r[1], u[1], -f[1], 0.0, r[2], u[2], -f[2], 0.0, -dot(r, e), -dot(u, e), dot(f, e), 1.0];
         // How high the eye is decides how far the horizon is.
         let eye_h = self.eye[2].max(2.0);
-        self.near = (eye_h * 0.02).clamp(0.5, 2_000.0).min(self.dist * 0.5);
+        // What the eye may be close to is the ground, however high that is.
+        let over = (self.eye[2] - self.ground).max(2.0);
+        self.near = (over * 0.02).clamp(0.5, 2_000.0).min(self.dist * 0.5);
         self.far = ((2.0 * EARTH_M * eye_h).sqrt() + 250_000.0).max(self.dist * 3.0);
         let aspect = (self.w / self.h.max(1.0)).max(0.1);
         let fy = 1.0 / (self.fov * RAD / 2.0).tan();
@@ -212,12 +217,12 @@ impl Cam3 {
         ((x + 1.0) * 0.5 * self.w, (1.0 - y) * 0.5 * self.h, 1.0)
     }
 
-    /// A unit globe vector at sea level, as the 2D overlay uses.
+    /// A unit globe vector on the ground (as high as it is at the target), as the 2D overlay uses.
     pub fn project(&self, v: Vec3) -> (f64, f64, f64) {
-        self.project_world(scale(v, EARTH_M))
+        self.project_world(scale(v, EARTH_M + self.ground))
     }
 
-    /// Where a screen point meets the ground (sea level), if it does.
+    /// Where a screen point meets the ground (as high as it is at the target), if it does.
     pub fn unproject(&self, x: f64, y: f64) -> Option<(f64, f64)> {
         let ndc = [x / self.w * 2.0 - 1.0, 1.0 - y / self.h * 2.0];
         let fy = (self.fov * RAD / 2.0).tan();
@@ -233,7 +238,7 @@ impl Cam3 {
         let o = self.eye_world();
         // Ray against the sphere.
         let bq = dot(o, d);
-        let cq = dot(o, o) - EARTH_M * EARTH_M;
+        let cq = dot(o, o) - (EARTH_M + self.ground).powi(2);
         let disc = bq * bq - cq;
         if disc < 0.0 {
             return None;

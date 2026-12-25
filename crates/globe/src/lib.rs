@@ -6,6 +6,7 @@ mod city;
 mod data;
 mod draw;
 mod fmt;
+mod follow;
 mod gev;
 mod gl;
 mod ground;
@@ -256,6 +257,8 @@ struct App {
     radar_asked: i64,
     /// When the close-up 3D view was last drawn (ms).
     last_3d: f64,
+    /// Keeps the close-up camera above the ground.
+    stand: follow::Follow,
     cloud_at: Option<i64>,
     cloud_follow_latest: bool,
     cloud_play: bool,
@@ -800,6 +803,22 @@ impl App {
         self.view.set(la, lo, view::MAX_ZOOM / 2.0);
         self.view.orient(pl.hdg, if mode == "cockpit" { 86.0 } else { 74.0 });
         self.note(if mode == "cockpit" { "COCKPIT VIEW · ESC TO LEAVE" } else { "CHASE VIEW · ESC TO LEAVE" });
+    }
+
+    /// Keeps the close-up camera on the ground as its tiles load and as it moves.
+    fn follow_ground(&mut self, three_d: bool, dt: f64) {
+        // Riding along: a plane in the air and a station are already at their own height
+        // above sea level; a plane on the ground (it reports 0) is as high as its airport.
+        let riding = self.cam.is_some();
+        let (Some(gr), Some(c)) = (self.ground.as_ref().filter(|_| three_d && !(riding && self.view.alt >= 0.5)), &self.view.c3) else {
+            self.stand.reset();
+            self.view.stand(follow::Stand::default());
+            return;
+        };
+        let aim = follow::Aim { lat: c.lat, lon: c.lon, dist: c.dist, hdg: c.hdg, tilt: self.view.tilt };
+        let height = |la: f64, lo: f64| gr.ground_height(la, lo);
+        let on = if riding { self.stand.ride(&aim, dt, &height) } else { self.stand.step(&aim, dt, &height) };
+        self.view.stand(on);
     }
 
     fn end_cam(&mut self) {
@@ -2056,6 +2075,7 @@ impl App {
         let gdpr = self.dpr * self.gl_scale;
         let three_d = self.view.is_3d() && self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d);
         self.attrib.class_list().toggle_with_force("hidden", !three_d).ok();
+        self.follow_ground(three_d, dt);
         let objs = if three_d { self.model_objects(clock) } else { vec![] };
         if three_d {
             if let (Some(gr), Some(c)) = (self.ground.as_mut(), self.view.c3.as_ref()) {
@@ -3839,6 +3859,7 @@ pub fn start() -> Result<(), JsValue> {
         clouds_started: HashSet::new(),
         radar_asked: 0,
         last_3d: 0.0,
+        stand: follow::Follow::default(),
         cloud_at: None,
         cloud_follow_latest: true,
         cloud_play: false,
