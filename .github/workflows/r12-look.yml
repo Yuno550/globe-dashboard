@@ -1,0 +1,10 @@
+name: r12 look
+on: { push: { branches: [claude/r12-zurich] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/ci/probe-r12-zurich.py
