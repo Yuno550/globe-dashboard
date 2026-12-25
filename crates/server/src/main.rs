@@ -190,6 +190,7 @@ async fn main() {
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
         .route("/api/dams", get(dams_list))
+        .route("/api/cables", get(cables_list))
         .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/api/places", post(geocode::post_places))
@@ -891,6 +892,25 @@ async fn dams_list(State(app): State<Arc<App>>) -> Response {
         None => app.store.with(sources::Id::Dams, |slot| globe_core::infra::DamList { at: slot.updated_at, dams: slot.out.dams.clone() }),
     };
     no_store(Json(list.unwrap_or_default()).into_response())
+}
+
+/// Undersea cables the shipped copy lacks, asked for once that layer is on. A recording has none.
+async fn cables_list(State(app): State<Arc<App>>) -> Response {
+    let mut list = globe_core::cables::CableList::default();
+    if app.play.is_none() {
+        let mut read = |id: sources::Id| {
+            let got = app.store.with(id, |slot| {
+                list.rows.extend(slot.out.cables.iter().cloned());
+                slot.updated_at
+            });
+            let at = got.unwrap_or(0.0);
+            list.waiting |= at == 0.0 && id.enabled(&app.cfg);
+            at
+        };
+        let (us, eu) = (read(sources::Id::CablesUs), read(sources::Id::CablesEu));
+        (list.at_us, list.at_eu) = (us, eu);
+    }
+    no_store(Json(list).into_response())
 }
 
 fn cameras_json(app: &App) -> serde_json::Value {

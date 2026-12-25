@@ -9,6 +9,7 @@ pub mod ais;
 pub mod aurora;
 pub mod bikes;
 pub mod buoys;
+pub mod cables;
 pub mod cameras;
 pub mod cameras2;
 pub mod cameras3;
@@ -93,6 +94,8 @@ pub struct Out {
     pub bike_systems: Vec<BikeSystem>,
     /// Large US dams, sent by /api/dams and not with the globe's data.
     pub dams: Vec<globe_core::infra::Dam>,
+    /// Undersea cables the shipped copy lacks, as its rows; sent by /api/cables.
+    pub cables: Vec<String>,
     pub sightings: Vec<Sighting>,
     pub wind: Option<Wind>,
     /// Time (ms) of the saved rain radar picture; 0 for every other feed.
@@ -193,6 +196,8 @@ pub enum Id {
     Launches,
     Bikes,
     Dams,
+    CablesUs,
+    CablesEu,
     Wildlife,
 }
 
@@ -281,6 +286,8 @@ pub const ALL: &[Id] = &[
     Id::Launches,
     Id::Bikes,
     Id::Dams,
+    Id::CablesUs,
+    Id::CablesEu,
     Id::Wildlife,
 ];
 
@@ -656,6 +663,32 @@ impl Id {
                 refreshable: false,
                 ..base
             },
+            Id::CablesUs => Info {
+                key: "cables_us",
+                label: "Undersea cables on US charts (NOAA)",
+                // Charts change weekly, cables rarely.
+                ttl_s: 604_800,
+                retry_s: 900,
+                max_retry_s: 86_400,
+                license: "US public domain; NOAA: \"You may download, use, and redistribute them without restriction\"",
+                license_url: cables::US_TERMS,
+                main: cables::US_MAIN,
+                refreshable: false,
+                ..base
+            },
+            Id::CablesEu => Info {
+                key: "cables_eu",
+                label: "Undersea cables, Europe (EMODnet Human Activities)",
+                // Updated once a year.
+                ttl_s: 604_800,
+                retry_s: 900,
+                max_retry_s: 86_400,
+                license: "CC BY 4.0",
+                license_url: cables::EU_TERMS,
+                main: cables::EU_MAIN,
+                refreshable: false,
+                ..base
+            },
             Id::Wildlife => Info {
                 key: "wildlife",
                 label: "Wildlife sightings (iNaturalist, openly licensed records)",
@@ -1019,6 +1052,8 @@ impl Id {
             Id::Launches => c.launches,
             Id::Bikes => c.bikes,
             Id::Dams => c.dams,
+            Id::CablesUs => c.cables_us,
+            Id::CablesEu => c.cables_eu,
             Id::Wildlife => c.wildlife,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
@@ -1069,6 +1104,8 @@ impl Id {
             Id::Launches => launches::fetch(f).await,
             Id::Bikes => bikes::fetch(f).await,
             Id::Dams => dams::fetch(f).await,
+            Id::CablesUs => cables::fetch_us(f).await,
+            Id::CablesEu => cables::fetch_eu(f).await,
             Id::Wildlife => wildlife::fetch(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
@@ -1168,6 +1205,9 @@ mod tests {
         assert!(ALL.contains(&Id::Radar) && !Id::Radar.info().optin, "NWS data is in the public domain, on by default");
         assert!(ALL.contains(&Id::Bikes) && !Id::Bikes.info().optin, "every bike system listed names an open license");
         assert!(ALL.contains(&Id::Dams) && !Id::Dams.info().optin, "the dam layer is for unrestricted public use");
+        for id in [Id::CablesUs, Id::CablesEu] {
+            assert!(ALL.contains(&id) && !id.info().optin, "{} is open data, on by default", id.key());
+        }
         assert!(ALL.contains(&Id::Wildlife) && !Id::Wildlife.info().optin, "only records with an open license are kept");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);

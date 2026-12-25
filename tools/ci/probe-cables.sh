@@ -4,7 +4,7 @@
 # - US: NOAA's ENC Direct to GIS, cables as drawn on its Electronic Navigational Charts.
 # - Europe: EMODnet Human Activities, "actual routes" of telecom and power cables (CC BY 4.0).
 #   Its "schematic routes" are never asked for: those are not EMODnet's own measured routes.
-# Prints the fields, how often each value comes and one feature of each. A few requests.
+# Prints the fields, how often each value comes and one feature of each: about 26 requests.
 # An outside site that is out prints SKIP (tools/ci/outside.sh); a wrong answer fails.
 set -u
 . "$(dirname "$0")/outside.sh"
@@ -50,7 +50,7 @@ PY
 }
 
 ENC='https://encdirect.noaa.gov/arcgis/rest/services/encdirect'
-Q='outFields=*&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&f=geojson'
+Q='outFields=CATCBL,OBJNAM,INFORM&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount=1000&f=geojson'
 for band in berthing harbour approach coastal general overview; do
   echo "--- NOAA ENC Direct, $band charts: the layers that name cables"
   out_get "$D/m" "enc_$band" -sSL -m 60 -A "$UA" "$ENC/enc_$band/MapServer?f=json" || continue
@@ -69,13 +69,6 @@ PY
     curl -sS -m 60 -A "$UA" "$ENC/enc_$band/MapServer/$id/query?where=1%3D1&returnCountOnly=true&f=json" | head -c 200; echo
     if out_get "$D/a" "enc_$band layer $id" -sSL -m 120 -A "$UA" "$ENC/enc_$band/MapServer/$id/query?where=1%3D1&$Q"; then show "$D/a" || fail=1; fi
   done
-done
-echo "--- NOAA charted cables joined for the whole US: two federal copies of the MarineCadastre layer"
-for u in https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/transportation_water/FeatureServer/62 https://maps2.coast.noaa.gov/arcgis/rest/services/Hosted/SubmarineCables/FeatureServer/0; do
-  if out_get "$D/i" "${u:8:24} layer page" -sSL -m 60 -A "$UA" "$u?f=json"; then
-    python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));print({k:d.get(k) for k in ('name','description','copyrightText','maxRecordCount','error')})" "$D/i"
-  fi
-  if out_get "$D/a" "${u:8:24} cables" -sSL -m 120 -A "$UA" "$u/query?where=1%3D1&$Q"; then show "$D/a"; fi
 done
 for t in shomcables sigcables bshcontiscables cicacables maltacables ukfibrecables pcablesshom pcablesnve; do
   echo "--- EMODnet $t"

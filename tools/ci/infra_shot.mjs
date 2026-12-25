@@ -64,6 +64,20 @@ await look('live-dam-card');
 await only(['cables']);
 await open('45.000,-30.000,3.20,0,0.0,0.0', '&look=atlas');
 await look('live-cables-atlas');
+// The cables the server adds from NOAA's charts and EMODnet: a longer list, once, and a card that names its source.
+const more = await page.evaluate(() => fetch('/api/cables').then((r) => r.json()));
+const copied = await page.evaluate(() => fetch('/data/cables.txt').then((r) => r.text()).then((t) => t.split('\n').filter((l) => l && !l.startsWith('#')).length));
+for (const [name, tag, hash] of [['live-cables-us', 'noaa-', '38.000,-71.000,9.00,0,0.0,0.0'], ['live-cables-pacific', 'noaa-', '32.000,-150.000,2.60,0,0.0,0.0'], ['live-cables-eu', 'shom-', '47.500,-3.500,14.00,0,0.0,0.0']]) {
+  const row = more.rows.find((r) => r.split('|')[1].startsWith(tag));
+  if (!row) { bad.push(`no ${tag} cable`); continue; }
+  await open(`${hash}&inspect=cable:${row.split('|')[1]}`);
+  for (let i = 0; i < 40 && !(+(await count('cables')) > copied); i++) await sleep(500);
+  await sleep(1500);
+  const n = +(await count('cables')), said = await page.evaluate(() => document.body.innerText.match(/(NOAA Office of Coast Survey charts|EMODnet Human Activities, data)[^\n]*/i)?.[0] || '');
+  console.log(`${name}: ${copied} in the copy + ${more.rows.length} added, layer row says ${n}; card: ${said}`);
+  if (n !== copied + more.rows.length || !said) bad.push(`${name}: count ${n} or no card`);
+  await look(name);
+}
 await browser.close();
 if (bad.length) { console.log('INFRA PICTURES:', bad.join('; ')); process.exit(1); }
 console.log('infra pictures: all as expected');
