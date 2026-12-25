@@ -215,7 +215,10 @@ pub fn additions(drawn: &mut Drawn, groups: Vec<Group>) -> Vec<Line> {
         let near_km = near_km.clamp(NEAR_KM, NEAR_MOST_KM);
         let from = out.len();
         let mut own = Drawn::default();
-        for l in long_enough(lines.into_iter().filter(|l| l.path.len() > 1).collect()) {
+        let mut lines = long_enough(lines.into_iter().filter(|l| l.path.len() > 1).collect());
+        // Of a line sent twice, the one that says more about itself stays.
+        lines.sort_by_key(|l| (l.name.is_empty(), l.carries == Carries::Unsaid));
+        for l in lines {
             let mut parts = vec![];
             for path in drawn.new_parts(&l, near_km) {
                 let part = Line { path, ..l.clone() };
@@ -350,8 +353,16 @@ mod tests {
             line("b", Carries::Telecom, &[(30.0, -70.0), (30.1, -69.0), (31.0, -69.0)]),
         ];
         let got = additions(&mut Drawn::default(), one(sent));
-        assert_eq!(ids(&got), ["a", "b"]);
-        assert!((95.0..101.0).contains(&got[1].km()), "only what a lacks: {}", got[1].km());
+        assert_eq!(ids(&got), ["b"], "a is a part of it");
+        assert_eq!(got[0].carries, Carries::Telecom, "the one that says what it carries stays");
+        // A longer line adds only its new end.
+        let sent = vec![
+            line("long", Carries::Unsaid, &[(30.0, -70.0), (30.1, -69.0), (31.0, -69.0)]),
+            line("said", Carries::Telecom, &[(30.0, -70.0), (30.1, -69.0)]),
+        ];
+        let got = additions(&mut Drawn::default(), one(sent));
+        assert_eq!(ids(&got), ["said", "long"]);
+        assert!((95.0..101.0).contains(&got[1].km()), "{}", got[1].km());
         // An ocean chart may be 7 km off; a harbour chart is not.
         let off = |near_km| {
             vec![group(two("a", "b")), Group { near_km, lines: vec![line("c", Carries::Unsaid, &[(30.07, -70.0), (30.07, -69.0)])] }]
