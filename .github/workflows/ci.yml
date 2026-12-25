@@ -368,7 +368,7 @@ jobs:
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/infra_shot.mjs http://127.0.0.1:8791 shots || echo "INFRA PICTURES: FAILED"
           # One drive, asked for on the page the way a person does: the only request this step sends to the
-          # volunteer-run routing server. The other looks are checked in the feature test, which sends none.
+          # volunteer-run routing server. The feature test and the round 9 pictures use a kept answer.
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/directions_shot.mjs http://127.0.0.1:8791 shots || echo "directions pictures: FAILED"
           # Place search: one address through the app, then the same typed into the page.

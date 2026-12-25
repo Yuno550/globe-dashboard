@@ -71,4 +71,11 @@ html.atlas .routecredit { background: rgba(255, 255, 255, 0.92); }
 .routetop { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px -16px 0; padding: 6px 16px; background: #050b10; font-size: 11px; letter-spacing: 0; }
 html.atlas .routetop { background: var(--nl-surface); }
 /* On a phone the search dock has the bottom edge: the credit goes under the top bar. */
-@media (max-width: 900px) { .hud-root .attrib.attrib.attrib.onroute { top: 164px; bottom: auto; left: 14px; max-width: calc(100vw - 28px); } }
+@media (max-width: 900px) {
+  /* One solid box, since the route and the map's names run under it here. */
+  .hud-root .attrib.attrib.attrib.onroute { top: 164px; bottom: auto; left: 14px; max-width: calc(100vw - 28px); box-sizing: border-box; padding: 5px 8px; border-radius: 4px; background: rgba(4, 10, 14, 0.9); box-shadow: none; color: #b8c4cc; }
+  html.atlas .hud-root .attrib.attrib.attrib.onroute { background: rgba(255, 255, 255, 0.94); color: #333a40; }
+  .hud-root .attrib.onroute .routecredit, html.atlas .hud-root .attrib.onroute .routecredit { margin: 0; padding: 0; background: none; }
+  /* The drawing bar has that place while a tool is on: the credit goes under it. */
+  .hud-root:has(.drawbar:not(.hidden)) .attrib.attrib.attrib.onroute { top: 272px; }
+}

@@ -1899,8 +1899,9 @@ await check('A route shows its credit and a fix the map link in every look', asy
   };
   const bad = [];
   try {
-    for (const [name, look, w, h] of [['new', '', 1600, 900], ['laptop', '', 1280, 800], ['atlas', '&look=atlas', 1600, 900], ['classic', '&look=classic', 1600, 900], ['phone', '', 390, 844]]) {
-      await page.setViewport(name === 'phone' ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
+    for (const [name, look, w, h] of [['new', '', 1600, 900], ['laptop', '', 1280, 800], ['atlas', '&look=atlas', 1600, 900], ['classic', '&look=classic', 1600, 900], ['phone', '', 390, 844], ['atlas-phone', '&look=atlas', 390, 844], ['classic-phone', '&look=classic', 390, 844]]) {
+      const phone = name.endsWith('phone');
+      await page.setViewport(phone ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
       await fresh(`/?setup=0${look}#v=40.7300,-73.9950,900.00,0,0.0,0.0`);
       await until(() => document.querySelector('.lrow[data-key="planes"]'), null, 30000, 'the layers');
       await sleep(1500);
@@ -1938,6 +1939,16 @@ await check('A route shows its credit and a fix the map link in every look', asy
         await shot('route-credit-clean');
         await key('h');
       }
+      if (phone) {
+        // The drawing bar takes the same place under the top bar.
+        await key('k');
+        await inDraw('line');
+        await until(() => document.querySelector('.drawbar:not(.hidden)'), null, 5000, 'the drawing bar');
+        const drawing = await lost('.routecredit');
+        if (drawing) bad.push(`${name}, drawing: ${drawing}`);
+        await shot(`route-credit-drawing-${name}`);
+        await click('.drawbar [data-draw="stop"]');
+      }
       if ((await asked()) !== 1) throw new Error(`one press made ${await asked()} requests`);
       await key('y');
       await click('.drawer [data-route="clear"]');
@@ -1949,7 +1960,7 @@ await check('A route shows its credit and a fix the map link in every look', asy
     await fresh('/');
   }
   if (bad.length) throw new Error('not on screen: ' + bad.join(' | '));
-  return 'new look, laptop, atlas, classic, phone and clean view; one press, one request';
+  return 'new look, laptop, atlas, classic, three phones (also while drawing) and clean view; one press, one request';
 });
 
 await check('No script errors on the page', async () => {
