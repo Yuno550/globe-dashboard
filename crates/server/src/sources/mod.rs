@@ -668,7 +668,7 @@ impl Id {
                 label: "Undersea cables on US charts (NOAA)",
                 // Charts change weekly, cables rarely.
                 ttl_s: 604_800,
-                retry_s: 900,
+                retry_s: 300,
                 max_retry_s: 86_400,
                 license: "US public domain; NOAA: \"You may download, use, and redistribute them without restriction\"",
                 license_url: cables::US_TERMS,
@@ -681,7 +681,7 @@ impl Id {
                 label: "Undersea cables, Europe (EMODnet Human Activities)",
                 // Updated once a year.
                 ttl_s: 604_800,
-                retry_s: 900,
+                retry_s: 300,
                 max_retry_s: 86_400,
                 license: "CC BY 4.0",
                 license_url: cables::EU_TERMS,

@@ -174,20 +174,32 @@ fn cable_layer(v: &Value) -> Option<u64> {
     arr(v, "layers").iter().find(|l| s(l, "name").ends_with("Cable_Submarine_line")).and_then(|l| l.get("id")?.as_u64())
 }
 
+/// One of the many small requests a read takes: asked once more after a pause, so that a
+/// single slow answer doesn't lose the rest.
+async fn ask(fx: &Fetcher, url: &str) -> Result<Value, String> {
+    let wait = Duration::from_secs(60);
+    match fx.json_slow(url, wait).await {
+        Ok(v) => Ok(v),
+        Err(_) => {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            fx.json_slow(url, wait).await
+        }
+    }
+}
+
 pub async fn fetch_us(fx: &Fetcher) -> Result<Out, String> {
     let mut groups = vec![];
     let mut sent = 0;
     for (band, near_km) in BANDS {
         let map = format!("https://encdirect.noaa.gov/arcgis/rest/services/encdirect/enc_{band}/MapServer");
-        let page = fx.json(&format!("{map}?f=json")).await?;
+        let page = ask(fx, &format!("{map}?f=json")).await?;
         check(&page)?;
         let layer = cable_layer(&page).ok_or_else(|| format!("NOAA's {band} charts list no cable layer"))?;
         let mut group = vec![];
         for n in 0..MAX_PAGES {
             // Every field: with only some of them asked for, the answer leaves the ids out.
-            let v = fx
-                .json(&format!("{map}/{layer}/query?where=1%3D1&outFields=*&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount={PAGE}&resultOffset={}&f=geojson", n * PAGE))
-                .await?;
+            let url = format!("{map}/{layer}/query?where=1%3D1&outFields=*&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount={PAGE}&resultOffset={}&f=geojson", n * PAGE);
+            let v = ask(fx, &url).await?;
             check(&v)?;
             crate::http::has_list("features")(&v)?;
             sent += arr(&v, "features").len();
@@ -209,7 +221,7 @@ pub async fn fetch_eu(fx: &Fetcher) -> Result<Out, String> {
     let (mut sent, mut missing) = (0, vec![]);
     for (layer, tag) in LAYERS {
         let url = EU_MAIN.replace("shomcables", layer);
-        let got = fx.json_slow(&url, Duration::from_secs(90)).await.and_then(|v| crate::http::has_list("features")(&v).map(|_| v));
+        let got = ask(fx, &url).await.and_then(|v| crate::http::has_list("features")(&v).map(|_| v));
         match got {
             Ok(v) => {
                 sent += arr(&v, "features").len();
