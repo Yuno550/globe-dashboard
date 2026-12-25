@@ -68,5 +68,7 @@ html.atlas .drawname:focus-visible { outline-color: #8f1560; }
 .routecredit a { color: #dfe7ec; text-decoration: underline; pointer-events: auto; }
 html.atlas .routecredit { background: rgba(255, 255, 255, 0.92); }
 .hud-root.mix.clean > .attrib.attrib.onroute { opacity: 1 !important; }
+.routetop { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px -16px 0; padding: 6px 16px; background: #050b10; font-size: 11px; letter-spacing: 0; }
+html.atlas .routetop { background: var(--nl-surface); }
 /* On a phone the search dock has the bottom edge: the credit goes under the top bar. */
 @media (max-width: 900px) { .hud-root .attrib.attrib.attrib.onroute { top: 164px; bottom: auto; left: 14px; max-width: calc(100vw - 28px); } }

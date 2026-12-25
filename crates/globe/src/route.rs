@@ -123,6 +123,10 @@ fn show(app: &mut App) {
     let t = &app.trip;
     app.ui.drawer_head("DIRECTIONS");
     let d = &app.ui.drawer;
+    // First, and kept in sight while the steps scroll under it (gev.css).
+    let credit = el("div", "routetop", "");
+    credit_links(&credit);
+    add(d, &credit);
     for (word, end, home_act, pick_act) in [("FROM", &t.from, "home-from", "pick-from"), ("TO", &t.to, "home-to", "pick-to")] {
         add(d, &el("div", "dhead", word));
         match end {
@@ -162,10 +166,6 @@ fn show(app: &mut App) {
             "GET ROUTE sends the start and the end to routing.openstreetmap.de, a volunteer-run server that keeps them in its log. Nothing is sent before you press it.",
         ),
     );
-    // Above the steps, which can run to many screens.
-    let foot = el("div", "cacts", "");
-    credit_links(&foot);
-    add(d, &foot);
     if !t.problem.is_empty() {
         add(d, &el("p", "bad", &t.problem));
     }

@@ -1909,8 +1909,14 @@ await check('A route shows its credit and a fix the map link in every look', asy
       await click('.drawer [data-route="go"]');
       await until(() => document.querySelector('.drawer .cvalue'), null, 10000, 'the route');
       await until(() => document.querySelector('.attrib:not(.hidden) .routecredit'), null, 10000, 'the credit on the map');
-      const inDrawer = await lost('.drawer .cacts');
-      if (inDrawer) bad.push(`${name}, drawer: ${inDrawer}`);
+      if (name !== 'laptop') await shot(`route-drawer-${name}`);
+      for (const end of ['top', 'bottom']) {
+        await page.evaluate((down) => { const d = document.querySelector('.drawer'); d.scrollTop = down ? d.scrollHeight : 0; }, end === 'bottom');
+        await sleep(300);
+        const inDrawer = await lost('.drawer .routetop');
+        if (inDrawer) bad.push(`${name}, drawer scrolled to the ${end}: ${inDrawer}`);
+      }
+      if (name === 'laptop') await shot('route-drawer-laptop');
       await click('[data-act="close-drawer"]');
       await sleep(4000);
       const onMap = await lost('.routecredit');

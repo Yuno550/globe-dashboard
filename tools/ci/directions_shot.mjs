@@ -37,7 +37,7 @@ try {
       problem: document.querySelector('.drawer p.bad')?.textContent || '',
       steps: [...document.querySelectorAll('.drawer .crow .ttitle')].map((e) => e.textContent),
       onMap: [...document.querySelectorAll('.attrib:not(.hidden) .routecredit a')].map((e) => e.href),
-      credit: [...document.querySelectorAll('.drawer .cacts a')].map((e) => `${e.textContent} ${e.href}`),
+      credit: [...document.querySelectorAll('.drawer .routetop a')].map((e) => `${e.textContent} ${e.href}`),
     }));
     console.log(`${name}: asked ${asked.length} time(s)`, JSON.stringify(said));
     const jpg = await page.screenshot({ type: 'jpeg', quality: 80, encoding: 'base64' });
