@@ -603,6 +603,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the NOAA and EMODnet undersea cable layers send now (round 12)
+        if: ${{ !cancelled() }}
+        shell: bash
+        # Any contact address in a layer is not printed in this public log.
+        run: bash tools/ci/probe-cables.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What iNaturalist's wildlife sightings send now (round 10)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-wildlife.sh
