@@ -12,7 +12,7 @@ for l in sys.stdin:
         if k not in best or len(b)<len(best[k]): best[k]=b
         if len(stat)<4000:
             g=[float(x) for x in re.findall(r'"GELAENDEPUNKT">\s*<gen:value>([^<]*)',b)]
-            m=[float(x) for x in re.findall(r'measuredHeight[^>]*>([^<]*)',b)]
+            m=[float(x) for x in re.findall(r'<bldg:measuredHeight[^>]*>([\d.]+)<',b)]
             z=[float(v) for p in re.findall(r'<gml:posList>([^<]*)',b) for v in p.split()[2::3]]
             if len(g)==1 and z: stat.append((g[0]-min(z), max(z)-g[0], m[0] if m else -1))
 print("kinds",kinds.most_common(30))
