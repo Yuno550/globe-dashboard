@@ -365,8 +365,6 @@ fn flight_plan(from: [f64; 5], to: [f64; 5], calm: bool) -> (f64, f64) {
     (dur.clamp(700.0, 3200.0), hop)
 }
 
-/// "#v=40.68,-73.84,2.0,1,30,45&track=plane:a1b2c3&near=250" -> view, sensor, heading, tilt,
-/// what is tracked and the Nearby radius.
 /// Reads the cables the server adds to the copy (NOAA, EMODnet), once the copy is here.
 fn load_more_cables() {
     let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
@@ -382,6 +380,8 @@ fn load_more_cables() {
     });
 }
 
+/// "#v=40.68,-73.84,2.0,1,30,45&track=plane:a1b2c3&near=250" -> view, sensor, heading, tilt,
+/// what is tracked and the Nearby radius.
 fn read_hash() -> Option<Shared> {
     let h = window().location().hash().ok()?;
     parse_hash(&h)

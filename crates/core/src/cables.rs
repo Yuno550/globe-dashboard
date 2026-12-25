@@ -1,5 +1,6 @@
 //! Adds openly licensed cable lines from other maps to the OpenStreetMap copy, leaving out
-//! what is drawn already. Two maps never place one cable on exactly the same spots, so a
+//! what is drawn already. (EMODnet's lines are only compared with each other: see
+//! crates/server/src/sources/cables.rs for why.) Two maps never place one cable on exactly the same spots, so a
 //! stretch counts as drawn when a line that may be the same cable runs beside it for a while.
 
 use crate::geo::{distance_km, great_circle, to_vec, wrap_lon, Vec3, EARTH_KM};
@@ -70,6 +71,19 @@ fn same_kind(a: Carries, b: Carries) -> bool {
     a == b || a == Carries::Unsaid || b == Carries::Unsaid
 }
 
+/// The same for a line as a source sent it: straight in degrees, as its map shows it. Along
+/// a parallel that is up to tens of km from the shortest way over the globe.
+fn dense_as_sent(path: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut out: Vec<(f64, f64)> = path.first().copied().into_iter().collect();
+    for w in path.windows(2) {
+        let (dla, dlo) = (w[1].0 - w[0].0, wrap_lon(w[1].1 - w[0].1));
+        let steps = (distance_km(w[0].0, w[0].1, w[1].0, w[1].1) / STEP_KM).ceil().max(1.0) as usize;
+        out.extend((1..steps).map(|i| i as f64 / steps as f64).map(|t| (w[0].0 + dla * t, wrap_lon(w[0].1 + dlo * t))));
+        out.push(w[1]);
+    }
+    out
+}
+
 /// The lines drawn so far, as points in boxes of NEAR_MOST_KM.
 #[derive(Default)]
 pub struct Drawn {
@@ -82,18 +96,22 @@ impl Drawn {
     }
 
     fn add(&mut self, path: &[(f64, f64)], carries: Carries, reach_km: f64) {
-        for (la, lo) in dense(path) {
+        self.add_points(dense_as_sent(path), carries, reach_km);
+    }
+
+    fn add_points(&mut self, points: Vec<(f64, f64)>, carries: Carries, reach_km: f64) {
+        for (la, lo) in points {
             let p = to_vec(la, lo);
             self.boxes.entry(Self::cell(p)).or_default().push((p, carries, reach_km));
         }
     }
 
-    /// The cables of the OpenStreetMap copy.
+    /// The cables of the OpenStreetMap copy, as the globe draws them.
     pub fn from_cables(list: &[Cable]) -> Self {
         let mut d = Self::default();
         for c in list {
             let path: Vec<(f64, f64)> = c.path.iter().map(|v| crate::geo::from_vec(*v)).collect();
-            d.add(&path, c.carries, if c.rough { NEAR_ROUGH_KM } else { NEAR_KM });
+            d.add_points(dense(&path), c.carries, if c.rough { NEAR_ROUGH_KM } else { NEAR_KM });
         }
         d
     }
@@ -117,7 +135,7 @@ impl Drawn {
 
     /// The stretches of a line that nothing drawn runs beside.
     fn new_parts(&self, line: &Line, near_km: f64) -> Vec<Vec<(f64, f64)>> {
-        let pts = dense(&line.path);
+        let pts = dense_as_sent(&line.path);
         let mut near: Vec<bool> = pts.iter().map(|p| self.beside(*p, line.carries, near_km)).collect();
         // A short stretch beside another line stays, or every crossing would leave a gap.
         let (mut i, n) = (0, pts.len());
@@ -147,7 +165,8 @@ impl Drawn {
     }
 }
 
-/// Douglas-Peucker in plain degrees, longitude scaled by latitude.
+/// Douglas-Peucker in plain degrees, longitude scaled by latitude. Points also stay close enough
+/// that the globe, which joins them by the shortest way, does not bow a line off its route.
 fn thin(path: &[(f64, f64)]) -> Vec<(f64, f64)> {
     // Counted on past 180 degrees, so a line over the date line has no jump.
     let mut p: Vec<(f64, f64)> = path.to_vec();
@@ -169,6 +188,11 @@ fn thin(path: &[(f64, f64)]) -> Vec<(f64, f64)> {
             if d > far {
                 (far, at) = (d, k);
             }
+        }
+        // How far the shortest way strays from the straight line between the two, in degrees.
+        let bow = ((p[j].1 - p[i].1).to_radians().powi(2) / 8.0 * p[i].0.to_radians().sin() * s).abs().to_degrees();
+        if far <= BEND && bow > BEND && j > i + 1 {
+            (far, at) = (bow, (i + j) / 2);
         }
         if far > BEND {
             keep[at] = true;
@@ -192,7 +216,7 @@ fn long_enough(lines: Vec<Line>) -> Vec<Line> {
     let mut ends: HashMap<(i64, i64), usize> = HashMap::new();
     for (i, l) in lines.iter().enumerate() {
         for e in [l.path[0], l.path[l.path.len() - 1]] {
-            let other = *ends.entry(((e.0 * 1000.0).round() as i64, (e.1 * 1000.0).round() as i64)).or_insert(i);
+            let other = *ends.entry(((e.0 * 1000.0).round() as i64, (wrap_lon(e.1) * 1000.0).round() as i64)).or_insert(i);
             let (a, b) = (root(&mut up, i), root(&mut up, other));
             up[a] = b;
         }
@@ -259,7 +283,10 @@ pub fn publisher(id: &str) -> Option<(&'static str, &'static str)> {
     const TELECOM: &str = "https://emodnet.ec.europa.eu/geonetwork/emodnet/api/records/39ebe289-410b-4a5d-88a4-51bfcde538de";
     const POWER: &str = "https://emodnet.ec.europa.eu/geonetwork/srv/api/records/41b339f8-b29c-4550-b787-3d68f08fdbcc";
     Some(match id.split_once('-')?.0 {
-        "noaa" => ("NOAA Office of Coast Survey charts (US public domain)", "https://nauticalcharts.noaa.gov/learn/encdirect/"),
+        "noaa" => (
+            "NOAA Office of Coast Survey charts (US public domain), new stretches picked against © OpenStreetMap (ODbL)",
+            "https://nauticalcharts.noaa.gov/learn/encdirect/",
+        ),
         "shom" => ("EMODnet Human Activities, data from Shom, France (CC BY 4.0)", TELECOM),
         "shomp" => ("EMODnet Human Activities, data from Shom, France (CC BY 4.0)", POWER),
         "sig" => ("EMODnet Human Activities, data from SIGCables, Orange (CC BY 4.0)", TELECOM),
@@ -399,6 +426,35 @@ mod tests {
         let back = cables(&text);
         assert!((200.0..240.0).contains(&back[0].km), "{}", back[0].km);
         assert_eq!((back[0].name.as_str(), back[0].carries), ("One / Two", Carries::Telecom));
+    }
+
+    #[test]
+    fn a_long_straight_line_stays_on_its_parallel() {
+        // Two points 20 degrees apart: the shortest way between them runs about 85 km north of 60 N.
+        let got = additions(&mut Drawn::default(), one(vec![line("x", Carries::Telecom, &[(60.0, 170.0), (60.0, -170.0)])]));
+        let drawn = &cables(&row(&got[0]))[0];
+        let off = drawn.path.iter().map(|v| (crate::geo::from_vec(*v).0 - 60.0).abs() * 111.2).fold(0.0, f64::max);
+        assert!(off < 0.5, "{off} km off");
+        // The same cable from another map, with a point every degree, is known as the same.
+        let many: Vec<(f64, f64)> = (0..=20).map(|i| (60.005, wrap_lon(170.0 + f64::from(i)))).collect();
+        let both = vec![
+            group(vec![line("many", Carries::Telecom, &many)]),
+            group(vec![line("two", Carries::Telecom, &[(60.0, 170.0), (60.0, -170.0)])]),
+        ];
+        assert_eq!(ids(&additions(&mut Drawn::default(), both)), ["many"]);
+        // Near the pole too, where a degree of longitude is short.
+        let far = |lat: f64| line("n", Carries::Telecom, &[(lat, 10.0), (lat, 40.0)]);
+        assert!(additions(&mut Drawn::default(), vec![group(vec![far(80.0)]), group(vec![far(80.01)])]).len() == 1);
+    }
+
+    #[test]
+    fn pieces_cut_at_the_date_line_are_joined() {
+        // Each about 7 km, one ending at 180 and the other at -180.
+        let cut = vec![
+            line("a", Carries::Unsaid, &[(50.0, 179.9), (50.0, 180.0)]),
+            line("b", Carries::Unsaid, &[(50.0, -180.0), (50.0, -179.9)]),
+        ];
+        assert_eq!(ids(&additions(&mut Drawn::default(), one(cut))), ["a", "b"]);
     }
 
     #[test]

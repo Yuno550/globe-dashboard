@@ -894,7 +894,7 @@ async fn dams_list(State(app): State<Arc<App>>) -> Response {
     no_store(Json(list.unwrap_or_default()).into_response())
 }
 
-/// Undersea cables the shipped copy lacks, asked for once that layer is on. A recording has none.
+/// Undersea cables beside the shipped copy, asked for once that layer is on. A recording has none.
 async fn cables_list(State(app): State<Arc<App>>) -> Response {
     let mut list = globe_core::cables::CableList::default();
     if app.play.is_none() {

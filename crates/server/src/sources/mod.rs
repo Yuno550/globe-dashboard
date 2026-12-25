@@ -94,7 +94,7 @@ pub struct Out {
     pub bike_systems: Vec<BikeSystem>,
     /// Large US dams, sent by /api/dams and not with the globe's data.
     pub dams: Vec<globe_core::infra::Dam>,
-    /// Undersea cables the shipped copy lacks, as its rows; sent by /api/cables.
+    /// Undersea cables beside the shipped copy, as its rows; sent by /api/cables.
     pub cables: Vec<String>,
     pub sightings: Vec<Sighting>,
     pub wind: Option<Wind>,
@@ -683,9 +683,10 @@ impl Id {
                 ttl_s: 604_800,
                 retry_s: 300,
                 max_retry_s: 86_400,
-                license: "CC BY 4.0",
+                license: "CC BY 4.0; opt-in, because it is unclear whether it may be mixed with OpenStreetMap's cables (ODbL)",
                 license_url: cables::EU_TERMS,
                 main: cables::EU_MAIN,
+                optin: true,
                 refreshable: false,
                 ..base
             },
@@ -1205,9 +1206,8 @@ mod tests {
         assert!(ALL.contains(&Id::Radar) && !Id::Radar.info().optin, "NWS data is in the public domain, on by default");
         assert!(ALL.contains(&Id::Bikes) && !Id::Bikes.info().optin, "every bike system listed names an open license");
         assert!(ALL.contains(&Id::Dams) && !Id::Dams.info().optin, "the dam layer is for unrestricted public use");
-        for id in [Id::CablesUs, Id::CablesEu] {
-            assert!(ALL.contains(&id) && !id.info().optin, "{} is open data, on by default", id.key());
-        }
+        assert!(ALL.contains(&Id::CablesUs) && !Id::CablesUs.info().optin, "NOAA's charts are in the public domain, on by default");
+        assert!(ALL.contains(&Id::CablesEu) && Id::CablesEu.info().optin, "CC BY 4.0 beside ODbL cables on one map is unsettled");
         assert!(ALL.contains(&Id::Wildlife) && !Id::Wildlife.info().optin, "only records with an open license are kept");
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);

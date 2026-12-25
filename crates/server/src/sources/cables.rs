@@ -1,4 +1,4 @@
-//! Undersea cables that the OpenStreetMap copy (web/data/cables.txt) lacks, from two open sources:
+//! Undersea cables beside the OpenStreetMap copy (web/data/cables.txt), from two open sources:
 //!
 //! - US waters: NOAA's ENC Direct to GIS, the cables drawn on its Electronic Navigational
 //!   Charts, one map per chart scale. A work of the US government; NOAA's agreement for the
@@ -8,8 +8,15 @@
 //!   not the German power cables (29 MB in one answer).
 //!
 //! TeleGeography's map is for non-commercial use and is not read. Cables their source marks
-//! as out of use, planned or a mooring line are left out, and so is every stretch the copy
-//! or a more exact chart shows already (globe_core::cables).
+//! as out of use, planned or a mooring line are left out.
+//!
+//! The OpenStreetMap copy is under the ODbL, and the OpenStreetMap Foundation counts "all ...
+//! not found in the OpenStreetMap data layers" as made from it (Horizontal Map Layers guideline):
+//! - NOAA's lines are cut to the stretches that the copy or a more exact chart lacks
+//!   (globe_core::cables). They are in the public domain, so that selection is under the ODbL.
+//! - EMODnet's lines are never compared with the copy or with NOAA's, only with each other: CC BY
+//!   4.0 data may not simply be put under the ODbL. A cable both maps have is drawn twice. The
+//!   guideline may ask for share-alike even so, hence CABLES_EU is off until switched on.
 
 use crate::http::Fetcher;
 use crate::sources::Out;
@@ -145,9 +152,14 @@ fn emodnet(layer: &str, p: &Value) -> Said {
     }
 }
 
-/// What the groups add to the shipped copy, as rows. Some seconds of plain arithmetic at most.
-async fn compare(groups: Vec<Group>) -> Result<Vec<Line>, String> {
+/// What NOAA's charts add to the shipped copy.
+async fn beside_copy(groups: Vec<Group>) -> Result<Vec<Line>, String> {
     let copy = crate::embed::text("data/cables.txt").ok_or("the cable copy is missing from this build")?;
+    compare(copy, groups).await
+}
+
+/// What the groups add to a copy's rows (none: only to each other). Some seconds of plain arithmetic at most.
+async fn compare(copy: String, groups: Vec<Group>) -> Result<Vec<Line>, String> {
     tokio::task::spawn_blocking(move || additions(&mut Drawn::from_cables(&globe_core::infra::cables(&copy)), groups))
         .await
         .map_err(|_| "comparing the cables stopped".to_string())
@@ -156,7 +168,7 @@ async fn compare(groups: Vec<Group>) -> Result<Vec<Line>, String> {
 fn out(sent: usize, new: Vec<Line>, more: &str) -> Out {
     let km: f64 = new.iter().map(Line::km).sum();
     Out {
-        note: format!("{sent} cable lines read, {} new stretches ({} km){more}", new.len(), globe_core::geo::commas(km.round())),
+        note: format!("{sent} cable lines read, {} stretches kept ({} km){more}", new.len(), globe_core::geo::commas(km.round())),
         cables: new.iter().map(row).collect(),
         ..Default::default()
     }
@@ -213,7 +225,7 @@ pub async fn fetch_us(fx: &Fetcher) -> Result<Out, String> {
     if groups.iter().all(|g| g.lines.is_empty()) {
         return Err(format!("none of the {sent} cable lines NOAA's charts sent could be read"));
     }
-    Ok(out(sent, compare(groups).await?, ""))
+    Ok(out(sent, beside_copy(groups).await?, ""))
 }
 
 pub async fn fetch_eu(fx: &Fetcher) -> Result<Out, String> {
@@ -238,7 +250,8 @@ pub async fn fetch_eu(fx: &Fetcher) -> Result<Out, String> {
             .map_or_else(|| format!("none of the {sent} cable lines EMODnet sent could be read"), |m| m.1));
     }
     let more = missing.first().map(|m| format!("; {} did not answer", m.0)).unwrap_or_default();
-    Ok(out(sent, compare(groups).await?, &more))
+    // Never beside_copy: see the top of this file.
+    Ok(out(sent, compare(String::new(), groups).await?, &more))
 }
 
 #[cfg(test)]
@@ -322,9 +335,11 @@ mod tests {
         let line = |id: &str, path| Line { id: id.into(), carries: known.carries, name: String::new(), operator: String::new(), path };
         let old = line("noaa-c1", known.path.iter().map(|v| globe_core::geo::from_vec(*v)).collect());
         let new = line("noaa-c2", vec![(-50.0, -130.0), (-50.0, -129.0)]);
-        let got = compare(vec![Group { near_km: NEAR_KM, lines: vec![old, new] }]).await.unwrap();
+        let sent = vec![Group { near_km: NEAR_KM, lines: vec![old, new] }];
+        assert_eq!(compare(String::new(), sent.clone()).await.unwrap().len(), 2, "EMODnet's lines stay whole, whatever the copy shows");
+        let got = beside_copy(sent).await.unwrap();
         let o = out(2, got, "");
         assert_eq!(o.cables.len(), 1);
-        assert!(o.cables[0].contains("|noaa-c2|") && o.note.starts_with("2 cable lines read, 1 new stretches ("), "{}", o.note);
+        assert!(o.cables[0].contains("|noaa-c2|") && o.note.starts_with("2 cable lines read, 1 stretches kept ("), "{}", o.note);
     }
 }

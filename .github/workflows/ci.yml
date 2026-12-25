@@ -269,6 +269,7 @@ jobs:
           CAMERAS_EXTRA: "true"
           FIRE_PERIMETERS: "true"
           DIRECTIONS: "true"
+          CABLES_EU: "true"
         run: |
           ./target/release/northern-lights --no-browser --port 8791 &
           # Ships, lightning, transit and clouds load only while someone is looking.

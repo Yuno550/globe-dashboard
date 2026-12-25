@@ -216,7 +216,7 @@ impl Infra {
                     fields,
                     note: match by {
                         Some(_) if c.id.starts_with("noaa-") => "As drawn on NOAA's nautical charts, which seldom name a cable and may show some no longer in use. Only the stretches OpenStreetMap lacks are added. Not for navigation.",
-                        Some(_) => "Its published route. Only the stretches OpenStreetMap lacks are added, and some may be out of use by now. Not for navigation.",
+                        Some(_) => "Its published route. The same cable may be drawn a second time from OpenStreetMap, and some may be out of use by now. Not for navigation.",
                         None => "Drawn by OpenStreetMap volunteers. Many cables are missing or only roughly placed, and some shown may be out of use. Not for navigation.",
                     }
                     .into(),
@@ -574,7 +574,11 @@ mod tests {
         assert!(!i.wants_more(f64::MAX) && i.ready("cable:sig-9"), "settled");
         let card = |k: &str| i.card(k, true, |at| format!("AT {at}")).unwrap();
         let c = card("cable:noaa-c1");
-        assert!(c.prov.contains("NOAA") && c.prov.ends_with("READ AT 5") && c.note.contains("Not for navigation"), "{}", c.prov);
+        assert!(
+            c.prov.contains("NOAA") && c.prov.contains("ODbL") && c.prov.ends_with("READ AT 5") && c.note.contains("Not for navigation"),
+            "{}",
+            c.prov
+        );
         let c = card("cable:sig-4");
         assert!(c.prov.contains("CC BY 4.0") && c.prov.ends_with("READ AT 6") && c.links[0].0.starts_with("https://emodnet.ec.europa.eu/"));
         assert!(card("cable:7").prov.contains("OpenStreetMap"));
