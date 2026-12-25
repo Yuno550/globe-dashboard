@@ -1877,18 +1877,26 @@ await check('A route shows its credit and a fix the map link in every look', asy
   }, route);
   const vp = page.viewport();
   const asked = () => page.evaluate(() => window.__asked);
-  // Which of the three links under `sel` can't be seen and clicked.
-  const lost = (sel) => page.evaluate((s) => {
+  // Which of the three links under `sel` can't be seen and clicked, and why.
+  const look1 = (sel) => page.evaluate((s) => {
     const all = [...document.querySelectorAll(`${s} a`)];
-    return ['openstreetmap.org/copyright', 'routing.openstreetmap.de/about', 'openstreetmap.org/fixthemap'].filter((h) => {
+    return ['openstreetmap.org/copyright', 'routing.openstreetmap.de/about', 'openstreetmap.org/fixthemap'].map((h) => {
       const a = all.find((e) => e.href.includes(h));
-      if (!a) return true;
-      for (let e = a; e; e = e.parentElement) if (Number(getComputedStyle(e).opacity) < 0.9) return true;
+      if (!a) return `${h} missing`;
+      for (let e = a; e; e = e.parentElement) if (Number(getComputedStyle(e).opacity) < 0.9) return `${h} faded`;
       const b = a.getClientRects()[0];
-      if (!b || b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) return true;
-      return document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2) !== a;
-    }).join(', ');
+      const where = b && [b.left, b.top, b.right, b.bottom].map(Math.round).join(',');
+      if (!b || b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) return `${h} off the screen at ${where}`;
+      const top = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      return top === a ? '' : `${h} at ${where} is under ${top?.tagName}.${top?.className}`;
+    }).filter(Boolean).join(', ');
   }, sel);
+  // The drawer slides in, slowly on a runner that draws a 3D city without a graphics card.
+  const lost = async (sel) => {
+    let bad = '';
+    for (const t0 = Date.now(); Date.now() - t0 < 8000; await sleep(250)) if (!(bad = await look1(sel))) break;
+    return bad;
+  };
   const bad = [];
   try {
     for (const [name, look, w, h] of [['new', '', 1600, 900], ['laptop', '', 1280, 800], ['atlas', '&look=atlas', 1600, 900], ['classic', '&look=classic', 1600, 900], ['phone', '', 390, 844]]) {
