@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the two open sources that add undersea cables to the OpenStreetMap copy
 # (crates/server/src/sources/cables.rs), as they are served right now:
-# - US: NOAA's "Submarine Cables" layer, cables as drawn on its Electronic Navigational Charts.
+# - US: NOAA's ENC Direct to GIS, cables as drawn on its Electronic Navigational Charts.
 # - Europe: EMODnet Human Activities, "actual routes" of telecom and power cables (CC BY 4.0).
 #   Its "schematic routes" are never asked for: those are not EMODnet's own measured routes.
 # Prints the fields, how often each value comes and one feature of each. A few requests.
@@ -38,6 +38,10 @@ for f in fs:
 print('  shapes', dict(kinds), 'points', pts, 'box (lon, lat first)', [round(x, 2) for x in box])
 for k, c in vals.items():
     print(f'  {k}: {len(c)} values, most often {c.most_common(8)}')
+for f in fs:
+    p = f.get('properties') or {}
+    if 'sgc_id' in p:
+        print('  ', p['status'], p['name'], p['inst_year'], p['dism_year'])
 if fs:
     f = min(fs, key=lambda f: len(json.dumps(f)))
     print('  one:', json.dumps(f)[:900])
@@ -45,17 +49,35 @@ sys.exit(0 if fs else 1)
 PY
 }
 
-NOAA='https://gis.ngdc.noaa.gov/arcgis/rest/services/GulfDataAtlas/ShippingAndNavigation/MapServer/1'
-echo "--- NOAA charted submarine cables: the layer's own words"
-if out_get "$D/i" "NOAA layer page" -sSL -m 60 -A "$UA" "$NOAA?f=json"; then
-  python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));print({k:d.get(k) for k in ('name','description','copyrightText','maxRecordCount','advancedQueryCapabilities')})" "$D/i" || fail=1
-fi
-echo "--- NOAA charted submarine cables: how many, and the first page"
-if out_get "$D/n" "NOAA count" -sSL -m 60 -A "$UA" "$NOAA/query?where=1%3D1&returnCountOnly=true&f=json"; then head -c 200 "$D/n"; echo; fi
-if out_get "$D/a" "NOAA cables" -sSL -m 120 -A "$UA" "$NOAA/query?where=1%3D1&outFields=OBJECTID,scaleband,description,effectivedate&orderByFields=OBJECTID&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount=1000&f=geojson"; then
-  show "$D/a" || fail=1
-fi
-for t in shomcables sigcables bshcontiscables cicacables maltacables ukfibrecables pcablesshom pcablesbshcontis pcablesnve; do
+ENC='https://encdirect.noaa.gov/arcgis/rest/services/encdirect'
+Q='outFields=*&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&f=geojson'
+for band in berthing harbour approach coastal general overview; do
+  echo "--- NOAA ENC Direct, $band charts: the layers that name cables"
+  out_get "$D/m" "enc_$band" -sSL -m 60 -A "$UA" "$ENC/enc_$band/MapServer?f=json" || continue
+  python3 -I - "$D/m" > "$D/ids" <<'PY'
+import json, sys
+v = json.load(open(sys.argv[1]))
+if band_note := (v.get('copyrightText') or v.get('description')):
+    print('#', ' '.join(band_note.split())[:300])
+print('# most rows a page:', v.get('maxRecordCount'), 'formats:', v.get('supportedQueryFormats'), 'error:', v.get('error'))
+for l in v.get('layers') or []:
+    if 'cable' in l['name'].lower():
+        print(l['id'], l['name'], l.get('geometryType'))
+PY
+  cat "$D/ids"
+  for id in $(grep -v '^#' "$D/ids" | grep -i 'polyline' | grep -vi overhead | awk '{print $1}'); do
+    curl -sS -m 60 -A "$UA" "$ENC/enc_$band/MapServer/$id/query?where=1%3D1&returnCountOnly=true&f=json" | head -c 200; echo
+    if out_get "$D/a" "enc_$band layer $id" -sSL -m 120 -A "$UA" "$ENC/enc_$band/MapServer/$id/query?where=1%3D1&$Q"; then show "$D/a" || fail=1; fi
+  done
+done
+echo "--- NOAA charted cables joined for the whole US: two federal copies of the MarineCadastre layer"
+for u in https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/transportation_water/FeatureServer/62 https://maps2.coast.noaa.gov/arcgis/rest/services/Hosted/SubmarineCables/FeatureServer/0; do
+  if out_get "$D/i" "${u:8:24} layer page" -sSL -m 60 -A "$UA" "$u?f=json"; then
+    python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));print({k:d.get(k) for k in ('name','description','copyrightText','maxRecordCount','error')})" "$D/i"
+  fi
+  if out_get "$D/a" "${u:8:24} cables" -sSL -m 120 -A "$UA" "$u/query?where=1%3D1&$Q"; then show "$D/a"; fi
+done
+for t in shomcables sigcables bshcontiscables cicacables maltacables ukfibrecables pcablesshom pcablesnve; do
   echo "--- EMODnet $t"
   if out_get "$D/$t" "EMODnet $t" -sSL -m 120 -A "$UA" "https://ows.emodnet-humanactivities.eu/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=emodnet:$t&outputFormat=application/json&srsName=EPSG:4326"; then
     show "$D/$t" || fail=1
