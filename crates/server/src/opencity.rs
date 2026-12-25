@@ -603,7 +603,7 @@ mod tests {
         assert_eq!(providers_for(&square_code(-19.9191, -43.9386).expect("Praça Sete")), vec![Provider::BeloHorizonte]);
         assert!(square_code(-22.9068, -43.1729).is_none(), "Rio de Janeiro has no provider");
         assert_eq!(providers_for(&square_code(47.3699, 8.5441).expect("Grossmünster")), vec![Provider::Zurich]);
-        assert!(square_code(46.948, 7.4474).is_none(), "Bern has no provider");
+        assert!(square_code(47.4988, 8.7237).is_none(), "Winterthur has no provider");
         let potsdam = square_code(52.3906, 13.0645).expect("Potsdam");
         assert_eq!(providers_for(&potsdam), vec![Provider::Brandenburg]);
         assert_eq!(providers_for(&square_code(51.7563, 14.3329).expect("Cottbus")), vec![Provider::Brandenburg]);
