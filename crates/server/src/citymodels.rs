@@ -20,6 +20,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ use tokio::sync::Semaphore;
 use crate::footprints;
 use crate::opencity::{self, Provider};
 use crate::opentiles;
+use crate::swiss;
 
 /// The catalog of PLATEAU's published CityGML files.
 pub const CATALOG: &str = "https://api.plateauview.mlit.go.jp/datacatalog/citygml";
@@ -48,6 +50,15 @@ const MAX_FILE: usize = 400 * 1024 * 1024;
 /// Raw CityGML tiles kept on disk, so the squares that share a tile download it once.
 const KEEP_TILES: usize = 4;
 const TILE_FOR: Duration = Duration::from_secs(2 * 24 * 3600);
+/// Zurich's zipped map sheets (up to 260 MB each) kept on disk, and for how long: older ones
+/// are deleted when the app starts, and fetched again if wanted.
+const KEEP_SHEETS: usize = 4;
+const SHEET_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
+/// The largest sheet downloaded, and how many one press of the page's button allows.
+const MAX_SHEET: u64 = 300 * 1024 * 1024;
+const SHEETS_PER_PRESS: usize = 2;
+/// How long one sheet may take (260 MB at about 1.2 Mbit/s).
+const SHEET_TIME: Duration = Duration::from_secs(30 * 60);
 /// Coverage grid cells per side, for hiding map buildings that the model replaces.
 pub const GRID: usize = 256;
 const EARTH_M: f64 = 6_371_000.0;
@@ -61,6 +72,9 @@ pub struct CityModels {
     last: Mutex<(f64, String)>,
     /// The same for each provider outside Japan, by key.
     last_open: Mutex<HashMap<&'static str, (f64, String)>>,
+    /// Zurich's sheets that may still be downloaded: none until the person presses the
+    /// page's button, and none again after one fails.
+    sheets_left: AtomicUsize,
     pub on: bool,
 }
 
@@ -112,15 +126,24 @@ impl CityModels {
             .timeout(Duration::from_secs(600))
             .build()
             .ok();
+        let dir = data_dir.join("city");
+        drop_old_sheets(&dir.join("tiles"), SHEET_FOR);
         CityModels {
-            dir: data_dir.join("city"),
+            dir,
             client,
             gate: Semaphore::new(2),
             busy: Mutex::new(HashSet::new()),
             last: Mutex::new((0.0, String::new())),
             last_open: Mutex::new(HashMap::new()),
+            sheets_left: AtomicUsize::new(0),
             on,
         }
+    }
+
+    /// The person pressed the button that says how big Zurich's download is: the next
+    /// sheets may be fetched.
+    pub fn allow_sheets(&self) {
+        self.sheets_left.store(SHEETS_PER_PRESS, Ordering::Relaxed);
     }
 
     fn path(&self, code: &str) -> PathBuf {
@@ -190,6 +213,12 @@ impl CityModels {
                     ("off".to_string(), "Switched off (CITY_MODELS=false). The map's own buildings are used everywhere.".to_string())
                 } else if !err.is_empty() {
                     ("stale".to_string(), format!("Last problem: {err}. Squares saved on this computer still show."))
+                } else if p.provider == Provider::Zurich {
+                    (
+                        "ok".to_string(),
+                        "Real roofs from map sheets of up to 260 MB, downloaded only when you press the button shown in close over Zurich. Squares already made are saved on this computer."
+                            .to_string(),
+                    )
                 } else {
                     (
                         "ok".to_string(),
@@ -326,6 +355,7 @@ impl CityModels {
                     fr_day = fr_day.clone().max(day);
                     b
                 }),
+                Provider::Zurich => self.fetch_zurich(s, w, dh, dw).await,
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -335,7 +365,10 @@ impl CityModels {
                     })
                 }
             };
-            self.note_open(info.key, &r.as_ref().map(|_| ()).map_err(Clone::clone));
+            // Waiting for the person's press is not a problem with the source.
+            if !matches!(&r, Err(e) if e == swiss::ASK) {
+                self.note_open(info.key, &r.as_ref().map(|_| ()).map_err(Clone::clone));
+            }
             match r {
                 Ok(b) => {
                     let before = all.len();
@@ -348,6 +381,7 @@ impl CityModels {
                         used.push(info);
                     }
                 }
+                Err(e) if e == swiss::ASK => errs.push(e),
                 Err(e) => errs.push(format!("{}: {e}", info.source)),
             }
         }
@@ -702,6 +736,98 @@ impl CityModels {
         Ok(Some(text))
     }
 
+    /// Zurich's buildings from every swisstopo map sheet the square reaches into (swiss.rs).
+    async fn fetch_zurich(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        // Nothing saved and nothing allowed: the page has to ask the person first.
+        if self.sheets_left.load(Ordering::Relaxed) == 0 && !has_sheet(&self.dir.join("tiles")) {
+            return Err(swiss::ASK.into());
+        }
+        let square = swiss::square95(s, w, dh, dw);
+        let list =
+            self.get_json(&swiss::list_url(s, w, dh, dw), "application/geo+json, application/json", "swisstopo's download service").await?;
+        let mut out = Vec::new();
+        for sheet in swiss::sheets(&list, square) {
+            let file = self.sheet_file(&sheet).await?;
+            let found = tokio::task::spawn_blocking(move || swiss::read_zip(file, square))
+                .await
+                .map_err(|_| String::from("the conversion stopped"))?;
+            match found {
+                Ok(b) => out.extend(b),
+                Err(e) => {
+                    // A saved sheet that can't be read would fail for two weeks: let go of it.
+                    let _ = std::fs::remove_file(self.dir.join("tiles").join(format!("SWISSTOPO_{}.zip", sheet.name)));
+                    self.sheets_left.store(0, Ordering::Relaxed);
+                    return Err(e);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// One zipped sheet, opened: from disk when it was fetched lately, otherwise downloaded first.
+    async fn sheet_file(&self, sheet: &swiss::Sheet) -> Result<std::fs::File, String> {
+        let dir = self.dir.join("tiles");
+        let path = dir.join(format!("SWISSTOPO_{}.zip", sheet.name));
+        let key = format!("tile:SWISSTOPO_{}", sheet.name);
+        let mut tries = 0;
+        while !self.busy.lock().map(|mut b| b.insert(key.clone())).unwrap_or(true) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            tries += 1;
+            if tries as u64 > SHEET_TIME.as_secs() * 4 {
+                return Err("still fetching a tile; try again".into());
+            }
+        }
+        let _claim = Claim { set: &self.busy, key };
+        let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a < SHEET_FOR);
+        if fresh {
+            if let Ok(f) = std::fs::File::open(&path) {
+                return Ok(f);
+            }
+        }
+        if self.sheets_left.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_err() {
+            return Err(swiss::ASK.into());
+        }
+        let got = self.download_sheet(sheet, &dir, &path).await;
+        if got.is_err() {
+            // No second try of such a download on the app's own: the page asks again.
+            self.sheets_left.store(0, Ordering::Relaxed);
+        }
+        prune_dir(&dir, "zip", KEEP_SHEETS);
+        got
+    }
+
+    /// One sheet straight to disk, never held whole in memory.
+    async fn download_sheet(&self, sheet: &swiss::Sheet, dir: &std::path::Path, path: &std::path::Path) -> Result<std::fs::File, String> {
+        const WHO: &str = "swisstopo's download service";
+        const DISK: &str = "couldn't save swisstopo's sheet on this computer's disk";
+        let client = self.client.as_ref().ok_or("no web client")?;
+        let mut res = client.get(&sheet.url).timeout(SHEET_TIME).send().await.map_err(|_| format!("couldn't reach {WHO}"))?;
+        if !res.status().is_success() {
+            return Err(format!("{WHO} answered {}", res.status().as_u16()));
+        }
+        if res.content_length().is_some_and(|n| n > MAX_SHEET) {
+            return Err("swisstopo's sheet is bigger than this app downloads".into());
+        }
+        tokio::fs::create_dir_all(dir).await.map_err(|_| DISK)?;
+        // Removed again however this ends: an error, or the page going away half way.
+        let part = Part(dir.join(format!("SWISSTOPO_{}.part", sheet.name)));
+        let mut out = tokio::fs::File::create(&part.0).await.map_err(|_| DISK)?;
+        let mut got = 0u64;
+        while let Some(chunk) = res.chunk().await.map_err(|_| format!("{WHO} broke off"))? {
+            got += chunk.len() as u64;
+            if got > MAX_SHEET {
+                return Err("swisstopo's sheet is bigger than this app downloads".into());
+            }
+            tokio::io::AsyncWriteExt::write_all(&mut out, &chunk).await.map_err(|_| DISK)?;
+        }
+        tokio::io::AsyncWriteExt::flush(&mut out).await.map_err(|_| DISK)?;
+        drop(out);
+        // A web page or half a file is never kept as a sheet.
+        swiss::open_zip(std::fs::File::open(&part.0).map_err(|_| DISK)?)?;
+        tokio::fs::rename(&part.0, path).await.map_err(|_| DISK)?;
+        std::fs::File::open(path).map_err(|_| "couldn't open swisstopo's saved sheet".into())
+    }
+
     async fn catalog(&self, code: &str) -> Result<Vec<FileRef>, String> {
         let client = self.client.as_ref().ok_or("no web client")?;
         let url = format!("{CATALOG}/m:{code}?types=bldg");
@@ -906,6 +1032,34 @@ fn prune_dir(dir: &std::path::Path, ext: &str, keep: usize) {
     let extra = files.len() - keep;
     for (_, p) in files.into_iter().take(extra) {
         let _ = std::fs::remove_file(p);
+    }
+}
+
+/// A file being downloaded, deleted when this is dropped (after a rename there is none left).
+struct Part(PathBuf);
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Whether any of Zurich's sheets is saved.
+fn has_sheet(dir: &std::path::Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|rd| rd.flatten().any(|e| is_sheet(&e.path(), "zip")))
+}
+
+fn is_sheet(p: &std::path::Path, ext: &str) -> bool {
+    p.extension().is_some_and(|x| x == ext) && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("SWISSTOPO_"))
+}
+
+/// Deletes Zurich's sheets older than `keep`, and any left half downloaded: up to 1 GB
+/// that nobody may look at again.
+fn drop_old_sheets(dir: &std::path::Path, keep: Duration) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = || e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a >= keep);
+        if is_sheet(&e.path(), "part") || (is_sheet(&e.path(), "zip") && old()) {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
 }
 
@@ -1479,6 +1633,39 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn zurichs_big_sheets_wait_for_a_press() {
+        let data = std::env::temp_dir().join(format!("gd-zurich-{}", std::process::id()));
+        let tiles = data.join("city").join("tiles");
+        std::fs::create_dir_all(&tiles).unwrap();
+        // Half a download from last time goes at the start; other cities' tiles and a fresh sheet stay.
+        for f in ["SWISSTOPO_2025_1091-41.part", "SWISSTOPO_2025_1091-41.zip", "BAYERN_1_2.gml"] {
+            std::fs::write(tiles.join(f), b"x").unwrap();
+        }
+        let c = CityModels::new(&data, true);
+        assert!(!tiles.join("SWISSTOPO_2025_1091-41.part").exists() && has_sheet(&tiles));
+        drop_old_sheets(&tiles, Duration::ZERO);
+        assert!(!has_sheet(&tiles) && tiles.join("BAYERN_1_2.gml").exists());
+        // Zooming in asks for the square: with no press nothing is fetched, and it says so.
+        assert_eq!(c.get("E1648415083").await, Err(swiss::ASK.to_string()));
+        // Not a broken source, and not "no buildings here" for two weeks.
+        let (_, st) = c.open_statuses().into_iter().find(|(k, _)| *k == "citymodels-zurich").unwrap();
+        assert_eq!(st.status, "ok");
+        assert!(!c.none_path("E1648415083").exists());
+        // A press allows two sheets; a sheet past them asks again before any request.
+        c.allow_sheets();
+        assert_eq!(c.sheets_left.load(Ordering::Relaxed), SHEETS_PER_PRESS);
+        c.sheets_left.store(0, Ordering::Relaxed);
+        let sheet = swiss::Sheet { name: "2025_1091-41".into(), url: "https://127.0.0.1:9/x.zip".into() };
+        assert_eq!(c.sheet_file(&sheet).await.err().as_deref(), Some(swiss::ASK));
+        // One that fails takes the rest of the press with it and leaves no file.
+        c.allow_sheets();
+        assert!(c.sheet_file(&sheet).await.err().is_some_and(|e| e.contains("couldn't reach")));
+        assert_eq!(c.sheets_left.load(Ordering::Relaxed), 0);
+        assert!(!has_sheet(&tiles) && !tiles.join("SWISSTOPO_2025_1091-41.part").exists());
+        let _ = std::fs::remove_dir_all(&data);
+    }
 
     #[test]
     fn dates_from_milliseconds() {

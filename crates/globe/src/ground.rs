@@ -6,7 +6,7 @@
 use crate::cam3::{m4_mul, tiles_for, to_f32, Cam3, Frame, M4};
 use crate::{city, mesh, mvt, net};
 use globe_core::geo::Vec3;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
@@ -422,6 +422,12 @@ pub struct Ground {
     sq_loading: Rc<RefCell<HashSet<String>>>,
     /// Squares with no model, or that failed: when to ask again (ms).
     sq_skip: Rc<RefCell<HashMap<String, f64>>>,
+    /// Squares whose source is a big download, waiting for the person's press.
+    sq_ask: Rc<RefCell<HashSet<String>>>,
+    /// What the button for them shows.
+    big: Rc<Cell<Big>>,
+    /// Whether one of them is near the view now.
+    ask_here: bool,
     tick: u64,
     last_log: f64,
     /// Tiles drawn and tiles wanted in the last frame (shown in the HUD).
@@ -512,6 +518,9 @@ impl Ground {
             sq_inbox: Rc::new(RefCell::new(Vec::new())),
             sq_loading: Rc::new(RefCell::new(HashSet::new())),
             sq_skip: Rc::new(RefCell::new(HashMap::new())),
+            sq_ask: Rc::new(RefCell::new(HashSet::new())),
+            big: Rc::new(Cell::new(Big::Idle)),
+            ask_here: false,
             tick: 0,
             last_log: 0.0,
             shown: (0, 0),
@@ -679,13 +688,17 @@ impl Ground {
 
     /// Starts loading the real building squares around the target, when low enough.
     fn want_squares(&mut self, cam: &Cam3) {
+        self.ask_here = false;
         let h = (cam.eye[2] - cam.alt.min(cam.eye[2])).max(cam.dist * 0.3);
         if h > SQUARES_BELOW || city::mesh_code(cam.lat, cam.lon).is_none() {
+            self.big_done();
             return;
         }
         let now = js_sys::Date::now();
         let radius = (h * 1.2).clamp(700.0, 1600.0);
-        for code in city::squares_near(cam.lat, cam.lon, radius) {
+        let near = city::squares_near(cam.lat, cam.lon, radius);
+        self.ask_here = near.iter().any(|c| self.sq_ask.borrow().contains(c));
+        for code in near {
             if self.sq_loading.borrow().len() >= 2 {
                 break;
             }
@@ -698,6 +711,7 @@ impl Ground {
             }
             self.sq_loading.borrow_mut().insert(code.clone());
             let (inbox, loading, skip) = (self.sq_inbox.clone(), self.sq_loading.clone(), self.sq_skip.clone());
+            let (asks, big) = (self.sq_ask.clone(), self.big.clone());
             wasm_bindgen_futures::spawn_local(async move {
                 match load_square(&code).await {
                     Ok(Some(done)) => inbox.borrow_mut().push((code, Some(done))),
@@ -706,14 +720,56 @@ impl Ground {
                         skip.borrow_mut().insert(code.clone(), js_sys::Date::now() + 86_400_000.0);
                         loading.borrow_mut().remove(&code);
                     }
+                    Err(e) if e == ASK => {
+                        // Not again until the button is pressed.
+                        skip.borrow_mut().insert(code.clone(), f64::INFINITY);
+                        loading.borrow_mut().remove(&code);
+                        asks.borrow_mut().insert(code);
+                    }
                     Err(e) => {
                         web_sys::console::warn_1(&format!("3D city model {code}: {e}").into());
-                        skip.borrow_mut().insert(code.clone(), js_sys::Date::now() + 120_000.0);
+                        // After a press, ask again at once: the server then says it wants another press.
+                        let pressed = big.get() == Big::Loading;
+                        if pressed {
+                            big.set(Big::Failed);
+                        }
+                        let wait = if pressed { 1_000.0 } else { 120_000.0 };
+                        skip.borrow_mut().insert(code.clone(), js_sys::Date::now() + wait);
                         loading.borrow_mut().remove(&code);
                     }
                 }
             });
         }
+        self.big_done();
+    }
+
+    /// A press is over once nothing loads any more.
+    fn big_done(&self) {
+        if self.big.get() == Big::Loading && self.sq_loading.borrow().is_empty() {
+            self.big.set(Big::Idle);
+        }
+    }
+
+    /// The button for real buildings that are a big download: its words, and whether it can be
+    /// pressed. None when no square here waits for one.
+    pub fn big_button(&self) -> Option<(&'static str, bool)> {
+        let loading = !self.sq_loading.borrow().is_empty();
+        big_words(self.big.get(), self.ask_here, loading)
+    }
+
+    /// The button was pressed and the server knows: ask for the waiting squares again.
+    pub fn big_go(&mut self) {
+        let mut skip = self.sq_skip.borrow_mut();
+        for code in self.sq_ask.borrow_mut().drain() {
+            skip.remove(&code);
+        }
+        self.big.set(Big::Loading);
+        self.ask_here = false;
+    }
+
+    /// The press didn't reach the server.
+    pub fn big_failed(&self) {
+        self.big.set(Big::Failed);
     }
 
     /// Ground height (metres) at a spot from the finest loaded tile there, if any.
@@ -1637,12 +1693,35 @@ async fn load(key: Key) -> Result<Loaded, String> {
 /// when saved squares were wrong (2: San Francisco's towers and Dutch squares, December 2026).
 const SQUARES: u32 = 2;
 
+/// What `load_square` answers when the server wants the person's word first (status 428).
+const ASK: &str = "ask first";
+
+/// Where the button for a big download stands.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Big {
+    Idle,
+    Loading,
+    Failed,
+}
+
+fn big_words(big: Big, ask_here: bool, loading: bool) -> Option<(&'static str, bool)> {
+    match big {
+        Big::Loading if loading => Some(("Loading real roofs · this can take minutes", false)),
+        Big::Failed if ask_here => Some(("The real roofs didn't load · Try again (up to 520 MB)", true)),
+        _ if ask_here => Some(("Show Zurich's real roofs · Downloads up to 520 MB", true)),
+        _ => None,
+    }
+}
+
 /// One square of real building shapes from our server, standing on the same
 /// ground heights as the map tiles. None when no open model covers it.
 async fn load_square(code: &str) -> Result<Option<(city::Square, Vec<f32>)>, String> {
     let (status, b) = net::get_bytes_status(&format!("/city/{code}?v={SQUARES}")).await?;
     if status == 204 || status == 404 {
         return Ok(None);
+    }
+    if status == 428 {
+        return Err(ASK.into());
     }
     if status != 200 {
         return Err(format!("the server answered {status}"));
@@ -1707,6 +1786,7 @@ fn source_credit(s: &str) -> String {
         "EDM" => "CITY OF EDMONTON, OPEN DATA TERMS OF USE, STOOD UP AS BLOCKS",
         "WIEN" => "DATENQUELLE: STADT WIEN – DATA.WIEN.GV.AT (CC BY 4.0), STOOD UP AS BLOCKS",
         "PBH" => "PREFEITURA DE BELO HORIZONTE, DADOS.PBH.GOV.BR (CC BY), SURVEY OF 2015, STOOD UP AS BLOCKS",
+        "SWISSTOPO" => "©SWISSTOPO, SWISSBUILDINGS3D 3.0 BETA (DATA CHANGED)",
         _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
     }
     .to_string()
@@ -1717,10 +1797,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_big_download_is_offered_with_its_size() {
+        // Nothing waits here: no button, whatever happened before.
+        for b in [Big::Idle, Big::Failed, Big::Loading] {
+            assert_eq!(big_words(b, false, false), None);
+        }
+        let (words, press) = big_words(Big::Idle, true, true).unwrap();
+        assert!(press && words.contains("520 MB"));
+        let (words, press) = big_words(Big::Failed, true, false).unwrap();
+        assert!(press && words.contains("Try again") && words.contains("520 MB"));
+        // While it loads there is nothing to press; a further sheet asks again.
+        assert!(!big_words(Big::Loading, false, true).unwrap().1);
+        assert!(big_words(Big::Loading, true, false).unwrap().1);
+    }
+
+    #[test]
     fn each_city_source_has_its_own_credit() {
         assert!(source_credit("FR2026-12-18").contains("IGN – BD TOPO® (LICENCE OUVERTE 2.0), LAST UPDATED 2026-12-18"));
         assert!(source_credit("MEL").contains("CITY OF MELBOURNE") && source_credit("MEL").contains("CC BY 4.0"));
         assert!(source_credit("BOS").contains("CITY OF BOSTON"));
+        assert!(source_credit("SWISSTOPO").contains("©SWISSTOPO"));
         assert!(source_credit("EDM").contains("CITY OF EDMONTON"));
         assert!(source_credit("WIEN").contains("STADT WIEN") && source_credit("WIEN").contains("CC BY 4.0"));
         assert!(source_credit("PBH").contains("BELO HORIZONTE") && source_credit("PBH").contains("CC BY"));

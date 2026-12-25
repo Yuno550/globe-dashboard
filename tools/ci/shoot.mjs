@@ -1,15 +1,16 @@
 // CI helper (not shipped): opens a page in Chrome, waits for the close-up 3D
 // view to finish loading its tiles, prints the page's console and saves a picture.
-// Usage: node shoot.mjs <url> <out.png> [max seconds]
+// Usage: node shoot.mjs <url> <out.png> [max seconds] [WxH, a phone's size for a phone's page]
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'node:fs';
 
-const [url, out, maxS = '75'] = process.argv.slice(2);
+const [url, out, maxS = '75', size = '1600x900'] = process.argv.slice(2);
+const [width, height] = size.split('x').map(Number);
 const browser = await puppeteer.launch({
   executablePath: '/usr/bin/google-chrome',
   headless: 'new',
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
-  defaultViewport: { width: 1600, height: 900 },
+  defaultViewport: { width, height, isMobile: width < 700, hasTouch: width < 700 },
 });
 const page = await browser.newPage();
 let last = '';

@@ -38,6 +38,7 @@ mod sentinel;
 mod settings;
 mod sources;
 mod state;
+mod swiss;
 mod tiles;
 mod update;
 mod util;
@@ -202,6 +203,7 @@ async fn main() {
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .route("/city/{code}", get(city_model))
+        .route("/api/city-sheets", post(city_sheets))
         .route("/api/voice/status", get(voice_status))
         .route("/api/voice/download", post(voice_download))
         .route("/api/voice/delete", post(voice_delete))
@@ -870,8 +872,19 @@ async fn city_model(State(app): State<Arc<App>>, Path(code): Path<String>) -> Re
             res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
             res
         }
+        // The page shows its download button on this one.
+        Err(e) if e == swiss::ASK => no_store((StatusCode::PRECONDITION_REQUIRED, e).into_response()),
         Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
     }
+}
+
+/// The person pressed the button for Zurich's big map sheets (up to 260 MB each).
+async fn city_sheets(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if !from_page(&headers) {
+        return (StatusCode::FORBIDDEN, "missing header").into_response();
+    }
+    app.city.allow_sheets();
+    no_store(Json(serde_json::json!({"ok": true})).into_response())
 }
 
 /// Every public road camera that loaded, without picture addresses: the page

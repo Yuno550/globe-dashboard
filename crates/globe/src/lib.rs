@@ -221,6 +221,9 @@ struct App {
     /// "Loading 3D map" line while close-up tiles arrive.
     load3d: HtmlElement,
     load3d_text: String,
+    /// The button that asks before a big download of real buildings (ground.rs).
+    big3d: HtmlElement,
+    big3d_text: &'static str,
     /// The city model credit now added to the 3D map credit line.
     attrib_extra: String,
     tex_started: HashSet<String>,
@@ -2146,6 +2149,13 @@ impl App {
             self.load3d.class_list().toggle_with_force("hidden", line.is_empty()).ok();
             self.load3d_text = line;
         }
+        let (words, press) = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.big_button()).unwrap_or_default();
+        if words != self.big3d_text {
+            self.big3d.set_text_content(Some(words));
+            self.big3d.toggle_attribute_with_force("disabled", !press).ok();
+            self.big3d.class_list().toggle_with_force("hidden", words.is_empty()).ok();
+            self.big3d_text = words;
+        }
 
         let rets = self.update_reticles(clock);
         prof::mark("reticles");
@@ -3259,6 +3269,18 @@ fn wire(app: &Rc<RefCell<App>>) {
         if sentinel::click(&a, ev) {
             return;
         }
+        if find_attr(ev, "data-big3d").is_some() {
+            let a = a.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let ok = matches!(net::post("/api/city-sheets").await, Ok((200, _)));
+                match a.borrow_mut().ground.as_mut() {
+                    Some(g) if ok => g.big_go(),
+                    Some(g) => g.big_failed(),
+                    None => {}
+                }
+            });
+            return;
+        }
         let mut s = a.borrow_mut();
         if !s.muted && s.audio.is_none() {
             s.audio = web_sys::AudioContext::new().ok();
@@ -3758,6 +3780,9 @@ pub fn start() -> Result<(), JsValue> {
     let load3d = ui::el("div", "load3d hidden", "");
     load3d.set_attribute("role", "status").ok();
     root.append_child(&load3d)?;
+    let big3d = ui::el("button", "load3d big3d hidden", "");
+    big3d.set_attribute("data-big3d", "1").ok();
+    root.append_child(&big3d)?;
     let ctx: CanvasRenderingContext2d = overlay.get_context("2d")?.ok_or("no 2d")?.dyn_into()?;
     let t_gl = js_sys::Date::now();
     let earth = match gl::EarthGl::new(&gl_canvas) {
@@ -3851,6 +3876,8 @@ pub fn start() -> Result<(), JsValue> {
         attrib,
         load3d,
         load3d_text: String::new(),
+        big3d,
+        big3d_text: "",
         attrib_extra: String::new(),
         tex_started: HashSet::new(),
         gl_canvas,

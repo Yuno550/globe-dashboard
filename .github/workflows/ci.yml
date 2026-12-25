@@ -414,6 +414,25 @@ jobs:
             if [ -f shots/live-3d-$name.png ]; then echo "=====SHOT live-3d-$name BEGIN"; base64 -w0 shots/live-3d-$name.png; echo; echo "=====SHOT END"; fi
             python3 tools/ci/high_ground.py $name high.txt $([ $name = zermatt ] && echo 1400 1800 || echo 750 1000)
           done
+          # Zurich's buildings (round 12): the Grossmünster square, from swisstopo's 260 MB map sheet.
+          # Nothing is downloaded before the page's button is pressed: the square answers 428.
+          r=$(curl -s -o zh.bin -w '%{http_code}' -m 60 http://127.0.0.1:8791/city/E1648415083); echo "Zurich square before a press: $r $(cat zh.bin)"
+          [ "$r" = 428 ] && ! ls target/release/data/city/tiles/SWISSTOPO_* 2>/dev/null || { echo "Zurich was fetched without being asked"; exit 1; }
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0&look=atlas#v=47.3701,8.5440,9000.00,0,200.0,50.0" shots/live-3d-zurich-ask.png 60 || true
+          node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=47.3701,8.5440,9000.00,0,200.0,50.0" shots/live-3d-zurich-ask-phone.png 60 390x844 || true
+          echo "Zurich press without the page's header: $(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8791/api/city-sheets), with it: $(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-requested-with: globe' http://127.0.0.1:8791/api/city-sheets)"
+          r=$(curl -s -o zh.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/E1648415083); echo "Zurich square: $r $(stat -c %s zh.bin) bytes, server memory peak $(grep VmHWM /proc/$(pgrep -f 'release/northern-lights --no-browser --port 8791' | head -1)/status)"
+          ls -l target/release/data/city/tiles/ || true
+          if [ "${r%% *}" = 502 ] && grep -Eq "couldn't reach|answered (429|5[0-9][0-9])|broke off" zh.bin; then echo "SKIP Zurich: $(head -c 160 zh.bin)"; else
+            python3 tools/ci/city_summary.py zh.bin
+            # Aimed at the Grossmünster: the camera stands on the city's own height, about 410 m.
+            node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=47.3701,8.5440,12000.00,0,200.0,50.0" shots/live-3d-zurich.png 90 | tee high.txt || true
+            python3 tools/ci/high_ground.py zurich high.txt 390 440
+            node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0&look=atlas#v=47.3701,8.5440,12000.00,0,200.0,50.0" shots/live-3d-zurich-atlas.png 90 || true
+            for n in live-3d-zurich live-3d-zurich-ask live-3d-zurich-ask-phone live-3d-zurich-atlas; do
+              if [ -f shots/$n.png ]; then echo "=====SHOT $n BEGIN"; base64 -w0 shots/$n.png; echo; echo "=====SHOT END"; fi
+            done
+          fi
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
           python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', [{k: v for k, v in p.items() if k not in ('author', 'id', 'page')} for p in l[:1]])" || grep -v author photos.json | head -c 400 || true
@@ -684,6 +703,9 @@ jobs:
       - name: What the round 11 city building source sends now (r11-countries)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-r11-countries.sh
+      - name: What swisstopo's building sheets for Zurich send now (r12-zurich)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-r12-zurich.sh
       - name: What the NOAA rain radar sends now (round 8)
         if: ${{ !cancelled() }}
         shell: bash
