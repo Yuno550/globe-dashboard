@@ -1143,14 +1143,17 @@ impl Ground {
         let now = js_sys::Date::now();
         if now - self.last_log > 3000.0 {
             self.last_log = now;
+            let eye_at = globe_core::geo::from_vec(crate::cam3::norm(eye));
             web_sys::console::log_1(
                 &format!(
-                    "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m",
+                    "3D view: {drawn} of {} tiles drawn, {} kept, {} loading, {} failed, eye {:.0} m, ground {:.0} m, under the eye {:.0} m",
                     wanted.len(),
                     self.tiles.len(),
                     self.loading.borrow().len(),
                     self.failed.borrow().len(),
-                    eye_h
+                    eye_h,
+                    cam.ground,
+                    self.ground_height(eye_at.0, eye_at.1).unwrap_or(0.0)
                 )
                 .into(),
             );

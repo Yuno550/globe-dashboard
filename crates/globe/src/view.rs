@@ -1,6 +1,7 @@
 //! Where the camera is, and turning globe points into screen points.
 
 use crate::cam3::{Cam3, MAX_TILT3};
+use crate::follow::Stand;
 use globe_core::geo::{clamp_lat, from_vec, mul, mul_t, view_matrix, wrap_lon, Mat3, Vec3, EARTH_KM, RAD};
 
 fn mat_mul(a: &Mat3, b: &Mat3) -> Mat3 {
@@ -51,6 +52,8 @@ pub struct View {
     pub c3: Option<Cam3>,
     /// Height of the 3D camera's target above sea level (a plane's altitude in chase view).
     pub alt: f64,
+    /// The ground under the 3D camera's target, and the lean a hill behind it takes off.
+    pub on: Stand,
     /// A fixed 3D camera distance in metres (the cockpit view sits right at the plane).
     pub dist_override: Option<f64>,
     /// How far in the camera may go: THREE_D when the 3D map isn't served.
@@ -79,6 +82,7 @@ impl View {
             m: view_matrix(lat, lon),
             c3: None,
             alt: 0.0,
+            on: Stand::default(),
             dist_override: None,
             max_zoom: MAX_ZOOM,
         };
@@ -110,6 +114,14 @@ impl View {
         self.update();
     }
 
+    /// Puts the 3D camera on the ground as `follow` found it.
+    pub fn stand(&mut self, on: Stand) {
+        if self.on != on {
+            self.on = on;
+            self.update();
+        }
+    }
+
     fn update(&mut self) {
         let base = view_matrix(self.lat, self.lon);
         let (sh, ch) = (self.hdg * RAD).sin_cos();
@@ -130,15 +142,17 @@ impl View {
                     c.lon = self.lon;
                     c.dist = d;
                     c.hdg = self.hdg;
-                    c.tilt = self.tilt;
-                    c.alt = self.alt;
+                    c.tilt = self.tilt - self.on.lean_off;
+                    c.alt = self.alt + self.on.ground;
+                    c.ground = self.on.ground;
                     c.w = self.w;
                     c.h = self.h;
                     c.update();
                 }
                 None => {
-                    let mut c = Cam3::new(self.lat, self.lon, d, self.hdg, self.tilt, self.w, self.h);
-                    c.alt = self.alt;
+                    let mut c = Cam3::new(self.lat, self.lon, d, self.hdg, self.tilt - self.on.lean_off, self.w, self.h);
+                    c.alt = self.alt + self.on.ground;
+                    c.ground = self.on.ground;
                     c.update();
                     self.c3 = Some(c);
                 }
@@ -179,6 +193,8 @@ impl View {
     /// Height only shows in the close-up 3D view.
     pub fn project_alt(&self, v: Vec3, alt_m: f64) -> (f64, f64, f64) {
         match &self.c3 {
+            // On the ground (a parked plane reports 0): where the ground is.
+            Some(c) if alt_m < 0.5 => c.project(v),
             Some(c) => c.project_world(crate::cam3::scale(v, crate::cam3::EARTH_M + alt_m.clamp(0.0, 50_000.0))),
             None => self.project(v),
         }
