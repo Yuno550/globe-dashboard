@@ -1,6 +1,7 @@
 // CI helper (not shipped): asks for directions the way a person does (Y, pick the end on the
 // globe, GET ROUTE), checks nothing is asked before the press and one request after it, and
-// saves pictures in both looks. Usage: node directions_shot.mjs <base url> <folder>
+// saves a picture. One look only, so a CI run asks the shared server once here; the credit in
+// the other looks is checked by feature_test.mjs. Usage: node directions_shot.mjs <base url> <folder>
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'node:fs';
 
@@ -13,7 +14,7 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: 1600, height: 900 },
 });
 try {
-  for (const [look, name] of [['', 'live-directions'], ['&look=atlas', 'live-directions-atlas']]) {
+  for (const [look, name] of [['', 'live-directions']]) {
     const page = await browser.newPage();
     const asked = [];
     page.on('request', (r) => { if (r.url().includes('/api/directions')) asked.push(r.url()); });
@@ -35,6 +36,7 @@ try {
       route: document.querySelector('.drawer .cvalue')?.textContent || '',
       problem: document.querySelector('.drawer p.bad')?.textContent || '',
       steps: [...document.querySelectorAll('.drawer .crow .ttitle')].map((e) => e.textContent),
+      onMap: [...document.querySelectorAll('.attrib:not(.hidden) .routecredit a')].map((e) => e.href),
       credit: [...document.querySelectorAll('.drawer .cacts a')].map((e) => `${e.textContent} ${e.href}`),
     }));
     console.log(`${name}: asked ${asked.length} time(s)`, JSON.stringify(said));
@@ -43,7 +45,7 @@ try {
     console.log(`=====SHOT ${name} BEGIN\n${jpg}\n=====SHOT END`);
     if (asked.length !== 1) throw new Error('one press must be one request');
     if (!said.route && !/asked too much|didn't load/.test(said.problem)) throw new Error('no route shown');
-    if (said.route && (!said.steps.length || !said.credit.some((c) => c.includes('fixthemap')))) throw new Error('steps or credit missing');
+    if (said.route && (!said.steps.length || !said.credit.some((c) => c.includes('fixthemap')) || !said.onMap.some((c) => c.includes('fixthemap')))) throw new Error('steps or credit missing');
     await page.close();
   }
 } finally {

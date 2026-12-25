@@ -780,7 +780,7 @@ async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: U
         return fail(StatusCode::FORBIDDEN, "missing header");
     }
     let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
-    match app.directions.get(&app.fx, &query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
+    match app.directions.get(&query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
         Ok(r) => no_store(Json(r).into_response()),
         Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
     }

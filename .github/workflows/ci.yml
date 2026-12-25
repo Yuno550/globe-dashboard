@@ -367,11 +367,8 @@ jobs:
           curl -s -m 30 "https://www.arcgis.com/sharing/rest/content/items/7215635eed4241099d9b26a84ac9d6fa?f=json" | python3 -c "import json,sys;d=json.load(sys.stdin);print('dam terms:', d.get('owner'), '|', d.get('licenseInfo'), '|', d.get('accessInformation'))" || true
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/infra_shot.mjs http://127.0.0.1:8791 shots || echo "INFRA PICTURES: FAILED"
-          # One drive through the app (a second identical ask must come from memory), then the page's own way there.
-          for i in 1 2; do
-            curl -s -o route.json -w "directions: %{http_code} in %{time_total} s\n" -m 45 -X POST -H 'x-requested-with: globe' "http://127.0.0.1:8791/api/directions?mode=car&flat=40.7128&flon=-74.0060&tlat=40.7359&tlon=-73.9904" || true
-          done
-          python3 -c "import json;r=json.load(open('route.json'));print('directions: %.2f km, %.0f min, %d points,' % (r['km'],r['min'],len(r['line'])), [s['text'] for s in r['steps']])" || head -c 300 route.json
+          # One drive, asked for on the page the way a person does: the only request this step sends to the
+          # volunteer-run routing server. The other looks are checked in the feature test, which sends none.
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/directions_shot.mjs http://127.0.0.1:8791 shots || echo "directions pictures: FAILED"
           # Place search: one address through the app, then the same typed into the page.
