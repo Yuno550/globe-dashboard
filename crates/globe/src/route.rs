@@ -123,6 +123,10 @@ fn show(app: &mut App) {
     let t = &app.trip;
     app.ui.drawer_head("DIRECTIONS");
     let d = &app.ui.drawer;
+    // First, and kept in sight while the steps scroll under it (gev.css).
+    let credit = el("div", "routetop", "");
+    credit_links(&credit);
+    add(d, &credit);
     for (word, end, home_act, pick_act) in [("FROM", &t.from, "home-from", "pick-from"), ("TO", &t.to, "home-to", "pick-to")] {
         add(d, &el("div", "dhead", word));
         match end {
@@ -195,11 +199,34 @@ fn show(app: &mut App) {
             add(d, &el("div", "empty", &format!("{} MORE STEPS NOT LISTED", r.steps.len() - MAX_STEPS)));
         }
     }
-    let foot = el("div", "cacts", "");
-    add(&foot, &link("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"));
-    add(&foot, &link("https://routing.openstreetmap.de/about.html", "OSRM by FOSSGIS"));
-    add(&foot, &link("https://www.openstreetmap.org/fixthemap", "Fix the map"));
-    add(d, &foot);
+}
+
+/// What the routing server's rules ask to be on screen: the credit, and a link to fix the map.
+fn credit_links(to: &HtmlElement) {
+    add(to, &link("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"));
+    add(to, &link("https://routing.openstreetmap.de/about.html", "OSRM by FOSSGIS"));
+    add(to, &link("https://www.openstreetmap.org/fixthemap", "Fix the map"));
+}
+
+/// The map's credit line: its own words in the close-up, and the route's credit with its links
+/// for as long as a route is drawn, in every look and with the drawer closed.
+pub fn tend_credit(line: &HtmlElement, trip: &Trip, three_d: bool) {
+    let on = trip.found.is_some();
+    ui::set_class(line, "hidden", !three_d && !on);
+    if let Some(words) = line.first_element_child() {
+        words.class_list().toggle_with_force("hidden", !three_d).ok();
+    }
+    if on == line.class_list().contains("onroute") {
+        return;
+    }
+    ui::set_class(line, "onroute", on);
+    if on {
+        let own = el("div", "routecredit", "");
+        credit_links(&own);
+        add(line, &own);
+    } else if let Some(own) = line.query_selector(".routecredit").ok().flatten() {
+        own.remove();
+    }
 }
 
 /// Steps listed in the drawer; a drive across a country has hundreds.

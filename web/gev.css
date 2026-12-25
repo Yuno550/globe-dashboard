@@ -61,3 +61,21 @@ html.atlas .drawbar { background: var(--nl-surface); border-color: #8f1560; colo
 html.atlas .drawname { background: var(--nl-surface); border-color: var(--nl-border-strong); color: var(--nl-text); }
 html.atlas .drawname:focus-visible { outline-color: #8f1560; }
 @media (max-width: 900px) { .hud-root > .drawbar { top: 164px; } .drawbar .btn.small { min-height: 36px; padding: 3px 12px; } }
+
+/* The route's credit (the routing server's rules: the credit and a "fix the map" link on
+   screen), in the map's credit line for as long as a route is drawn. Clean view keeps it. */
+.routecredit { display: flex; flex-wrap: wrap; gap: 2px 12px; width: max-content; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 4px 8px; border-radius: 4px; background: rgba(4, 10, 14, 0.86); font: 11px/1.5 var(--sans, system-ui, sans-serif); letter-spacing: 0; text-shadow: none; }
+.routecredit a { color: #dfe7ec; text-decoration: underline; pointer-events: auto; }
+html.atlas .routecredit { background: rgba(255, 255, 255, 0.92); }
+.hud-root.mix.clean > .attrib.attrib.onroute { opacity: 1 !important; }
+.routetop { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px -16px 0; padding: 6px 16px; background: #050b10; font-size: 11px; letter-spacing: 0; }
+html.atlas .routetop { background: var(--nl-surface); }
+/* On a phone the search dock has the bottom edge: the credit goes under the top bar. */
+@media (max-width: 900px) {
+  /* One solid box, since the route and the map's names run under it here. */
+  .hud-root .attrib.attrib.attrib.onroute { top: 164px; bottom: auto; left: 14px; max-width: calc(100vw - 28px); box-sizing: border-box; padding: 5px 8px; border-radius: 4px; background: rgba(4, 10, 14, 0.9); box-shadow: none; color: #b8c4cc; }
+  html.atlas .hud-root .attrib.attrib.attrib.onroute { background: rgba(255, 255, 255, 0.94); color: #333a40; }
+  .hud-root .attrib.onroute .routecredit, html.atlas .hud-root .attrib.onroute .routecredit { margin: 0; padding: 0; background: none; }
+  /* The drawing bar has that place while a tool is on: the credit goes under it. */
+  .hud-root:has(.drawbar:not(.hidden)) .attrib.attrib.attrib.onroute { top: 272px; }
+}

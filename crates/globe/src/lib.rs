@@ -2074,7 +2074,7 @@ impl App {
         // Device pixels of the GL picture per page pixel.
         let gdpr = self.dpr * self.gl_scale;
         let three_d = self.view.is_3d() && self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d);
-        self.attrib.class_list().toggle_with_force("hidden", !three_d).ok();
+        route::tend_credit(&self.attrib, &self.trip, three_d);
         self.follow_ground(three_d, dt);
         let objs = if three_d { self.model_objects(clock) } else { vec![] };
         if three_d {
@@ -2113,7 +2113,9 @@ impl App {
         let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.map_credit()).unwrap_or_default();
         if extra != self.attrib_extra {
             let text = if extra.is_empty() { ATTRIB.to_string() } else { format!("{ATTRIB} · {extra}") };
-            self.attrib.set_text_content(Some(&text));
+            if let Some(words) = self.attrib.first_element_child() {
+                words.set_text_content(Some(&text));
+            }
             self.attrib_extra = extra;
         }
         // The loading line for the close-up; set only when it changes.
@@ -2890,7 +2892,7 @@ fn label_keepout(hud: &[[f64; 4]]) -> Vec<[f64; 4]> {
 fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
     let Ok(list) = root.query_selector_all(
-        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar",
+        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar, .attrib.onroute",
     ) else {
         return out;
     };
@@ -3732,7 +3734,8 @@ pub fn start() -> Result<(), JsValue> {
     let root = ui::el("div", "hud-root", "");
     body.append_child(&root)?;
     let ui = Ui::build(&root);
-    let attrib = ui::el("div", "attrib hidden", ATTRIB);
+    let attrib = ui::el("div", "attrib hidden", "");
+    ui::add(&attrib, &ui::el("span", "", ATTRIB));
     root.append_child(&attrib)?;
     let load3d = ui::el("div", "load3d hidden", "");
     load3d.set_attribute("role", "status").ok();

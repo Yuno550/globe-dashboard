@@ -5,8 +5,11 @@
 //! "Display the required attribution and display a link to 'fix the map'.", "Use a valid
 //! user agent and, if applicable, a correct referrer.", "One request per second max." and
 //! "No scraping, no heavy usage." So nothing here runs on a timer: one press of GET ROUTE is
-//! at most one request, never two at once, never less than `GAP` after the last one ended,
-//! and the same trip asked again is answered from memory.
+//! at most one request (no retry, no redirect followed), never two at once, never less than
+//! `GAP` after the last one ended, and the same trip asked again is answered from memory.
+//! The request names this app and its address (`UA`). It carries no referrer: it comes from
+//! this program, not from a web page. The credit and the "fix the map" link are the page's
+//! part (crates/globe/src/route.rs).
 
 use crate::http::Fetcher;
 use crate::util::{arr, f, s};
@@ -14,12 +17,15 @@ use globe_core::geo::distance_km;
 use globe_core::route::{refuse, step_text, Route, Step};
 use serde_json::Value;
 use std::collections::VecDeque;
+use std::future::Future;
 use std::time::{Duration, Instant};
 
 pub const HOST: &str = "https://routing.openstreetmap.de";
+/// This app and where to find out about it, and nothing about who runs it.
+const UA: &str = "northern-lights/0.3 (+https://github.com/Yuno550/globe-dashboard)";
 /// Longer than the one second the policy asks for.
 pub const GAP: Duration = Duration::from_millis(1500);
-/// How long to leave the server alone after it says it is asked too much (429).
+/// The least time to leave the server alone after it says it is asked too much (429).
 const REST: Duration = Duration::from_secs(120);
 /// Trips kept in memory.
 const KEEP: usize = 20;
@@ -30,13 +36,32 @@ type Key = (String, [i64; 4]);
 
 pub struct Directions {
     pub on: bool,
+    web: Fetcher,
     state: tokio::sync::Mutex<State>,
+}
+
+/// Keeps requests apart: none before the latest moment it was told to hold until.
+#[derive(Default)]
+struct Limiter {
+    until: Option<Instant>,
+}
+
+impl Limiter {
+    /// How long a request has to wait.
+    fn wait(&self, now: Instant) -> Duration {
+        self.until.map_or(Duration::ZERO, |t| t.saturating_duration_since(now))
+    }
+
+    /// No request for `gap` from now. Never shortens a hold already set.
+    fn hold(&mut self, now: Instant, gap: Duration) {
+        let t = now + gap;
+        self.until = Some(self.until.map_or(t, |u| u.max(t)));
+    }
 }
 
 #[derive(Default)]
 struct State {
-    /// No request before this moment.
-    not_before: Option<Instant>,
+    limit: Limiter,
     done: VecDeque<(Key, Route)>,
 }
 
@@ -106,20 +131,32 @@ fn explain(e: &str) -> Failure {
     if e.ends_with("answered 400") {
         // OSRM's answer when it knows no road there, or no way through.
         (404, "No route found between these places.".into())
-    } else if e.ends_with("answered 429") {
-        (429, "The routing server is asked too much right now. Try again in a few minutes.".into())
     } else {
         (502, format!("Directions didn't load: {e}."))
     }
 }
 
+/// While the server is left alone.
+fn resting() -> Failure {
+    (429, "The routing server is asked too much right now. Try again in a few minutes.".into())
+}
+
 impl Directions {
     pub fn new(on: bool) -> Self {
-        Self { on, state: Default::default() }
+        Self { on, web: Fetcher::no_redirects(), state: Default::default() }
     }
 
     /// One trip, asked for by the person at the page.
-    pub async fn get(&self, fx: &Fetcher, mode: &str, from: (f64, f64), to: (f64, f64)) -> Result<Route, Failure> {
+    pub async fn get(&self, mode: &str, from: (f64, f64), to: (f64, f64)) -> Result<Route, Failure> {
+        self.get_with(mode, from, to, |url| async move { self.web.json_or_wait(&url, UA).await }).await
+    }
+
+    /// `ask` makes the one request: its answer, or why not and how many seconds a 429 said to wait.
+    async fn get_with<A, F>(&self, mode: &str, from: (f64, f64), to: (f64, f64), ask: A) -> Result<Route, Failure>
+    where
+        A: FnOnce(String) -> F,
+        F: Future<Output = Result<Value, (String, Option<u64>)>>,
+    {
         if !self.on {
             return Err((403, "Directions are off. Set DIRECTIONS=true in .env and start the program again.".into()));
         }
@@ -136,18 +173,24 @@ impl Directions {
         if let Some((_, r)) = st.done.iter().find(|(d, _)| *d == key) {
             return Ok(r.clone());
         }
-        if let Some(wait) = st.not_before.and_then(|t| t.checked_duration_since(Instant::now())) {
-            if wait > GAP {
-                return Err(explain("answered 429"));
-            }
-            tokio::time::sleep(wait).await;
+        let wait = st.limit.wait(Instant::now());
+        if wait > GAP {
+            return Err(resting());
         }
+        tokio::time::sleep(wait).await;
         // Set before asking too: if the page goes away mid-request, this function is dropped there.
-        st.not_before = Some(Instant::now() + GAP);
-        let got = fx.json(&url(mode, from, to)).await;
-        let rest = matches!(&got, Err(e) if e.ends_with("answered 429"));
-        st.not_before = Some(Instant::now() + if rest { REST } else { GAP });
-        let route = parse(&got.map_err(|e| explain(&e))?, mode, from, to)?;
+        st.limit.hold(Instant::now(), GAP);
+        let got = ask(url(mode, from, to)).await;
+        st.limit.hold(Instant::now(), GAP);
+        let answer = match got {
+            Ok(v) => v,
+            Err((_, Some(secs))) => {
+                st.limit.hold(Instant::now(), REST.max(Duration::from_secs(secs)));
+                return Err(resting());
+            }
+            Err((e, None)) => return Err(explain(&e)),
+        };
+        let route = parse(&answer, mode, from, to)?;
         if st.done.len() >= KEEP {
             st.done.pop_front();
         }
@@ -210,7 +253,7 @@ mod tests {
         assert_eq!(parse(&serde_json::json!({"code": "NoRoute"}), "car", FROM, TO).unwrap_err().0, 404);
         assert_eq!(parse(&serde_json::json!({"code": "Ok", "routes": []}), "car", FROM, TO).unwrap_err().0, 502);
         assert_eq!(explain("routing.openstreetmap.de answered 400").0, 404);
-        assert_eq!(explain("routing.openstreetmap.de answered 429").0, 429);
+        assert_eq!(explain("routing.openstreetmap.de answered 301").0, 502, "a redirect is not followed");
         assert_eq!(explain("couldn't reach routing.openstreetmap.de: timed out").0, 502);
     }
 
@@ -233,19 +276,85 @@ mod tests {
     // None of these reach the network: each is answered before a request would be made.
     #[tokio::test]
     async fn off_far_busy_and_repeated_trips_make_no_request() {
-        let fx = Fetcher::new("");
-        assert_eq!(Directions::new(false).get(&fx, "car", FROM, TO).await.unwrap_err().0, 403);
+        assert_eq!(Directions::new(false).get("car", FROM, TO).await.unwrap_err().0, 403);
         let d = Directions::new(true);
-        assert_eq!(d.get(&fx, "foot", FROM, (34.05, -118.24)).await.unwrap_err().0, 400);
+        assert_eq!(d.get("foot", FROM, (34.05, -118.24)).await.unwrap_err().0, 400);
         {
             let _busy = d.state.lock().await;
-            assert_eq!(d.get(&fx, "car", FROM, TO).await.unwrap_err().0, 429);
+            assert_eq!(d.get("car", FROM, TO).await.unwrap_err().0, 429);
         }
-        d.state.lock().await.not_before = Some(Instant::now() + REST);
-        assert_eq!(d.get(&fx, "car", FROM, TO).await.unwrap_err().0, 429, "resting after a 429");
+        d.state.lock().await.limit.hold(Instant::now(), REST);
+        assert_eq!(d.get("car", FROM, TO).await.unwrap_err().0, 429, "resting after a 429");
         let r = parse(&sample(), "car", FROM, TO).unwrap();
         d.state.lock().await.done.push_back((("car".into(), [4_071_280, -7_400_600, 4_073_590, -7_399_040]), r.clone()));
-        assert_eq!(d.get(&fx, "car", FROM, TO).await.unwrap(), r, "the same trip comes from memory");
-        assert!(GAP >= Duration::from_secs(1));
+        assert_eq!(d.get("car", FROM, TO).await.unwrap(), r, "the same trip comes from memory");
+    }
+
+    #[test]
+    fn the_limiter_holds_for_more_than_a_second() {
+        assert!(GAP > Duration::from_secs(1), "the server allows one request per second at most");
+        let t = Instant::now();
+        let ms = Duration::from_millis;
+        let mut l = Limiter::default();
+        assert_eq!(l.wait(t), Duration::ZERO, "the first request goes at once");
+        l.hold(t, GAP);
+        assert_eq!(l.wait(t), GAP);
+        assert_eq!(l.wait(t + ms(1000)), GAP - ms(1000), "still held a second later");
+        assert_eq!(l.wait(t + GAP), Duration::ZERO);
+        l.hold(t, REST);
+        l.hold(t + ms(10), GAP);
+        assert_eq!(l.wait(t), REST, "a short hold never cuts a long one");
+    }
+
+    /// Five different trips asked for as fast as they can be, with the outside server played by
+    /// the test: answered, refused, given up on halfway, answered, told to slow down.
+    #[tokio::test]
+    async fn requests_leave_more_than_a_second_apart() {
+        let d = Directions::new(true);
+        let sent = std::sync::Mutex::new(Vec::new());
+        let halfway = tokio::sync::Notify::new();
+        let mut said = Vec::new();
+        for n in 0..5 {
+            let to = (TO.0 + f64::from(n) * 0.0005, TO.1);
+            let halfway = &halfway;
+            let trip = d.get_with("car", FROM, to, |_| {
+                sent.lock().unwrap().push(Instant::now());
+                async move {
+                    match n {
+                        1 => Err(("routing.openstreetmap.de answered 400".to_string(), None)),
+                        2 => {
+                            halfway.notify_one();
+                            std::future::pending().await
+                        }
+                        4 => Err(("routing.openstreetmap.de asked for a pause".to_string(), Some(300))),
+                        _ => Ok(sample()),
+                    }
+                }
+            });
+            // The third one's page goes away while the server is still working on it.
+            tokio::select! {
+                r = trip => said.push(r.map_or_else(|e| e.0, |_| 200)),
+                _ = halfway.notified() => said.push(0),
+            }
+        }
+        assert_eq!(said, [200, 404, 0, 200, 429]);
+        {
+            let sent = sent.lock().unwrap();
+            assert_eq!(sent.len(), 5, "one request for each press");
+            for w in sent.windows(2) {
+                assert!(w[1] - w[0] > Duration::from_secs(1), "{:?} apart", w[1] - w[0]);
+            }
+        }
+        // The server's own word on how long to stay away is kept, and nothing is sent meanwhile.
+        let left = d.state.lock().await.limit.wait(Instant::now());
+        assert!(left > Duration::from_secs(290) && left <= Duration::from_secs(300), "{left:?}");
+        let quiet = d.get_with("bike", FROM, TO, |_| std::future::ready(Err(("asked while resting".to_string(), None)))).await;
+        assert_eq!(quiet.unwrap_err().0, 429);
+    }
+
+    #[test]
+    fn the_request_names_the_app_and_nobody() {
+        assert!(UA.starts_with("northern-lights/") && UA.contains("https://github.com/"));
+        assert!(!UA.contains('@'));
     }
 }
