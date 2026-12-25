@@ -27,6 +27,8 @@
 //!   CC BY 4.0): stood up as blocks the same way; see footprints_eu.rs.
 //! - Belo Horizonte, Brazil (the city's building footprints with surveyed heights,
 //!   Creative Commons Attribution): the same way; see footprints_south.rs.
+//! - Zurich (swisstopo swissBUILDINGS3D 3.0 Beta, free use with the source named):
+//!   real roofs and walls from zipped CityGML map sheets; see swiss.rs.
 //!
 //! These squares use their own grid, the same size as a JIS third mesh
 //! (30" of latitude by 45" of longitude), named "E" plus ten digits.
@@ -52,6 +54,7 @@ pub enum Provider {
     Edmonton,
     Vienna,
     BeloHorizonte,
+    Zurich,
 }
 
 pub struct ProviderInfo {
@@ -261,6 +264,19 @@ pub const PROVIDERS: &[ProviderInfo] = &[
         url: "https://dados.pbh.gov.br/dataset/edificacao",
         // The city (squares over its neighbours, like Contagem, find no buildings).
         area: &[[-20.06, -44.07, -19.77, -43.85]],
+    },
+    ProviderInfo {
+        provider: Provider::Zurich,
+        key: "citymodels-zurich",
+        label: "3D city model (swisstopo swissBUILDINGS3D, Zurich)",
+        source: "SWISSTOPO",
+        credit: "©swisstopo: swissBUILDINGS3D 3.0 Beta, Federal Office of Topography swisstopo. Converted into simple 3D meshes by this app (data changed: walls cut at the ground height, canopies left out).",
+        license: "swisstopo terms of use for free geodata (OGD): free for any use, commercial too, with the source named",
+        license_url: "https://www.swisstopo.admin.ch/ogd-conditions",
+        url: "https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta",
+        // The City of Zurich. The data covers all of Switzerland, but a map sheet is a download
+        // of up to 260 MB and many sheets outside the larger cities have no CityGML file.
+        area: &[[47.32, 8.448, 47.435, 8.626]],
     },
 ];
 
@@ -586,6 +602,8 @@ mod tests {
         assert!(square_code(48.1486, 17.1077).is_none(), "Bratislava has no provider");
         assert_eq!(providers_for(&square_code(-19.9191, -43.9386).expect("Praça Sete")), vec![Provider::BeloHorizonte]);
         assert!(square_code(-22.9068, -43.1729).is_none(), "Rio de Janeiro has no provider");
+        assert_eq!(providers_for(&square_code(47.3699, 8.5441).expect("Grossmünster")), vec![Provider::Zurich]);
+        assert!(square_code(46.948, 7.4474).is_none(), "Bern has no provider");
         let potsdam = square_code(52.3906, 13.0645).expect("Potsdam");
         assert_eq!(providers_for(&potsdam), vec![Provider::Brandenburg]);
         assert_eq!(providers_for(&square_code(51.7563, 14.3329).expect("Cottbus")), vec![Provider::Brandenburg]);

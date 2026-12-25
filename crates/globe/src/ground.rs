@@ -1703,6 +1703,7 @@ fn source_credit(s: &str) -> String {
         "EDM" => "CITY OF EDMONTON, OPEN DATA TERMS OF USE, STOOD UP AS BLOCKS",
         "WIEN" => "DATENQUELLE: STADT WIEN – DATA.WIEN.GV.AT (CC BY 4.0), STOOD UP AS BLOCKS",
         "PBH" => "PREFEITURA DE BELO HORIZONTE, DADOS.PBH.GOV.BR (CC BY), SURVEY OF 2015, STOOD UP AS BLOCKS",
+        "SWISSTOPO" => "©SWISSTOPO, SWISSBUILDINGS3D 3.0 BETA (DATA CHANGED)",
         _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
     }
     .to_string()
@@ -1717,6 +1718,7 @@ mod tests {
         assert!(source_credit("FR2026-12-18").contains("IGN – BD TOPO® (LICENCE OUVERTE 2.0), LAST UPDATED 2026-12-18"));
         assert!(source_credit("MEL").contains("CITY OF MELBOURNE") && source_credit("MEL").contains("CC BY 4.0"));
         assert!(source_credit("BOS").contains("CITY OF BOSTON"));
+        assert!(source_credit("SWISSTOPO").contains("©SWISSTOPO"));
         assert!(source_credit("EDM").contains("CITY OF EDMONTON"));
         assert!(source_credit("WIEN").contains("STADT WIEN") && source_credit("WIEN").contains("CC BY 4.0"));
         assert!(source_credit("PBH").contains("BELO HORIZONTE") && source_credit("PBH").contains("CC BY"));

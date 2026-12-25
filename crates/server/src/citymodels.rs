@@ -28,6 +28,7 @@ use tokio::sync::Semaphore;
 use crate::footprints;
 use crate::opencity::{self, Provider};
 use crate::opentiles;
+use crate::swiss;
 
 /// The catalog of PLATEAU's published CityGML files.
 pub const CATALOG: &str = "https://api.plateauview.mlit.go.jp/datacatalog/citygml";
@@ -48,6 +49,10 @@ const MAX_FILE: usize = 400 * 1024 * 1024;
 /// Raw CityGML tiles kept on disk, so the squares that share a tile download it once.
 const KEEP_TILES: usize = 4;
 const TILE_FOR: Duration = Duration::from_secs(2 * 24 * 3600);
+/// Zurich's zipped map sheets (up to 260 MB each) kept on disk, and for how long one is used
+/// before it is fetched again.
+const KEEP_SHEETS: usize = 4;
+const SHEET_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
 /// Coverage grid cells per side, for hiding map buildings that the model replaces.
 pub const GRID: usize = 256;
 const EARTH_M: f64 = 6_371_000.0;
@@ -326,6 +331,7 @@ impl CityModels {
                     fr_day = fr_day.clone().max(day);
                     b
                 }),
+                Provider::Zurich => self.fetch_zurich(s, w, dh, dw).await,
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -700,6 +706,54 @@ impl CityModels {
         }
         prune_dir(&dir, "gml", KEEP_TILES);
         Ok(Some(text))
+    }
+
+    /// Zurich's buildings from every swisstopo map sheet the square reaches into (swiss.rs).
+    async fn fetch_zurich(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+        let square = swiss::square95(s, w, dh, dw);
+        let list =
+            self.get_json(&swiss::list_url(s, w, dh, dw), "application/geo+json, application/json", "swisstopo's download service").await?;
+        let mut out = Vec::new();
+        for sheet in swiss::sheets(&list, square) {
+            let file = self.sheet_file(&sheet).await?;
+            let found = tokio::task::spawn_blocking(move || swiss::read_zip(file, square))
+                .await
+                .map_err(|_| String::from("the conversion stopped"))??;
+            out.extend(found);
+        }
+        Ok(out)
+    }
+
+    /// One zipped sheet, opened: from disk when it was fetched lately, otherwise downloaded first.
+    async fn sheet_file(&self, sheet: &swiss::Sheet) -> Result<std::fs::File, String> {
+        let dir = self.dir.join("tiles");
+        let path = dir.join(format!("SWISSTOPO_{}.zip", sheet.name));
+        let key = format!("tile:SWISSTOPO_{}", sheet.name);
+        let mut tries = 0;
+        while !self.busy.lock().map(|mut b| b.insert(key.clone())).unwrap_or(true) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            tries += 1;
+            if tries > 2400 {
+                return Err("still fetching a tile; try again".into());
+            }
+        }
+        let _claim = Claim { set: &self.busy, key };
+        let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a < SHEET_FOR);
+        if fresh {
+            if let Ok(f) = std::fs::File::open(&path) {
+                return Ok(f);
+            }
+        }
+        let client = self.client.as_ref().ok_or("no web client")?;
+        let who = "swisstopo's download service";
+        let body = fetch_whole(client, std::slice::from_ref(&sheet.url), who, MAX_FILE).await?.ok_or("swisstopo's sheet is missing")?;
+        let _ = tokio::fs::create_dir_all(&dir).await;
+        let tmp = dir.join(format!("SWISSTOPO_{}.part", sheet.name));
+        tokio::fs::write(&tmp, &body).await.map_err(|_| "couldn't save swisstopo's sheet on this computer's disk")?;
+        tokio::fs::rename(&tmp, &path).await.map_err(|_| "couldn't save swisstopo's sheet on this computer's disk")?;
+        let file = std::fs::File::open(&path).map_err(|_| "couldn't open swisstopo's saved sheet")?;
+        prune_dir(&dir, "zip", KEEP_SHEETS);
+        Ok(file)
     }
 
     async fn catalog(&self, code: &str) -> Result<Vec<FileRef>, String> {

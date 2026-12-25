@@ -38,6 +38,7 @@ mod sentinel;
 mod settings;
 mod sources;
 mod state;
+mod swiss;
 mod tiles;
 mod update;
 mod util;

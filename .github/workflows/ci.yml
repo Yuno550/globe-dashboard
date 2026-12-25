@@ -393,6 +393,14 @@ jobs:
             node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=-19.9277,-43.9419,4500.00,0,200.0,50.0" shots/live-3d-belohorizonte.png 60 || true
             if [ -f shots/live-3d-belohorizonte.png ]; then echo "=====SHOT live-3d-belohorizonte BEGIN"; base64 -w0 shots/live-3d-belohorizonte.png; echo; echo "=====SHOT END"; fi
           fi
+          # Zurich's buildings (round 12): the Grossmünster square, from swisstopo's 260 MB map sheet.
+          r=$(curl -s -o zh.bin -w '%{http_code} %{time_total}' -m 600 http://127.0.0.1:8791/city/E1648415083); echo "Zurich square: $r $(stat -c %s zh.bin) bytes"
+          if [ "${r%% *}" = 502 ] && grep -Eq "couldn't reach|answered (429|5[0-9][0-9])|broke off" zh.bin; then echo "SKIP Zurich: $(head -c 160 zh.bin)"; else
+            python3 tools/ci/city_summary.py zh.bin
+            # The city stands about 410 m up and the camera aims at sea level: aimed past the Grossmünster.
+            node tools/ci/shoot.mjs "http://127.0.0.1:8791/?setup=0#v=47.3663,8.5418,7000.00,0,200.0,50.0" shots/live-3d-zurich.png 90 || true
+            if [ -f shots/live-3d-zurich.png ]; then echo "=====SHOT live-3d-zurich BEGIN"; base64 -w0 shots/live-3d-zurich.png; echo; echo "=====SHOT END"; fi
+          fi
           # Street photos (Panoramax) by Notre-Dame in Paris, pressed for the way a person would.
           curl -s -m 90 -o photos.json -w 'street photos answer %{http_code} %{size_download} bytes\n' "http://127.0.0.1:8791/api/photos?lat=48.8530&lon=2.3499"
           python3 -c "import collections,json;l=json.load(open('photos.json'));print('street photos:', len(l), dict(collections.Counter((p['host'],p['license']) for p in l)), 'first:', [{k: v for k, v in p.items() if k not in ('author', 'id', 'page')} for p in l[:1]])" || grep -v author photos.json | head -c 400 || true
@@ -658,6 +666,9 @@ jobs:
       - name: What the round 11 city building source sends now (r11-countries)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-r11-countries.sh
+      - name: What swisstopo's building sheets for Zurich send now (r12-zurich)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/probe-r12-zurich.sh
       - name: What the NOAA rain radar sends now (round 8)
         if: ${{ !cancelled() }}
         shell: bash
