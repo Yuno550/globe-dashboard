@@ -269,6 +269,7 @@ jobs:
           CAMERAS_EXTRA: "true"
           FIRE_PERIMETERS: "true"
           DIRECTIONS: "true"
+          CABLES_EU: "true"
         run: |
           ./target/release/northern-lights --no-browser --port 8791 &
           # Ships, lightning, transit and clouds load only while someone is looking.
@@ -326,6 +327,23 @@ jobs:
           for f in ("cables", "datacenters"):
               rows = open(f"web/data/{f}.txt", encoding="utf-8").read().splitlines()
               print(f"{f} (OpenStreetMap copy that ships with the app):", sum(not r.startswith("#") for r in rows), rows[2])
+          import math
+          more = json.load(urllib.request.urlopen("http://127.0.0.1:8791/api/cables", timeout=20))
+          def cable_sum(rows):
+              n, km, by = 0, 0.0, collections.Counter()
+              for r in rows:
+                  kind, i, name, op, line = r.split("|", 4)
+                  p = [tuple(map(float, q.split(","))) for q in line.split()]
+                  n += 1
+                  d = sum(6371 * math.hypot(math.radians((b[1] - a[1] + 540) % 360 - 180) * math.cos(math.radians((a[0] + b[0]) / 2)), math.radians(b[0] - a[0])) for a, b in zip(p, p[1:]))
+                  km += d
+                  by[(i.split("-")[0] if "-" in i else "osm") + " " + kind[0]] += d
+              return n, round(km), {k: round(v) for k, v in by.most_common()}
+          copy = [r for r in open("web/data/cables.txt", encoding="utf-8").read().splitlines() if not r.startswith("#")]
+          print("undersea cables before (rows, km, km by source and kind):", cable_sum(copy))
+          print("undersea cables added:", cable_sum(more["rows"]), "still waiting:", more["waiting"])
+          print("undersea cables after:", cable_sum(copy + more["rows"])[:2], [(f["id"], f["status"], round(f["latency_ms"]), f["note"]) for f in h["feeds"] if f["id"].startswith("cables")])
+          print("named:", sorted({r.split("|")[2] for r in more["rows"]} - {""})[:60], "KB:", round(len(json.dumps(more)) / 1024))
           dams = json.load(urllib.request.urlopen("http://127.0.0.1:8791/api/dams", timeout=20))
           print("large US dams:", len(dams["dams"]), "with different ids:", len({x["id"] for x in dams["dams"]}), "no river:", sum(not x["river"] for x in dams["dams"]), dams["dams"][:2], [(f["status"], f["note"]) for f in h["feeds"] if f["id"] == "dams"])
           # Counts only: this log is public, so no record, name or place is printed.
@@ -606,6 +624,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the NOAA and EMODnet undersea cable layers send now (round 12)
+        if: ${{ !cancelled() }}
+        shell: bash
+        # Any contact address in a layer is not printed in this public log.
+        run: bash tools/ci/probe-cables.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What iNaturalist's wildlife sightings send now (round 10)
         if: ${{ !cancelled() }}
         run: bash tools/ci/probe-wildlife.sh

@@ -368,6 +368,21 @@ fn flight_plan(from: [f64; 5], to: [f64; 5], calm: bool) -> (f64, f64) {
     (dur.clamp(700.0, 3200.0), hop)
 }
 
+/// Reads the cables the server adds to the copy (NOAA, EMODnet), once the copy is here.
+fn load_more_cables() {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    wasm_bindgen_futures::spawn_local(async move {
+        let got = net::get_text("/api/cables").await;
+        let text = got.ok().filter(|r| r.0 == 200).map(|r| r.1);
+        let mut a = app.borrow_mut();
+        a.infra.take_more(text.as_deref(), now());
+        if let (Some(n), Some(row)) = (a.infra.count("cables"), a.ui.layer_rows.iter().find(|r| r.0 == "cables")) {
+            row.2.set_text_content(Some(&n.to_string()));
+        }
+        a.open_infra_link();
+    });
+}
+
 /// "#v=40.68,-73.84,2.0,1,30,45&track=plane:a1b2c3&near=250" -> view, sensor, heading, tilt,
 /// what is tracked and the Nearby radius.
 fn read_hash() -> Option<Shared> {
@@ -1580,11 +1595,14 @@ impl App {
         for key in self.infra.wanted(|k| !off.contains(k) || link == Some(k), now()) {
             load_infra(key);
         }
+        if (!self.off.contains("cables") || link == Some("cables")) && self.infra.wants_more(now()) {
+            load_more_cables();
+        }
     }
 
     /// Opens the card a shared link asked for, once both its list and the globe's data are here.
     fn open_infra_link(&mut self) {
-        let here = |k: &mut String| self.data.is_some() && infra::layer_of(k).is_some_and(|l| self.infra.count(l).is_some());
+        let here = |k: &mut String| self.data.is_some() && self.infra.ready(k);
         if let Some(k) = self.pending_inspect.take_if(here) {
             self.select_misc(&k);
         }

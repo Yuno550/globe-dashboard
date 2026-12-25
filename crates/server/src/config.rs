@@ -101,6 +101,9 @@ pub struct Config {
     pub bikes: bool,
     /// Large US dams from the National Inventory of Dams (DAMS).
     pub dams: bool,
+    /// Undersea cables from NOAA (CABLES_US) and EMODnet (CABLES_EU, opt-in).
+    pub cables_us: bool,
+    pub cables_eu: bool,
     /// Openly licensed wildlife sightings from iNaturalist (WILDLIFE).
     pub wildlife: bool,
     /// Look up typed places and addresses online with Photon (PLACE_SEARCH).
@@ -340,6 +343,8 @@ impl Config {
             launches: flag("LAUNCHES", true),
             bikes: flag("BIKES", true),
             dams: flag("DAMS", true),
+            cables_us: flag("CABLES_US", true),
+            cables_eu: flag("CABLES_EU", false),
             wildlife: flag("WILDLIFE", true),
             place_search: flag("PLACE_SEARCH", true),
             street_photos: flag("STREET_PHOTOS", true),

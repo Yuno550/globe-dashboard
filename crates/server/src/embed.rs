@@ -53,6 +53,11 @@ pub async fn serve(path: &str, dir: Option<&Path>) -> Response {
     res
 }
 
+/// One of the built-in text files.
+pub fn text(path: &str) -> Option<String> {
+    Web::get(path).and_then(|f| String::from_utf8(f.data.into_owned()).ok())
+}
+
 /// Whether the built-in copy has the page and the globe (CI checks this).
 pub fn has_page() -> bool {
     Web::get("index.html").is_some()

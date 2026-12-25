@@ -6,6 +6,7 @@ use crate::render::{overlaps, Painter, MONO};
 use crate::theme;
 use crate::ui::Inspect;
 use crate::view::View;
+use globe_core::cables::{publisher, CableList};
 use globe_core::geo::{commas, format_lat_lon, from_vec, to_vec};
 use globe_core::infra::{Cable, Carries, DamList, DataCenter};
 use std::collections::HashSet;
@@ -22,6 +23,8 @@ const DAM_NAME_ZOOM: f64 = 12.0;
 const PICK_ZOOM: f64 = 3.0;
 /// After a failed read, wait this long before asking again.
 const RETRY_MS: f64 = 30_000.0;
+/// The server's added cables are asked for this often at most, then left until the page is opened again.
+const MORE_TRIES: u32 = 20;
 
 #[derive(Default)]
 pub struct Infra {
@@ -31,6 +34,14 @@ pub struct Infra {
     /// The days the two OpenStreetMap copies were made.
     cables_at: String,
     centers_at: String,
+    /// How many of the cables are from the copy; the rest are what the server added.
+    copied: usize,
+    /// When NOAA's and EMODnet's cables were read (ms).
+    added_at: [f64; 2],
+    /// When the added cables may be asked for (again), how often they were, and whether that is settled.
+    more_due: f64,
+    more_tries: u32,
+    more_done: bool,
     /// When each list may be asked for (again); infinity once it is here or on its way.
     due: [f64; 3],
 }
@@ -73,6 +84,7 @@ impl Infra {
             ("cables", Some(t)) => {
                 self.cables = globe_core::infra::cables(t);
                 self.cables_at = globe_core::infra::as_of(t).into();
+                self.copied = self.cables.len();
                 !self.cables.is_empty()
             }
             ("datacenters", Some(t)) => {
@@ -89,6 +101,34 @@ impl Infra {
         if let Some(i) = KEYS.iter().position(|k| *k == key).filter(|_| !ok) {
             self.due[i] = now + RETRY_MS;
         }
+    }
+
+    /// Whether to ask for the added cables now: the copy is here and they are not. Marks them asked.
+    pub fn wants_more(&mut self, now: f64) -> bool {
+        let ask = self.copied > 0 && !self.more_done && now >= self.more_due;
+        if ask {
+            self.more_due = f64::INFINITY;
+            self.more_tries += 1;
+        }
+        ask
+    }
+
+    /// Takes the added cables. While a source is still to answer, asks again a little later.
+    pub fn take_more(&mut self, text: Option<&str>, now: f64) {
+        let list: Option<CableList> = text.and_then(|t| serde_json::from_str(t).ok());
+        self.more_done = list.as_ref().is_some_and(|l| !l.waiting) || self.more_tries >= MORE_TRIES;
+        self.more_due = now + RETRY_MS;
+        if let Some(l) = list {
+            self.cables.truncate(self.copied);
+            self.cables.extend(globe_core::infra::cables(&l.rows.join("\n")).into_iter().filter(|c| publisher(&c.id).is_some()));
+            self.added_at = [l.at_us, l.at_eu];
+        }
+    }
+
+    /// Whether a shared link's item can be looked up now.
+    pub fn ready(&self, key: &str) -> bool {
+        let added = key.strip_prefix("cable:").is_some_and(|id| publisher(id).is_some());
+        layer_of(key).is_some_and(|l| self.count(l).is_some()) && (!added || self.more_done || self.cables.iter().any(|c| key[6..] == c.id))
     }
 
     /// How many a layer holds; nothing until its list is here.
@@ -156,6 +196,7 @@ impl Infra {
         let up = |s: &str| s.to_uppercase();
         match kind {
             "cable" => self.cables.iter().find(|c| c.id == id).map(|c| {
+                let by = publisher(&c.id);
                 let (lat, lon) = from_vec(c.path[c.path.len() / 2]);
                 let what = match c.carries {
                     Carries::Telecom => "TELECOM",
@@ -173,12 +214,21 @@ impl Infra {
                     mood: "neutral".into(),
                     title: if c.name.is_empty() { "Unnamed cable".into() } else { c.name.clone() },
                     fields,
-                    note: "Drawn by OpenStreetMap volunteers. Many cables are missing or only roughly placed, and some shown may be out of use. Not for navigation.".into(),
-                    prov: osm(&self.cables_at),
+                    note: match by {
+                        Some(_) if c.id.starts_with("noaa-") => "As drawn on NOAA's nautical charts, which seldom name a cable and may show some no longer in use. Only the stretches OpenStreetMap lacks are added. Not for navigation.",
+                        Some(_) => "Its published route. The same cable may be drawn a second time from OpenStreetMap, and some may be out of use by now. Not for navigation.",
+                        None => "Drawn by OpenStreetMap volunteers. Many cables are missing or only roughly placed, and some shown may be out of use. Not for navigation.",
+                    }
+                    .into(),
+                    prov: match by {
+                        Some((who, _)) => format!("{who} · READ {}", ago(self.added_at[usize::from(!c.id.starts_with("noaa-"))])),
+                        None => osm(&self.cables_at),
+                    },
                     lat,
                     lon,
-                    links: globe_core::infra::osm_page(&format!("w{}", c.id))
-                        .map(|u| (u, "ON OPENSTREETMAP ↗".to_string()))
+                    links: by
+                        .map(|(_, page)| (page.to_string(), "ABOUT THIS DATA ↗".to_string()))
+                        .or_else(|| globe_core::infra::osm_page(&format!("w{}", c.id)).map(|u| (u, "ON OPENSTREETMAP ↗".to_string())))
                         .into_iter()
                         .collect(),
                     ..Default::default()
@@ -503,6 +553,35 @@ mod tests {
         assert_eq!(i.at(&v, |_| true, x + 3.0, y).unwrap().0, "dam:NV10122");
         assert_eq!(to_segment((0.0, 0.0), (10.0, 0.0), (13.0, 4.0)), 5.0);
         assert_eq!(to_segment((2.0, 2.0), (2.0, 2.0), (2.0, 5.0)), 3.0);
+    }
+
+    #[test]
+    fn added_cables_come_after_the_copy_and_name_their_source() {
+        let mut i = full();
+        assert!(!Infra::default().wants_more(1.0), "not before the copy is here");
+        assert!(i.wants_more(1.0) && !i.wants_more(1.0), "asked once");
+        assert!(!i.ready("cable:noaa-c1") && i.ready("cable:7") && i.ready("dam:NV10122"));
+        // NOAA has answered, EMODnet has not.
+        i.take_more(Some(r#"{"at_us":5.0,"waiting":true,"rows":["t|noaa-c1|TGN G5 Cable||30.0,-150.0 30.0,-140.0"]}"#), 100.0);
+        assert_eq!(i.count("cables"), Some(3));
+        assert!(i.ready("cable:noaa-c1") && !i.ready("cable:sig-4"));
+        assert!(!i.wants_more(101.0) && i.wants_more(100.0 + RETRY_MS));
+        i.take_more(
+            Some(r#"{"at_us":5.0,"at_eu":6.0,"rows":["t|noaa-c1|TGN G5 Cable||30.0,-150.0 30.0,-140.0","t|sig-4|LION S1||40.0,5.0 41.0,5.0","t|who-1|||1.0,1.0 2.0,2.0"]}"#),
+            200.0,
+        );
+        assert_eq!(i.count("cables"), Some(4), "nothing twice, and nothing without a known publisher");
+        assert!(!i.wants_more(f64::MAX) && i.ready("cable:sig-9"), "settled");
+        let card = |k: &str| i.card(k, true, |at| format!("AT {at}")).unwrap();
+        let c = card("cable:noaa-c1");
+        assert!(
+            c.prov.contains("NOAA") && c.prov.contains("ODbL") && c.prov.ends_with("READ AT 5") && c.note.contains("Not for navigation"),
+            "{}",
+            c.prov
+        );
+        let c = card("cable:sig-4");
+        assert!(c.prov.contains("CC BY 4.0") && c.prov.ends_with("READ AT 6") && c.links[0].0.starts_with("https://emodnet.ec.europa.eu/"));
+        assert!(card("cable:7").prov.contains("OpenStreetMap"));
     }
 
     #[test]

@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod assist;
 pub mod baseline;
 pub mod breaker;
+pub mod cables;
 pub mod command;
 pub mod facts;
 pub mod geo;

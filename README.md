@@ -97,7 +97,8 @@ A recording holds only what the feeds sent at that moment.
   then pick the ends on the globe or start at home. Drawn on the globe with length, time and steps,
   from the OSRM server FOSSGIS runs. It is asked only when you press GET ROUTE, and there is no live traffic in the time.
   The credit and a "Fix the map" link stay on the globe while a route is drawn.
-- Undersea cables and data centers from OpenStreetMap (a dated copy that ships with the app) and large US dams
+- Undersea cables and data centers from OpenStreetMap (a dated copy that ships with the app), with cables it lacks
+  added from NOAA's charts (and Europe's from EMODnet, opt-in, `CABLES_EU=true`), and large US dams
   from the National Inventory of Dams. All three layers are off until you switch them on.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
