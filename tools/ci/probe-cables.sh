@@ -42,6 +42,8 @@ for f in fs:
     p = f.get('properties') or {}
     if 'sgc_id' in p:
         print('  ', p['status'], p['name'], p['inst_year'], p['dism_year'])
+if any('id' not in f for f in fs):
+    sys.exit('  some features have no id, and the app needs one')
 if fs:
     f = min(fs, key=lambda f: len(json.dumps(f)))
     print('  one:', json.dumps(f)[:900])
@@ -50,7 +52,7 @@ PY
 }
 
 ENC='https://encdirect.noaa.gov/arcgis/rest/services/encdirect'
-Q='outFields=CATCBL,OBJNAM,INFORM&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount=1000&f=geojson'
+Q='outFields=*&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount=1000&f=geojson'
 for band in berthing harbour approach coastal general overview; do
   echo "--- NOAA ENC Direct, $band charts: the layers that name cables"
   out_get "$D/m" "enc_$band" -sSL -m 60 -A "$UA" "$ENC/enc_$band/MapServer?f=json" || continue

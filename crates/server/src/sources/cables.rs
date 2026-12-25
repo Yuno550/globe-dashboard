@@ -184,8 +184,9 @@ pub async fn fetch_us(fx: &Fetcher) -> Result<Out, String> {
         let layer = cable_layer(&page).ok_or_else(|| format!("NOAA's {band} charts list no cable layer"))?;
         let mut group = vec![];
         for n in 0..MAX_PAGES {
+            // Every field: with only some of them asked for, the answer leaves the ids out.
             let v = fx
-                .json(&format!("{map}/{layer}/query?where=1%3D1&outFields=CATCBL,OBJNAM,INFORM&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount={PAGE}&resultOffset={}&f=geojson", n * PAGE))
+                .json(&format!("{map}/{layer}/query?where=1%3D1&outFields=*&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.003&resultRecordCount={PAGE}&resultOffset={}&f=geojson", n * PAGE))
                 .await?;
             check(&v)?;
             crate::http::has_list("features")(&v)?;
@@ -197,8 +198,8 @@ pub async fn fetch_us(fx: &Fetcher) -> Result<Out, String> {
         }
         groups.push(Group { near_km, lines: group });
     }
-    if sent == 0 {
-        return Err("NOAA's charts sent no cables".into());
+    if groups.iter().all(|g| g.lines.is_empty()) {
+        return Err(format!("none of the {sent} cable lines NOAA's charts sent could be read"));
     }
     Ok(out(sent, compare(groups).await?, ""))
 }
@@ -218,8 +219,11 @@ pub async fn fetch_eu(fx: &Fetcher) -> Result<Out, String> {
         }
     }
     // One agency's layer being out leaves the others; more than that is EMODnet's own trouble.
-    if missing.len() > 1 || sent == 0 {
-        return Err(missing.into_iter().next().map_or("EMODnet sent no cables".into(), |m| m.1));
+    if missing.len() > 1 || groups.iter().all(|g| g.lines.is_empty()) {
+        return Err(missing
+            .into_iter()
+            .next()
+            .map_or_else(|| format!("none of the {sent} cable lines EMODnet sent could be read"), |m| m.1));
     }
     let more = missing.first().map(|m| format!("; {} did not answer", m.0)).unwrap_or_default();
     Ok(out(sent, compare(groups).await?, &more))
@@ -267,12 +271,15 @@ mod tests {
         }
     }
 
-    /// Features as NOAA sent them on 25 Dec 2026, with the fields this feed asks for.
+    /// The first two as NOAA sent them on 25 Dec 2026 (its longest text fields cut); the others are
+    /// the same shape with other values it uses, and one without its id.
     #[test]
     fn noaa_lines_as_sent() {
         let v = json!({"type": "FeatureCollection", "features": [
-            {"type": "Feature", "id": 155241, "geometry": {"type": "LineString", "coordinates": [[-70.8, 38.611], [-72.0, 38.6296]]}, "properties": {"CATCBL": " ", "OBJNAM": null, "INFORM": null}},
-            {"type": "Feature", "id": 134392, "geometry": {"type": "LineString", "coordinates": [[151.5838, 10.0], [152.3994, 9.4167]]}, "properties": {"CATCBL": " ", "OBJNAM": "TGN G5 Cable", "INFORM": "Fiber optic"}},
+            {"type": "Feature", "id": 155241, "geometry": {"type": "LineString", "coordinates": [[-70.8, 38.611], [-72.0, 38.6296]]}, "properties": {"OBJECTID": 155241, "OBJL": 22, "BURDEP": null, "CATCBL": " ", "CONDTN": null, "OBJNAM": null, "VERDAT": null, "INFORM": null, "SCAMIN": 999999, "SORDAT": "20020415", "DSNM": "US3NJ1AD.000", "SHAPE.LEN": 1.20014413474004}},
+            {"type": "Feature", "id": 134392, "geometry": {"type": "LineString", "coordinates": [[151.5838, 10.0], [152.3994, 9.4167]]}, "properties": {"OBJECTID": 134392, "OBJL": 22, "BURDEP": null, "CATCBL": " ", "CONDTN": null, "OBJNAM": null, "VERDAT": null, "INFORM": null, "SCAMIN": 9999999, "SORDAT": null, "SORIND": null, "DSNM": "US2SP03M.000", "SHAPE.LEN": 1.00274609416269}},
+            {"type": "Feature", "id": 7, "geometry": {"type": "LineString", "coordinates": [[151.5838, 10.0], [152.3994, 9.4167]]}, "properties": {"CATCBL": " ", "OBJNAM": "TGN G5 Cable", "INFORM": "Fiber optic"}},
+            {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[151.5838, 10.0], [152.3994, 9.4167]]}, "properties": {"CATCBL": " ", "OBJNAM": null, "INFORM": null}},
             {"type": "Feature", "id": 3, "geometry": {"type": "LineString", "coordinates": [[-70.8, 38.611], [-72.0, 38.6296]]}, "properties": {"CATCBL": "telephone", "OBJNAM": null, "INFORM": "Abandoned"}},
             {"type": "Feature", "id": 4, "geometry": {"type": "LineString", "coordinates": [[-70.8, 38.611], [-72.0, 38.6296]]}, "properties": {"CATCBL": "mooring cable/chain", "OBJNAM": null, "INFORM": null}},
             {"type": "Feature", "id": 5, "geometry": {"type": "LineString", "coordinates": [[-70.8, 38.611], [-72.0, 38.6296]]}, "properties": {"CATCBL": "power line", "OBJNAM": "Electric Cable No 2", "INFORM": null}},
@@ -284,7 +291,8 @@ mod tests {
             seen,
             [
                 ("noaa-c155241", Carries::Unsaid, ""),
-                ("noaa-c134392", Carries::Telecom, "TGN G5 Cable"),
+                ("noaa-c134392", Carries::Unsaid, ""),
+                ("noaa-c7", Carries::Telecom, "TGN G5 Cable"),
                 ("noaa-c5", Carries::Power, "Electric Cable No 2"),
             ]
         );
