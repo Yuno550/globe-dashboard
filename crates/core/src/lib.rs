@@ -26,5 +26,6 @@ pub mod mood;
 pub mod places;
 #[cfg(feature = "feeds")]
 pub mod rss;
+pub mod satshot;
 #[cfg(feature = "feeds")]
 pub mod text;

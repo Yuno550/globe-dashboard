@@ -382,7 +382,8 @@ pub fn parse(input: &str) -> Command {
     }
 
     // "how many flights near NYC", "count ships near Helsinki within 50 km".
-    if let Some(r) = after(t, &["how many ", "count ", "count the ", "number of "]) {
+    // The longer "count the " goes first: "count " alone leaves "the planes", which is no thing.
+    if let Some(r) = after(t, &["how many ", "count the ", "count ", "number of "]) {
         let r = r.trim_end_matches(" are there").trim_end_matches(" right now").trim_end_matches(" are flying");
         for sep in [" near ", " around ", " over ", " close to ", " by ", " in "] {
             if let Some((a, b)) = r.split_once(sep) {
@@ -540,6 +541,22 @@ mod tests {
         // Places are still flown to.
         assert_eq!(parse("show me Paris"), Command::FlyTo("paris".into()));
         assert_eq!(parse("show me the Grand Canyon"), Command::FlyTo("the grand canyon".into()));
+    }
+
+    #[test]
+    fn count_the_works_like_count() {
+        assert_eq!(parse("count the planes near me"), Command::CountNear { what: Thing::Planes, place: None, km: 100.0 });
+        assert_eq!(
+            parse("count the ships near Helsinki within 50 km"),
+            Command::CountNear { what: Thing::Ships, place: Some("helsinki".into()), km: 50.0 }
+        );
+        for name in ["planes", "ships", "earthquakes", "lightning strikes", "fires"] {
+            for tail in ["", " near me", " nearby", " near Miami"] {
+                let want = parse(&format!("count {name}{tail}"));
+                assert!(matches!(want, Command::CountNear { .. }), "{name}{tail}");
+                assert_eq!(parse(&format!("count the {name}{tail}")), want, "{name}{tail}");
+            }
+        }
     }
 
     #[test]

@@ -22,6 +22,7 @@ mod prof;
 mod render;
 mod route;
 mod search;
+mod sentinel;
 mod setup;
 mod talk;
 mod theme;
@@ -3213,6 +3214,9 @@ fn wire(app: &Rc<RefCell<App>>) {
     listen::<web_sys::MouseEvent>(ui_root.as_ref(), "click", move |e| {
         let ev: &web_sys::Event = e.as_ref();
         if route::click(&a, ev) {
+            return;
+        }
+        if sentinel::click(&a, ev) {
             return;
         }
         let mut s = a.borrow_mut();

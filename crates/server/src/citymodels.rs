@@ -317,12 +317,15 @@ impl CityModels {
                 Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
                 Provider::Nyc | Provider::Sf => self.fetch_footprints(p, s, w, dh, dw).await,
                 Provider::Hk => self.fetch_hk(s, w, dh, dw).await,
-                Provider::France | Provider::Melbourne | Provider::Boston | Provider::Edmonton | Provider::Vienna => {
-                    self.fetch_world(p, s, w, dh, dw).await.map(|(b, day)| {
-                        fr_day = fr_day.clone().max(day);
-                        b
-                    })
-                }
+                Provider::France
+                | Provider::Melbourne
+                | Provider::Boston
+                | Provider::Edmonton
+                | Provider::Vienna
+                | Provider::BeloHorizonte => self.fetch_world(p, s, w, dh, dw).await.map(|(b, day)| {
+                    fr_day = fr_day.clone().max(day);
+                    b
+                }),
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -584,8 +587,8 @@ impl CityModels {
         Ok(out)
     }
 
-    /// The footprints of round 6 (France, Melbourne, Boston, Edmonton) and round 7 (Vienna) in a
-    /// box a little bigger than the square, page after page (footprints_world.rs).
+    /// The footprints of round 6 (France, Melbourne, Boston, Edmonton), round 7 (Vienna) and
+    /// round 11 (Belo Horizonte) in a box a little bigger than the square, page after page (footprints_world.rs).
     /// Also the newest change day among France's buildings (None elsewhere).
     async fn fetch_world(
         &self,
@@ -601,6 +604,7 @@ impl CityModels {
             Provider::Boston => "the City of Boston's map service",
             Provider::Edmonton => "City of Edmonton Open Data",
             Provider::Vienna => "the City of Vienna's map service",
+            Provider::BeloHorizonte => "the City of Belo Horizonte's map service",
             _ => "City of Melbourne Open Data",
         };
         let mut out = Vec::new();

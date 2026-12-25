@@ -157,6 +157,13 @@ await page.evaluate(() => localStorage.setItem('globe.setup.v1', JSON.stringify(
 await check('Page starts in the mixed look', async () => {
   await fresh();
   await until(() => document.querySelector('.hud-root.mix'), null, 15000, 'the mixed look');
+  // The first-visit tip stays up for 6 s only, which a slow runner can spend on the picture below:
+  // the page itself notes what the tip said while it was showing, for the check further down.
+  await page.evaluate(() => {
+    const look = () => { const n = document.querySelector('.mixnote'); if (n && !n.classList.contains('off') && n.textContent) window.__tip ??= n.textContent; };
+    new MutationObserver(look).observe(document.querySelector('.hud-root.mix'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    look();
+  });
   for (const s of ['.mixhead', '.mixtabs', '.mixhero', '.mixdock', 'input.search', '.rail']) if (!(await q(s))) throw new Error('missing ' + s);
   const t0 = Date.now();
   await shot('start');
@@ -178,7 +185,8 @@ await check('Command-center look: frame, edge readout, layer counts, ticker', as
 });
 
 await check('First-visit tip shows', async () => {
-  const t = await until(() => { const n = document.querySelector('.mixnote'); return n && !n.classList.contains('off') && n.textContent; }, null, 6000, 'the tip');
+  const t = await until(() => window.__tip, null, 6000, 'the tip');
+  if (!/^Tip: press \?/.test(t)) throw new Error('the first note was not the tip: ' + t);
   return t;
 });
 

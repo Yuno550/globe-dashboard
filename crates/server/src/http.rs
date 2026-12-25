@@ -31,6 +31,23 @@ pub fn parse_json(body: &[u8], from: &str) -> Result<serde_json::Value, String> 
     serde_json::from_slice(body).map_err(|_| format!("{from} sent something that isn't JSON"))
 }
 
+/// An answer's body, given up on as soon as it is over `max`: a server need not say the
+/// length ahead, and a compressed body only shows its size as it is unpacked.
+async fn read_up_to(mut res: reqwest::Response, url: &str, max: usize) -> Result<Vec<u8>, String> {
+    let too_much = || format!("{} sent too much data", host(url));
+    if res.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_much());
+    }
+    let mut body = Vec::new();
+    while let Some(part) = res.chunk().await.map_err(|e| format!("{} broke off: {}", host(url), why(&e)))? {
+        if body.len() + part.len() > max {
+            return Err(too_much());
+        }
+        body.extend_from_slice(&part);
+    }
+    Ok(body)
+}
+
 impl Fetcher {
     pub fn new(contact: &str) -> Self {
         let ua = if contact.is_empty() {
@@ -85,14 +102,7 @@ impl Fetcher {
         if !status.is_success() {
             return Err(format!("{} answered {}", host(url), status.as_u16()));
         }
-        if res.content_length().is_some_and(|n| n as usize > max) {
-            return Err(format!("{} sent too much data", host(url)));
-        }
-        let body = res.bytes().await.map_err(|e| format!("{} broke off: {}", host(url), why(&e)))?;
-        if body.len() > max {
-            return Err(format!("{} sent too much data", host(url)));
-        }
-        Ok(body.to_vec())
+        read_up_to(res, url, max).await
     }
 
     /// The status and content type a link answers with, asked with HEAD so
@@ -163,10 +173,7 @@ impl Fetcher {
         if !res.status().is_success() {
             return Err((format!("{} answered {status}", host(url)), None));
         }
-        if res.content_length().is_some_and(|n| n as usize > MAX_BYTES) {
-            return Err((format!("{} sent too much data", host(url)), None));
-        }
-        let body = res.bytes().await.map_err(|e| (format!("{} broke off: {}", host(url), why(&e)), None))?;
+        let body = read_up_to(res, url, MAX_BYTES).await.map_err(|e| (e, None))?;
         parse_json(&body, &host(url)).map_err(|e| (e, None))
     }
 

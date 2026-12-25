@@ -258,6 +258,7 @@ impl Ui {
             ("voice", "VOICE & ASK"),
             ("scenes", "SCENES"),
             ("draw", "DRAW"),
+            ("sentinel", "SAT PHOTO"),
         ] {
             let b = el("button", "btn", text);
             b.set_attribute("data-key", key).ok();
@@ -1325,6 +1326,7 @@ impl Ui {
             ("3D buildings in Boston", "Boston Buildings with Roof Breaks: City of Boston Planning Department, Analyze Boston (ODC PDDL 1.0). Stood up as blocks by this app", "https://opendatacommons.org/licenses/pddl/1-0/"),
             ("3D buildings in Edmonton", "Rooflines (as of 2019): City of Edmonton, under the City of Edmonton Open Data Terms of Use. Stood up as blocks by this app; not endorsed by the City", "https://www.edmonton.ca/sites/default/files/public-files/assets/Web-version2.1-OpenDataAgreement.pdf"),
             ("3D buildings in Vienna", "Datenquelle: Stadt Wien – data.wien.gv.at, Baukörpermodell (CC BY 4.0). Building parts stood up as blocks from their lowest ground to their eaves by this app, data changed", "https://creativecommons.org/licenses/by/4.0/"),
+            ("3D buildings in Belo Horizonte", "Edificação: Prefeitura de Belo Horizonte / Prodabel, dados.pbh.gov.br (Creative Commons Attribution), from the 2015 aerial survey. Stood up as blocks by this app, data changed", "https://dados.pbh.gov.br/dataset/edificacao"),
             ("Close-up 3D ground", "Terrain Tiles on AWS (Mapzen / Tilezen Joerd, mixed open sources)", "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"),
             ("Aerial photos (US), globe relief", "USDA, USGS The National Map: Orthoimagery (no use constraints). Globe relief and sea floor from the same Terrain Tiles on AWS as the close-up ground (ETOPO1 under the sea)", "https://catalog.data.gov/dataset/usgs-imagery-only-base-map-service-from-the-national-map"),
             ("3D vehicle models", "God's Eye View fleet models, MIT, Copyright (c) 2026 Bilawal Sidhu", "https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE"),
@@ -1357,6 +1359,7 @@ impl Ui {
             ("Bike share stations: Dublin, Lyon", "Source: JCDecaux (dublinbikes, Vélo'v), Licence Ouverte / Open Licence; each card gives the time of the last report", "https://developer.jcdecaux.com/files/Open-Licence-fr.pdf"),
             ("Wildlife sightings", "iNaturalist contributors: only records under CC0 1.0, CC BY 4.0 or CC BY-SA 4.0. Each card names the license and, where it asks for credit, the person. Changed by this app: places rounded to about 1 km, day only. Records whose place is hidden are left out", "https://www.inaturalist.org/pages/terms"),
             ("Street photos", "Panoramax contributors, through OpenStreetMap France (CC BY-SA 4.0) and IGN (Licence Ouverte 2.0). Asked only when you press STREET PHOTOS; each photo carries its author, license and date", "https://panoramax.fr/"),
+            ("Satellite photos", "Contains modified Copernicus Sentinel data, with the year on each photo. Sentinel-2 true colour, found with Earth Search by Element 84 and read from the AWS open data bucket sentinel-cogs. Asked only when you press SAT PHOTO; cut out and fitted to the map by this app", globe_core::satshot::LICENSE_URL),
             ("Fonts", "Your system's monospace font", ""),
         ];
         let t = el("div", "ctable", "");

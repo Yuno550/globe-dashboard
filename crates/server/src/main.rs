@@ -16,6 +16,7 @@ mod dossier;
 mod embed;
 mod footprints;
 mod footprints_eu;
+mod footprints_south;
 mod footprints_world;
 mod geocode;
 mod gibs;
@@ -33,6 +34,7 @@ mod opentiles;
 mod photos;
 mod recording;
 mod registry;
+mod sentinel;
 mod settings;
 mod sources;
 mod state;
@@ -72,6 +74,8 @@ struct App {
     cam_pics: Mutex<std::collections::HashMap<String, (f64, &'static str, Vec<u8>)>>,
     /// Street photo searches of the last few minutes (photos.rs).
     photos: photos::Photos,
+    /// Satellite photos asked for in the last hour (sentinel.rs). Off while a recording plays.
+    sentinel: sentinel::Sentinel,
     /// A recording of real live data to serve instead of the feeds (PLAY_FROM).
     play: Option<recording::Recording>,
     /// The talk-to-the-app assistant (its keys live in the OS credential store).
@@ -133,6 +137,7 @@ async fn main() {
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
         photos: Default::default(),
+        sentinel: sentinel::Sentinel::new(cfg.sentinel && play.is_none()),
         play,
         home_live: std::sync::RwLock::new(None),
         places: geocode::Places::new(cfg.place_search),
@@ -191,6 +196,8 @@ async fn main() {
         .route("/cam/{id}", get(camera_picture))
         .route("/api/photos", get(photos_near))
         .route("/photo/{id}", get(photo_picture))
+        .route("/api/sentinel", post(sentinel_post))
+        .route("/sentinel/{pic}", get(sentinel_picture))
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .route("/city/{code}", get(city_model))
@@ -777,6 +784,28 @@ async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: U
         Ok(r) => no_store(Json(r).into_response()),
         Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
     }
+}
+
+/// A recent Sentinel-2 photo of a square: ?lat, lon and km (half its width). One press of SAT PHOTO.
+async fn sentinel_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
+    match app.sentinel.get(&app.fx, at("lat"), at("lon"), at("km")).await {
+        Ok(s) => no_store(Json(s).into_response()),
+        Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
+    }
+}
+
+/// The picture of a photo made in the last hour. Asks no outside server.
+async fn sentinel_picture(State(app): State<Arc<App>>, Path(pic): Path<String>) -> Response {
+    let Some(b) = app.sentinel.picture(&pic) else { return StatusCode::NOT_FOUND.into_response() };
+    let mut res = Response::new(Body::from(b));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+    res
 }
 
 async fn texture(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {

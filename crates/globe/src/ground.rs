@@ -650,10 +650,9 @@ impl Ground {
     pub fn map_credit(&self) -> Option<String> {
         let aerial = self.tiles.values().any(|t| t.aerial && t.used + 2 >= self.tick);
         let photo = aerial.then(|| "AERIAL PHOTOS: USDA, USGS THE NATIONAL MAP".to_string());
-        match (photo, self.city_credit()) {
-            (Some(a), Some(b)) => Some(format!("{a} · {b}")),
-            (a, b) => a.or(b),
-        }
+        let sat = crate::sentinel::credit(&|hit| self.tiles.iter().any(|(k, t)| t.used + 2 >= self.tick && hit(k.0, k.1, k.2)));
+        let all: Vec<String> = [photo, sat, self.city_credit()].into_iter().flatten().collect();
+        (!all.is_empty()).then(|| all.join(" · "))
     }
 
     pub fn city_credit(&self) -> Option<String> {
@@ -920,6 +919,22 @@ impl Ground {
         self.shown = (0, 0);
     }
 
+    /// Lets go of the tiles `hit` names, so they are painted again.
+    pub fn redo(&mut self, hit: &dyn Fn(u32, u32, u32) -> bool) {
+        let keys: Vec<Key> = self.tiles.keys().filter(|k| hit(k.0, k.1, k.2)).copied().collect();
+        for t in keys.iter().filter_map(|k| self.tiles.remove(k)).collect::<Vec<_>>() {
+            self.free(t);
+        }
+        let loading = &self.loading;
+        self.inbox.borrow_mut().retain(|l| {
+            let old = hit(l.key.0, l.key.1, l.key.2);
+            if old {
+                loading.borrow_mut().remove(&l.key);
+            }
+            !old
+        });
+    }
+
     fn free(&self, t: Tile) {
         self.drop_mesh(&t.ground);
         if let Some(b) = &t.bld {
@@ -1000,7 +1015,9 @@ impl Ground {
         let aspect = cam.w / cam.h.max(1.0);
         let sun_up = globe_core::geo::dot(crate::cam3::norm(eye), sun);
         // Atlas: always day, paper-coloured haze, light from a fixed high south-east.
-        let dayk = if atlas { 1.0 } else { smooth(-0.1, 0.14, sun_up) as f32 };
+        // Over a satellite photo too: it was taken by day, and at night it would hardly be seen.
+        let lit = atlas || crate::sentinel::over(cam.lat, cam.lon);
+        let dayk = if lit { 1.0 } else { smooth(-0.1, 0.14, sun_up) as f32 };
         let fog = if atlas {
             [0.955, 0.95, 0.93]
         } else {
@@ -1011,7 +1028,7 @@ impl Ground {
         };
         let eye_h = cam.eye_height().max(10.0);
         let fogd = (60_000.0 + eye_h * 5.0) as f32;
-        let sunl = if atlas {
+        let sunl = if lit {
             [0.38, -0.42, 0.82]
         } else {
             [globe_core::geo::dot(sun, f.e) as f32, globe_core::geo::dot(sun, f.n) as f32, globe_core::geo::dot(sun, f.u) as f32]
@@ -1564,6 +1581,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
     let mut spans = Vec::new();
     let frame = mesh::tile_frame(z, x, y);
     let mut have_map = false;
+    let mut streets = Vec::new();
     if let Some(go) = vt_go {
         if let Ok(b) = net::bytes_of(go, &vt_url).await {
             let layers = mvt::decode(&b);
@@ -1590,6 +1608,7 @@ async fn load(key: Key) -> Result<Loaded, String> {
                 if z >= 13 {
                     (bld, spans) = mesh::buildings_with_spans(&layers, z, x, y, &frame, terrain.as_deref());
                 }
+                streets = layers;
             }
         }
     }
@@ -1597,6 +1616,10 @@ async fn load(key: Key) -> Result<Loaded, String> {
         // Far tiles with no street map: a pale wash, so the ground matches the paper.
         ctx.set_fill_style_str("rgba(242,240,234,0.6)");
         ctx.fill_rect(0.0, 0.0, PIC, PIC);
+    }
+    // A satellite photo the person asked for goes over all of it, with the main streets on top.
+    if crate::sentinel::paint(&ctx, PIC, z, x, y) {
+        paint_over_photo(&ctx, &streets, z);
     }
     if !have_photo && !have_map && aerial == 0 {
         return Err("no picture or map for this tile".into());
@@ -1679,6 +1702,7 @@ fn source_credit(s: &str) -> String {
         "BOS" => "CITY OF BOSTON PLANNING DEPARTMENT, ANALYZE BOSTON (PDDL 1.0), STOOD UP AS BLOCKS",
         "EDM" => "CITY OF EDMONTON, OPEN DATA TERMS OF USE, STOOD UP AS BLOCKS",
         "WIEN" => "DATENQUELLE: STADT WIEN – DATA.WIEN.GV.AT (CC BY 4.0), STOOD UP AS BLOCKS",
+        "PBH" => "PREFEITURA DE BELO HORIZONTE, DADOS.PBH.GOV.BR (CC BY), SURVEY OF 2015, STOOD UP AS BLOCKS",
         _ => "PLATEAU, MLIT JAPAN (出典 国土交通省)",
     }
     .to_string()
@@ -1695,9 +1719,10 @@ mod tests {
         assert!(source_credit("BOS").contains("CITY OF BOSTON"));
         assert!(source_credit("EDM").contains("CITY OF EDMONTON"));
         assert!(source_credit("WIEN").contains("STADT WIEN") && source_credit("WIEN").contains("CC BY 4.0"));
+        assert!(source_credit("PBH").contains("BELO HORIZONTE") && source_credit("PBH").contains("CC BY"));
         assert!(source_credit("NYC2026-12-17").contains("VERSION 2026-12-17"));
         assert!(source_credit("PLATEAU").starts_with("PLATEAU"));
-        for s in ["FR2026-12-18", "MEL", "BOS", "EDM", "WIEN", "NYC", "SF", "HK", "NRW"] {
+        for s in ["FR2026-12-18", "MEL", "BOS", "EDM", "WIEN", "PBH", "NYC", "SF", "HK", "NRW"] {
             assert!(!source_credit(s).contains("PLATEAU"), "{s}");
         }
     }
