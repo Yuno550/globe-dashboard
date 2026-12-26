@@ -73,6 +73,13 @@ body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
 .hud-root.mix:has(.mixdock :is(.answer:not(.hidden), .results:not(:empty))) .load3d { bottom: auto; top: 120px; left: max(50%, 600px); }
 .hud-root.mix:has(.mixdock :is(.answer:not(.hidden), .results:not(:empty))) .load3d.big3d { top: 160px; }
 
+/* --- A replay's STOP button is a row of its own under the time bar, and pushed that bar up
+   into the alerts. It takes less room now, and the alerts end above the raised bar. --- */
+.hud-root.calm.mix .tc > .chip.replay { margin: -8px 0; }
+@media (min-width: 901px) {
+  .hud-root.calm.mix.mix:has(.chip.replay:not(.hidden)) .toasts { bottom: 162px; }
+}
+
 /* The classic look's CURSOR readout was printed over the status line. */
 @media (min-width: 1101px) {
   .hud-root:not(.mix) .gevcursor.gevalone { left: auto; right: 18px; bottom: 9px; }

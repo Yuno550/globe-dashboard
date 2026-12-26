@@ -2175,6 +2175,15 @@ await check('A saved .globe file opens with the day it was saved, and stays', as
   await until((was) => document.querySelector('.clock').textContent !== was, first, 15000, 'the page clock to keep running');
   await sleep(2500);
   await shot('globe-file');
+  // The file plays at once: its STOP button lifts the time bar, which stays clear of the alerts and that button.
+  const onBar = await page.evaluate(() => {
+    const box = (e) => e.getBoundingClientRect();
+    const bar = document.querySelector('.timebar');
+    const b = box(bar);
+    const over = (a) => a.width > 0 && a.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return ['.toasts > .toast', '.chip.replay:not(.hidden)', '.bar'].filter((s) => [...document.querySelectorAll(s)].some((e) => over(box(e))));
+  });
+  if (onBar.length) throw new Error('on the time bar during a replay: ' + onBar.join(', '));
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^refresh/i.test(b.textContent.trim()))?.click());
   await sleep(6500);
   if (!/REPLAY FILE/.test(await chip())) throw new Error('live data replaced the file: ' + (await chip()));
