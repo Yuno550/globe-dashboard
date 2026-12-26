@@ -104,6 +104,14 @@ pub struct Config {
     /// Undersea cables from NOAA (CABLES_US) and EMODnet (CABLES_EU, opt-in).
     pub cables_us: bool,
     pub cables_eu: bool,
+    /// Conflict reports coded by GDELT from news articles (CONFLICT_REPORTS).
+    pub conflict: bool,
+    /// Shipwrecks from Wikidata and EMODnet (SHIPWRECKS).
+    pub wrecks: bool,
+    /// Today's severe storm outlook for the US from NOAA (STORM_OUTLOOK).
+    pub storm_outlook: bool,
+    /// US-wide weather alert areas from the National Weather Service (US_ALERTS).
+    pub us_alerts: bool,
     /// Openly licensed wildlife sightings from iNaturalist (WILDLIFE).
     pub wildlife: bool,
     /// Airport weather and flight hazard areas from the Aviation Weather Center (AVIATION_WEATHER).
@@ -349,6 +357,10 @@ impl Config {
             dams: flag("DAMS", true),
             cables_us: flag("CABLES_US", true),
             cables_eu: flag("CABLES_EU", false),
+            conflict: flag("CONFLICT_REPORTS", true),
+            wrecks: flag("SHIPWRECKS", true),
+            storm_outlook: flag("STORM_OUTLOOK", true),
+            us_alerts: flag("US_ALERTS", true),
             wildlife: flag("WILDLIFE", true),
             aviation_weather: flag("AVIATION_WEATHER", true),
             flight_routes: flag("FLIGHT_ROUTES", true),

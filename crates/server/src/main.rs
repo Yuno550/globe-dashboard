@@ -21,6 +21,7 @@ mod footprints_south;
 mod footprints_world;
 mod geocode;
 mod gibs;
+mod hazmap;
 mod history;
 mod http;
 mod idle;
@@ -198,6 +199,7 @@ async fn main() {
         .route("/api/cables", get(cables_list))
         .route("/api/avwx/{what}", get(sources::avwx::get_list))
         .route("/api/flightroute", post(flightroute::post_route))
+        .route("/api/hazmap/{key}", get(hazmap::list))
         .route("/api/directions", post(directions_post))
         .route("/api/passes", post(passes_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))

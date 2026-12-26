@@ -31,6 +31,8 @@ try {
   }, { timeout: 30000 })).jsonValue();
   console.log(`satellites over 40 N at 18:45 sun time: ${asked} question(s), ${Date.now() - t0} ms`, JSON.stringify(said.lines));
   for (const r of said.rows.slice(0, 5).concat(said.rows.slice(-4))) console.log('  ', r);
+  // Headlines can name people, and the log is public.
+  await page.evaluate(() => { for (const e of document.querySelectorAll('.toasts, .opsticker, .nlp-feed')) e.style.setProperty('display', 'none', 'important'); });
   console.log(`=====SHOT live-satellites BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 80, encoding: 'base64' })}\n=====SHOT END`);
   if (asked !== 1) throw new Error('one press must be one question');
 } finally {

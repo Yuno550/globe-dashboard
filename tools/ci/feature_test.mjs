@@ -51,7 +51,11 @@ page.on('console', (m) => {
 });
 
 async function shot(name) {
+  // Headlines can name people, and the log is public: round 14's pictures go without them.
+  const bare = /^(sky|count)-/.test(name);
+  const news = (v) => bare && page.evaluate((v) => { for (const e of document.querySelectorAll('.toasts, .opsticker, .nlp-feed')) e.style.visibility = v; }, v);
   try {
+    await news('hidden');
     const b64 = await page.screenshot({ type: 'jpeg', quality: 55, encoding: 'base64' });
     console.log(`=====SHOT ft-${name} BEGIN`);
     console.log(b64);
@@ -59,6 +63,7 @@ async function shot(name) {
   } catch (e) {
     console.log(`(no picture for ${name}: ${e.message})`);
   }
+  await news('');
 }
 
 async function check(name, fn) {
@@ -307,6 +312,20 @@ await check('Airport weather and flight hazard layers: off at first, switch on a
   const post = (headers) => fetch(base + '/api/flightroute?cs=DAL1', { method: 'POST', headers }).then((r) => r.status);
   const got = [await post({}), await post({ 'x-requested-with': 'globe' })];
   if (got.join() !== '403,404') throw new Error('flight route answers: ' + got);
+});
+
+await check('Plate boundaries and the other round 14 layers: off at first, a card on a link', async () => {
+  const row = (k) => page.evaluate((k) => { const r = document.querySelector(`.lrow[data-key="${k}"]`); if (!r) throw new Error('no row ' + k); return { on: r.classList.contains('on'), n: r.querySelector('.lcount').textContent }; }, k);
+  for (const k of ['conflict', 'wrecks', 'outlook', 'usalerts', 'plates']) if ((await row(k)).on) throw new Error(k + ' on before anyone asked for it');
+  await click('.lrow[data-key="plates"]');
+  let n = 0;
+  for (let i = 0; i < 40 && !(n > 1000); i++) { await sleep(250); n = +(await row('plates')).n; }
+  if (!(n > 1000)) throw new Error('the row says ' + n);
+  await fresh('/?setup=0#v=-54.6,0,4,0,0,0&inspect=plate:0');
+  await until(() => { const t = document.body.innerText; return /PLATE BOUNDARY/i.test(t) && /Peter Bird/i.test(t) && t.length; }, null, 10000, 'the plate card');
+  await fresh('/?setup=0');
+  if (!(await row('plates')).on) throw new Error('forgotten after a reload');
+  await click('.lrow[data-key="plates"]');
 });
 
 await check('All layers / fewer layers', async () => {

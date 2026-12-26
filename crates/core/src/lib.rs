@@ -15,6 +15,7 @@ pub mod facts;
 pub mod flightroute;
 pub mod geo;
 pub mod gnss;
+pub mod hazmap;
 pub mod infra;
 pub mod model;
 pub mod passes;

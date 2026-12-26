@@ -48,12 +48,14 @@ const only = (keys) => page.evaluate((keep) => {
   for (const r of document.querySelectorAll('.lrow[data-key]')) if (r.classList.contains('on') !== keep.includes(r.dataset.key)) r.click();
 }, ['borders', 'labels', ...keys]);
 async function look(name) {
+  // Headlines can name people, and these pictures are public.
+  await page.evaluate(() => { for (const e of document.querySelectorAll('.toasts, .opsticker, .nlp-feed')) e.style.setProperty('display', 'none', 'important'); });
   const jpg = await page.screenshot({ type: 'jpeg', quality: 75, encoding: 'base64' });
   writeFileSync(`${dir}/${name}.jpg`, Buffer.from(jpg, 'base64'));
   console.log(`=====SHOT ${name} BEGIN\n${jpg}\n=====SHOT END`);
 }
 async function part(name, run) {
-  try { await run(); console.log('ok:', name); } catch (e) { bad.push(`${name}: ${e.message}`); await look('live-flights-failed').catch(() => {}); }
+  try { await run(); console.log('ok:', name); } catch (e) { bad.push(`${name}: ${e.message}`); if (name !== 'private planes') await look('live-flights-failed').catch(() => {}); }
 }
 
 await part('usual route', async () => {

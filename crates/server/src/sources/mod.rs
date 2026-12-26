@@ -19,6 +19,7 @@ pub mod dams;
 pub mod eccc;
 pub mod epss;
 pub mod floods;
+pub mod gdelt;
 pub mod geonet;
 pub mod hazards;
 pub mod hibp;
@@ -42,6 +43,7 @@ pub mod sats;
 pub mod secnews;
 pub mod ships;
 pub mod ships_no;
+pub mod spc;
 pub mod storms;
 pub mod trains;
 pub mod transit;
@@ -52,6 +54,7 @@ pub mod volcanoes;
 pub mod weather;
 pub mod wildlife;
 pub mod wind;
+pub mod wrecks;
 pub mod wxwarn;
 
 use crate::config::Config;
@@ -101,6 +104,13 @@ pub struct Out {
     /// Airport weather and flight hazard areas, sent by /api/avwx.
     pub metars: Vec<globe_core::avwx::Metar>,
     pub air_hazards: Vec<globe_core::avwx::AirHazard>,
+    /// The lists of the layers in hazmap.rs, sent by /api/hazmap/<key>.
+    pub reports: Vec<globe_core::hazmap::Report>,
+    /// What the reports are made of, and the files it was read from (gdelt.rs).
+    pub coded: Vec<gdelt::Coded>,
+    pub coded_files: Vec<i64>,
+    pub wrecks: Vec<globe_core::hazmap::Wreck>,
+    pub zones: Vec<globe_core::hazmap::Zone>,
     pub wind: Option<Wind>,
     /// Time (ms) of the saved rain radar picture; 0 for every other feed.
     pub radar: f64,
@@ -205,6 +215,11 @@ pub enum Id {
     Wildlife,
     Metars,
     AirHazards,
+    Conflict,
+    WrecksWikidata,
+    WrecksEmodnet,
+    StormOutlook,
+    AlertsUs,
 }
 
 pub const ALL: &[Id] = &[
@@ -297,6 +312,11 @@ pub const ALL: &[Id] = &[
     Id::Wildlife,
     Id::Metars,
     Id::AirHazards,
+    Id::Conflict,
+    Id::WrecksWikidata,
+    Id::WrecksEmodnet,
+    Id::StormOutlook,
+    Id::AlertsUs,
 ];
 
 /// The registry row for one feed.
@@ -735,6 +755,66 @@ impl Id {
                 watched_only: true,
                 ..base
             },
+            Id::Conflict => Info {
+                key: "conflict",
+                label: "Conflict reports, machine-coded (GDELT)",
+                // A new file every 15 minutes, about 30 KB.
+                ttl_s: 900,
+                retry_s: 300,
+                max_retry_s: 21_600,
+                license: "GDELT: \"available for unlimited and unrestricted use\", with a citation and a link",
+                license_url: gdelt::TERMS,
+                main: gdelt::LATEST,
+                watched_only: true,
+                ..base
+            },
+            Id::WrecksWikidata => Info {
+                key: "wrecks",
+                label: "Shipwrecks (Wikidata)",
+                // One question of about 13 MB, once a week.
+                ttl_s: 604_800,
+                retry_s: 1800,
+                max_retry_s: 86_400,
+                license: "CC0 1.0",
+                license_url: wrecks::WD_TERMS,
+                main: wrecks::WD_API,
+                refreshable: false,
+                ..base
+            },
+            Id::WrecksEmodnet => Info {
+                key: "wrecks_eu",
+                label: "Shipwrecks, Europe (EMODnet Human Activities)",
+                ttl_s: 604_800,
+                retry_s: 600,
+                max_retry_s: 86_400,
+                license: "CC BY 4.0",
+                license_url: "https://creativecommons.org/licenses/by/4.0/",
+                main: wrecks::EU_MAIN,
+                refreshable: false,
+                ..base
+            },
+            Id::StormOutlook => Info {
+                key: "storm_outlook",
+                label: "Storm outlook, US (NOAA SPC)",
+                ttl_s: 1800,
+                retry_s: 300,
+                license: PD_US,
+                license_url: NWS_TERMS,
+                main: spc::URL,
+                watched_only: true,
+                ..base
+            },
+            Id::AlertsUs => Info {
+                key: "alerts_us",
+                label: "Weather alert areas, US (NOAA NWS)",
+                ttl_s: 300,
+                retry_s: 300,
+                license: PD_US,
+                license_url: NWS_TERMS,
+                main: nws::US_URL,
+                watched_only: true,
+                ..base
+            },
             Id::Osm => Info {
                 key: "osm",
                 label: "Places near home (OpenStreetMap via Overpass)",
@@ -1088,6 +1168,10 @@ impl Id {
             Id::CablesEu => c.cables_eu,
             Id::Wildlife => c.wildlife,
             Id::Metars | Id::AirHazards => c.aviation_weather,
+            Id::Conflict => c.conflict,
+            Id::WrecksWikidata | Id::WrecksEmodnet => c.wrecks,
+            Id::StormOutlook => c.storm_outlook,
+            Id::AlertsUs => c.us_alerts,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -1142,6 +1226,11 @@ impl Id {
             Id::Wildlife => wildlife::fetch(f).await,
             Id::Metars => avwx::fetch_metars(f).await,
             Id::AirHazards => avwx::fetch_hazards(f).await,
+            Id::Conflict => gdelt::fetch(f, &cx.store).await,
+            Id::WrecksWikidata => wrecks::fetch_wikidata(f).await,
+            Id::WrecksEmodnet => wrecks::fetch_emodnet(f).await,
+            Id::StormOutlook => spc::fetch(f).await,
+            Id::AlertsUs => nws::fetch_us(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1245,6 +1334,9 @@ mod tests {
         assert!(ALL.contains(&Id::Wildlife) && !Id::Wildlife.info().optin, "only records with an open license are kept");
         for id in [Id::Metars, Id::AirHazards] {
             assert!(ALL.contains(&id) && !id.info().optin, "the Aviation Weather Center is part of the NWS: public domain");
+        }
+        for id in [Id::Conflict, Id::WrecksWikidata, Id::WrecksEmodnet, Id::StormOutlook, Id::AlertsUs] {
+            assert!(ALL.contains(&id) && !id.info().optin, "{} states an open license", id.key());
         }
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);

@@ -218,6 +218,17 @@ const LAYERS: &[(&str, &str)] = &[
     ("data centers", "datacenters"),
     ("data centres", "datacenters"),
     ("dams", "dams"),
+    ("conflict reports", "conflict"),
+    ("conflicts", "conflict"),
+    ("conflict", "conflict"),
+    ("shipwrecks", "wrecks"),
+    ("wrecks", "wrecks"),
+    ("storm outlook", "outlook"),
+    ("alert areas", "usalerts"),
+    ("weather alert areas", "usalerts"),
+    ("plate boundaries", "plates"),
+    ("tectonic plates", "plates"),
+    ("plates", "plates"),
     ("wildlife", "wildlife"),
     ("wildlife sightings", "wildlife"),
     ("animals", "wildlife"),
@@ -565,6 +576,9 @@ mod tests {
         assert_eq!(parse("show the dams"), Command::Layer { key: "dams", on: true });
         assert_eq!(parse("show airport weather"), Command::Layer { key: "metar", on: true });
         assert_eq!(parse("show flight hazards"), Command::Layer { key: "avhaz", on: true });
+        assert_eq!(parse("show the shipwrecks"), Command::Layer { key: "wrecks", on: true });
+        assert_eq!(parse("show tectonic plates"), Command::Layer { key: "plates", on: true });
+        assert_eq!(parse("hide the storm outlook"), Command::Layer { key: "outlook", on: false });
         assert_eq!(parse("show wildlife sightings"), Command::Layer { key: "wildlife", on: true });
         assert_eq!(parse("show me radio"), Command::Layer { key: "radio", on: true });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });

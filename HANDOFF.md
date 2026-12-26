@@ -793,6 +793,20 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - The whole "visual" list is on the globe now (it was the first 80); no feed is asked more often.
 - Privacy: a picked place lives only in the page's memory. `without_home` still empties `passes` in a `.globe` file.
 
+## Round 14: the other three parts, and joining them
+
+- Usual routes: `crates/server/src/flightroute.rs` reads one airline's file when an airliner's card opens, never for
+  private, military or privacy-listed planes. Airport weather and flight hazards: `avwx.rs` in core, server and globe.
+- Conflict reports, wrecks, storm outlook, US alert areas, plates: `hazmap.rs` in core, server and globe, sources
+  `gdelt.rs`, `wrecks.rs`, `spc.rs`, `nws.rs::fetch_us`. Reports are software's reading of the news; every card says so.
+- Both groups start switched off and no source is asked until a layer is on (`resting` in `avwx.rs` and `hazmap.rs`,
+  used by `registry.rs`).
+- Counting inside real borders or a drawn area: `core/src/regions.rs`, `web/data/regions.txt`. KML and GPX: `geoimport.rs`.
+  Satellite photo of a day and the slider: `sentinel.rs`. MCP has seven read-only tools and never says where home is.
+- A click takes dots and lines first, then alert and outlook areas, then flight hazards, so an airport inside an alert
+  area opens its own card (`App::pick`; checked live at the end of `tools/ci/events_shot.mjs`, also at phone size).
+- The feature test's limit went from 20 to 25 minutes: slow CI machines already took 17.
+
 ## Not tested yet
 
 - A real Windows PC: double-click start, the browser opening, SmartScreen warning text.

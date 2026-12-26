@@ -26,6 +26,7 @@ jobs:
       live: ${{ steps.live.outcome }}
       satphoto: ${{ steps.satphoto.outcome }}
       flights: ${{ steps.flights.outcome }}
+      events: ${{ steps.events.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -253,7 +254,8 @@ jobs:
           ls -la shots
           kill %1 || true
       - name: Feature test (recorded real data)
-        timeout-minutes: 20
+        # 12 to 17 minutes before round 14's checks (about 2 more), depending on the machine it gets; 20 was too close.
+        timeout-minutes: 25
         run: |
           PLAY_FROM=$PWD/rec.json OPEN_BROWSER=false /tmp/play/northern-lights --no-browser --port 8794 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8794/api/health > /dev/null && break; sleep 1; done
@@ -441,6 +443,9 @@ jobs:
             if [ -f shots/live-3d-$name.png ]; then echo "=====SHOT live-3d-$name BEGIN"; base64 -w0 shots/live-3d-$name.png; echo; echo "=====SHOT END"; fi
             python3 tools/ci/high_ground.py $name high.txt $([ $name = zermatt ] && echo 1400 1800 || echo 750 1000)
           done
+          # The round 14 layers ask their sources only when a page does (their own step below looks closer).
+          for k in outlook usalerts; do curl -s -o /dev/null "http://127.0.0.1:8791/api/hazmap/$k"; done; sleep 15
+          for k in outlook usalerts; do curl -s "http://127.0.0.1:8791/api/hazmap/$k" | python3 -c "import json,sys;d=json.load(sys.stdin);print('$k:', len(d['items']), 'areas, waiting:', d['waiting'])" || true; done
           # Zurich's buildings (round 12): the Grossmünster square, from swisstopo's 260 MB map sheet.
           # Nothing is downloaded before the page's button is pressed: the square answers 428.
           r=$(curl -s -o zh.bin -w '%{http_code}' -m 60 http://127.0.0.1:8791/city/E1648415083); echo "Zurich square before a press: $r $(cat zh.bin)"
@@ -648,6 +653,21 @@ jobs:
           node tools/ci/flights_shot.mjs http://127.0.0.1:8797 shots && ok=0 || ok=1
           kill %1 || true
           exit $ok
+      - name: Conflict reports, wrecks, storm outlook, alert areas and plates (live, round 14)
+        # On its own for the same reason, and reported by "Live sources" the same way.
+        id: events
+        if: ${{ !cancelled() && steps.live.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 9
+        run: |
+          mkdir -p shots
+          # From a folder of its own, so nothing the live feeds check saved is there yet.
+          mkdir -p /tmp/events && cp target/release/northern-lights /tmp/events/
+          OPEN_BROWSER=false /tmp/events/northern-lights --no-browser --port 8798 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8798/api/health > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/events_shot.mjs http://127.0.0.1:8798 shots
+          kill %1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -688,6 +708,15 @@ jobs:
             echo "::error title=Flights::The flight pictures check failed. Open 'Build and test (Linux)', step 'Flight pictures (live)', to see why."
             exit 1
           fi
+      - name: Did the round 14 map source check pass?
+        if: ${{ !cancelled() && needs.linux.outputs.events != 'skipped' }}
+        env:
+          EVENTS: ${{ needs.linux.outputs.events }}
+        run: |
+          if [ "$EVENTS" != success ]; then
+            echo "::error title=Map sources::The conflict, wreck, outlook, alert area or plate check failed. Open 'Build and test (Linux)', step 'Conflict reports, wrecks, ... (live, round 14)', to see which."
+            exit 1
+          fi
 
   cameras:
     name: Public camera catalogs
@@ -696,6 +725,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: What the airline routes and aviation weather send now (round 14)
         run: python3 -u tools/ci/probe_round14_flights.py
+      - name: What the round 14 map sources send now (r14-events)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash tools/ci/probe-r14-events.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What the NOAA and EMODnet undersea cable layers send now (round 12)
         if: ${{ !cancelled() }}
         shell: bash

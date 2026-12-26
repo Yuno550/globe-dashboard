@@ -45,6 +45,8 @@ async function look(name, extra) {
 }
 
 await look('live-satphoto', '');
+// Headlines can name people, and the log is public.
+await page.evaluate(() => { for (const e of document.querySelectorAll('.toasts, .opsticker, .nlp-feed')) e.style.setProperty('display', 'none', 'important'); });
 // The newest clear photo up to a year earlier, beside the first one.
 const first = (await text()).match(/TAKEN (\S+)/)[1];
 const n0 = sent;

@@ -240,9 +240,9 @@ pub fn count(key: &str) -> Option<usize> {
     STATE.with(|s| s.borrow().count(key))
 }
 
-/// The key of what is under a screen point.
-pub fn at(v: &View, off: &HashSet<String>, x: f64, y: f64) -> Option<String> {
-    STATE.with(|s| s.borrow().at(v, |k| !off.contains(k), x, y, now()))
+/// The key of what is under a screen point, of the layers `on` names.
+pub fn at(v: &View, on: impl Fn(&str) -> bool, x: f64, y: f64) -> Option<String> {
+    STATE.with(|s| s.borrow().at(v, on, x, y, now()))
 }
 
 pub fn card(key: &str, miles: bool) -> Option<Inspect> {
