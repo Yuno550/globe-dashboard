@@ -983,7 +983,9 @@ impl App {
     /// An area drawn here, by its name as typed or said, for counting what is inside.
     pub(crate) fn drawn_area(&self, name: &str) -> Option<(String, Option<Patch>, f64, f64)> {
         let want = crate::search::norm(name);
-        let s = self.draw.shapes.iter().rev().find(|s| s.kind == Kind::Area && crate::search::norm(&s.name) == want)?;
+        // The command bar drops marks like "#", so they don't count in the name either.
+        let plain = |n: &str| crate::search::norm(&globe_core::command::normalize(n));
+        let s = self.draw.shapes.iter().rev().find(|s| s.kind == Kind::Area && plain(&s.name) == want)?;
         let (lat, lon) = from_vec(s.middle().0);
         // Where edges cross there is no telling inside from outside.
         Some((s.name.clone(), s.km2.and_then(|_| Patch::new(&s.pts)), lat, lon))

@@ -290,8 +290,8 @@ fn drawer(app: &App, on: &OnMap, other: Option<&OnMap>, why: &str) {
         slide.set_value("50");
         slide.set_attribute("aria-label", "How much of the earlier photo to show").ok();
         add(&wrap, slide.unchecked_ref());
-        add(&wrap, &el("div", "ttitle", &format!("LEFT: TAKEN {} UTC", taken(old))));
-        add(&wrap, &el("div", "ttitle", &format!("RIGHT: TAKEN {} UTC", taken(new))));
+        add(&wrap, &el("div", "ttitle", &format!("LEFT: TAKEN {} UTC · {:.0}% CLOUD", taken(old), old.shot.cloud)));
+        add(&wrap, &el("div", "ttitle", &format!("RIGHT: TAKEN {} UTC · {:.0}% CLOUD", taken(new), new.shot.cloud)));
         note(&format!("ON THE MAP: THE ONE OF {}", day(shot)));
         note("LIGHT, HAZE AND THE SEASON CHANGE COLOURS TOO, NOT ONLY WHAT IS ON THE GROUND");
     } else {
@@ -301,7 +301,8 @@ fn drawer(app: &App, on: &OnMap, other: Option<&OnMap>, why: &str) {
         add(&wrap, &el("div", "ttitle", &format!("TAKEN {} UTC", taken(on))));
     }
     let across = globe_core::geo::distance_km(shot.bounds[1], shot.bounds[0], shot.bounds[1], shot.bounds[2]);
-    note(&format!("NORTH UP · {across:.0} KM ACROSS · {:.0} M A PIXEL · {:.0}% CLOUD IN THE WHOLE 110 KM SCENE", shot.m_px, shot.cloud));
+    let cloud = if other.is_some() { "CLOUD IS FOR".to_string() } else { format!("{:.0}% CLOUD IN", shot.cloud) };
+    note(&format!("NORTH UP · {across:.0} KM ACROSS · {:.0} M A PIXEL · {cloud} THE WHOLE 110 KM SCENE", shot.m_px));
     for m in [Some(on), other].into_iter().flatten().filter(|m| m.shot.covered < 0.98) {
         let pct = (m.shot.covered * 100.0).max(1.0);
         note(&format!("THE SCENE OF {} COVERS {pct:.0}% OF THIS AREA; THE REST IS THE USUAL MAP", day(&m.shot)));
