@@ -67,6 +67,8 @@ pub struct CityModels {
     dir: PathBuf,
     client: Option<reqwest::Client>,
     gate: Semaphore,
+    /// Zurich's squares wait here instead: a sheet can take half an hour, and other cities shouldn't.
+    sheet_gate: Semaphore,
     busy: Mutex<HashSet<String>>,
     /// When a square last loaded, and the last problem (for Feed Health).
     last: Mutex<(f64, String)>,
@@ -132,6 +134,7 @@ impl CityModels {
             dir,
             client,
             gate: Semaphore::new(2),
+            sheet_gate: Semaphore::new(2),
             busy: Mutex::new(HashSet::new()),
             last: Mutex::new((0.0, String::new())),
             last_open: Mutex::new(HashMap::new()),
@@ -144,6 +147,15 @@ impl CityModels {
     /// sheets may be fetched.
     pub fn allow_sheets(&self) {
         self.sheets_left.store(SHEETS_PER_PRESS, Ordering::Relaxed);
+    }
+
+    /// Where a square waits its turn: two at a time, and Zurich's apart from everyone else's.
+    fn gate_for(&self, code: &str) -> &Semaphore {
+        if opencity::providers_for(code).contains(&Provider::Zurich) {
+            &self.sheet_gate
+        } else {
+            &self.gate
+        }
     }
 
     fn path(&self, code: &str) -> PathBuf {
@@ -284,7 +296,7 @@ impl CityModels {
         if recent(&self.none_path(code)) {
             return Ok(None);
         }
-        let _permit = self.gate.acquire().await.map_err(|_| "busy")?;
+        let _permit = self.gate_for(code).acquire().await.map_err(|_| "busy")?;
         if code.starts_with('E') {
             let out = self.load_open(code).await?;
             return Ok(self.save(code, out).await);
@@ -332,7 +344,7 @@ impl CityModels {
     /// fails the square (so it is tried again later), unless another one had buildings.
     async fn load_open(&self, code: &str) -> Result<Option<Vec<u8>>, String> {
         let (s, w, dh, dw) = square_box(code).ok_or("not a grid square code")?;
-        let mut all: HashMap<String, Building> = HashMap::new();
+        let mut all: HashMap<String, Vec<Building>> = HashMap::new();
         let mut used: Vec<&'static opencity::ProviderInfo> = Vec::new();
         let mut errs = Vec::new();
         // M-V's credit names the year of its data, read from the tiles; France's the day of
@@ -371,13 +383,13 @@ impl CityModels {
             }
             match r {
                 Ok(b) => {
-                    let before = all.len();
+                    let mut added = false;
                     for (id, bl) in b {
                         if opencity::centred_in(&bl, s, w, dh, dw) {
-                            all.insert(format!("{}:{id}", info.source), bl);
+                            added |= keep(all.entry(format!("{}:{id}", info.source)).or_default(), bl);
                         }
                     }
-                    if all.len() > before {
+                    if added {
                         used.push(info);
                     }
                 }
@@ -430,7 +442,7 @@ impl CityModels {
             "cities": [],
         });
         let code2 = code.to_string();
-        let list: Vec<Building> = all.into_values().collect();
+        let list: Vec<Building> = all.into_values().flatten().collect();
         tokio::task::spawn_blocking(move || encode_with(&code2, &list, &meta)).await.map_err(|_| String::from("the conversion stopped"))
     }
 
@@ -539,6 +551,10 @@ impl CityModels {
             let mut short = false;
             for r in [a, b, c] {
                 let (bl, tops) = r?;
+                // Buildings after a short run: the server sends fewer than asked, and some were passed over.
+                if short && tops > 0 {
+                    return Err("Geobasis NRW sent fewer buildings than asked for".into());
+                }
                 short |= tops < LIMIT;
                 out.extend(bl);
             }
@@ -546,7 +562,7 @@ impl CityModels {
                 return Ok(out);
             }
         }
-        Ok(out)
+        whole("Geobasis NRW", false, 0, None).map(|()| out)
     }
 
     /// A square of Hong Kong buildings from the CSDI Portal's WFS, page after page.
@@ -555,16 +571,18 @@ impl CityModels {
     /// caller keeps only the buildings centred in the square.
     async fn fetch_hk(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         let m = crate::opencity_hk::MARGIN;
-        let mut out = Vec::new();
+        let (mut out, mut done) = (Vec::new(), false);
         for page in 0..10 {
             let url = crate::opencity_hk::url(s - m, w - m, s + dh + m, w + dw + m, page * crate::opencity_hk::PAGE);
             let v = self.get_json(&url, "application/geo+json, application/json", "the CSDI Portal").await?;
             let (fp, n) = crate::opencity_hk::parse(&v);
             out.extend(fp);
             if n < crate::opencity_hk::PAGE {
+                done = true;
                 break;
             }
         }
+        whole("the CSDI Portal", done, 0, None)?;
         // Off the async workers: a busy square holds thousands of footprints.
         tokio::task::spawn_blocking(move || crate::opencity_hk::blocks(out)).await.map_err(|_| String::from("the conversion stopped"))
     }
@@ -584,6 +602,7 @@ impl CityModels {
             out.extend(bl);
             url = next;
         }
+        whole("3DBAG", url.is_none(), 0, None)?;
         Ok(out)
     }
 
@@ -607,7 +626,7 @@ impl CityModels {
     async fn fetch_footprints(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         use footprints::PAD;
         let who = if p == Provider::Nyc { "NYC Open Data" } else { "DataSF" };
-        let mut out = Vec::new();
+        let (mut out, mut done) = (Vec::new(), false);
         for page in 0..20 {
             let url = footprints::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, page * footprints::PAGE).ok_or("no address")?;
             let v = self.get_json(&url, "application/geo+json, application/json", who).await?;
@@ -615,9 +634,11 @@ impl CityModels {
                 tokio::task::spawn_blocking(move || footprints::parse(p, &v)).await.map_err(|_| String::from("the conversion stopped"))?;
             out.extend(b);
             if n < footprints::PAGE {
+                done = true;
                 break;
             }
         }
+        whole(who, done, 0, None)?;
         Ok(out)
     }
 
@@ -646,11 +667,13 @@ impl CityModels {
         // than asked (its own cap) is neither skipped over nor taken as finished.
         let mut offset = 0;
         let mut newest: Option<String> = None;
+        let (mut done, mut matched) = (false, None);
         for _ in 0..20 {
             let Some(url) = crate::footprints_world::url(p, s - PAD, w - PAD, s + dh + PAD, w + dw + PAD, offset) else {
                 break;
             };
             let v = self.get_json(&url, "application/geo+json, application/json", who).await?;
+            matched = v.get("numberMatched").and_then(serde_json::Value::as_u64);
             let (b, n, more, day) = tokio::task::spawn_blocking(move || {
                 let (b, n) = crate::footprints_world::parse(p, &v);
                 (b, n, crate::footprints_world::more(p, &v, n, offset), crate::footprints_world::newest_change(p, &v))
@@ -661,9 +684,11 @@ impl CityModels {
             newest = newest.max(day);
             offset += n;
             if !more {
+                done = true;
                 break;
             }
         }
+        whole(who, done, offset, matched)?;
         Ok((out, newest))
     }
 
@@ -727,6 +752,9 @@ impl CityModels {
             }
             _ => utf8(body),
         };
+        if !ends_whole(&text) {
+            return Err(format!("{who} broke off"));
+        }
         let _ = tokio::fs::create_dir_all(&dir).await;
         let tmp = dir.join(format!("{name}.part"));
         if tokio::fs::write(&tmp, text.as_bytes()).await.is_ok() {
@@ -745,6 +773,7 @@ impl CityModels {
         let square = swiss::square95(s, w, dh, dw);
         let list =
             self.get_json(&swiss::list_url(s, w, dh, dw), "application/geo+json, application/json", "swisstopo's download service").await?;
+        whole("swisstopo's download service", !swiss::list_cut(&list), 0, None)?;
         let mut out = Vec::new();
         for sheet in swiss::sheets(&list, square) {
             let file = self.sheet_file(&sheet).await?;
@@ -865,7 +894,11 @@ impl CityModels {
         if crate::http::looks_like_html(&body) {
             return Err("PLATEAU's file host sent a web page".into());
         }
-        Ok(String::from_utf8_lossy(&body).into_owned())
+        let body = utf8(body);
+        if !ends_whole(&body) {
+            return Err("the building file broke off".into());
+        }
+        Ok(body)
     }
 
     fn prune(&self) {
@@ -1010,6 +1043,40 @@ pub fn ymd(ms: f64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// A square cut short is an error, asked for again later: saved, it would look finished for good.
+/// `done` is false when the pages ran out before the buildings did; `matched` is how many the
+/// service says there are and `read` how many it sent.
+fn whole(who: &str, done: bool, read: usize, matched: Option<u64>) -> Result<(), String> {
+    match matched {
+        _ if !done => Err(format!("{who} has more buildings here than this app reads")),
+        Some(m) if (read as u64) < m => Err(format!("{who} sent only {read} of {m} buildings")),
+        _ => Ok(()),
+    }
+}
+
+/// True when a CityGML text reaches its closing tag (a comment may follow).
+fn ends_whole(t: &str) -> bool {
+    let b = t.as_bytes();
+    b[b.len().saturating_sub(400)..].windows(10).any(|w| w == b"CityModel>")
+}
+
+/// Adds a building to the ones with its id, unless it is one of them read again (pages and
+/// pieces overlap). A different building with the same id is kept too. True when added.
+fn keep(same_id: &mut Vec<Building>, b: Building) -> bool {
+    let middle = |b: &Building| {
+        let n = b.polys.iter().flatten().flatten().count().max(1) as f64;
+        let sum = b.polys.iter().flatten().flatten().fold([0.0; 3], |s, p| [s[0] + p[0], s[1] + p[1], s[2] + p[2]]);
+        sum.map(|x| x / n)
+    };
+    let m = middle(&b);
+    // Within about a metre each way (degrees, degrees, metres).
+    let again = same_id.iter().map(&middle).any(|o| (o[0] - m[0]).abs() < 1e-5 && (o[1] - m[1]).abs() < 1e-5 && (o[2] - m[2]).abs() < 1.0);
+    if !again {
+        same_id.push(b);
+    }
+    !again
 }
 
 /// Text from bytes without a second copy when they are valid UTF-8 (a Munich tile is 160 MB).
@@ -1552,7 +1619,8 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
     let (s, w, dh, dw) = square_box(code)?;
     let (lat0, lon0) = (s + dh / 2.0, w + dw / 2.0);
     // Next to a city line both cities' files can carry the same building: keep it once.
-    let mut placed: HashSet<[i64; 4]> = HashSet::new();
+    // Only when it reaches as far each way too: two different ones can share a middle and a height.
+    let mut placed: HashSet<[i64; 8]> = HashSet::new();
     let shapes: Vec<Shape> = buildings
         .iter()
         .filter_map(|b| shape(b, lat0, lon0))
@@ -1560,11 +1628,19 @@ pub fn encode_with(code: &str, buildings: &[Building], meta: &serde_json::Value)
             // The top is part of the key too: footprint parts stacked on one ground (a tower
             // centred on its podium) share a centre and a base but not a top.
             let top = sh.pts.iter().map(|p| p[2]).fold(0.0f32, f32::max) as f64;
+            let far = |k: usize, f: fn(f32, f32) -> f32| {
+                let edge = sh.pts.iter().map(|p| p[k]).reduce(f).unwrap_or(0.0);
+                (edge as f64 * 2.0).round() as i64
+            };
             placed.insert([
                 (sh.centre[0] * 2.0).round() as i64,
                 (sh.centre[1] * 2.0).round() as i64,
                 (sh.base * 2.0).round() as i64,
                 (top * 2.0).round() as i64,
+                far(0, f32::min),
+                far(0, f32::max),
+                far(1, f32::min),
+                far(1, f32::max),
             ])
         })
         .collect();
@@ -1665,6 +1741,42 @@ mod tests {
         assert_eq!(c.sheets_left.load(Ordering::Relaxed), 0);
         assert!(!has_sheet(&tiles) && !tiles.join("SWISSTOPO_2025_1091-41.part").exists());
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn a_zurich_sheet_leaves_the_other_cities_their_turn() {
+        let data = std::env::temp_dir().join(format!("gd-gates-{}", std::process::id()));
+        let c = CityModels::new(&data, true);
+        let (zurich, next, berlin, tokyo) = ("E1648415083", "E1648515083", "E1710115470", "53393586");
+        // Two Zurich squares wait for a download that takes minutes.
+        let _a = c.gate_for(zurich).try_acquire().unwrap();
+        let _b = c.gate_for(next).try_acquire().unwrap();
+        assert!(c.gate_for(zurich).try_acquire().is_err(), "still two at a time");
+        let _c = c.gate_for(berlin).try_acquire().expect("Berlin loads");
+        let _d = c.gate_for(tokyo).try_acquire().expect("so does Tokyo");
+        assert!(c.gate_for(berlin).try_acquire().is_err());
+    }
+
+    #[test]
+    fn a_square_cut_short_is_an_error() {
+        // The Belo Horizonte square's own count: two pages, 2,000 and 1,494.
+        assert!(whole("x", true, 3494, Some(3494)).is_ok() && whole("x", true, 10, None).is_ok());
+        assert_eq!(whole("The city", true, 2000, Some(3494)).unwrap_err(), "The city sent only 2000 of 3494 buildings");
+        assert!(whole("x", false, 100_000, None).is_err() && whole("x", false, 3494, Some(3494)).is_err());
+        // A real CityGML file and the same one cut short.
+        let t = include_str!("testdata/swissbuildings_zurich.gml");
+        assert!(ends_whole(t) && ends_whole(&format!("{t}\n<!-- made by a tool -->\n")));
+        assert!(!ends_whole(&t[..t.len() - 40]) && !ends_whole(""));
+    }
+
+    #[test]
+    fn two_buildings_with_one_id_both_stay() {
+        let at = |lon: f64| Building { polys: vec![vec![vec![[52.5, lon, 30.0], [52.5, lon + 1e-4, 30.0], [52.5001, lon, 40.0]]]] };
+        let mut same = Vec::new();
+        assert!(keep(&mut same, at(13.38)));
+        assert!(!keep(&mut same, at(13.38 + 1e-9)), "read again on the next page");
+        assert!(keep(&mut same, at(13.381)), "another building");
+        assert_eq!(same.len(), 2);
     }
 
     #[test]
@@ -1811,6 +1923,12 @@ mod tests {
         let jl2 = u32::from_le_bytes(out2[52..56].try_into().unwrap()) as usize;
         let at = 58 + jl2 + (g * g).div_ceil(8);
         assert_eq!(u32::from_le_bytes(out2[at..at + 4].try_into().unwrap()), 1);
+        // One twice as wide and half as deep around the same middle is another building.
+        let around = |dy: f64, dx: f64| Building {
+            polys: vec![vec![vec![[la - dy, lo - dx, 40.0], [la - dy, lo + dx, 40.0], [la + dy, lo + dx, 40.0], [la + dy, lo - dx, 40.0]]]],
+        };
+        let out3 = encode("53393586", &[around(1e-4, 1e-4), around(5e-5, 2e-4), around(1e-4, 1e-4)], &[]).unwrap();
+        assert_eq!(u32::from_le_bytes(out3[at..at + 4].try_into().unwrap()), 2);
     }
 
     #[test]

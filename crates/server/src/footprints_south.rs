@@ -9,7 +9,11 @@
 //!   to the highest surface point over the footprint (`ALT_EST_MAXMDE_MINMDT`) and to the
 //!   most common one (`ALT_EST_MODAMDE_MINMDT`). The second is used: the highest point is
 //!   often the edge of the tower next door (a low house would come out 100 m tall). So a
-//!   slim tower on a wide podium comes out at its podium. "Creative Commons Attribution"
+//!   slim tower on a wide podium comes out at its podium. The layer says nothing about where
+//!   on the podium the tower stands or how wide it is, so it can't be drawn from this data
+//!   (downtown, December 2026: 124 of 3,454 buildings have a mean height 5 m or more above
+//!   the one drawn, and for none do the figures show that half the footprint is that tall;
+//!   tools/ci/probe-r13-buildings.sh prints them). "Creative Commons Attribution"
 //!   (the portal's licence "cc-by", no version named), as stated in the dataset's record on
 //!   dados.pbh.gov.br.
 

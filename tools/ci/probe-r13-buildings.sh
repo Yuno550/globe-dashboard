@@ -33,6 +33,10 @@ if out_get "$D/caps.xml" "Belo Horizonte layer list" -sSL -m 120 -A "$UA" 'https
   grep -oE '<(wfs:)?Name>[^<]*' "$D/caps.xml" | sed 's/.*>//' | sort -u > "$D/names"
   echo "  $(wc -l < "$D/names") layers; about buildings or heights: $(grep -iE 'edif|altur|altim|pavim|gabarito|volum|telhad|cobertura|predi|torre|constru|mde|mds|mdt' "$D/names" | tr '\n' ' ')"
 fi
+for l in EDIFICACAO_DESTAQUE PROJETO_EDIFICACAO_LICENCIADO; do
+  out_get "$D/l.json" "Belo Horizonte layer $l" -sSL -m 60 -A "$UA" "https://bhmap.pbh.gov.br/v2/api/idebhgeo/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=ide_bhgeo:$l&outputFormat=application/json&srsName=EPSG:4326&count=1" \
+    && python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])); f=v["features"][0]; print("  ", v.get("numberMatched"), "features,", f["geometry"]["type"], "with", {k: type(x).__name__ for k, x in f["properties"].items()})' "$D/l.json"
+done
 echo "--- PLATEAU: does a city list one square's buildings in more than one file?"
 for box in 139.60,35.60,139.85,35.80 135.40,34.60,135.60,34.75; do
   if out_get "$D/cat.json" "PLATEAU catalog $box" -sSL -m 120 -A "$UA" "https://api.plateauview.mlit.go.jp/datacatalog/citygml/r:$box?types=bldg"; then

@@ -58,6 +58,12 @@ pub fn list_url(s: f64, w: f64, dh: f64, dw: f64) -> String {
     format!("{ITEMS}?bbox={w:.6},{s:.6},{:.6},{:.6}&limit=100", w + dw, s + dh)
 }
 
+/// True when the list of sheets was full and names another page.
+pub fn list_cut(v: &serde_json::Value) -> bool {
+    let list = |k: &str| v.get(k).and_then(|x| x.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    list("features").len() >= 100 && list("links").iter().any(|l| l.get("rel").and_then(|r| r.as_str()) == Some("next"))
+}
+
 /// One sheet's name ("2025_1091-41") and file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sheet {
@@ -421,6 +427,10 @@ mod tests {
             sheets(&v, square95(47.366_666_667, 8.5375, dh, dw))[0].url,
             "https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/swissbuildings3d_3_0_2025_1091-41/swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip"
         );
+        // Five items are the whole list, whatever its links say; a full page with a next one is not.
+        assert!(!list_cut(&v));
+        let page = |n: usize, rel: &str| serde_json::json!({"features": vec![0; n], "links": [{"rel": rel}]});
+        assert!(list_cut(&page(100, "next")) && !list_cut(&page(100, "self")) && !list_cut(&page(5, "next")));
         // A file anywhere else is never fetched.
         let moved: serde_json::Value = serde_json::from_str(&v.to_string().replace("data.geo.admin.ch", "example.com")).unwrap();
         assert!(sheets(&moved, square95(47.366_666_667, 8.5375, dh, dw)).is_empty());

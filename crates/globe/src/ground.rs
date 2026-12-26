@@ -699,11 +699,11 @@ impl Ground {
         let near = city::squares_near(cam.lat, cam.lon, radius);
         self.ask_here = near.iter().any(|c| self.sq_ask.borrow().contains(c));
         for code in near {
-            if self.sq_loading.borrow().len() >= 2 {
-                break;
-            }
             if let Some(q) = self.squares.get_mut(&code) {
                 q.used = self.tick;
+                continue;
+            }
+            if !city::may_load(&self.sq_loading.borrow(), &code) {
                 continue;
             }
             if self.sq_loading.borrow().contains(&code) || self.sq_skip.borrow().get(&code).is_some_and(|&t| t > now) {
@@ -729,7 +729,7 @@ impl Ground {
                     Err(e) => {
                         web_sys::console::warn_1(&format!("3D city model {code}: {e}").into());
                         // After a press, ask again at once: the server then says it wants another press.
-                        let pressed = big.get() == Big::Loading;
+                        let pressed = big.get() == Big::Loading && city::big_download(&code);
                         if pressed {
                             big.set(Big::Failed);
                         }
@@ -743,9 +743,9 @@ impl Ground {
         self.big_done();
     }
 
-    /// A press is over once nothing loads any more.
+    /// A press is over once none of its squares loads any more.
     fn big_done(&self) {
-        if self.big.get() == Big::Loading && self.sq_loading.borrow().is_empty() {
+        if self.big.get() == Big::Loading && !self.big_loading() {
             self.big.set(Big::Idle);
         }
     }
@@ -753,8 +753,12 @@ impl Ground {
     /// The button for real buildings that are a big download: its words, and whether it can be
     /// pressed. None when no square here waits for one.
     pub fn big_button(&self) -> Option<(&'static str, bool)> {
-        let loading = !self.sq_loading.borrow().is_empty();
-        big_words(self.big.get(), self.ask_here, loading)
+        big_words(self.big.get(), self.ask_here, self.big_loading())
+    }
+
+    /// Whether a square that needs a big download is loading.
+    fn big_loading(&self) -> bool {
+        self.sq_loading.borrow().iter().any(|c| city::big_download(c))
     }
 
     /// The button was pressed and the server knows: ask for the waiting squares again.

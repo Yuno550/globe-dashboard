@@ -55,13 +55,17 @@ def berlin(files):
                     pts += r[:-1] if len(r) > 1 and r[0] == r[-1] else r
                 if pts:
                     zs = [p[2] for p in pts]
-                    every.append((sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts), min(zs), max(zs)))
+                    every.append((sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts), min(zs), max(zs),
+                                  max(p[0] for p in pts) - min(p[0] for p in pts), max(p[1] for p in pts) - min(p[1] for p in pts)))
         print(f"  {f.rsplit('/', 1)[-1]}: {len(every) - n0} buildings, the file ends {ends}")
     s, w = 17101 / 120 - 90, 15470 / 80 - 180
     here = [b for b in every if square(s, w)(b)]
-    once = {tuple(round(v * 2) for v in b) for b in here}
+    once = {}
+    for b in here:
+        once.setdefault(tuple(round(v * 2) for v in b[:4]), []).append(b)
     print(f"  all four tiles: {len(every)} buildings, {len(set(ids))} different ids")
-    print(f"  Berlin square E1710115470: {len(here)} buildings centred in it, {len(once)} when the same one listed twice counts once")
+    print(f"  Berlin square E1710115470: {len(here)} buildings centred in it, {len(once)} different middles and heights")
+    print("  the ones that share both (width and depth, m):", [[f"{b[4]:.1f}x{b[5]:.1f}" for b in v] for v in once.values() if len(v) > 1])
     moved = []
     for dy in (0, 0.0005, 0.001):
         for dx in (0, 0.0007, 0.0014):
