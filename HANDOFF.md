@@ -801,3 +801,13 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   phones on their side have their own card height. The zoom buttons hide only while an answer or a result list is open.
 - The static preview now loads every stylesheet the page has; `preview.sh` fails if one is missing.
 - Checked in `feature_test.mjs` (`creditFault`, `drawerFault`) on phone, laptop and desktop sizes in all looks.
+
+## Wrong or missing things put right (round 13)
+- Buildings: Zurich's big sheets wait at their own gate, so they never hold up another city. A square its source cut
+  short is saved as `<square>.cut`, still shows, and is asked for again a day later. `CityModels::page_keeps` lets the
+  page keep such a square for an hour, not a week.
+- `.globe` files: `GlobeFile::without_home` takes the home, passes and nearby places out of an export. Opening one sets
+  the page's clock back to when it was saved (`set_clock`); the page then stops asking the server.
+- Links: five decimals close up, and the Nearby circle's middle unless that is home. A link pasted into an open tab opens.
+- Feeds: a moving-things feed that stopped comes off after 45 minutes; resting feeds read stale. The camera list is read
+  again every 20 seconds while a camera feed is still on its first fetch.
