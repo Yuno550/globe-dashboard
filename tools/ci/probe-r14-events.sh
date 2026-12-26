@@ -98,7 +98,7 @@ print("  violent:", len(v), "root events:", sum(r[25] == "1" for r in v), "codes
 print("  place kinds:", C(r[51] for r in v), "no position:", sum(not r[56] for r in v), "with a link:", sum(r[60].startswith("http") for r in v))
 k = [r for r in v if r[25] == "1" and r[51] in "2345" and r[56] and (r[28] in ("19", "20") or r[27] == "183")]
 print("  kept:", len(k), "places:", len({(r[56], r[57]) for r in k}), "with 2+ articles:", len({(r[56], r[57]) for r in k if int(r[33]) > 1}), "country:", C(r[53] for r in k).most_common(12))
-print("  a kept row without its actors:", {n: k[0][n] for n in (1, 25, 26, 27, 28, 29, 31, 32, 33, 51, 53, 56, 57, 59)} if k else "")
+print("  a kept row without its actors and place:", {n: k[0][n] for n in (1, 25, 26, 27, 28, 29, 31, 32, 33, 51, 53, 59)} if k else "")
 print("  event day against file day:", C(r[1] == r[59][:8] for r in k))
 PY
 fi

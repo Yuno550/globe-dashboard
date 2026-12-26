@@ -465,13 +465,14 @@ impl Painter<'_> {
             let mut pts: Vec<Vec<(f64, f64)>> = Vec::with_capacity(s.rings.len());
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for r in &s.rings {
-                let p: Vec<(f64, f64)> = r
-                    .iter()
-                    .filter_map(|v| {
-                        let (x, y, z) = self.view.project(*v);
-                        (z > 0.0).then_some((x, y))
-                    })
-                    .collect();
+                let mut p: Vec<(f64, f64)> = Vec::with_capacity(r.len());
+                for v in r {
+                    let (x, y, z) = self.view.project(*v);
+                    // The US alerts have 50,000 points: those within a pixel of the last one add only work.
+                    if z > 0.0 && p.last().is_none_or(|l| (l.0 - x).abs() + (l.1 - y).abs() >= 1.0) {
+                        p.push((x, y));
+                    }
+                }
                 if p.len() > 2 {
                     for &(x, y) in &p {
                         (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
