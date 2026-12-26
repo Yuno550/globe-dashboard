@@ -1859,6 +1859,14 @@ await check('Satellites over home and a picked place, and can I see them', async
     await says(/SATELLITES OVER THE PLACE YOU PICKED/, 'the place picked');
     const up = await says(/\d+ UP AT \d\d:\d\d:\d\d UTC/, 'what is up now');
     await says(/A RECORDING HOLDS NO ORBIT DATA/, 'why there are no passes');
+    // [rows, how many the list says are up]; read together, since it renews itself.
+    const listed = () => page.evaluate(() => { const l = document.querySelector('.drawer [data-sky-up]'); return [l.querySelectorAll('.crow').length, parseInt(l.querySelector('.cwhy').textContent, 10)]; });
+    if ((await listed())[1] > 6) {
+      await click('.drawer [data-sky="up"]');
+      const [rows, said] = await listed();
+      if (rows !== said) throw new Error(`SHOW ALL lists ${rows} of ${said}`);
+      await click('.drawer [data-sky="up"]');
+    }
     if (asked.join() !== 'POST') throw new Error('one pick must be one question to the program: ' + asked);
     await shot('sky-picked');
     const link = await page.evaluate(() => location.hash);

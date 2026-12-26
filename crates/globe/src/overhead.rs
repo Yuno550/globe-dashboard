@@ -15,8 +15,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use web_sys::HtmlElement;
 
-/// Rows listed of what is up now, and of the passes.
-const MAX_UP: usize = 12;
+/// Rows listed of what is up now before SHOW ALL (the passes come under them), and of the passes.
+const MAX_UP: usize = 6;
 const MAX_ROWS: usize = 60;
 const REFRESH_MS: i32 = 5_000;
 
@@ -38,6 +38,8 @@ struct Sky {
     passes: Option<Result<Vec<Pass>, String>>,
     /// List the passes that can't be seen too.
     all: bool,
+    /// List everything that is up now.
+    all_up: bool,
     ticking: bool,
 }
 
@@ -145,7 +147,7 @@ async fn tick() {
         let s = app.borrow();
         let Some(list) = up_list(&s) else { break };
         // Someone on one of its rows with the keyboard keeps it.
-        let held = ui::doc().active_element().is_some_and(|e| list.contains(Some(&e)));
+        let held = list.query_selector(":focus-visible").ok().flatten().is_some();
         if !held {
             fill_up(&s, &list);
         }
@@ -242,7 +244,7 @@ fn row(sat: Option<u64>, good: bool, lead: &str, name: &str, lines: &[String]) -
 fn fill_up(app: &App, to: &HtmlElement) {
     ui::clear(to);
     let Some(d) = app.data.as_ref() else { return };
-    let (t, at) = (now(), sky(|k| k.place.clone()));
+    let (t, (at, all)) = (now(), sky(|k| (k.place.clone(), k.all_up)));
     let spot = Spot::new(at.lat, at.lon);
     // A saved file or an answer gone old: the satellites' tracks don't reach this moment.
     if !d.sats.iter().any(|s| motion::along_track(&s.track, t).is_some()) {
@@ -253,17 +255,22 @@ fn fill_up(app: &App, to: &HtmlElement) {
     let seen = up.iter().filter(|u| u.see == YES).count();
     let sky_word = if spot.sun_el(sun_vec(t)) > DARK_SUN_EL {
         "THE SKY THERE IS TOO BRIGHT TO SEE ANY NOW".to_string()
+    } else if seen == 0 {
+        "NONE YOU CAN SEE RIGHT NOW".to_string()
     } else {
         format!("YOU CAN SEE {seen} NOW IF THE SKY IS CLEAR")
     };
     let clock = fmt::utc_clock(t);
     add(to, &el("div", "cwhy", &format!("{} UP AT {clock} UTC · {sky_word}", up.len())));
-    for u in up.iter().take(MAX_UP) {
+    for u in up.iter().take(if all { up.len() } else { MAX_UP }) {
         let line = format!("{} · {} AWAY · {}", compass_word(u.az), fmt::dist(u.km, app.miles()), see_word(u.see));
         add(to, &row(Some(u.id), u.see == YES, &format!("{:.0}° UP", u.el), &u.name, &[line]));
     }
     if up.len() > MAX_UP {
-        add(to, &el("div", "empty", &format!("{} MORE NOT LISTED", up.len() - MAX_UP)));
+        let bar = el("div", "kmrow", "");
+        let words = if all { "SHOW FEWER".to_string() } else { format!("SHOW ALL {}", up.len()) };
+        add(&bar, &button(&words, "up", false));
+        add(to, &bar);
     }
 }
 
@@ -381,6 +388,12 @@ pub fn click(app: &Rc<RefCell<App>>, ev: &web_sys::Event) -> bool {
             // Out of the way: on a phone the drawer covers the globe.
             ui::set_class(&s.ui.drawer, "hidden", true);
             s.note("CLICK A PLACE TO SEE THE SATELLITES OVER IT");
+        }
+        "up" => {
+            sky(|k| k.all_up = !k.all_up);
+            if let Some(list) = up_list(&s) {
+                fill_up(&s, &list);
+            }
         }
         "seen" | "all" => {
             sky(|k| k.all = act == "all");
