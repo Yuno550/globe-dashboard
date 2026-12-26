@@ -1,0 +1,22 @@
+name: Build region outlines
+on:
+  push:
+    paths: [tools/data/regions.py, .github/workflows/regions.yml]
+permissions:
+  contents: read
+jobs:
+  regions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outlines from Natural Earth (public domain)
+        run: |
+          curl -sL -m 60 https://www.naturalearthdata.com/about/terms-of-use/ | python3 -I -c "import re,sys;t=re.sub(r'<(script|style)[^>]*>.*?</\1>|<[^>]+>',' ',sys.stdin.read(),flags=re.S);t=' '.join(t.split());i=t.find('public domain');print('terms:',t[max(0,i-300):i+900])" || true
+          base=https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2
+          curl -sfL $base/LICENSE.md | head -20
+          curl -sfL -o c.geojson $base/geojson/ne_50m_admin_0_countries.geojson
+          curl -sfL -o s.geojson $base/geojson/ne_50m_admin_1_states_provinces.geojson
+          sha256sum c.geojson s.geojson
+          python3 tools/data/regions.py c.geojson s.geojson regions.txt
+          sha256sum regions.txt; wc -c regions.txt; cut -c1-200 regions.txt | tail -55
+          echo "=====REGIONS BEGIN"; gzip -9c regions.txt | base64 -w0; echo; echo "=====REGIONS END"
