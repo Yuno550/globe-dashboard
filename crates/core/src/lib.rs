@@ -6,11 +6,13 @@
 
 pub mod alerts;
 pub mod assist;
+pub mod avwx;
 pub mod baseline;
 pub mod breaker;
 pub mod cables;
 pub mod command;
 pub mod facts;
+pub mod flightroute;
 pub mod geo;
 pub mod gnss;
 pub mod infra;

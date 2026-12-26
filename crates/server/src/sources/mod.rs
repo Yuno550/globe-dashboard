@@ -7,6 +7,7 @@ pub mod air;
 pub mod airspace;
 pub mod ais;
 pub mod aurora;
+pub mod avwx;
 pub mod bikes;
 pub mod buoys;
 pub mod cables;
@@ -97,6 +98,9 @@ pub struct Out {
     /// Undersea cables beside the shipped copy, as its rows; sent by /api/cables.
     pub cables: Vec<String>,
     pub sightings: Vec<Sighting>,
+    /// Airport weather and flight hazard areas, sent by /api/avwx.
+    pub metars: Vec<globe_core::avwx::Metar>,
+    pub air_hazards: Vec<globe_core::avwx::AirHazard>,
     pub wind: Option<Wind>,
     /// Time (ms) of the saved rain radar picture; 0 for every other feed.
     pub radar: f64,
@@ -199,6 +203,8 @@ pub enum Id {
     CablesUs,
     CablesEu,
     Wildlife,
+    Metars,
+    AirHazards,
 }
 
 pub const ALL: &[Id] = &[
@@ -289,6 +295,8 @@ pub const ALL: &[Id] = &[
     Id::CablesUs,
     Id::CablesEu,
     Id::Wildlife,
+    Id::Metars,
+    Id::AirHazards,
 ];
 
 /// The registry row for one feed.
@@ -704,6 +712,29 @@ impl Id {
                 watched_only: true,
                 ..base
             },
+            Id::Metars => Info {
+                key: "metar",
+                label: "Airport weather reports, worldwide (NOAA Aviation Weather Center)",
+                // The file is made anew every minute; most airports report once an hour.
+                ttl_s: 600,
+                retry_s: 120,
+                license: PD_US,
+                license_url: avwx::TERMS,
+                main: avwx::METARS,
+                watched_only: true,
+                ..base
+            },
+            Id::AirHazards => Info {
+                key: "avhaz",
+                label: "Flight hazard areas: SIGMET, G-AIRMET (NOAA Aviation Weather Center)",
+                ttl_s: 600,
+                retry_s: 120,
+                license: PD_US,
+                license_url: avwx::TERMS,
+                main: avwx::SIGMETS,
+                watched_only: true,
+                ..base
+            },
             Id::Osm => Info {
                 key: "osm",
                 label: "Places near home (OpenStreetMap via Overpass)",
@@ -1056,6 +1087,7 @@ impl Id {
             Id::CablesUs => c.cables_us,
             Id::CablesEu => c.cables_eu,
             Id::Wildlife => c.wildlife,
+            Id::Metars | Id::AirHazards => c.aviation_weather,
             Id::Subway => c.subway,
             Id::Buses => c.buses,
             Id::Radio => c.radio,
@@ -1108,6 +1140,8 @@ impl Id {
             Id::CablesUs => cables::fetch_us(f).await,
             Id::CablesEu => cables::fetch_eu(f).await,
             Id::Wildlife => wildlife::fetch(f).await,
+            Id::Metars => avwx::fetch_metars(f).await,
+            Id::AirHazards => avwx::fetch_hazards(f).await,
             Id::Planes => adsb::fetch(f, c).await,
             Id::OpenSky => opensky::fetch(f).await,
             Id::Kev => kev::fetch(f).await,
@@ -1209,6 +1243,9 @@ mod tests {
         assert!(ALL.contains(&Id::CablesUs) && !Id::CablesUs.info().optin, "NOAA's charts are in the public domain, on by default");
         assert!(ALL.contains(&Id::CablesEu) && Id::CablesEu.info().optin, "CC BY 4.0 beside ODbL cables on one map is unsettled");
         assert!(ALL.contains(&Id::Wildlife) && !Id::Wildlife.info().optin, "only records with an open license are kept");
+        for id in [Id::Metars, Id::AirHazards] {
+            assert!(ALL.contains(&id) && !id.info().optin, "the Aviation Weather Center is part of the NWS: public domain");
+        }
         assert!(Id::TransitNdov.info().optin, "GOVI asks for a sign-up and a signed agreement");
         assert!(!Id::TrainsFinland.info().optin);
         for id in [

@@ -66,7 +66,7 @@ const ICON_OF = {
   tsunami: "wave", buoy: "wave", storm: "storm", cones: "storm", lightning: "bolt", wind: "wind", places: "pin",
   transit: "train", aurora: "aurora", clouds: "wind", labels: "tag", borders: "globe", grid: "grid", news: "tag",
   hazard: "bolt", volcano: "quake", river: "wave", flood: "wave", weather: "wind", air: "wind", radio: "tag", boxes: "grid",
-  airspace: "grid", launch: "sat", cables: "wave", datacenters: "building", dams: "wave",
+  airspace: "grid", metar: "wind", avhaz: "bolt", launch: "sat", cables: "wave", datacenters: "building", dams: "wave",
 };
 function icon(name) {
   const s = svg("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });

@@ -25,6 +25,7 @@ jobs:
     outputs:
       live: ${{ steps.live.outcome }}
       satphoto: ${{ steps.satphoto.outcome }}
+      flights: ${{ steps.flights.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -369,6 +370,15 @@ jobs:
             (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
             node tools/ci/radar_shot.mjs http://127.0.0.1:8791 shots
           else echo "SKIP radar picture: the feed has none now"; fi
+          # Round 14: one route, and the two aviation weather lists (counts only; their pictures are made in a step of their own).
+          python3 - <<'PY' || echo "ROUND 14 SOURCES: FAILED"
+          import collections, json, urllib.request
+          def ask(p, m="GET"): return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8791" + p, method=m, headers={"x-requested-with": "globe"}), timeout=60))
+          C = collections.Counter
+          print("usual route of DAL1:", " > ".join(s["place"] + " " + s["iata"] for s in ask("/api/flightroute?cs=DAL1", "POST")["stops"]))
+          m, a = ask("/api/avwx/metar")["metars"], ask("/api/avwx/avhaz")["hazards"]
+          print("airport weather:", len(m), "named:", sum(bool(x["name"]) for x in m), dict(C(x["cat"] for x in m)), "| flight hazard areas:", dict(C((x["product"] + " " + x["hazard"]) for x in a)))
+          PY
           # The FAA item's own terms, which CREDITS.md quotes.
           curl -s -m 30 "https://www.arcgis.com/sharing/rest/content/items/dd0d1b726e504137ab3c41b21835d05b?f=json" | python3 -c "import json,sys;d=json.load(sys.stdin);print('airspace terms:', d.get('owner'), '|', d.get('licenseInfo'), '|', d.get('accessInformation'))" || true
           # Restricted airspace over southern Nevada and California, then the next launch's card.
@@ -607,6 +617,20 @@ jobs:
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/sentinel_shot.mjs http://127.0.0.1:8796 shots
           kill %1 || true
+      - name: Flight pictures (live)
+        # Usual route, airport weather and flight hazard areas (round 14), on their own for the same reason.
+        id: flights
+        if: ${{ !cancelled() && steps.live.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          mkdir -p shots
+          OPEN_BROWSER=false ./target/release/northern-lights --no-browser --port 8797 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8797/api/globe > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/flights_shot.mjs http://127.0.0.1:8797 shots && ok=0 || ok=1
+          kill %1 || true
+          exit $ok
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -636,6 +660,15 @@ jobs:
         run: |
           if [ "$SATPHOTO" != success ]; then
             echo "::error title=Satellite photo::The satellite photo check failed. Open 'Build and test (Linux)', step 'Satellite photo pictures (live)', to see why."
+            exit 1
+          fi
+      - name: Did the flight pictures check pass?
+        if: ${{ !cancelled() && needs.linux.outputs.flights != 'skipped' }}
+        env:
+          FLIGHTS: ${{ needs.linux.outputs.flights }}
+        run: |
+          if [ "$FLIGHTS" != success ]; then
+            echo "::error title=Flights::The flight pictures check failed. Open 'Build and test (Linux)', step 'Flight pictures (live)', to see why."
             exit 1
           fi
 

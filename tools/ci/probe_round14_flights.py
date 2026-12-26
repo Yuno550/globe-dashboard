@@ -60,6 +60,10 @@ if b:
     for r in rows:
         if r["station_id"] in ("KJFK", "EGLL", "RJTT", "KDEN"):
             print(json.dumps(r))
+b = get(AW + "/data/cache/stations.cache.json.gz")
+if b:
+    d = json.loads(gzip.decompress(b))
+    print(len(d), "stations, the first:", json.dumps(d[0]), "\nKJFK:", [i for i in d if i.get("icaoId") == "KJFK"])
 for u in ["/api/data/airsigmet?format=json", "/api/data/isigmet?format=json", "/api/data/gairmet?format=json", "/api/data/metar?ids=KJFK,EGLL&format=json"]:
     b = get(AW + u)
     if not b:

@@ -14,6 +14,7 @@ mod cpu;
 mod directions;
 mod dossier;
 mod embed;
+mod flightroute;
 mod footprints;
 mod footprints_eu;
 mod footprints_south;
@@ -69,6 +70,8 @@ struct App {
     city: citymodels::CityModels,
     /// Directions, asked for by hand (directions.rs). Off while a recording plays.
     directions: directions::Directions,
+    /// The usual route of a clicked airline plane (flightroute.rs). Off while a recording plays.
+    routes: flightroute::Routes,
     baselines: Mutex<globe_core::baseline::Baselines>,
     fx: Fetcher,
     /// Camera pictures fetched in the last minute: id -> (when, type, bytes).
@@ -134,6 +137,7 @@ async fn main() {
         tiles: tiles.clone(),
         city: citymodels::CityModels::new(&cfg.data_dir, cfg.city3d && cfg.city_models),
         directions: directions::Directions::new(cfg.directions && play.is_none()),
+        routes: flightroute::Routes::new(&cfg.data_dir, cfg.flight_routes && play.is_none()),
         baselines: Mutex::new(if play.is_some() { Default::default() } else { history::load_json(&cfg.data_dir.join("baselines.json")) }),
         fx: fx.clone(),
         cam_pics: Mutex::new(Default::default()),
@@ -192,6 +196,8 @@ async fn main() {
         .route("/api/cameras", get(cameras_list))
         .route("/api/dams", get(dams_list))
         .route("/api/cables", get(cables_list))
+        .route("/api/avwx/{what}", get(sources::avwx::get_list))
+        .route("/api/flightroute", post(flightroute::post_route))
         .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/api/places", post(geocode::post_places))

@@ -106,6 +106,10 @@ pub struct Config {
     pub cables_eu: bool,
     /// Openly licensed wildlife sightings from iNaturalist (WILDLIFE).
     pub wildlife: bool,
+    /// Airport weather and flight hazard areas from the Aviation Weather Center (AVIATION_WEATHER).
+    pub aviation_weather: bool,
+    /// The usual route of an airline flight whose plane is clicked (FLIGHT_ROUTES).
+    pub flight_routes: bool,
     /// Look up typed places and addresses online with Photon (PLACE_SEARCH).
     pub place_search: bool,
     /// Street-level photos from Panoramax, fetched only when asked for (STREET_PHOTOS).
@@ -346,6 +350,8 @@ impl Config {
             cables_us: flag("CABLES_US", true),
             cables_eu: flag("CABLES_EU", false),
             wildlife: flag("WILDLIFE", true),
+            aviation_weather: flag("AVIATION_WEATHER", true),
+            flight_routes: flag("FLIGHT_ROUTES", true),
             place_search: flag("PLACE_SEARCH", true),
             street_photos: flag("STREET_PHOTOS", true),
             sentinel: flag("SENTINEL", true),

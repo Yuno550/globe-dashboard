@@ -1,0 +1,150 @@
+//! The usual route of an airline flight, by its callsign: which planes one may be asked for,
+//! and whether a listed route fits where the plane is. The list itself is read by the server
+//! (crates/server/src/flightroute.rs).
+
+use crate::geo::distance_km;
+use crate::model::Plane;
+
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+
+/// An airport on a route.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct Stop {
+    /// The four-letter code the route list uses ("KJFK").
+    pub code: String,
+    /// The three-letter code on tickets ("JFK"); may be empty.
+    pub iata: String,
+    pub name: String,
+    /// The town or city.
+    pub place: String,
+    /// [lat, lon], when the airport is in the list.
+    pub at: Option<[f64; 2]>,
+}
+
+/// The server's answer for one callsign. No stops: the list doesn't have this flight.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]
+pub struct UsualRoute {
+    pub cs: String,
+    pub stops: Vec<Stop>,
+}
+
+/// Codes private and business jets fly under: shared-ownership and charter firms, and the
+/// services that hide an owner's registration behind a callsign of their own.
+const PRIVATE: &[&str] = &["CLY", "CNS", "DCM", "EJA", "EJM", "FFL", "FWR", "JTL", "LXJ", "NJE", "TWY", "VJT", "WUP", "XOJ"];
+
+/// The airline part of an airline callsign ("DAL" of "DAL123"): three letters, then a flight
+/// number that starts with a digit. A registration used as a callsign ("N123AB", "GABCD") never fits.
+pub fn airline(cs: &str) -> Option<&str> {
+    let b = cs.as_bytes();
+    let fits = (4..=8).contains(&b.len())
+        && b[..3].iter().all(u8::is_ascii_uppercase)
+        && b[3].is_ascii_digit()
+        && b[4..].iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    fits.then(|| &cs[..3]).filter(|a| !PRIVATE.contains(a))
+}
+
+/// The callsign to ask a route for, or nothing for a plane that is not an airline's: a private
+/// or military one, a light plane, a helicopter, a glider or a drone.
+pub fn asked_for(p: &Plane) -> Option<&str> {
+    let small = p.cat == "A1" || p.cat == "A7" || p.cat.starts_with(['B', 'C']);
+    let own: String = p.country.chars().filter(char::is_ascii_alphanumeric).collect();
+    (!p.mil && !small && !own.eq_ignore_ascii_case(&p.cs) && airline(&p.cs).is_some()).then_some(p.cs.as_str())
+}
+
+impl Stop {
+    /// "JFK", or the long code when there is no short one.
+    pub fn short(&self) -> &str {
+        if self.iata.is_empty() {
+            &self.code
+        } else {
+            &self.iata
+        }
+    }
+
+    /// "New York (JFK)".
+    pub fn words(&self) -> String {
+        match (self.place.is_empty(), self.name.is_empty()) {
+            (false, _) => format!("{} ({})", self.place, self.short()),
+            (true, false) => format!("{} ({})", self.name, self.short()),
+            _ => self.short().to_string(),
+        }
+    }
+}
+
+impl UsualRoute {
+    /// "New York (JFK) → London (LHR)".
+    pub fn words(&self) -> String {
+        self.stops.iter().map(Stop::words).collect::<Vec<_>>().join(" → ")
+    }
+
+    /// The legs whose two airports both have a place. One flown there and back comes once.
+    pub fn legs(&self) -> Vec<([f64; 2], [f64; 2])> {
+        let mut out: Vec<([f64; 2], [f64; 2])> = vec![];
+        for w in self.stops.windows(2) {
+            if let (Some(a), Some(b)) = (w[0].at, w[1].at) {
+                if a != b && !out.contains(&(a, b)) && !out.contains(&(b, a)) {
+                    out.push((a, b));
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether a plane here could be flying it: not much of a detour from one of its legs.
+    /// Airlines give numbers to other routes, and the list is not always up to date.
+    pub fn fits(&self, lat: f64, lon: f64) -> bool {
+        self.legs().iter().any(|(a, b)| {
+            let leg = distance_km(a[0], a[1], b[0], b[1]);
+            distance_km(a[0], a[1], lat, lon) + distance_km(lat, lon, b[0], b[1]) <= leg * 1.2 + 200.0
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plane(cs: &str) -> Plane {
+        Plane { cs: cs.into(), cat: "A3".into(), country: "N301DV".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn only_airline_callsigns_are_asked_for() {
+        for (cs, code) in [("DAL123", "DAL"), ("BAW101P", "BAW"), ("UAE1", "UAE"), ("RYR4KG", "RYR")] {
+            assert_eq!(airline(cs), Some(code), "{cs}");
+        }
+        // Registrations flown as callsigns, letters only, lower case, too short or too long.
+        for cs in ["N123AB", "GABCD", "DEABC", "CFABC", "HL7777", "JA123A", "B1234", "DAL", "DALX1", "dal123", "DAL123456", "", "ÉÉ12"] {
+            assert_eq!(airline(cs), None, "{cs}");
+        }
+        assert_eq!(airline("EJA412"), None, "a shared private jet");
+        assert_eq!(airline("DCM1234"), None, "a callsign that hides a private owner");
+        assert_eq!(asked_for(&plane("DAL123")), Some("DAL123"));
+        assert_eq!(asked_for(&Plane { mil: true, ..plane("RCH123") }), None);
+        assert_eq!(asked_for(&Plane { cat: "A1".into(), ..plane("DAL123") }), None, "a light plane");
+        assert_eq!(asked_for(&Plane { cat: "B4".into(), ..plane("DAL123") }), None);
+        assert_eq!(asked_for(&Plane { country: "ABC-123".into(), ..plane("ABC123") }), None, "its own registration");
+    }
+
+    fn stop(code: &str, iata: &str, place: &str, at: [f64; 2]) -> Stop {
+        Stop { code: code.into(), iata: iata.into(), place: place.into(), at: Some(at), ..Default::default() }
+    }
+
+    #[test]
+    fn a_route_in_words_and_on_the_map() {
+        let jfk = stop("KJFK", "JFK", "New York", [40.6392, -73.7639]);
+        let lhr = stop("EGLL", "LHR", "London", [51.4775, -0.4614]);
+        let r = UsualRoute { cs: "DAL1".into(), stops: vec![jfk.clone(), lhr.clone()] };
+        assert_eq!(r.words(), "New York (JFK) → London (LHR)");
+        assert_eq!(r.legs().len(), 1);
+        assert!(r.fits(40.7, -73.8) && r.fits(53.0, -35.0) && r.fits(51.5, -0.5), "at both ends and over the Atlantic");
+        assert!(!r.fits(33.9, -118.4), "Los Angeles is nowhere near it");
+        let back = UsualRoute { cs: "DAL2".into(), stops: vec![jfk.clone(), lhr, jfk] };
+        assert_eq!(back.legs().len(), 1, "there and back is one line");
+        let bare = UsualRoute { cs: "X".into(), stops: vec![Stop { code: "XXXX".into(), ..Default::default() }; 2] };
+        assert_eq!((bare.words().as_str(), bare.legs().len(), bare.fits(0.0, 0.0)), ("XXXX → XXXX", 0, false));
+    }
+}

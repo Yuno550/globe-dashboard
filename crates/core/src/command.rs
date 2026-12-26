@@ -162,6 +162,13 @@ const LAYERS: &[(&str, &str)] = &[
     ("rockets", "launch"),
     ("airspace", "airspace"),
     ("restricted airspace", "airspace"),
+    ("airport weather", "metar"),
+    ("metar", "metar"),
+    ("metars", "metar"),
+    ("flight hazards", "avhaz"),
+    ("flight hazard areas", "avhaz"),
+    ("sigmets", "avhaz"),
+    ("turbulence", "avhaz"),
     ("floods", "flood"),
     ("flood maps", "flood"),
     ("weather", "weather"),
@@ -546,6 +553,8 @@ mod tests {
         assert_eq!(parse("turn on data centers"), Command::Layer { key: "datacenters", on: true });
         assert_eq!(parse("data centres off"), Command::Layer { key: "datacenters", on: false });
         assert_eq!(parse("show the dams"), Command::Layer { key: "dams", on: true });
+        assert_eq!(parse("show airport weather"), Command::Layer { key: "metar", on: true });
+        assert_eq!(parse("show flight hazards"), Command::Layer { key: "avhaz", on: true });
         assert_eq!(parse("show wildlife sightings"), Command::Layer { key: "wildlife", on: true });
         assert_eq!(parse("show me radio"), Command::Layer { key: "radio", on: true });
         assert_eq!(parse("satellites off"), Command::Layer { key: "sats", on: false });
