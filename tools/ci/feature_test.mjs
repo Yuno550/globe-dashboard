@@ -907,6 +907,16 @@ await check('KML and GPX in, counting inside an area and inside borders', async 
   await click('.drawpane [data-draw="count"]');
   const inBox = await answer(/^Inside "Test <b>box<\/b>" right now: /, 'the counts inside the area');
   await shot('count-area');
+  // On a phone the list makes way for the answer.
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(1500);
+  await click('.drawpane [data-draw="count"]');
+  await sleep(800);
+  const over = await page.evaluate(() => { const r = document.querySelector('.answer').getBoundingClientRect(); return !!document.elementFromPoint((r.left + r.right) / 2, r.top + 24)?.closest('.answer') && r.left >= 0 && r.right <= 390; });
+  await shot('count-area-phone');
+  await page.setViewport({ width: 1600, height: 900 });
+  await sleep(800);
+  if (!over) throw new Error('on a phone the counts are covered or run off the screen');
   await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
   // The same count worked out here from the border file.
   const planes = (data.planes || []).map((p) => [p.lon * 100, p.lat * 100]);

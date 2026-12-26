@@ -13,6 +13,8 @@ const MAX_DEPTH: usize = 100;
 /// A recorded track can hold tens of thousands of points; more than this only slows the globe.
 const LINE_POINTS: usize = 2000;
 const NAME_CHARS: usize = 200;
+/// Far more than there is room for on the globe; what comes after isn't kept in memory.
+const MAX_ITEMS: usize = 5000;
 
 const BROKEN: &str = "THAT FILE IS BROKEN OR CUT SHORT";
 const OTHER: &str = "THAT FILE ISN'T GEOJSON, KML OR GPX";
@@ -211,8 +213,10 @@ fn thin(pts: Vec<Pt>) -> (Vec<Pt>, bool) {
         return (pts, false);
     }
     let last = pts[pts.len() - 1];
+    // Starting near the gap that will be needed, a line that jumps about takes a few rounds, not dozens.
+    let long: f64 = pts.windows(2).map(|w| distance_km(w[0].0, w[0].1, w[1].0, w[1].1)).sum();
     let mut out = pts;
-    let mut gap = 0.005;
+    let mut gap = (long / (4 * LINE_POINTS) as f64).max(0.005);
     while out.len() > LINE_POINTS {
         let mut at = out[0];
         let mut first = true;
@@ -243,7 +247,7 @@ struct Feature {
 impl Found {
     fn part(&mut self, f: &mut Feature, kind: Kind, pts: Option<Vec<Pt>>) {
         match pts {
-            Some(p) if !p.is_empty() => {
+            Some(p) if !p.is_empty() && self.items.len() + f.parts.len() < MAX_ITEMS => {
                 let (p, less) = if kind == Kind::Line { thin(p) } else { (p, false) };
                 self.thinned += less as usize;
                 f.parts.push((kind, p));
@@ -304,13 +308,11 @@ pub fn read(text: &str) -> Result<Found, &'static str> {
                 }
             }
             Token::Text(t) => {
-                let wanted = match up(0) {
-                    "name" => words.chars().count() < NAME_CHARS,
-                    "coordinates" | "coord" => kml,
-                    _ => false,
-                };
-                if wanted {
-                    words.push_str(&t);
+                match up(0) {
+                    // A name can come in very many pieces, so its length is never counted again.
+                    "name" if words.len() < 4 * NAME_CHARS => words.extend(t.chars().take(NAME_CHARS)),
+                    "coordinates" | "coord" if kml => words.push_str(&t),
+                    _ => {}
                 }
             }
             Token::Close(name) => {
@@ -419,6 +421,30 @@ mod tests {
         let p = &f.items[0].pts;
         assert!((500..=LINE_POINTS + 1).contains(&p.len()) && f.thinned == 1, "{}", p.len());
         assert_eq!((p[0], p[p.len() - 1]), ((46.0, 8.0), (46.29999, 8.0)));
+    }
+
+    #[test]
+    fn big_awkward_files_are_read_quickly() {
+        // Each of these is near the size limit; work that grew with its square would take hours.
+        let name = format!(
+            "<kml><Placemark><name>{}{}</name><Point><coordinates>1,2</coordinates></Point></Placemark></kml>",
+            "a".repeat(MAX_TEXT / 2),
+            "b<!---->".repeat(MAX_TEXT / 17)
+        );
+        let f = read(&name).unwrap();
+        assert_eq!((f.items.len(), f.items[0].name.len()), (1, NAME_CHARS));
+        let attrs = format!("<gpx><wpt {} lat=\"1\" lon=\"2\"/></gpx>", "a=\"\" ".repeat(MAX_TEXT / 6));
+        assert_eq!(read(&attrs).unwrap().items[0].pts, vec![(1.0, 2.0)]);
+        // A line that jumps across the world and back at every point.
+        let line =
+            format!("<kml><Placemark><LineString><coordinates>{}</coordinates></LineString></Placemark></kml>", "1,1 9,9 ".repeat(200_000));
+        assert!(read(&line).unwrap().items[0].pts.len() <= LINE_POINTS + 1);
+        let pins = format!(
+            "<kml><Placemark><name>P</name><MultiGeometry>{}</MultiGeometry></Placemark></kml>",
+            "<Point><coordinates>1,1</coordinates></Point>".repeat(MAX_ITEMS + 7)
+        );
+        let f = read(&pins).unwrap();
+        assert_eq!((f.items.len(), f.skipped), (MAX_ITEMS, 7));
     }
 
     #[test]

@@ -932,6 +932,10 @@ impl App {
             ("count", Some(i)) => {
                 let s = self.draw.shapes[i].clone();
                 self.count_drawn(&s.name, s.km2.and_then(|_| Patch::new(&s.pts)));
+                // The list would cover the answer on a phone.
+                if self.view.w < 900.0 {
+                    ui::set_class(&self.ui.drawer, "hidden", true);
+                }
             }
             _ => {
                 if let Some(k) = Kind::parse(act) {

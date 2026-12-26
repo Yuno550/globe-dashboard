@@ -2,7 +2,7 @@
 //! computer can ask the globe what it shows. It can only read: no tool here
 //! changes anything, fetches anything new or reaches the internet. It sits
 //! behind the same access token as the page, and refuses requests from web
-//! pages on other sites. No tool says where home is.
+//! pages on other sites. No tool says where home is: `away` takes it out first.
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -11,6 +11,7 @@ use axum::Json;
 use globe_core::geo::distance_km;
 use globe_core::model::{Event, GlobeData, Plane, Ship};
 use globe_core::regions::Regions;
+use globe_core::replay::GlobeFile;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 
@@ -20,9 +21,9 @@ fn tools() -> Value {
     json!([
         {
             "name": "list_events",
-            "description": "Events on the globe right now (earthquakes, storms, fires, headlines, alerts), newest first. Read-only.",
+            "description": "Events on the globe right now (earthquakes, storms, fires, headlines, floods), newest first. The weather, air and warnings at the person's home are left out, so nothing says where that is. Read-only.",
             "inputSchema": {"type": "object", "properties": {
-                "kind": {"type": "string", "description": "Optional: quake, storm, hazard, news, weather, alert, flood, launch (upcoming rocket launches, listed only when asked for)"},
+                "kind": {"type": "string", "description": "Optional: quake, storm, hazard, news, weather, flood, launch (upcoming rocket launches, listed only when asked for)"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100}
             }}
         },
@@ -88,21 +89,9 @@ fn listed(asked: &str, kind: &str) -> bool {
 }
 
 fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
-    let d = crate::globe_data(app);
+    let d = away(crate::globe_data(app));
     let num = |k: &str| args.get(k).and_then(Value::as_f64);
     match name {
-        "list_events" => {
-            let kind = args.get("kind").and_then(Value::as_str).unwrap_or("");
-            let limit = num("limit").unwrap_or(20.0).clamp(1.0, 100.0) as usize;
-            let mut ev: Vec<&globe_core::model::Event> = d.events.iter().filter(|e| listed(kind, &e.kind)).collect();
-            ev.sort_by(|a, b| b.t.partial_cmp(&a.t).unwrap_or(std::cmp::Ordering::Equal));
-            let rows: Vec<Value> = ev
-                .iter()
-                .take(limit)
-                .map(|e| json!({"kind": e.kind, "title": e.title, "place": e.place, "lat": e.lat, "lon": e.lon, "time_ms": e.t, "source": e.source}))
-                .collect();
-            Ok(text(json!({"recorded_at": d.recorded_at, "events": rows})))
-        }
         "count_near" => {
             let (lat, lon) = (num("lat").ok_or("lat is required")?, num("lon").ok_or("lon is required")?);
             if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
@@ -131,6 +120,11 @@ fn call(app: &crate::App, name: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
+/// The globe's data without the home and what is there only because of it, as in a shared file.
+fn away(data: GlobeData) -> GlobeData {
+    GlobeFile { data, ..Default::default() }.without_home().data
+}
+
 fn regions() -> &'static Regions {
     static ALL: OnceLock<Regions> = OnceLock::new();
     ALL.get_or_init(|| Regions::parse(&crate::embed::text("data/regions.txt").unwrap_or_default()))
@@ -155,6 +149,18 @@ fn more(d: &GlobeData, now: f64, name: &str, args: &Value) -> Result<Value, Stri
     let num = |k: &str| args.get(k).and_then(Value::as_f64);
     let word = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim();
     match name {
+        "list_events" => {
+            let kind = word("kind");
+            let limit = num("limit").unwrap_or(20.0).clamp(1.0, 100.0) as usize;
+            let mut ev: Vec<&Event> = d.events.iter().filter(|e| listed(kind, &e.kind)).collect();
+            ev.sort_by(|a, b| b.t.partial_cmp(&a.t).unwrap_or(std::cmp::Ordering::Equal));
+            let rows: Vec<Value> = ev
+                .iter()
+                .take(limit)
+                .map(|e| json!({"kind": e.kind, "title": e.title, "place": e.place, "lat": e.lat, "lon": e.lon, "time_ms": e.t, "source": e.source}))
+                .collect();
+            Ok(json!({"recorded_at": d.recorded_at, "events": rows}))
+        }
         "count_inside" => {
             let r = regions().find(word("place")).ok_or("no country or US state by that name")?;
             let what = word("what");
@@ -329,8 +335,30 @@ mod tests {
                 track: vec![[0.0, 1.0, 1.0], [60_000.0, 2.0, 2.0], [120_000.0, 3.0, 3.0]],
                 ..Default::default()
             }],
+            events: vec![
+                Event {
+                    id: "wx-home".into(),
+                    kind: "weather".into(),
+                    place: "Secret place".into(),
+                    lat: 12.345,
+                    lon: 67.891,
+                    home: true,
+                    ..Default::default()
+                },
+                Event {
+                    id: "nws-1".into(),
+                    kind: "alert".into(),
+                    place: "Secret place".into(),
+                    lat: 12.345,
+                    lon: 67.891,
+                    ..Default::default()
+                },
+                Event { id: "squawk-1".into(), kind: "squawk".into(), place: "Within 250 nm of Secret place".into(), ..Default::default() },
+                Event { id: "q".into(), kind: "quake".into(), place: "Elsewhere".into(), lat: 1.0, lon: 2.0, ..Default::default() },
+            ],
             ..Default::default()
         };
+        let d = away(d);
         let ask = |name: &str, args: Value| more(&d, 70_000.0, name, &args);
         let n = |place: &str| ask("count_inside", json!({"place": place, "what": "planes"})).unwrap()["count"].clone();
         assert_eq!((n("Colorado"), n("us"), n("The UK"), n("France")), (json!(1), json!(1), json!(0), json!(1)));
@@ -347,7 +375,10 @@ mod tests {
         assert_eq!(sats["satellites"][0]["lat"], 2.0, "the point nearest to now");
         assert_eq!(ask("satellites_now", json!({"group": "weather"})).unwrap()["satellites"], json!([]));
         // Home is in the globe's data and in none of the answers.
-        for v in [near, sats, ask("find_craft", json!({"name": "secret place"})).unwrap()] {
+        let events = ask("list_events", json!({})).unwrap();
+        assert_eq!(events["events"].as_array().unwrap().len(), 2, "the quake and the plane in trouble: {events}");
+        assert_eq!(ask("list_events", json!({"kind": "alert"})).unwrap()["events"], json!([]));
+        for v in [near, sats, events, ask("find_craft", json!({"name": "secret place"})).unwrap()] {
             assert!(!v.to_string().contains("Secret") && !v.to_string().contains("12.345"), "{v}");
         }
     }

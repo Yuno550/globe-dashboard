@@ -172,7 +172,8 @@ A recording holds only what the feeds sent at that moment.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
 - Local MCP endpoint at `/mcp` (read-only tools: list events, count things near a point or inside a
-  country or US state, the nearest planes, ships or quakes, find a plane or ship, satellites now, feed status) for AI tools on this computer. Other web sites are refused.
+  country or US state, the nearest planes, ships or quakes, find a plane or ship, satellites now, feed status) for AI tools on this computer. It never says where your home is, and
+  leaves out the weather and warnings there. Other web sites are refused.
 
 Feeds back off when they fail (with a little randomness), stop for a while after repeated
 failures, and keep a copy on disk so the page fills in right away next time.

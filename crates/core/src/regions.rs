@@ -56,6 +56,8 @@ impl Region {
 
     /// Whether a place is inside the borders.
     pub fn holds(&self, lat: f64, lon: f64) -> bool {
+        // Outlines are cut at the date line, which is 180 and -180 both: here it is the west side's edge.
+        let lon = if lon >= 180.0 { lon - 360.0 } else { lon };
         let (x, y) = (lon * 100.0, lat * 100.0);
         // Only rings that reach this latitude and lie at least partly to the east can be crossed.
         let near = |r: &&Ring| (r.ext[1] as f64) <= y && y <= r.ext[3] as f64 && x <= r.ext[2] as f64;
@@ -203,6 +205,13 @@ mod tests {
             assert_eq!(got, want, "{lat} {lon}");
         }
         assert!(!r.0.iter().any(|x| x.holds(30.0, -40.0)), "the open Atlantic");
+        // The date line is one line, whichever way it is written, and the south pole is on land.
+        for (lat, lon, want) in [(66.5, 180.0, "Russia"), (66.5, -180.0, "Russia"), (66.5, 179.99, "Russia"), (-16.8, 180.0, "Fiji")] {
+            assert!(r.find(want).unwrap().holds(lat, lon), "{want} {lat} {lon}");
+        }
+        for lon in [-180.0, 0.0, 77.0, 180.0] {
+            assert!(r.find("antarctica").unwrap().holds(-90.0, lon) && !r.0.iter().any(|x| x.holds(90.0, lon)), "{lon}");
+        }
     }
 
     #[test]
