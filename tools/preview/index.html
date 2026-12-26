@@ -7,11 +7,14 @@
 <title>Northern Lights preview</title>
 <meta name="claude:search" content="A clickable preview of Northern Lights, a live 3D globe built in Rust and WebAssembly. Spin the Earth, open earthquakes, planes, ships and news pins, switch sensor looks and fly into 3D close-ups of saved cities with buildings and vehicle models. Every pin is real data, recorded from the live public feeds at one moment and marked with that time; live feeds, voice and the Ask box need the downloaded program.">
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="./__DIR__theme.css">
 <link rel="stylesheet" href="./__DIR__styles.css">
 <link rel="stylesheet" href="./__DIR__gev.css">
+<link rel="stylesheet" href="./__DIR__atlas.css">
+<link rel="stylesheet" href="./__DIR__layout.css">
 <style>
-#pv{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;
-  max-width:min(92vw,720px);padding:8px 10px 8px 14px;border-radius:999px;background:rgba(8,14,22,.88);color:#e8f1ff;
+#pv{position:fixed;left:50%;top:108px;transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;
+  max-width:min(92vw,560px);padding:8px 10px 8px 14px;border-radius:999px;background:rgba(8,14,22,.88);color:#e8f1ff;
   border:1px solid rgba(120,200,255,.35);font:13px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 #pv b{color:#7fd6ff;font-weight:600}
 #pv button{flex:none;min-width:32px;min-height:32px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer}
