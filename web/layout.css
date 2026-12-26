@@ -22,6 +22,8 @@ html.atlas .hud-root.mix.ops .attrib { background: rgba(255, 255, 255, 0.88); bo
 .hud-root.mix .mixcredit { background: rgba(4, 8, 12, 0.62); box-shadow: 0 0 0 4px rgba(4, 8, 12, 0.62); }
 .hud-root.mix.ops .mixhero .chip:not(.track) { background: rgba(4, 8, 12, 0.78); }
 html.atlas .hud-root.mix.ops :is(.opsstats, .mixcredit) { background: rgba(255, 255, 255, 0.88); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.88); text-shadow: none; }
+/* With every counted layer off there is nothing to back. */
+.hud-root.mix.ops .opsstats:empty { display: none; }
 html.atlas .hud-root.mix.ops .mixhero .chip:not(.track):not(.live) { background: var(--nl-surface); }
 html.atlas .hud-root.mix.ops .mixhero .chip.live { background: var(--nl-ok-soft); }
 html.atlas .hud-root.mix.ops .opsbar { background: rgba(244, 242, 237, 0.94); text-shadow: none; }
