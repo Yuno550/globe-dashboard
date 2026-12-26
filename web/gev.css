@@ -68,6 +68,8 @@ html.atlas .drawname:focus-visible { outline-color: #8f1560; }
 .routecredit a { color: #dfe7ec; text-decoration: underline; pointer-events: auto; }
 html.atlas .routecredit { background: rgba(255, 255, 255, 0.92); }
 .routetop { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px -16px 0; padding: 6px 16px; background: #050b10; font-size: 11px; letter-spacing: 0; }
+/* Three buttons on a place's card: on to a second line rather than past its edge. */
+.cacts:has([data-sky]) { flex-wrap: wrap; }
 html.atlas .routetop { background: var(--nl-surface); }
 /* On a phone the whole credit line sits under the top bar, in one box (web/layout.css). */
 @media (max-width: 900px) {

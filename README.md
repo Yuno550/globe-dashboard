@@ -92,6 +92,9 @@ A recording holds only what the feeds sent at that moment.
   Turn it off in the menu or with `PLACE_SEARCH=false`.
 - Headlines with the words that made them good or bad.
 - Satellites, and planes from adsb.lol.
+- Satellites over any place: PASSES (home), or SATELLITES on a card, the view's centre or a spot picked on the globe.
+  Lists what is overhead now and the passes of the next 24 hours, each with whether you can see it: the satellite in
+  sunlight, the sky dark, 10° or higher, and bright enough. Worked out on this computer; the place is not sent, saved or exported.
 - GPS interference estimate worked out from the accuracy planes report, and a military flights only switch.
 - Directions for a drive, a bike ride or a walk (opt-in, `DIRECTIONS=true`): DIRECTIONS on a card, or `Y`,
   then pick the ends on the globe or start at home. Drawn on the globe with length, time and steps,

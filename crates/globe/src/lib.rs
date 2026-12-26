@@ -18,6 +18,7 @@ mod models;
 mod motion;
 mod mvt;
 mod net;
+mod overhead;
 mod panel;
 mod prof;
 mod render;
@@ -1693,16 +1694,6 @@ impl App {
         }
     }
 
-    fn open_passes(&mut self) {
-        let Some(d) = &self.data else { return };
-        if self.file_mode && d.passes.is_empty() {
-            self.note("A SAVED FILE HAS NO PASSES: THEY WOULD SAY WHERE IT WAS SAVED");
-            return;
-        }
-        let ids: HashSet<u64> = d.sats.iter().map(|s| s.id).collect();
-        self.ui.show_passes(&d.passes, now(), &|id| ids.contains(&id));
-    }
-
     fn open_dossiers(&mut self) {
         self.dossier_ring = None;
         if let Some(d) = &self.data {
@@ -3355,6 +3346,7 @@ fn wire(app: &Rc<RefCell<App>>) {
             && !s.rotating
             && !s.draw_click(cx, cy, e.time_stamp())
             && !route::pick_click(&mut s, cx, cy)
+            && !overhead::pick_click(&mut s, cx, cy)
             && !s.measure_click(cx, cy)
         {
             match s.pick(e.client_x() as f64, e.client_y() as f64) {
@@ -3399,6 +3391,9 @@ fn wire(app: &Rc<RefCell<App>>) {
             return;
         }
         if sentinel::click(&a, ev) {
+            return;
+        }
+        if overhead::click(&a, ev) {
             return;
         }
         if find_attr(ev, "data-big3d").is_some() {
@@ -3666,7 +3661,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 "refresh" => {
                     wasm_bindgen_futures::spawn_local(refresh_now(a.clone()));
                 }
-                "passes" => s.open_passes(),
+                "passes" => overhead::open(&mut s),
                 "voice" => {
                     drop(s);
                     wasm_bindgen_futures::spawn_local(talk::open_panel(a.clone()));
@@ -3847,7 +3842,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                     s.note("MEASURE OFF");
                     return;
                 }
-                if route::stop_picking(&mut s) {
+                if route::stop_picking(&mut s) || overhead::stop_picking(&mut s) {
                     return;
                 }
                 s.talk.place_pin = None;

@@ -1828,6 +1828,92 @@ await check('Street photos are asked for only on a press', async () => {
 });
 
 const where = at;
+// Satellites over home and over a picked place. A recording holds no orbit data, so a picked
+// place shows what is up now (from the satellites on the globe) and says why it has no passes.
+await check('Satellites over home and a picked place, and can I see them', async () => {
+  await fresh('/?setup=0#v=46.500,8.000,3.00,0,0.0,0.0');
+  const asked = [];
+  const note = (r) => { if (r.url().includes('/api/passes')) asked.push(r.method()); };
+  page.on('request', note);
+  const says = (re, what) => until((src) => { const m = (document.querySelector('.drawer:not(.hidden)')?.textContent || '').match(new RegExp(src)); return m && m[0]; }, re.source, 15000, what);
+  try {
+    await until(() => document.querySelector('[data-key="passes"]') && /[1-9]/.test(document.querySelector('.lrow[data-key="planes"] .lcount')?.textContent || ''), null, 30000, 'the data');
+    await click('[data-key="passes"]');
+    await says(/SATELLITES OVER HOME/, "home's sky");
+    const home = await says(/PASSES YOU CAN SEE IF THE SKY IS CLEAR: \d+|NO PASSES ABOVE/, "home's passes");
+    if (asked.length) throw new Error("home's passes come with the data, yet the page asked for them");
+    const answers = await page.evaluate(() => {
+      document.querySelector('.drawer [data-sky="all"]')?.click();
+      return [...document.querySelectorAll('.drawer .crow')].map((r) => r.textContent).filter((t) => !/YOU CAN SEE IT|NO: (THE SKY IS TOO BRIGHT|IT IS IN EARTH'S SHADOW|TOO FAINT|IT COULD BE SEEN UNTIL)/.test(t));
+    });
+    if (answers.length) throw new Error('rows with no answer: ' + answers.slice(0, 2).join(' | '));
+    await shot('sky-home');
+    await click('.drawer [data-sky="pick"]');
+    if (await shown('.drawer')) throw new Error('the drawer stayed in the way of the pick');
+    // Esc gives up the pick and brings the drawer back; the measuring tool takes the clicks over.
+    await key('Escape');
+    await says(/SATELLITES OVER HOME/, 'the drawer again after Esc');
+    await click('.drawer [data-sky="pick"]');
+    const vp = page.viewport();
+    await page.mouse.click(vp.width / 2, vp.height / 2 - 40);
+    await says(/SATELLITES OVER THE PLACE YOU PICKED/, 'the place picked');
+    const up = await says(/\d+ UP AT \d\d:\d\d:\d\d UTC/, 'what is up now');
+    await says(/A RECORDING HOLDS NO ORBIT DATA/, 'why there are no passes');
+    // [rows, how many the list says are up]; read together, since it renews itself.
+    const listed = () => page.evaluate(() => { const l = document.querySelector('.drawer [data-sky-up]'); return [l.querySelectorAll('.crow').length, parseInt(l.querySelector('.cwhy').textContent, 10)]; });
+    if ((await listed())[1] > 6) {
+      await click('.drawer [data-sky="up"]');
+      const [rows, said] = await listed();
+      if (rows !== said) throw new Error(`SHOW ALL lists ${rows} of ${said}`);
+      await click('.drawer [data-sky="up"]');
+    }
+    if (asked.join() !== 'POST') throw new Error('one pick must be one question to the program: ' + asked);
+    await shot('sky-picked');
+    const link = await page.evaluate(() => location.hash);
+    if (/sky|pick/.test(link)) throw new Error('the place picked went into the link: ' + link);
+    return `home: ${home} · picked: ${up}`;
+  } finally {
+    page.off('request', note);
+    await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  }
+});
+
+// The same drawer in the other looks and on a phone: nothing past its edge, and a tap picks a place.
+await check('Satellites drawer: Atlas, Classic and phones', async () => {
+  const bad = [];
+  try {
+    for (const [name, look, phone] of [['atlas', '&look=atlas', false], ['phone', '', true], ['atlas-phone', '&look=atlas', true], ['classic-phone', '&look=classic', true]]) {
+      const [w, h] = phone ? [390, 844] : [1600, 900];
+      await page.setViewport(phone ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
+      await fresh(`/?setup=0${look}#v=46.500,8.000,3.00,0,0.0,0.0`);
+      await until(() => document.querySelector('[data-key="passes"]') && /[1-9]/.test(document.querySelector('.lrow[data-key="planes"] .lcount')?.textContent || ''), null, 30000, 'the data');
+      await page.evaluate(() => document.querySelector('[data-key="passes"]').click());
+      await until(() => document.querySelector('.drawer:not(.hidden) [data-sky-up] .crow'), null, 15000, 'what is up over home');
+      await sleep(500);
+      const wide = () => page.evaluate(() => {
+        const d = document.querySelector('.drawer');
+        const r = d.getBoundingClientRect();
+        const out = [...d.querySelectorAll('button, .cwhy, .prov, .ttitle span, .dim')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && (q.right > r.right + 1 || q.left < r.left - 1 || e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON'); });
+        return out.slice(0, 3).map((e) => e.textContent.slice(0, 40)).join(' | ');
+      });
+      const home = (await wide()) || (await lasting(drawerFault));
+      if (home) bad.push(`${name}, home: ${home}`);
+      await shot(`sky-${name}`);
+      await page.evaluate(() => document.querySelector('.drawer [data-sky="pick"]').click());
+      await sleep(500);
+      await page.mouse.click(w / 2, h / 2 - 20);
+      await until(() => /PLACE YOU PICKED/i.test(document.querySelector('.drawer:not(.hidden)')?.textContent || ''), null, 15000, `${name}: the place picked`);
+      const picked = await wide();
+      if (picked) bad.push(`${name}, picked: ${picked}`);
+    }
+    if (bad.length) throw new Error(bad.join(' · '));
+    return 'nothing runs past the drawer';
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
+    await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  }
+});
+
 // The round 9 tools share the globe's clicks, the drawer and the top of the page. Directions are
 // off with a recording, so the page is told here that they are on; no route is asked for.
 await check('Drawing, directions, measuring, Nearby and search take turns', async () => {
@@ -1867,7 +1953,7 @@ await check('Drawing, directions, measuring, Nearby and search take turns', asyn
       await fresh(`/?setup=0${where(pin)}&inspect=event:${pin.id}`);
       await until(() => document.querySelector('.card:not(.hidden) [data-route]'), null, 30000, "DIRECTIONS on the event's card");
       const b = await buttons();
-      for (const w of ['NEARBY', 'STREET PHOTOS', 'DIRECTIONS']) if (!b.some(([t]) => t === w)) throw new Error(`no ${w} on the card: ${JSON.stringify(b)}`);
+      for (const w of ['NEARBY', 'STREET PHOTOS', 'DIRECTIONS', 'SATELLITES']) if (!b.some(([t]) => t === w)) throw new Error(`no ${w} on the card: ${JSON.stringify(b)}`);
       const out = b.filter(([, ok]) => !ok).map(([t]) => t);
       await page.evaluate(() => document.querySelector('.card [data-route]').scrollIntoView({ block: 'center' }));
       await shot(phone ? 'together-card-phone' : 'together-card');

@@ -1,7 +1,7 @@
 //! Where moving things are right now: satellites between their track points,
 //! planes pushed forward from their last report.
 
-use globe_core::geo::{from_vec, to_vec, RAD};
+use globe_core::geo::{dot, from_vec, to_vec, RAD};
 
 /// Position on a [time ms, lat, lon] track at `t`, if `t` is inside it.
 pub fn along_track(track: &[[f64; 3]], t: f64) -> Option<(f64, f64)> {
@@ -12,7 +12,10 @@ pub fn along_track(track: &[[f64; 3]], t: f64) -> Option<(f64, f64)> {
     let (a, b) = (track[i - 1], track[i]);
     let k = if b[0] > a[0] { (t - a[0]) / (b[0] - a[0]) } else { 0.0 };
     let (va, vb) = (to_vec(a[1], a[2]), to_vec(b[1], b[2]));
-    Some(from_vec([va[0] + (vb[0] - va[0]) * k, va[1] + (vb[1] - va[1]) * k, va[2] + (vb[2] - va[2]) * k]))
+    let v = [va[0] + (vb[0] - va[0]) * k, va[1] + (vb[1] - va[1]) * k, va[2] + (vb[2] - va[2]) * k];
+    // Halfway, the straight line runs under the ground: back up, or the latitude comes out too low.
+    let r = dot(v, v).sqrt().max(1e-9);
+    Some(from_vec(v.map(|x| x / r)))
 }
 
 /// A plane moved forward along its heading, for at most 20 minutes.
@@ -69,6 +72,10 @@ mod tests {
         let (lat, lon) = along_track(&tr, 30_000.0).unwrap();
         assert!(lat.abs() < 1e-6 && (lon.abs() - 180.0).abs() < 1e-6, "crosses the date line the short way: {lon}");
         assert!(along_track(&tr, 90_000.0).is_none());
+        // Two minutes of the ISS (8 degrees) at the top of its orbit: halfway is as far north as it gets.
+        let tr = [[0.0, 51.46, 80.0], [120_000.0, 51.46, 92.4]];
+        let (lat, lon) = along_track(&tr, 60_000.0).unwrap();
+        assert!((lat - 51.62).abs() < 0.01 && (lon - 86.2).abs() < 1e-6, "{lat} {lon}");
         // 250 m/s east for 10 minutes on the equator is about 1.35 degrees.
         let (la, lo) = dead_reckon(0.0, 0.0, 90.0, 250.0, 600.0);
         assert!(la.abs() < 1e-6 && (lo - 1.349).abs() < 0.01);

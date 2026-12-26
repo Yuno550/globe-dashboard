@@ -193,6 +193,7 @@ async fn main() {
         .route("/api/dams", get(dams_list))
         .route("/api/cables", get(cables_list))
         .route("/api/directions", post(directions_post))
+        .route("/api/passes", post(passes_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/api/places", post(geocode::post_places))
         .route("/cam/{id}", get(camera_picture))
@@ -788,6 +789,21 @@ async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: U
     let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
     match app.directions.get(&query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
         Ok(r) => no_store(Json(r).into_response()),
+        Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
+    }
+}
+
+/// Satellite passes over a place in the next day: ?lat and lon. Worked out here; asks no outside server.
+async fn passes_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
+    if !from_page(&headers) {
+        return fail(StatusCode::FORBIDDEN, "missing header");
+    }
+    if app.play.is_some() {
+        return fail(StatusCode::CONFLICT, "A recording holds no orbit data, so only what is up now can be shown.");
+    }
+    let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
+    match sources::sats::passes_over(&app.store, at("lat"), at("lon")).await {
+        Ok(p) => no_store(Json(p).into_response()),
         Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
     }
 }
