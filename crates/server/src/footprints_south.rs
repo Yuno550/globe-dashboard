@@ -149,6 +149,17 @@ mod tests {
     }
 
     #[test]
+    fn a_tower_on_a_podium_stands_at_its_podium() {
+        // Real (building 2373481, 2,736 m2, December 2026): most of it 9 m tall with something 128 m
+        // tall on it. The figures don't say where or how wide that is, so nothing is made up.
+        let p = serde_json::json!({"ID_EDIF": 2373481, "AREA": 2735.87, "COTA_MAX_MDE": 982.28, "COTA_MIN_MDE": 863.81, "COTA_MIN_MDT": 854.62,
+            "DESVIO_PADRAO_MDE": 55.01, "MEDIA_MDE": 916.65, "MODA_MDE": 864, "ALT_EST_MAXMDE_MINMDT": 127.66, "ALT_EST_MODAMDE_MINMDT": 9.38,
+            "OBSERVACAO_MAXMDE_MINMDT": null, "OBSERVACAO_MODAMDE_MINMDT": null});
+        let (g, t) = bh_heights(&p).unwrap();
+        assert!((g - 854.62).abs() < 1e-9 && (t - 864.0).abs() < 1e-9, "{g} {t}");
+    }
+
+    #[test]
     fn the_downtown_square_takes_two_pages() {
         // 3,494 buildings matched in the square, 2,000 a page.
         let v = serde_json::json!({"features": [], "numberMatched": 3494});

@@ -93,10 +93,8 @@ def bh(files):
     most = [r for r in low if share(r) >= 0.5]
     print(f"  {len(low)} whose highest point is 15 m or more above the height drawn; {len([r for r in low if r[2] - r[1] >= 5])} whose mean is 5 m or more above it; {len(most)} where at least half the footprint surely stands in the upper half")
     print("  area m2, drawn, mean, highest, deviation, lowest (m above ground), sure share above half way, id:")
-    for r in sorted(low, key=lambda r: r[1] - r[2])[:40]:
+    for r in sorted(low, key=lambda r: r[1] - r[2])[:8]:
         print("   ", *(f"{v:.1f}" for v in r[:6]), f"{share(r):.2f}", r[6]["properties"]["ID_EDIF"])
-    for r in sorted(low, key=lambda r: r[1] - r[2])[:2] + most[:2]:
-        print("  sample:", json.dumps(r[6], ensure_ascii=False)[:2500])
 
 
 def plateau(files):

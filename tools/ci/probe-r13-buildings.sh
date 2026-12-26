@@ -2,12 +2,15 @@
 # Three checks on what the building sources really hold (round 13), with the addresses the app asks for:
 # - Berlin, square E1710115470: the app shows exactly 3,000 buildings there. Counts every building
 #   of the square's four 1 km tiles on its own, and the square moved a little each way: a cap would
-#   stop them at one number too.
+#   stop them at one number too. In December 2026: 3,007 buildings, five of them listed twice
+#   under two ids, and other counts when moved, so 3,000 is only how many there are.
 # - Belo Horizonte, square E0840910884: how far the city's most common height over a footprint
 #   (`ALT_EST_MODAMDE_MINMDT`) lies below its mean and highest one, for slim towers on wide bases,
-#   and which other building layers the city's service lists.
+#   and which other building layers the city's service lists. In December 2026 none held a surveyed
+#   tower: EDIFICACAO_DESTAQUE is outlines with an id only, PROJETO_EDIFICACAO_LICENCIADO is
+#   building permits (floors applied for, on a lot, not what stands there).
 # - Japan's PLATEAU catalog: whether a city names more than one building file for a square.
-# Ten small requests. A server that is out prints SKIP (tools/ci/outside.sh); a wrong answer fails.
+# Nine small requests. A server that is out prints SKIP (tools/ci/outside.sh); a wrong answer fails.
 set -u
 . "$(dirname "$0")/outside.sh"
 UA="northern-lights (+https://github.com/Yuno550/globe-dashboard)"
@@ -33,10 +36,6 @@ if out_get "$D/caps.xml" "Belo Horizonte layer list" -sSL -m 120 -A "$UA" 'https
   grep -oE '<(wfs:)?Name>[^<]*' "$D/caps.xml" | sed 's/.*>//' | sort -u > "$D/names"
   echo "  $(wc -l < "$D/names") layers; about buildings or heights: $(grep -iE 'edif|altur|altim|pavim|gabarito|volum|telhad|cobertura|predi|torre|constru|mde|mds|mdt' "$D/names" | tr '\n' ' ')"
 fi
-for l in EDIFICACAO_DESTAQUE PROJETO_EDIFICACAO_LICENCIADO; do
-  out_get "$D/l.json" "Belo Horizonte layer $l" -sSL -m 60 -A "$UA" "https://bhmap.pbh.gov.br/v2/api/idebhgeo/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=ide_bhgeo:$l&outputFormat=application/json&srsName=EPSG:4326&count=1" \
-    && python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])); f=v["features"][0]; print("  ", v.get("numberMatched"), "features,", f["geometry"]["type"], "with", {k: type(x).__name__ for k, x in f["properties"].items()})' "$D/l.json"
-done
 echo "--- PLATEAU: does a city list one square's buildings in more than one file?"
 for box in 139.60,35.60,139.85,35.80 135.40,34.60,135.60,34.75; do
   if out_get "$D/cat.json" "PLATEAU catalog $box" -sSL -m 120 -A "$UA" "https://api.plateauview.mlit.go.jp/datacatalog/citygml/r:$box?types=bldg"; then
