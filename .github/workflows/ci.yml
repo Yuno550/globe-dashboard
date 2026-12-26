@@ -644,6 +644,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the round 14 map sources send now (r14-events)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash tools/ci/probe-r14-events.sh 2>&1 | sed -uE 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/(address hidden)/g'
       - name: What the NOAA and EMODnet undersea cable layers send now (round 12)
         if: ${{ !cancelled() }}
         shell: bash
