@@ -55,7 +55,7 @@ for d in 1 2 3; do
 import json,sys
 v=json.load(open(sys.argv[1]))
 for f in v['features']:
-    g=f['geometry'] or {}; print('  ',f['properties'],g.get('type'),len(g.get('coordinates') or g.get('geometries') or []),str(g.get('coordinates'))[:90])" "$dir/spc"
+    g=f['geometry'] or {}; print('  ',{k:x for k,x in f['properties'].items() if k!='FORECASTER'},g.get('type'),len(g.get('coordinates') or g.get('geometries') or []),str(g.get('coordinates'))[:90])" "$dir/spc"
 done
 
 echo "--- US alerts"

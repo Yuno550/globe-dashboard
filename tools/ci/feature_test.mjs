@@ -291,6 +291,20 @@ await check('Wildlife layer: off at first, switches on and off', async () => {
   if (!mid || (await on())) throw new Error(`on after one click: ${mid}`);
 });
 
+await check('Plate boundaries and the other round 14 layers: off at first, a card on a link', async () => {
+  const row = (k) => page.evaluate((k) => { const r = document.querySelector(`.lrow[data-key="${k}"]`); if (!r) throw new Error('no row ' + k); return { on: r.classList.contains('on'), n: r.querySelector('.lcount').textContent }; }, k);
+  for (const k of ['conflict', 'wrecks', 'outlook', 'usalerts', 'plates']) if ((await row(k)).on) throw new Error(k + ' on before anyone asked for it');
+  await click('.lrow[data-key="plates"]');
+  let n = 0;
+  for (let i = 0; i < 40 && !(n > 1000); i++) { await sleep(250); n = +(await row('plates')).n; }
+  if (!(n > 1000)) throw new Error('the row says ' + n);
+  await fresh('/?setup=0#v=-54.6,0,4,0,0,0&inspect=plate:0');
+  await until(() => { const t = document.body.innerText; return /PLATE BOUNDARY/i.test(t) && /Peter Bird/i.test(t) && t.length; }, null, 10000, 'the plate card');
+  await fresh('/?setup=0');
+  if (!(await row('plates')).on) throw new Error('forgotten after a reload');
+  await click('.lrow[data-key="plates"]');
+});
+
 await check('All layers / fewer layers', async () => {
   const n0 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
   await click('.mixmore');

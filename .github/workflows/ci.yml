@@ -25,6 +25,7 @@ jobs:
     outputs:
       live: ${{ steps.live.outcome }}
       satphoto: ${{ steps.satphoto.outcome }}
+      events: ${{ steps.events.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -414,6 +415,9 @@ jobs:
             if [ -f shots/live-3d-$name.png ]; then echo "=====SHOT live-3d-$name BEGIN"; base64 -w0 shots/live-3d-$name.png; echo; echo "=====SHOT END"; fi
             python3 tools/ci/high_ground.py $name high.txt $([ $name = zermatt ] && echo 1400 1800 || echo 750 1000)
           done
+          # The round 14 layers ask their sources only when a page does (their own step below looks closer).
+          for k in outlook usalerts; do curl -s -o /dev/null "http://127.0.0.1:8791/api/hazmap/$k"; done; sleep 15
+          for k in outlook usalerts; do curl -s "http://127.0.0.1:8791/api/hazmap/$k" | python3 -c "import json,sys;d=json.load(sys.stdin);print('$k:', len(d['items']), 'areas, waiting:', d['waiting'])" || true; done
           # Zurich's buildings (round 12): the Grossmünster square, from swisstopo's 260 MB map sheet.
           # Nothing is downloaded before the page's button is pressed: the square answers 428.
           r=$(curl -s -o zh.bin -w '%{http_code}' -m 60 http://127.0.0.1:8791/city/E1648415083); echo "Zurich square before a press: $r $(cat zh.bin)"
@@ -607,6 +611,19 @@ jobs:
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/sentinel_shot.mjs http://127.0.0.1:8796 shots
           kill %1 || true
+      - name: Conflict reports, wrecks, storm outlook, alert areas and plates (live, round 14)
+        # On its own for the same reason, and reported by "Live sources" the same way.
+        id: events
+        if: ${{ !cancelled() && steps.live.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 9
+        run: |
+          mkdir -p shots
+          OPEN_BROWSER=false ./target/release/northern-lights --no-browser --port 8797 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8797/api/health > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/events_shot.mjs http://127.0.0.1:8797 shots
+          kill %1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -636,6 +653,15 @@ jobs:
         run: |
           if [ "$SATPHOTO" != success ]; then
             echo "::error title=Satellite photo::The satellite photo check failed. Open 'Build and test (Linux)', step 'Satellite photo pictures (live)', to see why."
+            exit 1
+          fi
+      - name: Did the round 14 map source check pass?
+        if: ${{ !cancelled() && needs.linux.outputs.events != 'skipped' }}
+        env:
+          EVENTS: ${{ needs.linux.outputs.events }}
+        run: |
+          if [ "$EVENTS" != success ]; then
+            echo "::error title=Map sources::The conflict, wreck, outlook, alert area or plate check failed. Open 'Build and test (Linux)', step 'Conflict reports, wrecks, ... (live, round 14)', to see which."
             exit 1
           fi
 

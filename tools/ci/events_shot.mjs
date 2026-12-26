@@ -1,0 +1,105 @@
+// CI helper (not shipped): switches the conflict report, shipwreck, storm outlook, US alert area and
+// plate boundary layers on in the live app, checks that nothing is fetched before, opens a card of
+// each and prints pictures. Usage: node events_shot.mjs <base url> <folder>
+// The log is public: counts only, never an article's address or a wreck's place.
+import puppeteer from 'puppeteer-core';
+import { writeFileSync } from 'node:fs';
+
+const [base, dir] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const KEYS = ['conflict', 'wrecks', 'outlook', 'usalerts', 'plates'];
+const FEEDS = ['conflict', 'wrecks', 'wrecks_eu', 'storm_outlook', 'alerts_us'];
+const bad = [];
+const browser = await puppeteer.launch({
+  executablePath: '/usr/bin/google-chrome',
+  headless: 'new',
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
+  defaultViewport: { width: 1600, height: 900 },
+});
+const page = await browser.newPage();
+const asked = [];
+page.on('response', (r) => { const p = new URL(r.url()).pathname; if (/^\/api\/hazmap\/|plates\.txt$/.test(p)) asked.push(p.split('/').pop()); });
+page.on('pageerror', (e) => bad.push('page error: ' + e.message));
+const feeds = async () => (await (await fetch(`${base}/api/health`)).json()).feeds.filter((f) => FEEDS.includes(f.id));
+
+async function look(name) {
+  const jpg = await page.screenshot({ type: 'jpeg', quality: 72, encoding: 'base64' });
+  writeFileSync(`${dir}/${name}.jpg`, Buffer.from(jpg, 'base64'));
+  console.log(`=====SHOT ${name} BEGIN\n${jpg}\n=====SHOT END`);
+}
+async function open(hash, look = '') {
+  await page.goto('about:blank');
+  await page.goto(`${base}/?setup=0${look}#v=${hash}`, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForSelector('.lrow[data-key="plates"]', { timeout: 30000 });
+  await sleep(4000);
+}
+// Only the map, the names and the wanted layers.
+const only = (keys) => page.evaluate((keep) => {
+  for (const r of document.querySelectorAll('.lrow[data-key]')) if (r.classList.contains('on') !== keep.includes(r.dataset.key)) r.click();
+}, ['borders', 'labels', ...keys]);
+const count = (k) => page.evaluate((s) => document.querySelector(s)?.textContent, `.lrow[data-key="${k}"] .lcount`);
+const list = async (k) => (await fetch(`${base}/api/hazmap/${k}`)).json();
+
+await open('25.000,-40.000,1.00,0,0.0,0.0');
+if (asked.length) bad.push(`read with the layers off: ${asked}`);
+const early = await feeds();
+console.log('before any layer is on:', early.map((f) => `${f.id} ${f.status}`).join(', '));
+if (early.length !== FEEDS.length || early.some((f) => f.status !== 'off')) bad.push('a source was asked before its layer was on');
+await only([]);
+for (const [key, hash, wait] of [
+  ['plates', '10.000,-140.000,1.10,0,0.0,0.0', 10],
+  ['outlook', '38.000,-96.000,3.00,0,0.0,0.0', 40],
+  ['usalerts', '38.000,-96.000,3.00,0,0.0,0.0', 60],
+  ['wrecks', '52.000,-2.000,6.00,0,0.0,0.0', 100],
+  ['conflict', '35.000,40.000,1.80,0,0.0,0.0', 170],
+]) {
+  await open(hash);
+  asked.length = 0;
+  await only([key]);
+  const t0 = Date.now();
+  // Wrecks come from two sources and reports from many files: wait for the whole list.
+  let whole = false;
+  while (!whole && Date.now() - t0 < wait * 1000) {
+    await sleep(1000);
+    whole = (await count(key)) !== '' && (key === 'plates' || !(await list(key)).waiting);
+  }
+  await sleep(5000);
+  const n = await count(key);
+  console.log(`${key}: layer row says ${n || 'nothing'} after ${Math.round((Date.now() - t0) / 1000)} s`);
+  // A quiet winter day can have no storm area at all.
+  if (n === '' || (key !== 'outlook' && !(+n > 0))) bad.push(`${key}: the row says "${n}"`);
+  if (KEYS.some((k) => k !== key && asked.includes(k))) bad.push(`${key}: another list was read too`);
+  await look(`live-${key}`);
+}
+for (const f of await feeds()) console.log(`feed ${f.id}: ${f.status}, ${f.note}, ${Math.round(f.latency_ms)} ms`);
+
+const [conf, wrecks, spc, wwa] = [await list('conflict'), await list('wrecks'), await list('outlook'), await list('usalerts')];
+for (const [k, l] of Object.entries({ conf, wrecks, spc, wwa })) console.log(`${k}: ${l.items.length} items, ${Math.round(JSON.stringify(l).length / 1024)} KB, waiting: ${l.waiting}`);
+console.log('wrecks from (0 Wikidata, 1 Shom, 2 Ireland, 3 Historic England, 4 Oxford):', JSON.stringify(wrecks.items.reduce((m, w) => ({ ...m, [w[5]]: (m[w[5]] || 0) + 1 }), Object.create(null))), 'with a year:', wrecks.items.filter((w) => w[4] !== null).length);
+console.log('conflict report fields:', Object.keys(conf.items[0] || {}).join(', '), '| alert areas by level:', JSON.stringify(wwa.items.reduce((m, z) => { m[z.level] = (m[z.level] || 0) + 1; return m; }, {})), '| points:', wwa.items.reduce((n, z) => n + z.rings.reduce((a, r) => a + r.length, 0), 0));
+if (conf.items.some((r) => r.link && !r.link.startsWith('https://'))) bad.push('a report link is not https');
+const ring = (z) => z.rings[0].reduce((a, p) => [a[0] + p[0] / z.rings[0].length, a[1] + p[1] / z.rings[0].length], [0, 0]).map((x) => x.toFixed(2));
+const titanic = wrecks.items.find((w) => /titanic/i.test(w[1])) || wrecks.items[0];
+const top = conf.items[0], storm = spc.items.at(-1), alert = wwa.items.find((z) => z.level === 3) || wwa.items[0];
+for (const [name, key, at, zoom, want] of [
+  ['conf', top && `conf:${top.id}`, top && [top.lat, top.lon], 8, /MACHINE-CODED[\s\S]*may be wrong[\s\S]*GDELT Project/i],
+  ['wreck', titanic && `wreck:${titanic[0]}`, titanic && [titanic[2], titanic[3]], 8, /SHIPWRECK[\s\S]*(CC0|CC BY)/i],
+  ['spc', storm && `spc:${storm.id}`, storm && ring(storm), 4, /STORM OUTLOOK[\s\S]*not a warning/i],
+  ['wwa', alert && `wwa:${alert.id}`, alert && ring(alert), 8, /WEATHER ALERT AREA[\s\S]*National Weather Service/i],
+  ['plate', 'plate:0', [-54.6, 0], 4, /PLATE BOUNDARY[\s\S]*Peter Bird[\s\S]*Nordpil/i],
+]) {
+  if (!key) { console.log(`card ${name}: nothing to open`); continue; }
+  await open(`${at[0]},${at[1]},${zoom}.00,0,0.0,0.0&inspect=${key}`);
+  let ok = false;
+  for (let i = 0; i < 30 && !ok; i++) { ok = want.test(await page.evaluate(() => [...document.querySelectorAll('.card:not(.hidden)')].map((e) => e.innerText).join('\n'))); if (!ok) await sleep(500); }
+  console.log(`card ${name}: ${ok ? 'as expected' : 'MISSING OR WRONG'}`);
+  if (!ok) bad.push(`${name} card`);
+  await look(`live-card-${name}`);
+}
+await open('38.000,-96.000,2.60,0,0.0,0.0', '&look=atlas');
+await only(['plates', 'usalerts']);
+await sleep(5000);
+await look('live-events-atlas');
+await browser.close();
+if (bad.length) { console.log('EVENTS PICTURES:', bad.join('; ')); process.exit(1); }
+console.log('events pictures: all as expected');

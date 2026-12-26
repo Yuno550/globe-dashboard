@@ -10,6 +10,7 @@ mod follow;
 mod gev;
 mod gl;
 mod ground;
+mod hazmap;
 mod infra;
 mod labels;
 mod layers;
@@ -209,6 +210,8 @@ struct App {
     pending_inspect: Option<String>,
     /// Undersea cables, data centers and dams (infra.rs).
     infra: infra::Infra,
+    /// Conflict reports, wrecks, storm outlook, US alert areas and plate boundaries (hazmap.rs).
+    hazmap: hazmap::Hazmap,
     pending_near: Option<f64>,
     pending_near_at: Option<(f64, f64)>,
     rotating: bool,
@@ -403,9 +406,12 @@ fn read_hash() -> Option<Shared> {
 
 /// "cam:<id>", "bike:<id>" or an infrastructure key with an id made only of letters, digits, '.', '_' and '-'.
 fn is_cam_key(k: &str) -> bool {
-    k.strip_prefix("cam:").or(k.strip_prefix("bike:")).or(infra::layer_of(k).and(k.split_once(':')).map(|p| p.1)).is_some_and(|id| {
-        !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-    })
+    k.strip_prefix("cam:")
+        .or(k.strip_prefix("bike:"))
+        .or(infra::layer_of(k).or(hazmap::layer_of(k)).and(k.split_once(':')).map(|p| p.1))
+        .is_some_and(|id| {
+            !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        })
 }
 
 fn parse_hash(h: &str) -> Option<Shared> {
@@ -1108,6 +1114,7 @@ impl App {
                 ..Default::default()
             }),
             "cable" | "dc" | "dam" => self.infra.card(key, self.miles(), |at| fmt::ago(t, at).to_uppercase()),
+            "conf" | "wreck" | "spc" | "wwa" | "plate" => self.hazmap.card(key, t),
             "gnss" => self.gnss.iter().find(|c| c.key() == id).map(|c| {
                 let (lat, lon) = c.center();
                 ui::Inspect {
@@ -1473,6 +1480,7 @@ impl App {
         storage_set("gd_layers_off", &list.join(","));
         storage_set("gd_radar_seen", "1");
         storage_set("gd_infra_seen", "1");
+        storage_set("gd_hazmap_seen", "1");
         storage_set("gd_wildlife_seen", "1");
     }
 
@@ -1883,6 +1891,7 @@ impl App {
                 "airspace" => d.airspace.len(),
                 "cams" => self.cams.cams.len(),
                 "cables" | "datacenters" | "dams" => self.infra.count(key).unwrap_or(usize::MAX),
+                k if hazmap::KEYS.contains(&k) => self.hazmap.count(k).unwrap_or(usize::MAX),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
                 k => d.events.iter().filter(|e| e.kind == k).count(),
             };
@@ -1976,6 +1985,7 @@ impl App {
             self.select_misc(&k);
         }
         self.open_infra_link();
+        self.open_hazmap_link();
         let cam_link = self.pending_inspect.as_deref().is_some_and(is_cam_key);
         if let Some(tg) = if cam_link { None } else { self.pending_inspect.take().and_then(|k| Target::parse(&k)) } {
             match tg {
@@ -2197,6 +2207,7 @@ impl App {
         }
         self.tend_radar();
         self.tend_infra();
+        self.tend_hazmap();
         if !self.off.contains("wind") {
             if let Some(w) = self.data.as_ref().and_then(|d| d.wind.clone()) {
                 self.wind.step(&w, dt / 1000.0);
@@ -2340,6 +2351,7 @@ impl App {
         let miles = self.miles();
         if let Some(d) = &self.data {
             // Phase 3 layers, under the planes and pins.
+            p.hazmap(&self.hazmap, &self.off, self.sel_misc.as_deref());
             if !self.off.contains("gnss") {
                 p.gnss(&self.gnss);
             }
@@ -2973,6 +2985,9 @@ impl App {
         if best.is_none() {
             // Nothing live there: a dam, a data center or a cable under the pointer.
             if let Some((k, _)) = self.infra.at(&self.view, |l| !self.off.contains(l), x, y) {
+                return Some(Pick::Misc(k));
+            }
+            if let Some(k) = self.hazmap.at(&self.view, |l| !self.off.contains(l), x, y) {
                 return Some(Pick::Misc(k));
             }
         }
@@ -3948,6 +3963,10 @@ pub fn start() -> Result<(), JsValue> {
     if storage_get("gd_infra_seen").is_none() {
         off.extend(infra::KEYS.map(String::from));
     }
+    // The layers of hazmap.rs start off in the same way.
+    if storage_get("gd_hazmap_seen").is_none() {
+        off.extend(hazmap::KEYS.map(String::from));
+    }
     // Wildlife sightings start off in the same way.
     if storage_get("gd_wildlife_seen").is_none() {
         off.insert("wildlife".into());
@@ -3985,6 +4004,7 @@ pub fn start() -> Result<(), JsValue> {
         pending_track: sh.track.clone(),
         pending_inspect: sh.inspect.clone(),
         infra: infra::Infra::default(),
+        hazmap: hazmap::Hazmap::default(),
         pending_near: sh.near,
         pending_near_at: sh.near_at,
         rotating: false,

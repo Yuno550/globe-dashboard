@@ -114,6 +114,15 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
             cx.store.set_next(id, due);
             continue;
         }
+        // Feeds for layers that start switched off wait until one is asked for (hazmap.rs).
+        if crate::hazmap::resting(id, now) {
+            due = due.max(now + 3_000.0);
+            if cx.store.with(id, |s| s.updated_at == 0.0 && s.fails == 0).unwrap_or(true) {
+                cx.store.set_off(id, "Asked for once its layer is switched on");
+            }
+            cx.store.set_next(id, due);
+            continue;
+        }
         if !br.allow(now) {
             due = br.open_until;
             cx.store.set_next(id, due);

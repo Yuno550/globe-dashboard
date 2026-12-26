@@ -1,10 +1,12 @@
-//! Active National Weather Service alerts for home (free, US only).
+//! Active National Weather Service alerts for home (free, US only), and the areas of every
+//! alert in the US for the map (public domain).
 //! Ported from the World Dashboard.
 
 use crate::config::Config;
 use crate::http::Fetcher;
 use crate::sources::Out;
 use crate::util::{arr, https_only, parse_time, s};
+use globe_core::hazmap::Zone;
 use globe_core::model::{Event, Home, SideItem};
 use globe_core::text::clip;
 use serde_json::Value;
@@ -80,6 +82,53 @@ pub async fn fetch(fx: &Fetcher, c: &Config) -> Result<Out, String> {
     Ok(Out { events, side, note, ..Default::default() })
 }
 
+/// NOAA's own map of watches, warnings and advisories: the areas already as shapes (the alerts
+/// API gives most only as zone numbers), thinned to about 3 km by the server.
+pub const US_URL: &str = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?where=1%3D1&outFields=prod_type,sig,wfo,onset,ends,expiration,cap_id&outSR=4326&geometryPrecision=3&maxAllowableOffset=0.03&f=geojson";
+
+/// One zone for each area on the map; an alert for five counties is five areas.
+pub fn parse_us(raw: &Value, now: f64) -> Vec<Zone> {
+    let mut seen: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    arr(raw, "features")
+        .iter()
+        .filter_map(|x| {
+            let p = x.get("properties")?;
+            let name = clip(&s(p, "prod_type"), 60);
+            let until = parse_time(&s(p, "ends")).or_else(|| parse_time(&s(p, "expiration"))).unwrap_or(0.0);
+            let rings = super::spc::rings(x.get("geometry")?, 0.08);
+            if name.is_empty() || rings.is_empty() || (until > 0.0 && until < now) {
+                return None;
+            }
+            let (code, level) = match s(p, "sig").as_str() {
+                "W" => ("W", 3),
+                "A" => ("A", 2),
+                "Y" => ("Y", 1),
+                _ => ("S", 0),
+            };
+            let cap = s(p, "cap_id");
+            let n = seen.entry(cap.clone()).and_modify(|n| *n += 1).or_insert(0);
+            let wfo = s(p, "wfo");
+            Some(Zone {
+                id: globe_core::text::hash_id(&[&cap, &n.to_string()]),
+                code: code.into(),
+                name,
+                office: if wfo.is_empty() { String::new() } else { format!("NWS office {}", clip(&wfo, 8)) },
+                level,
+                from: parse_time(&s(p, "onset")).unwrap_or(0.0),
+                until,
+                rings,
+            })
+        })
+        .collect()
+}
+
+pub async fn fetch_us(fx: &Fetcher) -> Result<Out, String> {
+    let (raw, _) = fx.json_from(&[US_URL], crate::http::has_list("features")).await?;
+    let zones = parse_us(&raw, crate::util::now_ms());
+    let warnings = zones.iter().filter(|z| z.level == 3).count();
+    Ok(Out { note: format!("{} areas, {warnings} of them under a warning", zones.len()), zones, ..Default::default() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,5 +144,28 @@ mod tests {
         assert_eq!(ev[0].level, 2);
         assert_eq!(side[0].source, "National Weather Service");
         assert!(side[0].detail.contains("Stay off roads"));
+    }
+
+    /// Fields as NOAA's map sent them on 26 Dec 2026, with a short shape.
+    #[test]
+    fn areas_across_the_us() {
+        let area = |kind: &str, sig: &str, ends: &str| {
+            serde_json::json!({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[-84.0, 30.0], [-84.0, 31.0], [-83.0, 31.0], [-84.0, 30.0]]]},
+                "properties": {"prod_type": kind, "sig": sig, "wfo": "KTAE", "onset": "2026-12-26T02:17:00-05:00", "ends": ends,
+                    "expiration": "2026-12-26T14:30:00-05:00", "cap_id": "urn:oid:2.49.0.1.840.0.720d.004.1"}})
+        };
+        let raw = serde_json::json!({"features": [
+            area("Flood Warning", "W", "2026-12-30T16:00:00-05:00"),
+            area("Flood Warning", "W", "2026-12-30T16:00:00-05:00"),
+            area("Special Weather Statement", " ", ""),
+            area("Wind Advisory", "Y", "2026-12-26T03:00:00-05:00"),
+            {"type": "Feature", "geometry": null, "properties": {"prod_type": "Gale Watch"}}
+        ]});
+        let now = parse_time("2026-12-26T10:00:00Z").unwrap();
+        let z = parse_us(&raw, now);
+        assert_eq!(z.iter().map(|z| z.level).collect::<Vec<_>>(), [3, 3, 0], "what is over is left out");
+        assert_ne!(z[0].id, z[1].id, "two areas of one alert are two items");
+        assert_eq!((z[0].name.as_str(), z[0].office.as_str()), ("Flood Warning", "NWS office KTAE"));
+        assert_eq!(z[2].until, parse_time("2026-12-26T19:30:00Z").unwrap());
     }
 }

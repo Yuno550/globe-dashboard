@@ -20,6 +20,7 @@ mod footprints_south;
 mod footprints_world;
 mod geocode;
 mod gibs;
+mod hazmap;
 mod history;
 mod http;
 mod idle;
@@ -192,6 +193,7 @@ async fn main() {
         .route("/api/cameras", get(cameras_list))
         .route("/api/dams", get(dams_list))
         .route("/api/cables", get(cables_list))
+        .route("/api/hazmap/{key}", get(hazmap::list))
         .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/api/places", post(geocode::post_places))
