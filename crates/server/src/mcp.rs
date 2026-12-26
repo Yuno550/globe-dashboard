@@ -227,7 +227,7 @@ fn more(d: &GlobeData, now: f64, name: &str, args: &Value) -> Result<Value, Stri
 }
 
 /// The few nearest things, nearest first.
-fn closest<'a, T>(all: impl Iterator<Item = (f64, &'a T)>, limit: usize, row: fn(&T) -> Value) -> Vec<(f64, Value)> {
+fn closest<'a, T: 'a>(all: impl Iterator<Item = (f64, &'a T)>, limit: usize, row: fn(&T) -> Value) -> Vec<(f64, Value)> {
     let mut all: Vec<(f64, &T)> = all.collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
     all.into_iter().take(limit).map(|(km, x)| (km, row(x))).collect()
