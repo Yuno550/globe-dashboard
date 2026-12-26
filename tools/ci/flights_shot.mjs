@@ -27,7 +27,8 @@ const page = await browser.newPage();
 const bad = [], asked = [];
 page.on('pageerror', (e) => bad.push('page error: ' + e.message));
 page.on('request', (r) => { const u = new URL(r.url()); if (/flightroute|avwx/.test(u.pathname)) asked.push(u.pathname + u.search); });
-const card = () => page.evaluate(() => [...document.querySelectorAll('.card:not(.hidden)')].map((e) => e.innerText).join('\n'));
+// What a person can read: the floating card, or the side panel that stands in for it.
+const card = () => page.evaluate(() => [...document.querySelectorAll('.card:not(.hidden), .nlp-spot')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join('\n'));
 const count = (k) => page.evaluate((k) => +document.querySelector(`.lrow[data-key="${k}"] .lcount`).textContent, k);
 async function open(hash, look = '') {
   await page.goto('about:blank');
@@ -122,7 +123,10 @@ await part('flight hazard areas', async () => {
   await look('live-hazards-atlas');
   // One SIGMET, clicked in its middle.
   const mid = (a, i) => a.ring.reduce((n, p) => n + p[i], 0) / a.ring.length;
-  const one = h.filter((a) => a.product === 'SIGMET' && a.ring.every((p) => Math.abs(p[1] - a.ring[0][1]) < 15)).sort((a, b) => b.ring.length - a.ring.length)[0];
+  // Some outlines bend round their own middle (one follows the coast of Chile): not those.
+  const holds = (a, y, x) => a.ring.reduce((hit, p, i) => { const q = a.ring[(i + 1) % a.ring.length]; return (p[0] > y) !== (q[0] > y) && x < ((q[1] - p[1]) * (y - p[0])) / (q[0] - p[0]) + p[1] ? !hit : hit; }, false);
+  const span = (a) => Math.max(...a.ring.map((p) => p[1])) - Math.min(...a.ring.map((p) => p[1]));
+  const one = h.filter((a) => a.product === 'SIGMET' && span(a) > 2 && span(a) < 15 && holds(a, mid(a, 0), mid(a, 1)) && [-0.3, 0.3].every((k) => holds(a, mid(a, 0) + k, mid(a, 1) + k)))[0];
   if (!one) return;
   await open(`${mid(one, 0).toFixed(3)},${mid(one, 1).toFixed(3)},8.00,0,0.0,0.0`);
   await page.mouse.click(800, 450);

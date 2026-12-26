@@ -407,7 +407,7 @@ export function panel() {
     if (Array.isArray(p.fields) && p.fields.length) {
       const f = mk("dl", "nlp-fields");
       for (const [k, v] of p.fields) {
-        const c = mk("div", "nlp-f");
+        const c = mk("div", k === "USUAL ROUTE" ? "nlp-f wide" : "nlp-f");
         c.append(mk("dt", "", k), mk("dd", "", v));
         f.append(c);
       }

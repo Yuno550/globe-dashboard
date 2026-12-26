@@ -90,6 +90,20 @@ pub fn on_card(pl: &Plane, lat: f64, lon: f64, card: &mut Inspect) {
     });
 }
 
+/// The same for the side panel, which stands in for the card: the route, and a line on where
+/// it is from and what it is not.
+pub fn for_panel(pl: &Plane, lat: f64, lon: f64) -> Option<(String, String)> {
+    let mut card = Inspect::default();
+    on_card(pl, lat, lon, &mut card);
+    let (_, words) = card.fields.pop()?;
+    let far = if card.note.contains(FAR) { "the plane is far from it, so it may be out of date; " } else { "" };
+    let more = if card.prov.is_empty() { String::new() } else { format!(" · {CREDIT}, {far}not today's flight plan") };
+    Some((words, more))
+}
+
+const CREDIT: &str = "Usual route: Virtual Radar Server standing data (CC0)";
+const FAR: &str = "This plane is far from its flight number's usual route";
+
 fn write(got: &Got, lat: f64, lon: f64, card: &mut Inspect) {
     let words = match got {
         Got::Off => return,
@@ -104,12 +118,13 @@ fn write(got: &Got, lat: f64, lon: f64, card: &mut Inspect) {
             "{} {}",
             if r.legs().is_empty() || r.fits(lat, lon) {
                 "The usual route is what this flight number normally flies, from a list plane watchers keep. It is not today's flight plan."
+                    .to_string()
             } else {
-                "This plane is far from its flight number's usual route, so the list may be out of date and no line is drawn. It is not today's flight plan."
+                format!("{FAR}, so the list may be out of date and no line is drawn. It is not today's flight plan.")
             },
             card.note
         );
-        card.prov = format!("{} · Usual route: Virtual Radar Server standing data (CC0)", card.prov);
+        card.prov = format!("{} · {CREDIT}", card.prov);
     }
 }
 
@@ -205,7 +220,15 @@ mod tests {
         assert!(c.prov.starts_with("adsb.lol") && c.prov.ends_with("standing data (CC0)"));
         let mut far = card();
         write(&got, -33.0, 151.0, &mut far);
-        assert!(far.note.contains("far from"), "{}", far.note);
+        assert!(far.note.contains(FAR), "{}", far.note);
+        let pl = Plane { cs: "DAL1".into(), ..Default::default() };
+        assert!(for_panel(&pl, 53.0, -30.0).is_none(), "nothing before the card was opened");
+        KNOWN.with(|k| k.borrow_mut().insert("DAL1".into(), got));
+        let (words, more) = for_panel(&pl, 53.0, -30.0).unwrap();
+        assert_eq!(words, "New York (JFK) → London (LHR)");
+        assert!(more.ends_with("(CC0), not today's flight plan"), "{more}");
+        assert!(for_panel(&pl, -33.0, 151.0).unwrap().1.contains("out of date"));
+        assert!(for_panel(&Plane { mil: true, ..pl }, 53.0, -30.0).is_none());
     }
 
     #[test]
