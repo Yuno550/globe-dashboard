@@ -1695,6 +1695,10 @@ impl App {
 
     fn open_passes(&mut self) {
         let Some(d) = &self.data else { return };
+        if self.file_mode && d.passes.is_empty() {
+            self.note("A SAVED FILE HAS NO PASSES: THEY WOULD SAY WHERE IT WAS SAVED");
+            return;
+        }
         let ids: HashSet<u64> = d.sats.iter().map(|s| s.id).collect();
         self.ui.show_passes(&d.passes, now(), &|id| ids.contains(&id));
     }
@@ -1825,6 +1829,13 @@ impl App {
             let at = if data.recorded_at > 0.0 { data.recorded_at } else { f.exported_at };
             data.recorded_at = at;
             self.set_clock(at);
+        }
+        // Files carry no home (older ones do): distances are from this page's own.
+        if data.home.is_unset() {
+            let miles = data.home.miles;
+            let usual = || globe_core::model::Home { name: "New York, NY".into(), lat: 40.7128, lon: -74.006, miles };
+            data.home = self.data.as_ref().map(|d| d.home.clone()).unwrap_or_else(usual);
+            setup::apply_home(&mut data);
         }
         self.data = None;
         self.trails = track::Trails::default();
@@ -3219,6 +3230,10 @@ async fn fetch_away(app: Rc<RefCell<App>>) {
         Ok((200, body)) => match serde_json::from_str::<History>(&body) {
             Ok(h) => {
                 let mut a = app.borrow_mut();
+                // A .globe file opened meanwhile brought its own week.
+                if a.file_mode {
+                    return;
+                }
                 a.away = h.events;
                 let (items, since) = (a.away.clone(), a.away_since);
                 a.ui.show_away(&items, since, now(), false);

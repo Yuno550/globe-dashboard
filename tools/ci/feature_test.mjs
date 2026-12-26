@@ -969,8 +969,12 @@ await check('Reduce effects switch', async () => {
 });
 
 await check('Saved file download works', async () => {
-  const s = await page.evaluate(async () => (await fetch('/api/export')).status);
+  const [s, f] = await page.evaluate(async () => { const r = await fetch('/api/export'); return [r.status, await r.json()]; });
   if (s !== 200) throw new Error('status ' + s);
+  // It is made to be shared: no home, and nothing that points at it.
+  const near = f.data.events.concat(f.history.events.map((x) => x.event)).filter((e) => e.home).length;
+  if (f.data.home.name || f.data.home.lat || f.data.home.lon || f.data.passes.length || f.data.pois.length || near) throw new Error('the file says where home is');
+  return `${f.data.events.length} pins, no home`;
 });
 
 await check('Classic look switch and back', async () => {

@@ -4,12 +4,26 @@ use crate::sources::{epss, sats, Id, ALL};
 use crate::state::{Slot, Store};
 use globe_core::alerts::opening_picks;
 use globe_core::geo::subsolar_point;
-use globe_core::model::{Event, GlobeData, Home, SourceStatus};
+use globe_core::model::{Event, GlobeData, Home, Plane, SourceStatus};
 use std::collections::{BTreeMap, HashSet};
 
 /// Things on the move (planes, ships, buses, lightning) say nothing once their last report is
 /// this old, so they come off the globe instead of standing for where they are now.
 const MOVING_MAX_MS: f64 = 45.0 * 60_000.0;
+
+/// How much newer the other plane feed's copy must be to win over the usual one. adsb.lol's says
+/// more about a plane (its type, its accuracy), so a few minutes between them change nothing.
+const NEWER_BY_MS: f64 = 5.0 * 60_000.0;
+
+/// One plane heard by both feeds shows once: adsb.lol's copy, unless it stopped updating and the
+/// other one is newer.
+fn merge_planes(mut feeds: Vec<(f64, Vec<Plane>)>) -> Vec<Plane> {
+    if feeds.len() == 2 && feeds[1].0 - feeds[0].0 > NEWER_BY_MS {
+        feeds.swap(0, 1);
+    }
+    let mut seen = HashSet::new();
+    feeds.into_iter().flat_map(|f| f.1).filter(|p| p.id.is_empty() || seen.insert(p.id.clone())).collect()
+}
 
 fn moves(id: Id) -> bool {
     matches!(
@@ -69,7 +83,7 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
     let mut ids = HashSet::new();
     let mut data = GlobeData { generated_at: now, home: home.clone(), textures, ..Default::default() };
     let mut tags: BTreeMap<Id, BTreeMap<String, String>> = BTreeMap::new();
-    let mut plane_ids = HashSet::new();
+    let mut plane_feeds = Vec::new();
     let empty = Slot::default();
     // FMI and DMI share sensors round the Baltic and the North Sea, so DMI's
     // flashes are added last, minus the ones FMI's latest update already has.
@@ -99,11 +113,7 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
                 data.side.push(s);
             }
             if matches!(id, Id::Planes | Id::OpenSky) && !slot.out.planes.is_empty() {
-                for p in slot.out.planes.iter().cloned() {
-                    if p.id.is_empty() || plane_ids.insert(p.id.clone()) {
-                        data.planes.push(p);
-                    }
-                }
+                plane_feeds.push((slot.updated_at, slot.out.planes.clone()));
                 data.planes_at = data.planes_at.max(slot.updated_at);
                 let name = if *id == Id::Planes { "adsb.lol" } else { "OpenSky" };
                 data.planes_source = if data.planes_source.is_empty() { name.into() } else { format!("{} + {name}", data.planes_source) };
@@ -148,6 +158,7 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
             }
         }
     });
+    data.planes = merge_planes(plane_feeds);
     if !dmi.is_empty() {
         crate::sources::lightning_eu::drop_twins(&mut dmi, &mut fmi);
         data.strikes.append(&mut dmi);
@@ -281,6 +292,26 @@ mod tests {
         assert_eq!((d.planes.len(), d.planes_at, d.sources["planes"].status.as_str()), (0, 0.0, "stale"));
         assert!(d.events.len() == 1 && d.events[0].stale && d.sources["quakes"].status == "stale");
         assert_eq!(d.sources["ships"].status, "loading", "a feed that never loaded isn't stale");
+    }
+
+    #[test]
+    fn a_plane_from_a_feed_that_stopped_gives_way_to_the_newer_copy() {
+        let plane = |id: &str, cs: &str| Plane { id: id.into(), cs: cs.into(), ..Default::default() };
+        let from = |adsb: f64, sky: f64| {
+            let store = Store::default();
+            store.set_ok(Id::Planes, Out { planes: vec![plane("a", "ADSB"), plane("b", "ADSB")], ..Default::default() }, adsb, 1.0, 0.0);
+            store.set_ok(Id::OpenSky, Out { planes: vec![plane("a", "SKY"), plane("c", "SKY")], ..Default::default() }, sky, 1.0, 0.0);
+            let d = build(&store, &Home::default(), adsb.max(sky), vec![]);
+            let mut got: Vec<String> = d.planes.iter().map(|p| format!("{} {}", p.id, p.cs)).collect();
+            got.sort();
+            (got, d.planes_source)
+        };
+        let day = 86_400_000.0;
+        let both = "adsb.lol + OpenSky".to_string();
+        let usual = ["a ADSB", "b ADSB", "c SKY"].map(String::from).to_vec();
+        assert_eq!(from(day, day + 60_000.0), (usual.clone(), both.clone()), "a minute between them: the fuller copy");
+        assert_eq!(from(day + 900_000.0, day), (usual, both.clone()));
+        assert_eq!(from(day, day + 1_800_000.0), (["a SKY", "b ADSB", "c SKY"].map(String::from).to_vec(), both));
     }
 
     #[test]

@@ -53,6 +53,65 @@ pub struct GlobeFile {
     pub history: History,
 }
 
+/// The place a saved file gives a plane signalling trouble: the pin's own words name the circle
+/// it was found in, and the first circle is drawn around home.
+const SQUAWK_PLACE: &str = "In the air";
+
+impl GlobeFile {
+    /// The file as it may be handed to anyone: without the home, and without what is only there
+    /// because of it (its weather, air and alerts, the places nearby, the passes overhead).
+    pub fn without_home(mut self) -> Self {
+        let d = &mut self.data;
+        let at_home = |e: &Event| e.home || e.id.starts_with("nws-");
+        let gone: HashSet<String> = d.events.iter().filter(|e| at_home(e)).map(|e| e.id.clone()).collect();
+        let mut names: HashSet<String> = d.events.iter().filter(|e| at_home(e)).map(|e| e.place.clone()).collect();
+        names.insert(std::mem::take(&mut d.home.name));
+        names.remove("");
+        (d.home.lat, d.home.lon) = (0.0, 0.0);
+        d.passes.clear();
+        d.pois.clear();
+        for e in d.events.iter().filter(|e| at_home(e)) {
+            let mut less = |k: &str| {
+                if let Some(n) = d.counts.get_mut(k) {
+                    *n = n.saturating_sub(1);
+                }
+            };
+            less(&e.kind);
+            if e.mood != "weather" {
+                less(&e.mood);
+            }
+        }
+        d.events.retain(|e| !at_home(e));
+        d.alerts.retain(|id| !gone.contains(id));
+        // The only alerts counted for "unusual activity" are the ones at home.
+        d.side.retain(|s| !gone.contains(&s.id) && !s.id.starts_with("nws-") && !s.id.starts_with("unusual-alert@"));
+        d.dossiers.retain(|x| !gone.contains(&x.id));
+        for x in &mut d.dossiers {
+            let counts = &mut x.counts;
+            x.items.retain(|i| {
+                let keep = !i.open.strip_prefix("event:").is_some_and(|id| gone.contains(id));
+                if let Some(n) = counts.get_mut(&i.kind).filter(|_| !keep) {
+                    *n = n.saturating_sub(1);
+                }
+                keep
+            });
+            counts.retain(|_, n| *n > 0);
+        }
+        // A feed's note names the circles that failed ("missing: Queens, NYC").
+        for s in d.sources.values_mut().filter(|s| names.iter().any(|n| s.note.contains(n.as_str()))) {
+            s.note.clear();
+        }
+        // The planes come circle by circle, home's first.
+        d.planes.sort_by(|a, b| a.id.cmp(&b.id));
+        self.history.events.retain(|s| !at_home(&s.event));
+        self.history.old.clear();
+        for e in d.events.iter_mut().chain(self.history.events.iter_mut().map(|s| &mut s.event)).filter(|e| e.kind == "squawk") {
+            e.place = SQUAWK_PLACE.into();
+        }
+        self
+    }
+}
+
 impl History {
     /// Adds what's new in this data and one tick, and forgets what's past a week.
     pub fn record(&mut self, d: &GlobeData, now: f64) {
@@ -161,6 +220,53 @@ mod tests {
         assert_eq!(h.events.len(), MAX_EVENTS);
         h.record(&d, 2000.0);
         assert!(h.since(1500.0).events.is_empty());
+    }
+
+    #[test]
+    fn a_shared_file_has_no_home_in_it() {
+        use crate::model::{Dossier, DossierItem, Home, Pass, Poi, SideItem};
+        let e =
+            |id: &str, kind: &str, home: bool| Event { id: id.into(), kind: kind.into(), mood: "bad".into(), home, ..Default::default() };
+        let item = |open: &str, kind: &str| DossierItem { open: open.into(), kind: kind.into(), ..Default::default() };
+        let mut d = GlobeData {
+            home: Home { name: "Queens, NYC".into(), lat: 40.68, lon: -73.84, miles: true },
+            events: vec![e("nws-1", "alert", true), e("air-home", "air", true), e("q", "quake", false)],
+            alerts: vec!["nws-1".into(), "q".into()],
+            side: vec![SideItem { id: "nws-1".into(), ..Default::default() }, SideItem { id: "kev-1".into(), ..Default::default() }],
+            passes: vec![Pass::default()],
+            pois: vec![Poi::default()],
+            ..Default::default()
+        };
+        d.counts = [("alert", 1), ("air", 1), ("quake", 1), ("bad", 3)].map(|(k, n)| (k.to_string(), n)).into();
+        let q = Dossier {
+            id: "q".into(),
+            items: vec![item("event:q", "quake"), item("event:air-home", "air")],
+            counts: [("air".to_string(), 1)].into(),
+            ..Default::default()
+        };
+        d.dossiers = vec![Dossier { id: "nws-1".into(), ..Default::default() }, q];
+        let mut h = History::default();
+        h.record(&d, 1000.0);
+        h.old.insert("air-home".into(), 1000.0);
+        let f = GlobeFile { data: d, history: h, ..Default::default() }.without_home();
+        assert!(f.data.home.is_unset() && f.data.home.miles, "the units stay");
+        assert!(f.data.passes.is_empty() && f.data.pois.is_empty() && f.history.old.is_empty());
+        assert_eq!(f.data.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["q"], "the world's items stay");
+        assert_eq!(f.history.events.iter().map(|s| s.event.id.as_str()).collect::<Vec<_>>(), ["q"]);
+        assert_eq!((f.data.alerts.len(), f.data.side.len(), f.data.side[0].id.as_str()), (1, 1, "kev-1"));
+        assert_eq!((f.data.counts["alert"], f.data.counts["quake"], f.data.counts["bad"]), (0, 1, 1));
+        assert_eq!((f.data.dossiers.len(), f.data.dossiers[0].items.len(), f.data.dossiers[0].counts.len()), (1, 1, 0));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_file_saved_with_a_home_still_opens() {
+        let old = r#"{"format":"globe-dashboard-replay","version":1,"exported_at":5.0,
+            "data":{"home":{"name":"Oslo","lat":59.9,"lon":10.7,"miles":false},"passes":[{"sat":25544,"name":"ISS"}]},
+            "history":{"events":[{"first_seen":1.0,"event":{"id":"a","kind":"quake"}}],"ticks":[]}}"#;
+        let f: GlobeFile = serde_json::from_str(old).unwrap();
+        assert!(!f.data.home.is_unset());
+        assert_eq!((f.data.home.name.as_str(), f.data.passes.len(), f.history.events.len()), ("Oslo", 1, 1));
     }
 
     #[cfg(feature = "serde")]
