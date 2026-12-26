@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Three checks on what the building sources really hold (round 13), with the addresses the app asks for:
-# - Berlin, square E1710115470: the app shows exactly 3,000 buildings there. Counts every building
+# - Berlin, square E1710115470: the app once showed exactly 3,000 buildings there. Counts every building
 #   of the square's four 1 km tiles on its own, and the square moved a little each way: a cap would
 #   stop them at one number too. In December 2026: 3,007 buildings, five of them listed twice
-#   under two ids, and other counts when moved, so 3,000 is only how many there are.
+#   under two ids, and other counts when moved. No cap: the app had taken two more
+#   for repeats of their neighbours, and shows 3,002 since it compares their outlines too.
 # - Belo Horizonte, square E0840910884: how far the city's most common height over a footprint
 #   (`ALT_EST_MODAMDE_MINMDT`) lies below its mean and highest one, for slim towers on wide bases,
 #   and which other building layers the city's service lists. In December 2026 none held a surveyed
