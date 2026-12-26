@@ -114,6 +114,16 @@ fn newest(text: &str) -> Option<i64> {
     NaiveDateTime::parse_from_str(stamp, "%Y%m%d%H%M%S").ok().map(|d| d.and_utc().timestamp())
 }
 
+/// The server is there, but not this file.
+fn missing(e: &str) -> bool {
+    e.ends_with("answered 404")
+}
+
+/// The time (seconds) of a file that is surely up by now, without asking which is the newest.
+fn by_clock(now: f64) -> i64 {
+    ((now / 1000.0) as i64 - 600).div_euclid(STEP_S) * STEP_S
+}
+
 fn file_url(at: i64) -> String {
     let stamp = DateTime::from_timestamp(at, 0).map(|d| d.format("%Y%m%d%H%M%S").to_string()).unwrap_or_default();
     format!("{DIR}{stamp}.export.CSV.zip")
@@ -132,8 +142,13 @@ fn unzip(bytes: Vec<u8>) -> Result<String, String> {
 }
 
 pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
-    let last = newest(&fx.text(LATEST, "text/plain").await?).ok_or("GDELT's list named no events file")?;
     let (mut coded, mut files) = store.with(Id::Conflict, |s| (s.out.coded.clone(), s.out.coded_files.clone())).unwrap_or_default();
+    let last = match fx.text(LATEST, "text/plain").await {
+        Ok(list) => newest(&list).ok_or("GDELT's list named no events file")?,
+        // The list is missing at times; the files are named by the clock, every quarter of an hour.
+        Err(e) if missing(&e) => files.iter().copied().max().unwrap_or(0).max(by_clock(now_ms())),
+        Err(e) => return Err(e),
+    };
     let first = last - (FILES - 1) * STEP_S;
     files.retain(|f| (first..=last).contains(f));
     coded.retain(|r| r.t >= first as f64 * 1000.0);
@@ -141,6 +156,7 @@ pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
     let todo: Vec<i64> = (0..FILES).map(|i| last - i * STEP_S).filter(|t| !have.contains(t)).collect();
     let started = std::time::Instant::now();
     let mut failed = String::new();
+    let (mut asked, mut read, mut skipped) = (0, 0, vec![]);
     'all: for group in todo.chunks(AT_ONCE) {
         if started.elapsed() > SPEND {
             break;
@@ -150,23 +166,33 @@ pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
             let fx = fx.clone();
             jobs.spawn(async move { (at, fx.bytes(&file_url(at), "application/zip", MAX_ZIP).await.and_then(unzip)) });
         }
-        let mut lost = 0;
+        let mut out = 0;
         while let Some(done) = jobs.join_next().await {
             match done {
                 Ok((at, Ok(text))) => {
                     coded.extend(parse(&text, at as f64 * 1000.0));
                     files.push(at);
+                    read += 1;
                 }
                 // GDELT skips a file now and then; an old one won't come any more.
-                Ok((at, Err(e))) if e.ends_with("answered 404") && now_ms() / 1000.0 - at as f64 > 7200.0 => files.push(at),
-                Ok((_, Err(e))) => (failed, lost) = (e, lost + 1),
-                Err(_) => lost += 1,
+                Ok((at, Err(e))) if missing(&e) => {
+                    if now_ms() / 1000.0 - at as f64 > 7200.0 {
+                        skipped.push(at);
+                    }
+                    failed = e;
+                }
+                Ok((_, Err(e))) => (failed, out) = (e, out + 1),
+                Err(_) => out += 1,
             }
         }
-        // All of them failed: the server is out, so leave it alone.
-        if lost == group.len() && group.len() > 1 {
+        asked += group.len();
+        // All of them failed, or three hours of files are missing: the server is out, so leave it alone.
+        if (out == group.len() && group.len() > 1) || (read == 0 && asked >= 12) {
             break 'all;
         }
+    }
+    if read > 0 {
+        files.extend(skipped);
     }
     if files.is_empty() {
         return Err(if failed.is_empty() { "GDELT sent no events file".into() } else { failed });
@@ -204,6 +230,14 @@ mod tests {
             c[*i] = v.to_string();
         }
         c.join("\t")
+    }
+
+    #[test]
+    fn names_the_newest_file_without_the_list() {
+        // 26 Dec 2026, 14:34:10: the file of 14:15; at 14:41 the one of 14:30.
+        assert!(file_url(by_clock(1_798_295_650_000.0)).ends_with("/20261226141500.export.CSV.zip"));
+        assert!(file_url(by_clock(1_798_296_060_000.0)).ends_with("/20261226143000.export.CSV.zip"));
+        assert!(missing("data.gdeltproject.org answered 404") && !missing("data.gdeltproject.org answered 503"));
     }
 
     #[test]
