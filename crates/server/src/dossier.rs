@@ -54,6 +54,7 @@ fn place_words(p: &str) -> Vec<String> {
                         | "ridge"
                         | "area"
                         | "with"
+                        | "hemisphere"
                 )
         })
         .map(|w| w.to_ascii_lowercase())
@@ -245,6 +246,8 @@ mod tests {
         assert!(names_place("Oman's ports reopen", &w("Sohar, Oman")));
         assert!(!names_place("Northern Ireland votes", &w("Northern Mid-Atlantic Ridge")));
         assert!(!names_place("Aid reaches Somalia", &w("Gao, Mali")));
+        // Seen live: a cyclone placed in the "Southern Hemisphere" linked three headlines about southern somewhere else.
+        assert!(!names_place("Strikes reported in southern Lebanon", &w("Southern Hemisphere")));
     }
 
     #[test]
