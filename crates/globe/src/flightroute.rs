@@ -20,7 +20,8 @@ enum Got {
     /// The route, and its legs as lines to draw.
     Route(UsualRoute, Vec<Vec<Vec3>>),
     NotListed,
-    /// Switched off on the server, or a recording is playing: nothing is said about routes.
+    /// Switched off on the server, a recording is playing, or the server won't look this plane up:
+    /// nothing is said about routes.
     Off,
     Failed(f64),
 }
@@ -221,14 +222,15 @@ mod tests {
         let mut far = card();
         write(&got, -33.0, 151.0, &mut far);
         assert!(far.note.contains(FAR), "{}", far.note);
-        let pl = Plane { cs: "DAL1".into(), ..Default::default() };
+        let pl = Plane { cs: "DAL1".into(), typ: "B763".into(), ..Default::default() };
         assert!(for_panel(&pl, 53.0, -30.0).is_none(), "nothing before the card was opened");
         KNOWN.with(|k| k.borrow_mut().insert("DAL1".into(), got));
         let (words, more) = for_panel(&pl, 53.0, -30.0).unwrap();
         assert_eq!(words, "New York (JFK) → London (LHR)");
         assert!(more.ends_with("(CC0), not today's flight plan"), "{more}");
         assert!(for_panel(&pl, -33.0, 151.0).unwrap().1.contains("out of date"));
-        assert!(for_panel(&Plane { mil: true, ..pl }, 53.0, -30.0).is_none());
+        assert!(for_panel(&Plane { mil: true, ..pl.clone() }, 53.0, -30.0).is_none());
+        assert!(for_panel(&Plane { typ: "GLF6".into(), ..pl }, 53.0, -30.0).is_none(), "not on a business jet");
     }
 
     #[test]

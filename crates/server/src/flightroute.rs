@@ -6,17 +6,20 @@
 //! on the route, and each is kept on disk for a week. GitHub learns which airline was looked at,
 //! never which flight.
 //!
-//! Only airline callsigns are looked up (globe_core::flightroute): never a private or military
-//! plane. The route is the one the flight number usually has, not a flight plan.
+//! Only a plane the feeds show now is looked up, and only when it is plainly an airline's
+//! (globe_core::flightroute): never a private or military one, nor one whose owner asked the FAA
+//! to keep it off public trackers. The route is the one the flight number usually has, not a flight plan.
 
 use crate::http::Fetcher;
 use crate::sources::transit::split_csv;
+use crate::sources::Id;
 use crate::util::valid_lat_lon;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use globe_core::flightroute::{airline, Stop, UsualRoute};
+use globe_core::flightroute::{airline, asked_for, Stop, UsualRoute};
+use globe_core::model::Plane;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -101,6 +104,23 @@ impl Routes {
     }
 }
 
+/// PIA (a privacy address) and LADD (owners who asked not to be shown), as adsb.lol marks them:
+/// "PIA = dbFlags & 4; LADD = dbFlags & 8;"
+/// (https://github.com/wiedehopf/readsb/blob/dev/README-json.md).
+const HIDDEN: u64 = 4 | 8;
+
+/// Whether the feed's own copy of a plane says that its owner wants it hidden.
+fn hidden(raw: Option<&String>) -> bool {
+    let v = raw.and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok());
+    v.and_then(|v| v.get("dbFlags")?.as_u64()).is_some_and(|f| f & HIDDEN != 0)
+}
+
+/// Whether the planes seen now under a callsign may be looked up: none when there is no such
+/// plane, and no when any of them is not plainly an airline's.
+fn allowed<'a>(cs: &str, planes: impl Iterator<Item = (&'a Plane, Option<&'a String>)>) -> Option<bool> {
+    planes.filter(|(p, _)| p.cs == cs).map(|(p, raw)| asked_for(p).is_some() && !hidden(raw)).reduce(|a, b| a && b)
+}
+
 /// POST /api/flightroute?cs=DAL1, from the page only: a plane's card was opened.
 pub async fn post_route(State(app): State<Arc<crate::App>>, headers: HeaderMap, uri: Uri) -> Response {
     if !crate::from_page(&headers) {
@@ -112,6 +132,15 @@ pub async fn post_route(State(app): State<Arc<crate::App>>, headers: HeaderMap, 
     };
     if !app.routes.on {
         return crate::fail(StatusCode::NOT_FOUND, "usual routes are off (FLIGHT_ROUTES), or a recording is playing");
+    }
+    let seen = app.store.with(Id::Planes, |slot| {
+        let raw = &slot.out.raw;
+        allowed(&cs, slot.out.planes.iter().map(|p| (p, raw.get(&format!("plane-{}", p.id)))))
+    });
+    match seen.flatten() {
+        Some(true) => {}
+        Some(false) => return crate::fail(StatusCode::NOT_FOUND, "not an airline's plane"),
+        None => return crate::fail(StatusCode::CONFLICT, "no such plane in view now"),
     }
     match app.routes.get(&app.fx, &cs, code).await {
         Ok(r) => crate::no_store(Json(r).into_response()),
@@ -137,6 +166,23 @@ mod tests {
         assert_eq!((a.words().as_str(), a.at), ("Jackson (JAC)", Some([43.6073, -110.737999])));
         assert_eq!(airport(KJ, "KJAS").unwrap().short(), "KJAS");
         assert!(airport(KJ, "KJFK").is_none());
+    }
+
+    #[test]
+    fn only_an_airlines_plane_in_view_is_looked_up() {
+        let plane = |typ: &str| Plane { cs: "DAL1".into(), typ: typ.into(), ..Default::default() };
+        let (liner, jet) = (plane("B763"), plane("GLF6"));
+        let flags = |n: u8| format!("{{\"hex\": \"a1b2c3\", \"dbFlags\": {n}}}");
+        let one = |p: &Plane, raw: Option<String>| allowed("DAL1", [(p, raw.as_ref())].into_iter());
+        assert_eq!((one(&liner, None), one(&liner, Some(flags(2)))), (Some(true), Some(true)));
+        assert_eq!(
+            (one(&liner, Some(flags(4))), one(&liner, Some(flags(8))), one(&liner, Some(flags(10)))),
+            (Some(false), Some(false), Some(false))
+        );
+        assert_eq!(one(&jet, None), Some(false));
+        assert_eq!(one(&Plane { mil: true, ..liner.clone() }, None), Some(false));
+        assert_eq!(allowed("DAL1", [(&liner, None), (&jet, None)].into_iter()), Some(false), "two under one callsign");
+        assert_eq!(allowed("DAL2", [(&liner, None)].into_iter()), None, "nobody flies under it now");
     }
 
     #[tokio::test]

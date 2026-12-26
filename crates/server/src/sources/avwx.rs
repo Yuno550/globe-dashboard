@@ -5,7 +5,8 @@
 //! ready-made files instead of large queries, so all reports come as one file every ten minutes.
 //!
 //! Both layers start switched off. The page asks for a list (`/api/avwx/...`) once its layer is
-//! on; neither list is part of the globe's own data. For looking at, never for flying.
+//! on, and only then is the Center asked: with a layer off, its feed rests (`resting`). Neither
+//! list is part of the globe's own data. For looking at, never for flying.
 
 use crate::http::Fetcher;
 use crate::sources::{Id, Out};
@@ -18,6 +19,7 @@ use globe_core::avwx::{AirHazard, AvWx, Metar};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const TERMS: &str = "https://www.weather.gov/disclaimer";
@@ -37,6 +39,27 @@ const MAX_POINTS: usize = 200;
 
 /// Station names by code, and when they were read. They change rarely; the center makes the file once a day.
 static NAMES: Mutex<Option<(f64, HashMap<String, String>)>> = Mutex::new(None);
+
+/// When a page last asked for each list (ms): it does every five minutes while the layer is on.
+static ASKED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// Longer than the page's five minutes, so one late question doesn't stop a feed.
+const ASKED_KEEP_MS: f64 = 12.0 * 60_000.0;
+/// How soon a resting feed looks again whether its layer is on.
+pub const REST_MS: f64 = 5_000.0;
+pub const REST_NOTE: &str = "Asked for only while its layer is switched on";
+
+fn asked(id: Id) -> Option<&'static AtomicU64> {
+    match id {
+        Id::Metars => Some(&ASKED[0]),
+        Id::AirHazards => Some(&ASKED[1]),
+        _ => None,
+    }
+}
+
+/// Whether this feed has nobody to fetch for: one of these two, its layer off on every page.
+pub fn resting(id: Id, now: f64) -> bool {
+    asked(id).is_some_and(|t| now - t.load(Ordering::Relaxed) as f64 > ASKED_KEEP_MS)
+}
 
 fn unpack(body: &[u8]) -> Result<String, String> {
     let mut text = String::new();
@@ -200,6 +223,9 @@ pub async fn get_list(State(app): State<Arc<crate::App>>, Path(what): Path<Strin
     let got = match &app.play {
         Some(_) => None,
         None => {
+            if let Some(t) = asked(id) {
+                t.store(now_ms() as u64, Ordering::Relaxed);
+            }
             app.store.with(id, |slot| AvWx { at: slot.updated_at, metars: slot.out.metars.clone(), hazards: slot.out.air_hazards.clone() })
         }
     };
@@ -213,6 +239,16 @@ mod tests {
 
     // From what the center sent on December 26, 2026 (outlines and words shortened).
     const NOW: f64 = 1_798_272_000_000.0;
+
+    #[test]
+    fn nothing_is_fetched_with_the_layer_off() {
+        let now = 1e12;
+        assert!(resting(Id::Metars, now) && resting(Id::AirHazards, now), "nobody asked yet");
+        asked(Id::Metars).unwrap().store(now as u64, Ordering::Relaxed);
+        assert!(!resting(Id::Metars, now + 300_000.0) && resting(Id::AirHazards, now), "only the layer that is on");
+        assert!(resting(Id::Metars, now + ASKED_KEEP_MS + 1.0), "switched off since");
+        assert!(!resting(Id::Planes, now), "no other feed waits for this");
+    }
 
     #[test]
     fn sigmets_from_both_lists() {

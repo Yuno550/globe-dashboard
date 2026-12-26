@@ -2,7 +2,7 @@
 //! keeps the last good copy (on disk too), and wakes early for a manual refresh.
 
 use crate::cache;
-use crate::sources::{Ctx, Id};
+use crate::sources::{avwx, Ctx, Id};
 use crate::util::now_ms;
 use globe_core::breaker::{jitter_from, Breaker};
 use std::sync::Arc;
@@ -80,6 +80,9 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
     if let Some(slot) = cached {
         cx.store.restore(id, slot, due > now);
     }
+    if avwx::resting(id, now) {
+        due = now;
+    }
     // EPSS and NVD score the KEV bugs, so they wait for the KEV list (up to 3 minutes).
     if matches!(id, Id::Epss | Id::Nvd) && due <= now {
         for _ in 0..90 {
@@ -106,6 +109,14 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
             continue;
         }
         if woke && now - last_try < MIN_GAP_MS {
+            continue;
+        }
+        // Airport weather and flight hazards rest while their layer is off.
+        if avwx::resting(id, now) {
+            due = now + avwx::REST_MS;
+            if cx.store.with(id, |s| s.status != "off").unwrap_or(true) {
+                cx.store.set_off(id, avwx::REST_NOTE);
+            }
             continue;
         }
         // Heavy feeds rest while nobody has the page open.

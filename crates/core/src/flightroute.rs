@@ -31,9 +31,32 @@ pub struct UsualRoute {
     pub stops: Vec<Stop>,
 }
 
-/// Codes private and business jets fly under: shared-ownership and charter firms, and the
-/// services that hide an owner's registration behind a callsign of their own.
-const PRIVATE: &[&str] = &["CLY", "CNS", "DCM", "EJA", "EJM", "FFL", "FWR", "JTL", "LXJ", "NJE", "TWY", "VJT", "WUP", "XOJ"];
+/// Aircraft types airlines fly (ICAO type designators). Only these are ever asked for, so no
+/// business jet, light plane or helicopter is, whatever its callsign, and neither is a plane
+/// whose type the feed doesn't give. Sorted. Types also sold as business jets under the same
+/// designator stay out where few airlines fly them (E135, B74S).
+const AIRLINERS: &[&str] = &[
+    "A19N", "A20N", "A21N", "A306", "A310", "A318", "A319", "A320", "A321", "A332", "A333", "A338", "A339", "A342", "A343", "A345", "A346",
+    "A359", "A35K", "A388", "AJ27", "AT43", "AT45", "AT46", "AT72", "AT75", "AT76", "B37M", "B38M", "B39M", "B712", "B733", "B734", "B735",
+    "B736", "B737", "B738", "B739", "B744", "B748", "B752", "B753", "B762", "B763", "B764", "B772", "B773", "B77L", "B77W", "B788", "B789",
+    "B78X", "BCS1", "BCS3", "C919", "CRJ2", "CRJ7", "CRJ9", "CRJX", "DH8A", "DH8B", "DH8C", "DH8D", "E145", "E170", "E190", "E195", "E290",
+    "E295", "E45X", "E75L", "E75S", "MD11", "MD82", "MD83", "MD87", "MD88", "MD90", "SB20", "SF34", "SU95",
+];
+
+/// Codes never asked for even on an airliner type. Each is listed with its operator in the FAA's
+/// order JO 7340.2, Contractions, chapter 3 (www.faa.gov/air_traffic/publications/atpubs/CNT/3-3.HTM),
+/// as the FAA's pages gave them in late 2026. It is a second lock: that order doesn't say which operators are private,
+/// so the list can't be complete, and the types above are what keeps private planes out.
+const NEVER: &[&str] = &[
+    // Shared, managed and charter jets: Clay Lacy, Cobalt Air, NetJets, Executive Jet Management,
+    // Jet Linx, Flexjet, NetJets Europe, Sunset Aviation, VistaJet, XOJET.
+    "CLY", "CNS", "EJA", "EJM", "JTL", "LXJ", "NJE", "TWY", "VJT", "XOJ",
+    // Flight planning and tracking firms' own callsigns, not an airline's: FltPlan, FlightAware.
+    "DCM", "FWR",
+    // Air forces and military transport: Canada, France (two), US Navy, US Air Mobility Command,
+    // Russia, UK (two), Jordan, Malaysia, Romania, Saudi Arabia.
+    "CFC", "CTM", "FAF", "CNV", "RCH", "RFF", "RFR", "RRR", "RJZ", "RMF", "ROF", "RSF",
+];
 
 /// The airline part of an airline callsign ("DAL" of "DAL123"): three letters, then a flight
 /// number that starts with a digit. A registration used as a callsign ("N123AB", "GABCD") never fits.
@@ -43,15 +66,16 @@ pub fn airline(cs: &str) -> Option<&str> {
         && b[..3].iter().all(u8::is_ascii_uppercase)
         && b[3].is_ascii_digit()
         && b[4..].iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-    fits.then(|| &cs[..3]).filter(|a| !PRIVATE.contains(a))
+    fits.then(|| &cs[..3]).filter(|a| !NEVER.contains(a))
 }
 
-/// The callsign to ask a route for, or nothing for a plane that is not an airline's: a private
-/// or military one, a light plane, a helicopter, a glider or a drone.
+/// The callsign to ask a route for, or nothing for a plane that is not plainly an airline's: one
+/// flagged as military, one of a type airlines don't fly (or of no known type), one flying under
+/// its own registration or a code above.
 pub fn asked_for(p: &Plane) -> Option<&str> {
-    let small = p.cat == "A1" || p.cat == "A7" || p.cat.starts_with(['B', 'C']);
+    let liner = AIRLINERS.contains(&p.typ.as_str());
     let own: String = p.country.chars().filter(char::is_ascii_alphanumeric).collect();
-    (!p.mil && !small && !own.eq_ignore_ascii_case(&p.cs) && airline(&p.cs).is_some()).then_some(p.cs.as_str())
+    (!p.mil && liner && !own.eq_ignore_ascii_case(&p.cs) && airline(&p.cs).is_some()).then_some(p.cs.as_str())
 }
 
 impl Stop {
@@ -108,7 +132,7 @@ mod tests {
     use super::*;
 
     fn plane(cs: &str) -> Plane {
-        Plane { cs: cs.into(), cat: "A3".into(), country: "N301DV".into(), ..Default::default() }
+        Plane { cs: cs.into(), typ: "B738".into(), country: "N301DV".into(), ..Default::default() }
     }
 
     #[test]
@@ -124,8 +148,13 @@ mod tests {
         assert_eq!(airline("DCM1234"), None, "a callsign that hides a private owner");
         assert_eq!(asked_for(&plane("DAL123")), Some("DAL123"));
         assert_eq!(asked_for(&Plane { mil: true, ..plane("RCH123") }), None);
-        assert_eq!(asked_for(&Plane { cat: "A1".into(), ..plane("DAL123") }), None, "a light plane");
-        assert_eq!(asked_for(&Plane { cat: "B4".into(), ..plane("DAL123") }), None);
+        assert_eq!(asked_for(&plane("RCH123")), None, "a military code the feed did not flag");
+        // Business jets, a light plane, a helicopter, a tanker, and a type the feed doesn't give:
+        // never, under a callsign no list knows.
+        for typ in ["C56X", "C68A", "CL35", "GLF6", "GLEX", "E55P", "E35L", "PC12", "C172", "EC35", "K35R", ""] {
+            assert_eq!(asked_for(&Plane { typ: typ.into(), ..plane("ZZZ123") }), None, "{typ}");
+        }
+        assert_eq!(asked_for(&plane("ZZZ123")), Some("ZZZ123"));
         assert_eq!(asked_for(&Plane { country: "ABC-123".into(), ..plane("ABC123") }), None, "its own registration");
     }
 

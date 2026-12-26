@@ -375,8 +375,16 @@ jobs:
           import collections, json, urllib.request
           def ask(p, m="GET"): return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8791" + p, method=m, headers={"x-requested-with": "globe"}), timeout=60))
           C = collections.Counter
-          print("usual route of DAL1:", " > ".join(s["place"] + " " + s["iata"] for s in ask("/api/flightroute?cs=DAL1", "POST")["stops"]))
-          m, a = ask("/api/avwx/metar")["metars"], ask("/api/avwx/avhaz")["hazards"]
+          # Only planes in view are looked up, and the weather lists only once somebody asks for them.
+          import time
+          big = [p["cs"] for p in ask("/api/globe")["planes"] if p["cs"][:3] in ("DAL", "UAL", "AAL", "JBU", "BAW") and p["typ"][:2] in ("A3", "A2", "B7", "B3")]
+          for cs in big[:6]:
+              r = ask("/api/flightroute?cs=" + cs, "POST")["stops"]
+              if r: print("usual route of", cs + ":", " > ".join(s["place"] + " " + s["iata"] for s in r)); break
+          for _ in range(10):
+              m, a = ask("/api/avwx/metar")["metars"], ask("/api/avwx/avhaz")["hazards"]
+              if m and a: break
+              time.sleep(3)
           print("airport weather:", len(m), "named:", sum(bool(x["name"]) for x in m), dict(C(x["cat"] for x in m)), "| flight hazard areas:", dict(C((x["product"] + " " + x["hazard"]) for x in a)))
           PY
           # The FAA item's own terms, which CREDITS.md quotes.
