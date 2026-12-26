@@ -526,6 +526,7 @@ jobs:
             if [ $c = E1708414791 ]; then awk '/^buildings/ {n=$2} END {if (n < 1500) {print "Amsterdam was cut short: " n " buildings"; exit 1}}' sq.txt; fi
           done
           echo "city squares: $n asked, $out skipped (city server out)"
+          echo "city squares with buildings missing: $(ls target/release/data/city/ | grep '[.]cut$' | tr '\n' ' ')"
           [ $((out * 3)) -le "$n" ] || { echo "more than a third of the city servers were out at once"; exit 1; }
           s=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8791/city/E1698014389); echo "London square: $s"; [ "$s" = 204 ]
           curl -s http://127.0.0.1:8791/api/health | python3 -c "import json,sys;d=json.load(sys.stdin);print('feed health:', [(f['label'],f['status'],f['note'],f['license']) for f in d['feeds'] if f['id'].startswith('citymodels')])"

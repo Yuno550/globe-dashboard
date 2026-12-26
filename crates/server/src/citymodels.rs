@@ -45,6 +45,10 @@ pub const LICENSE_URL: &str = "https://www.mlit.go.jp/plateau/site-policy/";
 const KEEP: usize = 800;
 /// A square with no model is asked about again after this long.
 const NONE_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
+/// A square with buildings missing (a source cut it short, or one of two sources failed) shows
+/// what came, and is asked for again after this long. This many are kept.
+const CUT_FOR: Duration = Duration::from_secs(24 * 3600);
+const KEEP_CUT: usize = 100;
 /// Largest building file accepted, unpacked (central Tokyo is about 80 MB).
 const MAX_FILE: usize = 400 * 1024 * 1024;
 /// Raw CityGML tiles kept on disk, so the squares that share a tile download it once.
@@ -169,6 +173,20 @@ impl CityModels {
         self.dir.join(format!("{code}.none"))
     }
 
+    /// Where a square with buildings missing waits to be asked for again.
+    fn cut_path(&self, code: &str) -> PathBuf {
+        self.dir.join(format!("{code}.cut"))
+    }
+
+    /// How many seconds the page may keep a square: a week, or an hour when buildings are missing.
+    pub fn page_keeps(&self, code: &str) -> u32 {
+        if self.path(code).exists() {
+            604_800
+        } else {
+            3600
+        }
+    }
+
     /// The converted square, or None when no open model covers it.
     pub async fn get(&self, code: &str) -> Result<Option<Vec<u8>>, String> {
         let r = self.load(code).await;
@@ -277,8 +295,11 @@ impl CityModels {
         if let Ok(b) = tokio::fs::read(self.path(code)).await {
             return Ok(Some(b));
         }
-        if recent(&self.none_path(code)) {
+        if recent(&self.none_path(code), NONE_FOR) {
             return Ok(None);
+        }
+        if let Some(b) = self.cut_square(code).await {
+            return Ok(Some(b));
         }
         // One fetch per square; anyone else waits for it.
         let mut tries = 0;
@@ -293,13 +314,20 @@ impl CityModels {
         if let Ok(b) = tokio::fs::read(self.path(code)).await {
             return Ok(Some(b));
         }
-        if recent(&self.none_path(code)) {
+        if recent(&self.none_path(code), NONE_FOR) {
             return Ok(None);
+        }
+        if let Some(b) = self.cut_square(code).await {
+            return Ok(Some(b));
         }
         let _permit = self.gate_for(code).acquire().await.map_err(|_| "busy")?;
         if code.starts_with('E') {
-            let out = self.load_open(code).await?;
-            return Ok(self.save(code, out).await);
+            return match self.load_open(code).await {
+                Ok((out, true)) => Ok(self.save(code, out).await),
+                Ok((out, false)) => Ok(self.save_cut(code, out).await),
+                // What came last time is better than nothing.
+                Err(e) => tokio::fs::read(self.cut_path(code)).await.map(Some).map_err(|_| e),
+            };
         }
         let files = self.catalog(code).await?;
         let _ = tokio::fs::create_dir_all(&self.dir).await;
@@ -325,9 +353,31 @@ impl CityModels {
         Ok(self.save(code, out).await)
     }
 
+    /// A square with buildings missing, unless it is time to ask for it again.
+    async fn cut_square(&self, code: &str) -> Option<Vec<u8>> {
+        let path = self.cut_path(code);
+        if !recent(&path, CUT_FOR) {
+            return None;
+        }
+        tokio::fs::read(path).await.ok()
+    }
+
+    /// Keeps a square with buildings missing for a while, never as a finished one.
+    async fn save_cut(&self, code: &str, out: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        let out = out?;
+        let _ = tokio::fs::create_dir_all(&self.dir).await;
+        let tmp = self.dir.join(format!("{code}.part"));
+        if tokio::fs::write(&tmp, &out).await.is_ok() {
+            let _ = tokio::fs::rename(&tmp, self.cut_path(code)).await;
+        }
+        prune_dir(&self.dir, "cut", KEEP_CUT);
+        Some(out)
+    }
+
     /// Keeps a converted square on disk, or notes that none exists there.
     async fn save(&self, code: &str, out: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let _ = tokio::fs::create_dir_all(&self.dir).await;
+        let _ = tokio::fs::remove_file(self.cut_path(code)).await;
         let Some(out) = out else {
             let _ = tokio::fs::write(self.none_path(code), b"").await;
             return None;
@@ -340,9 +390,10 @@ impl CityModels {
         Some(out)
     }
 
-    /// An "E" square from every provider that covers it. A provider that fails
-    /// fails the square (so it is tried again later), unless another one had buildings.
-    async fn load_open(&self, code: &str) -> Result<Option<Vec<u8>>, String> {
+    /// An "E" square from every provider that covers it, and whether it is finished. A provider
+    /// that fails fails the square (so it is tried again later), unless another one had buildings;
+    /// then, and when a provider cut its answer short, the square is not finished.
+    async fn load_open(&self, code: &str) -> Result<(Option<Vec<u8>>, bool), String> {
         let (s, w, dh, dw) = square_box(code).ok_or("not a grid square code")?;
         let mut all: HashMap<String, Vec<Building>> = HashMap::new();
         let mut used: Vec<&'static opencity::ProviderInfo> = Vec::new();
@@ -353,21 +404,22 @@ impl CityModels {
         let mut fr_day: Option<String> = None;
         for p in opencity::providers_for(code) {
             let info = opencity::info(p);
+            let cuts = Cuts::default();
             let r = match p {
-                Provider::Nrw => self.fetch_nrw(s, w, dh, dw).await,
-                Provider::Bag => self.fetch_bag(s, w, dh, dw).await,
-                Provider::Nyc | Provider::Sf => self.fetch_footprints(p, s, w, dh, dw).await,
-                Provider::Hk => self.fetch_hk(s, w, dh, dw).await,
+                Provider::Nrw => self.fetch_nrw(&cuts, s, w, dh, dw).await,
+                Provider::Bag => self.fetch_bag(&cuts, s, w, dh, dw).await,
+                Provider::Nyc | Provider::Sf => self.fetch_footprints(&cuts, p, s, w, dh, dw).await,
+                Provider::Hk => self.fetch_hk(&cuts, s, w, dh, dw).await,
                 Provider::France
                 | Provider::Melbourne
                 | Provider::Boston
                 | Provider::Edmonton
                 | Provider::Vienna
-                | Provider::BeloHorizonte => self.fetch_world(p, s, w, dh, dw).await.map(|(b, day)| {
+                | Provider::BeloHorizonte => self.fetch_world(&cuts, p, s, w, dh, dw).await.map(|(b, day)| {
                     fr_day = fr_day.clone().max(day);
                     b
                 }),
-                Provider::Zurich => self.fetch_zurich(s, w, dh, dw).await,
+                Provider::Zurich => self.fetch_zurich(&cuts, s, w, dh, dw).await,
                 Provider::Berlin | Provider::Bavaria | Provider::Brandenburg | Provider::Mv => {
                     self.fetch_tiles(p, s, w, dh, dw).await.map(|(b, y)| {
                         if p == Provider::Mv {
@@ -377,9 +429,13 @@ impl CityModels {
                     })
                 }
             };
+            let cut = cuts.first();
             // Waiting for the person's press is not a problem with the source.
             if !matches!(&r, Err(e) if e == swiss::ASK) {
-                self.note_open(info.key, &r.as_ref().map(|_| ()).map_err(Clone::clone));
+                self.note_open(info.key, &r.as_ref().map_err(Clone::clone).and_then(|_| cut.clone().map_or(Ok(()), Err)));
+            }
+            if let (Ok(_), Some(e)) = (&r, cut) {
+                errs.push(format!("{}: {e}", info.source));
             }
             match r {
                 Ok(b) => {
@@ -401,7 +457,7 @@ impl CityModels {
             return Err(errs.join("; "));
         }
         if all.is_empty() {
-            return Ok(None);
+            return Ok((None, true));
         }
         let (mut tags, mut credits) = (Vec::new(), Vec::new());
         for p in &used {
@@ -443,7 +499,8 @@ impl CityModels {
         });
         let code2 = code.to_string();
         let list: Vec<Building> = all.into_values().flatten().collect();
-        tokio::task::spawn_blocking(move || encode_with(&code2, &list, &meta)).await.map_err(|_| String::from("the conversion stopped"))
+        let out = tokio::task::spawn_blocking(move || encode_with(&code2, &list, &meta)).await;
+        Ok((out.map_err(|_| String::from("the conversion stopped"))?, errs.is_empty()))
     }
 
     /// One answer from an open model API, size-capped.
@@ -537,7 +594,7 @@ impl CityModels {
         Ok((out, tops))
     }
 
-    async fn fetch_nrw(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+    async fn fetch_nrw(&self, cuts: &Cuts, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         const LIMIT: usize = 250;
         let mut out = Vec::new();
         // Three runs at a time; the last run is the first one that comes back short.
@@ -548,28 +605,28 @@ impl CityModels {
                 self.nrw_range(s, w, dh, dw, o + LIMIT, LIMIT),
                 self.nrw_range(s, w, dh, dw, o + 2 * LIMIT, LIMIT)
             );
-            let mut short = false;
+            let mut counts = Vec::new();
             for r in [a, b, c] {
                 let (bl, tops) = r?;
-                // Buildings after a short run: the server sends fewer than asked, and some were passed over.
-                if short && tops > 0 {
-                    return Err("Geobasis NRW sent fewer buildings than asked for".into());
-                }
-                short |= tops < LIMIT;
+                counts.push(tops);
                 out.extend(bl);
             }
-            if short {
-                return Ok(out);
+            match runs_end(&counts, LIMIT) {
+                Runs::Last => return Ok(out),
+                Runs::Full => {}
+                // Read on to the end all the same: this may be one page, and may be every page.
+                Runs::Gap => cuts.note(Err("Geobasis NRW sent fewer buildings than asked for".into())),
             }
         }
-        whole("Geobasis NRW", false, 0, None).map(|()| out)
+        cuts.note(whole("Geobasis NRW", false, 0, None));
+        Ok(out)
     }
 
     /// A square of Hong Kong buildings from the CSDI Portal's WFS, page after page.
     /// The box reaches about 100 m past the square, so a podium that a tower on
     /// the square's edge stands on comes too (see opencity_hk::blocks); the
     /// caller keeps only the buildings centred in the square.
-    async fn fetch_hk(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+    async fn fetch_hk(&self, cuts: &Cuts, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         let m = crate::opencity_hk::MARGIN;
         let (mut out, mut done) = (Vec::new(), false);
         for page in 0..10 {
@@ -582,13 +639,13 @@ impl CityModels {
                 break;
             }
         }
-        whole("the CSDI Portal", done, 0, None)?;
+        cuts.note(whole("the CSDI Portal", done, 0, None));
         // Off the async workers: a busy square holds thousands of footprints.
         tokio::task::spawn_blocking(move || crate::opencity_hk::blocks(out)).await.map_err(|_| String::from("the conversion stopped"))
     }
 
     /// One piece of a square at 3DBAG, page after page.
-    async fn bag_chain(&self, first: String) -> Result<Vec<(String, Building)>, String> {
+    async fn bag_chain(&self, cuts: &Cuts, first: String) -> Result<Vec<(String, Building)>, String> {
         let mut out = Vec::new();
         let mut url = Some(first);
         for _ in 0..80 {
@@ -602,17 +659,17 @@ impl CityModels {
             out.extend(bl);
             url = next;
         }
-        whole("3DBAG", url.is_none(), 0, None)?;
+        cuts.note(whole("3DBAG", url.is_none(), 0, None));
         Ok(out)
     }
 
-    async fn fetch_bag(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+    async fn fetch_bag(&self, cuts: &Cuts, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         let u = opencity::bag_urls(s, w, dh, dw);
         let (a, b, c, d) = tokio::join!(
-            self.bag_chain(u[0].clone()),
-            self.bag_chain(u[1].clone()),
-            self.bag_chain(u[2].clone()),
-            self.bag_chain(u[3].clone())
+            self.bag_chain(cuts, u[0].clone()),
+            self.bag_chain(cuts, u[1].clone()),
+            self.bag_chain(cuts, u[2].clone()),
+            self.bag_chain(cuts, u[3].clone())
         );
         let mut out = Vec::new();
         for r in [a, b, c, d] {
@@ -623,7 +680,15 @@ impl CityModels {
 
     /// The footprints (New York, San Francisco) in a box a little bigger than the
     /// square, page after page, so a building on the square's edge is whole.
-    async fn fetch_footprints(&self, p: Provider, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+    async fn fetch_footprints(
+        &self,
+        cuts: &Cuts,
+        p: Provider,
+        s: f64,
+        w: f64,
+        dh: f64,
+        dw: f64,
+    ) -> Result<Vec<(String, Building)>, String> {
         use footprints::PAD;
         let who = if p == Provider::Nyc { "NYC Open Data" } else { "DataSF" };
         let (mut out, mut done) = (Vec::new(), false);
@@ -638,7 +703,7 @@ impl CityModels {
                 break;
             }
         }
-        whole(who, done, 0, None)?;
+        cuts.note(whole(who, done, 0, None));
         Ok(out)
     }
 
@@ -647,6 +712,7 @@ impl CityModels {
     /// Also the newest change day among France's buildings (None elsewhere).
     async fn fetch_world(
         &self,
+        cuts: &Cuts,
         p: Provider,
         s: f64,
         w: f64,
@@ -688,7 +754,7 @@ impl CityModels {
                 break;
             }
         }
-        whole(who, done, offset, matched)?;
+        cuts.note(whole(who, done, offset, matched));
         Ok((out, newest))
     }
 
@@ -765,7 +831,7 @@ impl CityModels {
     }
 
     /// Zurich's buildings from every swisstopo map sheet the square reaches into (swiss.rs).
-    async fn fetch_zurich(&self, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
+    async fn fetch_zurich(&self, cuts: &Cuts, s: f64, w: f64, dh: f64, dw: f64) -> Result<Vec<(String, Building)>, String> {
         // Nothing saved and nothing allowed: the page has to ask the person first.
         if self.sheets_left.load(Ordering::Relaxed) == 0 && !has_sheet(&self.dir.join("tiles")) {
             return Err(swiss::ASK.into());
@@ -773,7 +839,7 @@ impl CityModels {
         let square = swiss::square95(s, w, dh, dw);
         let list =
             self.get_json(&swiss::list_url(s, w, dh, dw), "application/geo+json, application/json", "swisstopo's download service").await?;
-        whole("swisstopo's download service", !swiss::list_cut(&list), 0, None)?;
+        cuts.note(whole("swisstopo's download service", !swiss::list_cut(&list), 0, None));
         let mut out = Vec::new();
         for sheet in swiss::sheets(&list, square) {
             let file = self.sheet_file(&sheet).await?;
@@ -1045,7 +1111,40 @@ pub fn ymd(ms: f64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// A square cut short is an error, asked for again later: saved, it would look finished for good.
+/// What a provider left out of the buildings it sent, if anything (several requests share it).
+#[derive(Default)]
+struct Cuts(Mutex<Option<String>>);
+impl Cuts {
+    fn note(&self, r: Result<(), String>) {
+        if let (Err(e), Ok(mut c)) = (r, self.0.lock()) {
+            c.get_or_insert(e);
+        }
+    }
+    fn first(&self) -> Option<String> {
+        self.0.lock().ok().and_then(|c| c.clone())
+    }
+}
+
+/// What the buildings counted in runs asked for side by side say.
+#[derive(Debug, PartialEq)]
+enum Runs {
+    /// Every run was full: more may follow.
+    Full,
+    /// A run came back short and nothing follows it: that was all.
+    Last,
+    /// Buildings follow a short run, so that one may lack some.
+    Gap,
+}
+
+fn runs_end(counts: &[usize], limit: usize) -> Runs {
+    match counts.iter().position(|&n| n < limit) {
+        None => Runs::Full,
+        Some(i) if counts[i + 1..].iter().all(|&n| n == 0) => Runs::Last,
+        Some(_) => Runs::Gap,
+    }
+}
+
+/// A square cut short is not a finished one: it shows, but saved for good it would never be whole.
 /// `done` is false when the pages ran out before the buildings did; `matched` is how many the
 /// service says there are and `read` how many it sent.
 fn whole(who: &str, done: bool, read: usize, matched: Option<u64>) -> Result<(), String> {
@@ -1056,10 +1155,10 @@ fn whole(who: &str, done: bool, read: usize, matched: Option<u64>) -> Result<(),
     }
 }
 
-/// True when a CityGML text reaches its closing tag (a comment may follow).
+/// True when a CityGML text reaches its closing tag. Anything may follow it: a comment, or
+/// another XML file of the same zip.
 fn ends_whole(t: &str) -> bool {
-    let b = t.as_bytes();
-    b[b.len().saturating_sub(400)..].windows(10).any(|w| w == b"CityModel>")
+    t.rfind("CityModel>").is_some_and(|i| t[..i].rfind('<').is_some_and(|j| t[j..].starts_with("</")))
 }
 
 /// Adds a building to the ones with its id, unless it is one of them read again (pages and
@@ -1142,8 +1241,8 @@ impl Drop for Claim<'_> {
     }
 }
 
-fn recent(p: &std::path::Path) -> bool {
-    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < NONE_FOR)
+fn recent(p: &std::path::Path, keep: Duration) -> bool {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < keep)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1758,7 +1857,7 @@ mod tests {
     }
 
     #[test]
-    fn a_square_cut_short_is_an_error() {
+    fn a_square_cut_short_is_not_finished() {
         // The Belo Horizonte square's own count: two pages, 2,000 and 1,494.
         assert!(whole("x", true, 3494, Some(3494)).is_ok() && whole("x", true, 10, None).is_ok());
         assert_eq!(whole("The city", true, 2000, Some(3494)).unwrap_err(), "The city sent only 2000 of 3494 buildings");
@@ -1766,7 +1865,46 @@ mod tests {
         // A real CityGML file and the same one cut short.
         let t = include_str!("testdata/swissbuildings_zurich.gml");
         assert!(ends_whole(t) && ends_whole(&format!("{t}\n<!-- made by a tool -->\n")));
-        assert!(!ends_whole(&t[..t.len() - 40]) && !ends_whole(""));
+        assert!(ends_whole(&format!("{t}<?xml version=\"1.0\"?><metadata>{}</metadata>", "x".repeat(2000))), "a second file in the zip");
+        assert!(!ends_whole(&t[..t.len() - 40]) && !ends_whole("") && !ends_whole("<CityModel><cityObjectMember>"));
+        // The first thing left out is the one told.
+        let cuts = Cuts::default();
+        cuts.note(Ok(()));
+        assert_eq!(cuts.first(), None);
+        cuts.note(Err("a".into()));
+        cuts.note(Err("b".into()));
+        assert_eq!(cuts.first().as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn runs_side_by_side_know_their_end() {
+        assert_eq!(runs_end(&[250, 250, 250], 250), Runs::Full);
+        assert_eq!(runs_end(&[250, 250, 249], 250), Runs::Last);
+        assert_eq!(runs_end(&[17, 0, 0], 250), Runs::Last);
+        assert_eq!(runs_end(&[0, 0, 0], 250), Runs::Last);
+        assert_eq!(runs_end(&[249, 250, 100], 250), Runs::Gap);
+        assert_eq!(runs_end(&[250, 100, 100], 250), Runs::Gap);
+    }
+
+    #[tokio::test]
+    async fn a_square_with_buildings_missing_shows_but_never_as_finished() {
+        let data = std::env::temp_dir().join(format!("gd-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let c = CityModels::new(&data, true);
+        let code = "E1710115470";
+        assert_eq!(c.save_cut(code, Some(vec![1, 2])).await, Some(vec![1, 2]));
+        // Read back with no request, kept an hour by the page, and not among the finished ones.
+        assert_eq!(c.get(code).await, Ok(Some(vec![1, 2])));
+        assert!(!c.path(code).exists() && c.page_keeps(code) == 3600);
+        // A day later it is asked for again.
+        let old = std::time::SystemTime::now() - CUT_FOR - Duration::from_secs(60);
+        std::fs::File::options().write(true).open(c.cut_path(code)).unwrap().set_modified(old).unwrap();
+        assert_eq!(c.cut_square(code).await, None);
+        // The whole one takes its place.
+        c.save(code, Some(vec![1, 2, 3])).await;
+        assert!(!c.cut_path(code).exists() && c.page_keeps(code) == 604_800);
+        assert_eq!(c.get(code).await, Ok(Some(vec![1, 2, 3])));
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]

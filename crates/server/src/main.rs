@@ -864,7 +864,9 @@ async fn city_model(State(app): State<Arc<App>>, Path(code): Path<String>) -> Re
             let mut res = Response::new(Body::from(b));
             let h = res.headers_mut();
             h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800"));
+            // Not for long while buildings are missing from it.
+            let keeps = if app.city.page_keeps(&code) > 3600 { "private, max-age=604800" } else { "private, max-age=3600" };
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static(keeps));
             res
         }
         Ok(None) => {
