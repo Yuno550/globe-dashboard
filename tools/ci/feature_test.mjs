@@ -1959,10 +1959,10 @@ await check('Map credit, card and answer keep apart on a phone, and in the glass
     });
     if (x) bad.push(x);
     // A small phone, and one on its side: the card, the time bar, the zoom buttons and the credit.
-    for (const [name, size] of [['small', { width: 375, height: 667 }], ['side', { width: 844, height: 390 }]]) {
+    for (const [name, size] of [['small', { width: 360, height: 667 }], ['side', { width: 844, height: 390 }]]) {
       await page.setViewport({ ...phone, ...size });
       await sleep(600);
-      for (const f of [await overlap('.card', '.timebar'), await overlap('.card', '.rail'), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`card, ${name} phone: ${f}`);
+      for (const f of [await overlap('.card', '.mixtabs'), await overlap('.card', '.timebar'), await overlap('.card', '.rail'), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`card, ${name} phone: ${f}`);
       await shot(`credit-card-${name}`);
     }
     await page.setViewport(phone);
@@ -1971,9 +1971,10 @@ await check('Map credit, card and answer keep apart on a phone, and in the glass
     await inDraw('line');
     await until(() => document.querySelector('.drawbar:not(.hidden)'), null, 5000, 'the drawing bar');
     if (!(await shown('.card'))) throw new Error('the card closed when drawing started');
-    for (const f of [await overlap('.drawbar', '.card'), await overlap('.card', '.rail'), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`drawing with a card: ${f}`);
+    for (const f of [await overlap('.drawbar', '.card'), await overlap('.card', '.rail'), await lasting(() => overlap('.asstlaunch', '.card')), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`drawing with a card: ${f}`);
     await shot('credit-card-drawing');
     await click('.drawbar [data-draw="stop"]');
+    await click('[data-act="close-drawer"]'); // DONE goes back to the drawing panel
     await click('.card [data-act="close"]');
     await typeSearch('help');
     await until(() => document.querySelector('.answer:not(.hidden)'), null, 8000, 'the answer');
