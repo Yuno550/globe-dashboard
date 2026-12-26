@@ -909,14 +909,16 @@ await check('KML and GPX in, counting inside an area and inside borders', async 
   await shot('count-area');
   // On a phone the list makes way for the answer.
   await page.setViewport({ width: 390, height: 844 });
-  await sleep(1500);
+  await fresh('/?setup=0#v=47.500,10.000,4.00,0,0.0,0.0');
+  await click('[data-key="draw"]');
+  await until(() => document.querySelector('.drawer:not(.hidden) .drawpane'), null, 5000, 'the draw panel on a phone');
   await click('.drawpane [data-draw="count"]');
   await sleep(800);
-  const over = await page.evaluate(() => { const r = document.querySelector('.answer').getBoundingClientRect(); return !!document.elementFromPoint((r.left + r.right) / 2, r.top + 24)?.closest('.answer') && r.left >= 0 && r.right <= 390; });
+  const over = await page.evaluate(() => { const r = document.querySelector('.answer').getBoundingClientRect(); const e = document.elementFromPoint((r.left + r.right) / 2, r.top + 24); return e?.closest('.answer') && r.left >= 0 && r.right <= 390 ? '' : `${e?.className} is there; the answer is ${Math.round(r.left)} to ${Math.round(r.right)}, from ${Math.round(r.top)} down`; });
   await shot('count-area-phone');
   await page.setViewport({ width: 1600, height: 900 });
-  await sleep(800);
-  if (!over) throw new Error('on a phone the counts are covered or run off the screen');
+  await fresh('/?setup=0#v=47.500,10.000,4.00,0,0.0,0.0');
+  if (over) throw new Error('on a phone the counts are covered or run off the screen: ' + over);
   await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
   // The same count worked out here from the border file.
   const planes = (data.planes || []).map((p) => [p.lon * 100, p.lat * 100]);
