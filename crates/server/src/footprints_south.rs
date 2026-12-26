@@ -9,7 +9,11 @@
 //!   to the highest surface point over the footprint (`ALT_EST_MAXMDE_MINMDT`) and to the
 //!   most common one (`ALT_EST_MODAMDE_MINMDT`). The second is used: the highest point is
 //!   often the edge of the tower next door (a low house would come out 100 m tall). So a
-//!   slim tower on a wide podium comes out at its podium. "Creative Commons Attribution"
+//!   slim tower on a wide podium comes out at its podium. The layer says nothing about where
+//!   on the podium the tower stands or how wide it is, so it can't be drawn from this data
+//!   (downtown, December 2026: 124 of 3,454 buildings have a mean height 5 m or more above
+//!   the one drawn, and for none do the figures show that half the footprint is that tall;
+//!   tools/ci/probe-r13-buildings.sh prints them). "Creative Commons Attribution"
 //!   (the portal's licence "cc-by", no version named), as stated in the dataset's record on
 //!   dados.pbh.gov.br.
 
@@ -142,6 +146,17 @@ mod tests {
         ] {
             assert!(bh_heights(&bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_tower_on_a_podium_stands_at_its_podium() {
+        // Real (building 2373481, 2,736 m2, December 2026): most of it 9 m tall with something 128 m
+        // tall on it. The figures don't say where or how wide that is, so nothing is made up.
+        let p = serde_json::json!({"ID_EDIF": 2373481, "AREA": 2735.87, "COTA_MAX_MDE": 982.28, "COTA_MIN_MDE": 863.81, "COTA_MIN_MDT": 854.62,
+            "DESVIO_PADRAO_MDE": 55.01, "MEDIA_MDE": 916.65, "MODA_MDE": 864, "ALT_EST_MAXMDE_MINMDT": 127.66, "ALT_EST_MODAMDE_MINMDT": 9.38,
+            "OBSERVACAO_MAXMDE_MINMDT": null, "OBSERVACAO_MODAMDE_MINMDT": null});
+        let (g, t) = bh_heights(&p).unwrap();
+        assert!((g - 854.62).abs() < 1e-9 && (t - 864.0).abs() < 1e-9, "{g} {t}");
     }
 
     #[test]

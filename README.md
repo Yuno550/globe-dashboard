@@ -246,7 +246,8 @@ loud with Kokoro (or the browser's voice). There is no wake word.
 - `/api/settings`: the home and units in use (GET); the page's Setup saves a new home
   or `{"reset": true}` with POST (from the page only).
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
-- `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
+- `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export. The export leaves out your home and its weather,
+  alerts, nearby places and satellite passes; the planes in it still show roughly which region was watched.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
 - `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0), Hong Kong (Lands Department through the CSDI Portal, free reuse with credit), France (IGN BD TOPO, Licence Ouverte 2.0), Melbourne (City of Melbourne, CC BY 4.0), Boston (City of Boston, PDDL 1.0), Edmonton (City of Edmonton Open Data Terms of Use), Vienna (City of Vienna, CC BY 4.0), Belo Horizonte (Prefeitura de Belo Horizonte, CC BY) and Zurich (swisstopo, free use with the source named); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).

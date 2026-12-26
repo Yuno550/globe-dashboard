@@ -58,8 +58,12 @@ pub fn parse(v: &Value) -> Vec<Event> {
             let prev = s(x, "alertLevelPrev");
             let threat = s(x, "nvewsThreat");
             let mut detail = s(x, "noticeSynopsis");
-            if !prev.is_empty() {
-                detail.push_str(&format!(" Raised from {prev}."));
+            // The level before may have been the higher one.
+            match level(&prev, "").cmp(&level(&alert, "")) {
+                _ if prev.is_empty() => {}
+                std::cmp::Ordering::Less => detail.push_str(&format!(" Raised from {prev}.")),
+                std::cmp::Ordering::Greater => detail.push_str(&format!(" Lowered from {prev}.")),
+                std::cmp::Ordering::Equal => {}
             }
             if !threat.is_empty() {
                 detail.push_str(&format!(" USGS threat rating: {threat}."));
@@ -124,6 +128,19 @@ mod tests {
         assert!(e[0].link.starts_with("https://volcanoes.usgs.gov/hans2/view/notice/"));
         assert!(e[0].t > 0.0);
         assert_eq!((e[1].level, e[1].link.as_str()), (1, PAGE), "a non-https notice link falls back to the program page");
+    }
+
+    #[test]
+    fn a_lowered_alert_doesnt_read_as_raised() {
+        let one = |now: &str, before: &str| {
+            let v = serde_json::json!([{"vName": "Great Sitkin", "lat": 52.0765, "long": -176.1109, "obs": "avo",
+                "alertLevel": now, "colorCode": "YELLOW", "alertLevelPrev": before}]);
+            parse(&v)[0].detail.clone()
+        };
+        assert!(one("ADVISORY", "WATCH").contains("Lowered from WATCH"));
+        assert!(one("WATCH", "NORMAL").contains("Raised from NORMAL"));
+        let same = one("ADVISORY", "ADVISORY");
+        assert!(!same.contains("Raised") && !same.contains("Lowered"), "{same}");
     }
 
     #[test]

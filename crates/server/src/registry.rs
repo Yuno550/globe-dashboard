@@ -61,6 +61,15 @@ pub fn first_due(now: f64, cached_at: Option<f64>, ttl_ms: f64) -> f64 {
     }
 }
 
+/// The longest sleep before looking at the clock again. Sleeping stands still while a laptop
+/// is asleep, so one long sleep would leave last night's data up for hours after it wakes.
+const NAP_MS: f64 = 30_000.0;
+
+/// How long to sleep now for a fetch due at `due`.
+fn nap(due: f64, now: f64) -> Duration {
+    Duration::from_millis((due - now).clamp(0.0, NAP_MS).ceil() as u64)
+}
+
 pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
     let info = id.info();
     let ttl_ms = info.ttl_s as f64 * 1000.0;
@@ -88,12 +97,14 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
     let mut last_try = 0.0;
     let mut saved_at = 0.0;
     loop {
-        let wait = (due - now_ms()).max(0.0);
         let woke = tokio::select! {
-            _ = tokio::time::sleep(Duration::from_millis(wait as u64)) => false,
+            _ = tokio::time::sleep(nap(due, now_ms())) => false,
             _ = wake.notified(), if info.refreshable => true,
         };
         let now = now_ms();
+        if !woke && now < due {
+            continue;
+        }
         if woke && now - last_try < MIN_GAP_MS {
             continue;
         }
@@ -146,6 +157,13 @@ mod tests {
         assert!(!save_now(60_000.0, 120_000.0, 60_000.0), "a minute later: not yet");
         assert!(save_now(60_000.0, 400_000.0, 60_000.0), "five minutes on: saved again");
         assert!(save_now(600_000.0, 630_000.0, 600_000.0), "slow feeds save every fetch, a manual refresh too");
+    }
+
+    #[test]
+    fn a_long_wait_is_slept_in_short_naps() {
+        assert_eq!(nap(21_600_000.0, 0.0), Duration::from_secs(30), "the clock is read again soon, in case the computer slept");
+        assert_eq!(nap(1_500.2, 0.0), Duration::from_millis(1501), "never wakes just before it's due");
+        assert_eq!(nap(0.0, 5_000.0), Duration::ZERO);
     }
 
     #[test]

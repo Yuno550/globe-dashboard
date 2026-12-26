@@ -154,6 +154,13 @@ pub struct Home {
     pub miles: bool,
 }
 
+impl Home {
+    /// No home at all, as in a saved .globe file (they are made to be shared).
+    pub fn is_unset(&self) -> bool {
+        self.name.is_empty() && self.lat == 0.0 && self.lon == 0.0
+    }
+}
+
 /// A ship's last AIS report (Fintraffic Digitraffic by default).
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(default))]

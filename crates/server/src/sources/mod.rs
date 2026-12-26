@@ -1098,7 +1098,7 @@ impl Id {
             Id::Good => news::fetch(f, &c.good_feeds, true).await,
             Id::Storms => storms::fetch(f).await,
             Id::Nws => nws::fetch(f, c).await,
-            Id::Sats => sats::fetch(f).await,
+            Id::Sats => sats::fetch(f, &cx.store).await,
             Id::FirePerimeters => perimeters::fetch(f).await,
             Id::Radar => radar::fetch(f, c).await,
             Id::Airspace => airspace::fetch(f).await,

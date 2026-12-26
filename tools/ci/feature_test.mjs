@@ -764,6 +764,11 @@ await check('Draw a line, an area and a named pin (K), with undo', async () => {
   await at(-160, -100);
   const area = await barSays(/^Area · 4 points · [\d,]+ km² \([\d,]+ mi²\) · [\d,]+ km \([\d,]+ mi\) round the edge$/, 'the area of four corners');
   await shot('draw-area-open');
+  const onCounts = await page.evaluate(() => {
+    const [a, b] = ['.drawbar', '.opsstats'].map((s) => document.querySelector(s)?.getBoundingClientRect());
+    return a && b && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  });
+  if (onCounts) throw new Error('the drawing bar covers the counts');
   await click('.drawbar [data-draw="finish"]');
   await wantDrawn(2, 'after the area');
   await click('.drawbar [data-draw="stop"]');
@@ -969,8 +974,12 @@ await check('Reduce effects switch', async () => {
 });
 
 await check('Saved file download works', async () => {
-  const s = await page.evaluate(async () => (await fetch('/api/export')).status);
+  const [s, f] = await page.evaluate(async () => { const r = await fetch('/api/export'); return [r.status, await r.json()]; });
   if (s !== 200) throw new Error('status ' + s);
+  // It is made to be shared: no home, and nothing that points at it.
+  const near = f.data.events.concat(f.history.events.map((x) => x.event)).filter((e) => e.home).length;
+  if (f.data.home.name || f.data.home.lat || f.data.home.lon || f.data.passes.length || f.data.pois.length || near) throw new Error('the file says where home is');
+  return `${f.data.events.length} pins, no home`;
 });
 
 await check('Classic look switch and back', async () => {
@@ -1083,6 +1092,74 @@ const covers = (sel) => page.evaluate((own) => {
   }
   return out.length ? `${own} (${Math.round(a.left)},${Math.round(a.top)} ${Math.round(a.width)}x${Math.round(a.height)}) covers ${out.join(', ')}` : '';
 }, sel);
+
+// What is wrong with the map's credit line, which the map sources' licenses ask for: not there,
+// off the screen, faded, with no backing of its own, or on another part of the page.
+const creditFault = () => page.evaluate(() => {
+  const c = document.querySelector('.attrib');
+  if (!c || c.classList.contains('hidden') || !c.getClientRects().length) return 'the map credit is not shown';
+  if (!/OpenStreetMap/i.test(c.innerText)) return 'the map credit says ' + JSON.stringify(c.innerText.slice(0, 40));
+  const a = c.getBoundingClientRect();
+  if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) return `the map credit runs off the screen (${[a.left, a.top, a.right, a.bottom].map(Math.round)})`;
+  const st = getComputedStyle(c);
+  if (Number(st.opacity) < 0.9) return 'the map credit is faded';
+  const m = st.backgroundColor.match(/[\d.]+/g).map(Number);
+  if (m.length === 4 && m[3] < 0.6) return 'the map credit has no backing';
+  const out = [];
+  for (const s of ['.mixhead > *', '.mixhero > *', '.mixdock .tc > *', '.mixcredit', '.hud.tl > *', '.hud.tc > *', '.hud.tr > *', '.panel:not(.shut)', '.card', '.rail', '.toasts > *', '.timebar', '.status', '.drawbar', '.nlpanel.open', '.load3d', '.opsbar', '.asstlaunch']) {
+    for (const e of document.querySelectorAll(s)) {
+      const es = getComputedStyle(e);
+      const b = e.getBoundingClientRect();
+      if (es.visibility === 'hidden' || Number(es.opacity) < 0.05 || b.width < 1 || b.height < 1) continue;
+      if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(`${s} (${[b.left, b.top, b.right, b.bottom].map(Math.round)})`);
+    }
+  }
+  return out.length ? `the map credit (${[a.left, a.top, a.right, a.bottom].map(Math.round)}) and ${out.join(', ')} overlap` : '';
+});
+// The ASSIST button moves out of the way within a second or so: a fault has to last.
+const lasting = async (f, ms = 5000) => {
+  let bad = '';
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(400)) if (!(bad = await f())) break;
+  return bad;
+};
+
+// Empty when the first `sel` shows, inside the window, with nothing over its middle: it can be pressed.
+const pressFault = (sel) => page.evaluate((s) => {
+  const e = document.querySelector(s);
+  const r = e?.getBoundingClientRect();
+  if (!r || r.width < 1 || getComputedStyle(e).visibility === 'hidden') return `${s} is not shown`;
+  if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return `${s} runs off the screen`;
+  const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+  return top && e.contains(top) ? '' : `${s} is under ${top?.tagName}.${top?.className}`;
+}, sel);
+// Where the first two visible parts named overlap, else empty.
+const overlap = (a, b) => page.evaluate((x, y) => {
+  const [p, q] = [x, y].map((s) => { const e = document.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.width > 0 && getComputedStyle(e).visibility !== 'hidden' ? r : null; });
+  return p && q && p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1 ? `${x} and ${y} overlap` : '';
+}, a, b);
+
+// What sits on an open drawer, or shows only in part beside it.
+const drawerFault = () => page.evaluate(() => {
+  const d = document.querySelector('.drawer:not(.hidden)')?.getBoundingClientRect();
+  if (!d) return 'no drawer is open';
+  const seen = (e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && Number(s.opacity) > 0.05 && r.width > 1 && r.height > 1; };
+  const out = [];
+  for (const e of document.querySelectorAll('.asstlaunch')) if (seen(e) && e.getBoundingClientRect().right > d.left + 1) out.push('the ASSIST button is on the drawer');
+  if (innerWidth > 1100) {
+    const bar = document.querySelector('.mixdock .timebar');
+    for (const s of ['.toasts > *', '.load3d']) {
+      for (const e of document.querySelectorAll(`.hud-root.mix ${s}`)) {
+        const others = s === '.load3d' ? [...document.querySelectorAll('.toasts > *')] : [bar];
+        const r = e.getBoundingClientRect();
+        if (seen(e) && others.some((o) => { const q = o && seen(o) && o.getBoundingClientRect(); return q && r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1; })) out.push(s === '.load3d' ? 'the loading line is on an alert' : 'an alert is on the time bar');
+      }
+    }
+    for (const s of ['.hud-root.mix .toasts', '.hud-root.mix .card', '.mixdock .bar', '.mixdock .timebar']) {
+      for (const e of document.querySelectorAll(s)) if (seen(e) && e.getBoundingClientRect().left < d.left && e.getBoundingClientRect().right > d.left + 1) out.push(`${s} is cut by the drawer`);
+    }
+  }
+  return out.join(', ');
+});
 
 // The console's first line: there, readable (not see-through) and inside the log's view.
 // Waits for any slide-in to end first. Empty when all is well, else what is wrong.
@@ -1381,6 +1458,12 @@ await check('Phone size fits the screen', async () => {
     return t && c && c.height > 0 && c.top < t.bottom - 1 && c.bottom > t.top ? `chips ${Math.round(c.top)}-${Math.round(c.bottom)} px, tabs ${Math.round(t.top)}-${Math.round(t.bottom)} px` : '';
   });
   if (clash) throw new Error('status chips overlap the tabs: ' + clash);
+  // The chips and the time bar's words end inside the screen.
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.mixhero .chip, .timebar .tlabel')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && (r.right > innerWidth - 8 || r.left < 0 || e.scrollWidth > e.clientWidth + 1);
+  }).map((e) => `"${e.textContent.trim().slice(0, 40)}" ends at ${Math.round(e.getBoundingClientRect().right)} px`).join(', '));
+  if (cut) throw new Error('cut off: ' + cut);
 });
 
 await check('Assistant console on a phone keeps clear', async () => {
@@ -1852,6 +1935,93 @@ await check('Drawing, directions, measuring, Nearby and search take turns', asyn
   return 'clicks go to one tool at a time; bar clear in the ' + says.join(' and the ');
 });
 
+// The glass look and a phone with a card open, which the route check below does not cover.
+await check('Map credit, card and answer keep apart on a phone, and in the glass look', async () => {
+  const vp = page.viewport();
+  const bad = [];
+  const glass = (on) => page.evaluate((v) => {
+    const s = JSON.parse(localStorage.getItem('globe.mix.v1') || '{}');
+    s.glass = v;
+    localStorage.setItem('globe.mix.v1', JSON.stringify(s));
+  }, on);
+  const phone = { width: 390, height: 844, isMobile: true, hasTouch: true };
+  const see = async (name) => { const f = await lasting(creditFault); if (f) bad.push(`${name}: ${f}`); await shot(name); };
+  try {
+    if (!pin) throw new Error('the recording has no pin to open');
+    await page.setViewport(phone);
+    await fresh(`/?setup=0#v=${pin.lat.toFixed(3)},${pin.lon.toFixed(3)},900.00,0,0.0,0.0&inspect=event:${pin.id}`);
+    await until(() => document.querySelector('.card:not(.hidden) [data-act="close"]'), null, 30000, 'the card');
+    await until(() => document.querySelector('.attrib:not(.hidden)'), null, 30000, 'the close-up');
+    await sleep(1500);
+    await see('credit-card-phone');
+    // The card's close button can be pressed, not lost under the tabs.
+    const x = await page.evaluate(() => {
+      document.querySelector('.card').scrollTop = 0;
+      const r = document.querySelector('.card [data-act="close"]').getBoundingClientRect();
+      const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return top?.closest('[data-act="close"]') ? '' : `the card's close button is under ${top?.tagName}.${top?.className}`;
+    });
+    if (x) bad.push(x);
+    // A small phone, and one on its side: the card, the time bar, the zoom buttons and the credit.
+    for (const [name, size] of [['small', { width: 360, height: 667 }], ['side', { width: 844, height: 390 }]]) {
+      await page.setViewport({ ...phone, ...size });
+      await sleep(600);
+      for (const f of [await overlap('.card', '.mixtabs'), await overlap('.card', '.timebar'), await overlap('.card', '.rail'), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`card, ${name} phone: ${f}`);
+      await shot(`credit-card-${name}`);
+    }
+    await page.setViewport(phone);
+    // Drawing with the card still open: the bar, the card and the zoom buttons stay apart.
+    await key('k');
+    await inDraw('line');
+    await until(() => document.querySelector('.drawbar:not(.hidden)'), null, 5000, 'the drawing bar');
+    if (!(await shown('.card'))) throw new Error('the card closed when drawing started');
+    for (const f of [await overlap('.drawbar', '.card'), await overlap('.card', '.rail'), await lasting(() => overlap('.asstlaunch', '.card')), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`drawing with a card: ${f}`);
+    await shot('credit-card-drawing');
+    await click('.drawbar [data-draw="stop"]');
+    await click('[data-act="close-drawer"]'); // DONE goes back to the drawing panel
+    await click('.card [data-act="close"]');
+    await typeSearch('help');
+    await until(() => document.querySelector('.answer:not(.hidden)'), null, 8000, 'the answer');
+    // The ASSIST button moves off the answer, and the zoom buttons come back after it.
+    const on = await lasting(() => overlap('.asstlaunch', '.answer'));
+    if (on) bad.push(on);
+    await see('credit-answer-phone');
+    await click('[data-act="close-answer"]');
+    const zoom = await lasting(() => pressFault('.rail .rbtn'));
+    if (zoom) bad.push('after the answer: ' + zoom);
+    await key('h');
+    await sleep(800);
+    if (!(await q('.hud-root.clean'))) throw new Error('H did not start the clean view');
+    const clean = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.attrib')).opacity));
+    if (clean < 0.9) bad.push('clean view hides the map credit');
+    await key('h');
+    await glass(true);
+    for (const [name, size] of [['credit-glass-phone', phone], ['credit-glass-laptop', { width: 1280, height: 800 }]]) {
+      await page.setViewport(size);
+      await fresh('/?setup=0#v=40.7300,-73.9950,900.00,0,0.0,0.0');
+      await until(() => document.querySelector('.hud-root.mix:not(.ops)') && document.querySelector('.attrib:not(.hidden)'), null, 30000, 'the glass look close up');
+      await sleep(1500);
+      await see(name);
+      const under = await page.evaluate(() => {
+        const t = document.querySelector('.mixtabs').getBoundingClientRect();
+        const c = document.querySelector('.mixhero .chips').getBoundingClientRect();
+        return c.top < t.bottom && c.bottom > t.top && c.left < t.right && c.right > t.left;
+      });
+      if (under) bad.push(`${name}: the status chips are under the tabs`);
+      if (await q('.mixhero .since:not(.hidden)')) {
+        const since = await pressFault('.mixhero .since');
+        if (since) bad.push(`${name}: ${since}`);
+      }
+    }
+  } finally {
+    await glass(false).catch(() => {});
+    await page.setViewport(vp);
+    await fresh('/');
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+  return 'card, answer and clean view on a phone; glass on a phone and a laptop';
+});
+
 // The routing server's rules: the credit and a "fix the map" link on screen, and nothing asked
 // without a press. The answer is a real drive it gave on December 24, 2026, kept for the unit
 // tests, handed to the page here: this sends the server nothing.
@@ -1905,6 +2075,10 @@ await check('A route shows its credit and a fix the map link in every look', asy
       await fresh(`/?setup=0${look}#v=40.7300,-73.9950,900.00,0,0.0,0.0`);
       await until(() => document.querySelector('.lrow[data-key="planes"]'), null, 30000, 'the layers');
       await sleep(1500);
+      // With no route drawn the map's own credit has to be there all the same.
+      const own = await lasting(creditFault);
+      if (own) bad.push(`${name}, no route: ${own}`);
+      if (phone) await shot(`map-credit-${name}`);
       await key('y');
       await until(() => document.querySelector('.drawer:not(.hidden) [data-route="go"]'), null, 10000, 'the directions drawer');
       if (await q('.routecredit')) throw new Error('a credit shows with no route');
@@ -1925,11 +2099,15 @@ await check('A route shows its credit and a fix the map link in every look', asy
         const inDrawer = await lost('.drawer .routetop');
         if (inDrawer) bad.push(`${name}, drawer scrolled to the ${end}: ${inDrawer}`);
       }
+      const over = await lasting(drawerFault);
+      if (over) bad.push(`${name}: ${over}`);
       if (name === 'laptop') await shot('route-drawer-laptop');
       await click('[data-act="close-drawer"]');
       await sleep(4000);
       const onMap = await lost('.routecredit');
       if (onMap) bad.push(`${name}, map: ${onMap}`);
+      const back = await lasting(() => pressFault('.asstlaunch'));
+      if (back) bad.push(`${name}, after the drawer: ${back}`);
       await shot(`route-credit-${name}`);
       if (name === 'new') {
         await key('h');
@@ -1959,8 +2137,71 @@ await check('A route shows its credit and a fix the map link in every look', asy
     await page.setViewport(vp);
     await fresh('/');
   }
-  if (bad.length) throw new Error('not on screen: ' + bad.join(' | '));
+  if (bad.length) throw new Error('not clear on screen: ' + bad.join(' | '));
   return 'new look, laptop, atlas, classic, three phones (also while drawing) and clean view; one press, one request';
+});
+
+await check('A shared link pasted into the open tab opens', async () => {
+  await fresh('/?setup=0#v=40.700,-74.000,3.00,0');
+  await sleep(1500);
+  await page.evaluate(() => { window.__before = true; location.hash = 'v=51.500,-0.120,6.00,0&near=100,51.5000,-0.1200'; });
+  await until(() => !window.__before && document.querySelector('.hud-root.calm'), null, 30000, 'the link to load');
+  const near = await until(() => { const d = document.querySelector('.drawer:not(.hidden)'); return d && /NEARBY/.test(d.textContent) && d.querySelector('.ckind').textContent; }, null, 15000, 'its Nearby circle');
+  const hash = await page.evaluate(() => location.hash);
+  if (!hash.startsWith('#v=51.5')) throw new Error('the view went back to ' + hash);
+  return `${near} · ${hash}`;
+});
+
+await check('A saved .globe file opens with the day it was saved, and stays', async () => {
+  await fresh('/?setup=0');
+  await until(() => /RECORDED/.test(document.querySelector('.chip.live')?.textContent || ''), null, 20000, 'the first data');
+  await page.evaluate(async () => {
+    const j = await (await fetch('/api/export')).json();
+    j.exported_at = Date.UTC(2026, 11, 1, 8, 5);
+    j.data.recorded_at = 0;
+    // A recording made before the first history step has none: its own pins stand in, so a replay always runs.
+    if (!j.history.events.length) j.history.events = j.data.events.slice(0, 40).map((event) => ({ first_seen: event.fetched_at || Date.now(), event }));
+    const list = new DataTransfer();
+    list.items.add(new File([JSON.stringify(j)], 'saved.globe'));
+    const input = document.querySelector('.hidden-file');
+    input.files = list.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const chip = () => page.evaluate(() => document.querySelector('.chip.live').textContent);
+  await until(() => /REPLAY FILE/.test(document.querySelector('.chip.live').textContent), null, 20000, 'the file to open');
+  if (!/SAVED 2026-12-01 08:05 UTC · NOT LIVE/.test(await chip())) throw new Error(await chip());
+  // The page's clock goes back to the day it was saved, and keeps running.
+  const clock = () => page.evaluate(() => document.querySelector('.clock').textContent);
+  await until(() => /^08:0[5-9]:/.test(document.querySelector('.clock').textContent), null, 15000, 'the page clock to go back to 08:05');
+  const first = await clock();
+  await until((was) => document.querySelector('.clock').textContent !== was, first, 15000, 'the page clock to keep running');
+  await sleep(2500);
+  await shot('globe-file');
+  // The file plays at once: its STOP button lifts the time bar, which stays clear of what is around it.
+  const onBar = () => page.evaluate(() => {
+    if (!document.querySelector('.chip.replay:not(.hidden)')) return ['no replay runs'];
+    const b = document.querySelector('.timebar').getBoundingClientRect();
+    if (!b.width) return ['no time bar'];
+    return ['.toasts > .toast', '.chip.replay', '.bar', '.rail', '.asstlaunch'].filter((s) => [...document.querySelectorAll(s)].some((e) => {
+      const a = e.getBoundingClientRect();
+      return getComputedStyle(e).visibility !== 'hidden' && a.width > 0 && a.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }));
+  });
+  let on = await onBar();
+  if (on.length) throw new Error('on the time bar during a replay: ' + on.join(', '));
+  const vp = page.viewport();
+  await page.evaluate(() => [...document.querySelectorAll('.drawer button')].find((b) => /^[✕×]$/.test(b.textContent.trim()))?.click());
+  // Same flags as before: changing those would load the page anew and lose the file.
+  await page.setViewport({ ...vp, width: 390, height: 844 });
+  await sleep(2500);
+  await shot('globe-file-phone');
+  on = await onBar();
+  await page.setViewport(vp);
+  if (on.length) throw new Error('on the time bar during a replay on a phone: ' + on.join(', '));
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^refresh/i.test(b.textContent.trim()))?.click());
+  await sleep(6500);
+  if (!/REPLAY FILE/.test(await chip())) throw new Error('live data replaced the file: ' + (await chip()));
+  return chip();
 });
 
 await check('No script errors on the page', async () => {
