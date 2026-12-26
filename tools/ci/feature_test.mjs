@@ -2159,6 +2159,8 @@ await check('A saved .globe file opens with the day it was saved, and stays', as
     const j = await (await fetch('/api/export')).json();
     j.exported_at = Date.UTC(2026, 11, 1, 8, 5);
     j.data.recorded_at = 0;
+    // A recording made before the first history step has none: its own pins stand in, so a replay always runs.
+    if (!j.history.events.length) j.history.events = j.data.events.slice(0, 40).map((event) => ({ first_seen: event.fetched_at || Date.now(), event }));
     const list = new DataTransfer();
     list.items.add(new File([JSON.stringify(j)], 'saved.globe'));
     const input = document.querySelector('.hidden-file');
@@ -2175,15 +2177,27 @@ await check('A saved .globe file opens with the day it was saved, and stays', as
   await until((was) => document.querySelector('.clock').textContent !== was, first, 15000, 'the page clock to keep running');
   await sleep(2500);
   await shot('globe-file');
-  // The file plays at once: its STOP button lifts the time bar, which stays clear of the alerts and that button.
-  const onBar = await page.evaluate(() => {
-    const box = (e) => e.getBoundingClientRect();
-    const bar = document.querySelector('.timebar');
-    const b = box(bar);
-    const over = (a) => a.width > 0 && a.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    return ['.toasts > .toast', '.chip.replay:not(.hidden)', '.bar'].filter((s) => [...document.querySelectorAll(s)].some((e) => over(box(e))));
+  // The file plays at once: its STOP button lifts the time bar, which stays clear of what is around it.
+  const onBar = () => page.evaluate(() => {
+    if (!document.querySelector('.chip.replay:not(.hidden)')) return ['no replay runs'];
+    const b = document.querySelector('.timebar').getBoundingClientRect();
+    if (!b.width) return ['no time bar'];
+    return ['.toasts > .toast', '.chip.replay', '.bar', '.rail', '.asstlaunch'].filter((s) => [...document.querySelectorAll(s)].some((e) => {
+      const a = e.getBoundingClientRect();
+      return getComputedStyle(e).visibility !== 'hidden' && a.width > 0 && a.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }));
   });
-  if (onBar.length) throw new Error('on the time bar during a replay: ' + onBar.join(', '));
+  let on = await onBar();
+  if (on.length) throw new Error('on the time bar during a replay: ' + on.join(', '));
+  const vp = page.viewport();
+  await page.evaluate(() => [...document.querySelectorAll('.drawer button')].find((b) => /^[✕×]$/.test(b.textContent.trim()))?.click());
+  // Same flags as before: changing those would load the page anew and lose the file.
+  await page.setViewport({ ...vp, width: 390, height: 844 });
+  await sleep(2500);
+  await shot('globe-file-phone');
+  on = await onBar();
+  await page.setViewport(vp);
+  if (on.length) throw new Error('on the time bar during a replay on a phone: ' + on.join(', '));
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^refresh/i.test(b.textContent.trim()))?.click());
   await sleep(6500);
   if (!/REPLAY FILE/.test(await chip())) throw new Error('live data replaced the file: ' + (await chip()));
