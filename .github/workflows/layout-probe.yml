@@ -1,0 +1,110 @@
+name: Layout probe (temporary)
+
+on:
+  push:
+    branches: ["claude/r13-layout"]
+
+permissions:
+  contents: read
+
+# A push and its pull request share one run; a newer push stops the older run.
+concurrency:
+  group: layout-probe-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: 0.2.100
+
+jobs:
+  linux:
+    name: Build and test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      # The Whisper helper is built and tested in the full builds, which install its C++ tools.
+      - name: Tests
+        run: cargo test --workspace --exclude whisper-helper
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Build the page (WebAssembly)
+        run: |
+          cargo build --release -p globe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/globe.wasm
+          ls -la web/pkg
+      - name: Build the one-file program (page built in)
+        run: |
+          cargo build --release -p globe-server
+          ls -la target/release/northern-lights
+      # Every test below runs on real data: first a recording of the live feeds,
+      # made here by the program itself (RECORD_TO), then played back (PLAY_FROM).
+      # A recording holds only what the feeds sent, so the checks below look at
+      # whatever is in it and don't expect any one item to be there.
+      - name: Record the live feeds (real data for the tests below)
+        timeout-minutes: 10
+        env:
+          OPEN_BROWSER: "false"
+        run: |
+          mkdir -p /tmp/rec && cp target/release/northern-lights /tmp/rec/ && cd /tmp/rec
+          RECORD_TO=/tmp/rec/live.json RECORD_AFTER=75 ./northern-lights --no-browser --port 8789 > rec.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8789/api/health > /dev/null && break; sleep 1; done
+          # Ask the way a page does, so feeds that load only while someone looks load too.
+          for i in $(seq 1 90); do [ -s live.json ] && break; curl -sf http://127.0.0.1:8789/api/globe > /dev/null || true; sleep 5; done
+          kill %1 || true
+          cat rec.log
+          test -s live.json
+          cp live.json $GITHUB_WORKSPACE/rec.json
+          python3 $GITHUB_WORKSPACE/tools/ci/recording_summary.py $GITHUB_WORKSPACE/rec.json
+          # The Earth pictures it saved, for the screenshots (the map, not feed data).
+          mkdir -p /tmp/tex && cp -r data/tex/. /tmp/tex/ 2>/dev/null || true
+      - name: Screenshots of the page (recorded real data)
+        run: |
+          mkdir -p /tmp/play/data/tex && cp target/release/northern-lights /tmp/play/ && cp -r /tmp/tex/. /tmp/play/data/tex/ 2>/dev/null || true
+          PLAY_FROM=$PWD/rec.json OPEN_BROWSER=false /tmp/play/northern-lights --no-browser --port 8792 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8792/api/health > /dev/null && break; sleep 1; done
+          mkdir -p shots
+          # A real plane from the recording, near home if there is one.
+          track=$(python3 tools/ci/recording_summary.py rec.json --plane-link)
+          echo "plane link: ${track:-none in the recording}"
+          n=0
+          # ?setup=0: the first-run setup doesn't open over the pictures (it has its own below).
+          for v in "?setup=0" "#v=40.700,-74.000,6.00,0" "#v=48.000,10.000,2.20,4" "$track" "#v=40.700,-74.000,5.00,4&near=250"; do
+            n=$((n+1))
+            if [ $n = 4 ] && [ -z "$v" ]; then continue; fi
+            google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+              --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
+              --screenshot=shots/shot$n.png "http://127.0.0.1:8792/$v" 2>/dev/null || true
+          done
+          # The mixed look: a phone-size picture, and a check that it switched on.
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=390,844 --virtual-time-budget=15000 \
+            --screenshot=shots/phone.png "http://127.0.0.1:8792/?setup=0" 2>/dev/null || true
+          # The first-run setup, as a first visit sees it.
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --hide-scrollbars --window-size=1600,900 --virtual-time-budget=15000 \
+            --screenshot=shots/setup.png "http://127.0.0.1:8792/?setup=1" 2>/dev/null || true
+          google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=1600,900 --virtual-time-budget=15000 --dump-dom "http://127.0.0.1:8792/?setup=0" > shots/dom.html 2>/dev/null || true
+          grep -q 'class="hud-root calm mix' shots/dom.html
+          for part in mixhead mixtabs mixhero mixdock mixmore mixfeeds mixkeys; do grep -q "$part" shots/dom.html || { echo "missing $part"; exit 1; }; done
+          echo "mixed look is on"
+          # The page says the data is a recording, and when it was made.
+          grep -o "RECORDED [0-9-]* [0-9:]* UTC[^<]*" shots/dom.html
+          ls -la shots
+          kill %1 || true
+      - name: Feature test (recorded real data)
+        timeout-minutes: 20
+        run: |
+          PLAY_FROM=$PWD/rec.json OPEN_BROWSER=false /tmp/play/northern-lights --no-browser --port 8794 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8794/api/health > /dev/null && break; sleep 1; done
+          (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
+          node tools/ci/feature_test.mjs http://127.0.0.1:8794
+          kill %1 || true
