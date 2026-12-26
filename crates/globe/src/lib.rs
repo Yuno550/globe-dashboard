@@ -7,6 +7,7 @@ mod data;
 mod draw;
 mod fmt;
 mod follow;
+mod geoimport;
 mod gev;
 mod gl;
 mod ground;
@@ -4099,6 +4100,7 @@ pub fn start() -> Result<(), JsValue> {
     wire(&app);
     talk::wire(&app);
     draw::wire(&app);
+    sentinel::wire(&app);
     wasm_bindgen_futures::spawn_local(load_places(app.clone()));
     {
         let a = app.clone();

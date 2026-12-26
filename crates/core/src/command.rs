@@ -22,6 +22,12 @@ pub enum Command {
         place: Option<String>,
         km: f64,
     },
+    /// Count things inside a country, a US state or an area the person drew. Any other place
+    /// is counted around, as CountNear does.
+    CountIn {
+        what: Thing,
+        place: String,
+    },
     /// The strongest earthquake in the last `hours`.
     BiggestQuake {
         hours: f64,
@@ -426,7 +432,7 @@ pub fn parse(input: &str) -> Command {
     // The longer "count the " goes first: "count " alone leaves "the planes", which is no thing.
     if let Some(r) = after(t, &["how many ", "count the ", "count ", "number of "]) {
         let r = r.trim_end_matches(" are there").trim_end_matches(" are flying");
-        for sep in [" near ", " around ", " over ", " close to ", " by ", " in "] {
+        for sep in [" near ", " around ", " over ", " close to ", " by ", " inside ", " in "] {
             if let Some((a, b)) = r.split_once(sep) {
                 let a = a.trim_end_matches(" there").trim_end_matches(" flying").trim_end_matches(" are").trim_end_matches(" is").trim();
                 if let Some(w) = thing(a) {
@@ -437,6 +443,9 @@ pub fn parse(input: &str) -> Command {
                     } else {
                         Some(place.to_string())
                     };
+                    if let (" over " | " inside " | " in ", Some(p), None) = (sep, &place, km) {
+                        return Command::CountIn { what: w, place: p.clone() };
+                    }
                     return Command::CountNear { what: w, place, km: km.unwrap_or(100.0) };
                 }
             }
@@ -495,6 +504,7 @@ pub const HELP: &[&str] = &[
     "fly to 350 5th Ave, New York (addresses are looked up online)",
     "how many flights near NYC",
     "how many ships near Helsinki within 50 km",
+    "how many planes in Texas / in France / in Area 1 (an area you drew)",
     "biggest quake today",
     "latest CISA KEV",
     "switch to thermal",
@@ -593,6 +603,22 @@ mod tests {
                 assert_eq!(parse(&format!("count the {name}{tail}")), want, "{name}{tail}");
             }
         }
+    }
+
+    #[test]
+    fn counting_in_a_place_is_not_counting_near_it() {
+        for (q, what, place) in [
+            ("how many planes in Texas", Thing::Planes, "texas"),
+            ("how many planes are there in the UK right now", Thing::Planes, "the uk"),
+            ("how many flights are over France", Thing::Planes, "france"),
+            ("count the earthquakes inside Area 1", Thing::Quakes, "area 1"),
+            ("how many fires in Georgia, US", Thing::Fires, "georgia, us"),
+        ] {
+            assert_eq!(parse(q), Command::CountIn { what, place: place.into() }, "{q}");
+        }
+        // With a distance it is a circle, and "in the air" is around home as before.
+        assert!(matches!(parse("how many planes in Texas within 50 km"), Command::CountNear { .. }));
+        assert!(matches!(parse("how many planes near Texas"), Command::CountNear { .. }));
     }
 
     #[test]

@@ -1,12 +1,13 @@
 //! Drawing on the globe (K): lines, areas and named pins with their length or area,
-//! undo and clear, and GeoJSON in and out.
+//! undo and clear, GeoJSON in and out, and KML and GPX in (geoimport.rs).
 //!
 //! Drawings are kept only in this browser's own storage; nothing here talks to the
 //! server. Names are the user's own words, so they are only ever set as plain text.
 
 use crate::render::{overlaps, Painter, MONO};
-use crate::{listen, sleep, storage_get, storage_set, theme, ui, App};
+use crate::{geoimport, listen, sleep, storage_get, storage_set, theme, ui, App};
 use globe_core::geo::{commas, distance_km, dot, format_lat_lon, from_vec, great_circle, to_vec, wrap_lon, Vec3, EARTH_KM};
+use globe_core::regions::Patch;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -301,9 +302,22 @@ struct Import {
     /// Points along the edges, and the most there may be.
     path: usize,
     max_path: usize,
+    /// Long tracks with some of their points left out.
+    thinned: usize,
 }
 
 impl Import {
+    /// Starts from the drawings there already are, which count toward the limits.
+    fn over(held: &[Rc<Shape>], max_path: usize) -> Import {
+        Import {
+            shapes: held.to_vec(),
+            points: held.iter().map(|s| s.pts.len()).sum(),
+            path: held.iter().map(|s| s.path.len()).sum(),
+            max_path,
+            ..Default::default()
+        }
+    }
+
     fn add(&mut self, kind: Kind, name: &str, coords: &Value) {
         let mut pts: Vec<Pt> = Vec::new();
         let list: Vec<&Value> =
@@ -313,11 +327,14 @@ impl Import {
                 self.skipped += 1;
                 return;
             };
-            if pts.last() != Some(&p) {
-                pts.push(p);
-            }
+            pts.push(p);
         }
-        // GeoJSON rings repeat their first point at the end.
+        self.shape(kind, name, pts);
+    }
+
+    fn shape(&mut self, kind: Kind, name: &str, mut pts: Vec<Pt>) {
+        pts.dedup();
+        // GeoJSON and KML rings repeat their first point at the end.
         if kind == Kind::Area && pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();
         }
@@ -388,6 +405,24 @@ fn position(c: &Value) -> Option<Pt> {
     ((-90.0..=90.0).contains(&lat) && (-360.0..=360.0).contains(&lon)).then(|| (lat, wrap_lon(lon)))
 }
 
+/// Reads a file of any kind this page knows, with the drawings there already are.
+fn from_file(text: &str, held: &[Rc<Shape>]) -> Result<Import, &'static str> {
+    if geoimport::is_zip(text) {
+        return Err("THAT FILE IS ZIPPED (KMZ) · UNZIP IT AND IMPORT THE KML INSIDE");
+    }
+    if !geoimport::is_xml(text) {
+        return from_geojson(text, held);
+    }
+    let got = geoimport::read(text)?;
+    let mut out = Import::over(held, MAX_PATH);
+    (out.skipped, out.holes, out.thinned) = (got.skipped, got.holes, got.thinned);
+    for i in got.items {
+        out.shape(i.kind, &i.name, i.pts);
+    }
+    out.shapes.drain(..held.len());
+    Ok(out)
+}
+
 /// Reads a GeoJSON file. `held` is how many drawings and points there already are.
 fn from_geojson(text: &str, held: &[Rc<Shape>]) -> Result<Import, &'static str> {
     read_geojson(text, held, MAX_PATH)
@@ -401,13 +436,7 @@ fn saved() -> Option<Vec<Rc<Shape>>> {
 
 fn read_geojson(text: &str, held: &[Rc<Shape>], max_path: usize) -> Result<Import, &'static str> {
     let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "THAT FILE ISN'T GEOJSON THIS PAGE CAN READ")?;
-    let mut out = Import {
-        shapes: held.to_vec(),
-        points: held.iter().map(|s| s.pts.len()).sum(),
-        path: held.iter().map(|s| s.path.len()).sum(),
-        max_path,
-        ..Default::default()
-    };
+    let mut out = Import::over(held, max_path);
     match v["type"].as_str() {
         Some("FeatureCollection") => v["features"].as_array().map(|a| a.as_slice()).unwrap_or_default().iter().for_each(|f| out.feature(f)),
         Some("Feature") => out.feature(&v),
@@ -900,6 +929,10 @@ impl App {
                     ui::set_class(&self.ui.drawer, "hidden", true);
                 }
             }
+            ("count", Some(i)) => {
+                let s = self.draw.shapes[i].clone();
+                self.count_drawn(&s.name, s.km2.and_then(|_| Patch::new(&s.pts)));
+            }
             _ => {
                 if let Some(k) = Kind::parse(act) {
                     self.draw_start(k);
@@ -921,7 +954,7 @@ impl App {
     }
 
     fn draw_import(&mut self, text: &str) {
-        let got = match from_geojson(text, &self.draw.shapes) {
+        let got = match from_file(text, &self.draw.shapes) {
             Ok(g) => g,
             Err(why) => return self.note(why),
         };
@@ -941,7 +974,19 @@ impl App {
         if got.holes > 0 {
             said += &format!(" · {} HOLE{} IN AREAS NOT KEPT", got.holes, if got.holes == 1 { "" } else { "S" });
         }
+        if got.thinned > 0 {
+            said += &format!(" · {} LONG TRACK{} DRAWN WITH FEWER POINTS", got.thinned, if got.thinned == 1 { "" } else { "S" });
+        }
         self.note(&said);
+    }
+
+    /// An area drawn here, by its name as typed or said, for counting what is inside.
+    pub(crate) fn drawn_area(&self, name: &str) -> Option<(String, Option<Patch>, f64, f64)> {
+        let want = crate::search::norm(name);
+        let s = self.draw.shapes.iter().rev().find(|s| s.kind == Kind::Area && crate::search::norm(&s.name) == want)?;
+        let (lat, lon) = from_vec(s.middle().0);
+        // Where edges cross there is no telling inside from outside.
+        Some((s.name.clone(), s.km2.and_then(|_| Patch::new(&s.pts)), lat, lon))
     }
 
     /// Shows, hides and fills the bar.
@@ -1000,10 +1045,12 @@ impl App {
         for (text, act) in [("UNDO", "undo"), ("CLEAR ALL", "clear"), ("EXPORT GEOJSON", "export")] {
             ui::add(&row, &button(text, act));
         }
-        let open = ui::el("label", "btn small", "IMPORT GEOJSON");
+        let open = ui::el("label", "btn small", "IMPORT FILE");
         let file: HtmlInputElement = ui::el("input", "hidden-file drawfile", "").unchecked_into();
         file.set_type("file");
-        file.set_accept(".geojson,.json,application/geo+json,application/json");
+        file.set_accept(
+            ".geojson,.json,.kml,.gpx,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/gpx+xml",
+        );
         ui::add(&open, file.unchecked_ref());
         ui::add(&row, &open);
         ui::add(&d, &row);
@@ -1017,7 +1064,8 @@ impl App {
             ui::add(&r, name.unchecked_ref());
             ui::add(&r, &ui::el("div", "prov", &format!("{} · {}", s.kind.word(), s.details())));
             let row = ui::el("div", "arow", "");
-            for (text, act) in [("GO", "go"), ("DELETE", "del")] {
+            let count = (s.kind == Kind::Area).then_some(("COUNT INSIDE", "count"));
+            for (text, act) in [("GO", "go")].into_iter().chain(count).chain([("DELETE", "del")]) {
                 let b = button(text, act);
                 b.set_attribute("data-id", &i.to_string()).ok();
                 ui::add(&row, &b);
@@ -1025,6 +1073,10 @@ impl App {
             ui::add(&r, &row);
             ui::add(&d, &r);
         }
+        ui::add(
+            &d,
+            &ui::el("p", "dim", "IMPORT FILE reads GeoJSON, KML and GPX files up to 5 MB, here on this page. Links and pictures inside them are not opened."),
+        );
         ui::add(
             &d,
             &ui::el("p", "dim", "Sizes are worked out along the ground of a perfectly round Earth, without hills, so lengths can be off by about half a percent and areas by about one."),
@@ -1205,6 +1257,23 @@ mod tests {
         let held = vec![got.shapes[2].clone(); MAX_SHAPES - 1];
         let more = from_geojson(text, &held).unwrap();
         assert_eq!((more.shapes.len(), more.skipped), (1, 7));
+    }
+
+    #[test]
+    fn kml_and_gpx_files_become_drawings() {
+        let kml = "<kml><Placemark><name>Box</name><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 4,0 4,4 0,4 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>";
+        let got = from_file(kml, &[]).unwrap();
+        assert_eq!((got.shapes.len(), got.skipped), (1, 0));
+        assert_eq!((got.shapes[0].kind, got.shapes[0].name.as_str(), got.shapes[0].pts.len()), (Kind::Area, "Box", 4));
+        assert!(got.shapes[0].km2.is_some());
+        // A track that stands still has no length to draw; what is held counts toward the limit.
+        let gpx = r#"<gpx><trk><trkseg><trkpt lat="1" lon="2"/><trkpt lat="1" lon="2"/></trkseg></trk><wpt lat="1" lon="2"/></gpx>"#;
+        let got = from_file(gpx, &[]).unwrap();
+        assert_eq!((got.shapes.len(), got.skipped), (1, 1));
+        let full = vec![got.shapes[0].clone(); MAX_SHAPES];
+        assert_eq!(from_file(gpx, &full).map(|g| (g.shapes.len(), g.skipped)).ok(), Some((0, 2)));
+        assert!(from_file("PK\u{3}\u{4}x", &[]).err().unwrap().contains("KMZ"));
+        assert!(from_file("<html/>", &[]).is_err() && from_file(r#"{"type":"Point","coordinates":[1,2]}"#, &[]).is_ok());
     }
 
     #[test]

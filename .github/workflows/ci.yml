@@ -177,6 +177,10 @@ jobs:
           curl -sf -X POST -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' http://127.0.0.1:8790/mcp | grep -q count_near
           curl -sf -X POST -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"count_near","arguments":{"lat":40.7,"lon":-74,"km":300,"what":"planes"}}}' http://127.0.0.1:8790/mcp | tee mcp.json
           grep -q '\\"count\\"' mcp.json
+          for a in '"count_inside","arguments":{"place":"Germany","what":"planes"}' '"nearest","arguments":{"lat":51.5,"lon":-0.1,"what":"quakes","limit":1}' '"satellites_now","arguments":{"group":"stations","limit":2}'; do
+            curl -sf -X POST -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":'"$a"'}}' http://127.0.0.1:8790/mcp | tee mcp2.json; echo
+            grep -q recorded_at mcp2.json
+          done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: https://evil.example' -d '{}' http://127.0.0.1:8790/mcp)" = 403
           # Update check (update.rs): never while playing a recording; nothing installs without the page asking.
           curl -sf http://127.0.0.1:8790/api/update/status | tee upd.json; echo

@@ -792,13 +792,15 @@ async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: U
     }
 }
 
-/// A recent Sentinel-2 photo of a square: ?lat, lon and km (half its width). One press of SAT PHOTO.
+/// A recent Sentinel-2 photo of a square: ?lat, lon and km (half its width), and day ("2026-06-30")
+/// for the newest one up to that day. One press of SAT PHOTO.
 async fn sentinel_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: Uri) -> Response {
     if !from_page(&headers) {
         return fail(StatusCode::FORBIDDEN, "missing header");
     }
     let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
-    match app.sentinel.get(&app.fx, at("lat"), at("lon"), at("km")).await {
+    let day = query_str(&uri, "day");
+    match app.sentinel.get(&app.fx, at("lat"), at("lon"), at("km"), Some(&day)).await {
         Ok(s) => no_store(Json(s).into_response()),
         Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
     }

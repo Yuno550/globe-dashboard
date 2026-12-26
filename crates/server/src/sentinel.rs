@@ -12,10 +12,13 @@
 //! file's own table (its first bytes), then the few tiles needed at the size that fits. They
 //! are turned from the scene's UTM grid into the map's Web Mercator here. One press at a time;
 //! the same area asked again within the hour comes from memory. Nothing is written to disk.
+//!
+//! With a day, the newest clear photo up to that day is looked for instead, at most a year
+//! back: one search and one picture a press, the same as without one.
 
 use crate::http::Fetcher;
 use crate::util;
-use globe_core::satshot::{from_mercator, mercator, SatShot, HALF_KM};
+use globe_core::satshot::{day_number, from_mercator, mercator, SatShot, HALF_KM};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
@@ -40,6 +43,11 @@ const PRESS_MAX: usize = 40 * 1024 * 1024;
 const AT_ONCE: usize = 4;
 const KEEP: usize = 6;
 const KEEP_MS: f64 = 3_600_000.0;
+const DAY_MS: f64 = 86_400_000.0;
+/// How far back from a chosen day a clear photo may lie.
+const BACK_DAYS: i64 = 365;
+/// The most of the area a scene may miss to be listed as another day.
+const WHOLE: f64 = 0.98;
 
 /// What went wrong: the HTTP status for the page, and plain words.
 pub type Failure = (u16, String);
@@ -64,9 +72,21 @@ pub struct Scene {
     pub m_px: f64,
 }
 
-pub fn search_url(b: [f64; 4]) -> String {
+/// "2026-12-24", in UTC.
+fn day_text(ms: f64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms as i64).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default()
+}
+
+/// The days searched, as the catalogue wants them: up to the end of the chosen day.
+fn span(day: i64) -> String {
+    let date = |d: i64| day_text(d as f64 * DAY_MS);
+    format!("&datetime={}T00:00:00Z/{}T23:59:59Z", date(day - BACK_DAYS), date(day))
+}
+
+pub fn search_url(b: [f64; 4], day: Option<i64>) -> String {
+    let when = day.map(span).unwrap_or_default();
     format!(
-        "{SEARCH}?collections=sentinel-2-l2a&bbox={:.5},{:.5},{:.5},{:.5}&limit={LIMIT}&sortby=-properties.datetime&query=%7B%22eo%3Acloud_cover%22%3A%7B%22lt%22%3A{CLOUD_MAX}%7D%7D",
+        "{SEARCH}?collections=sentinel-2-l2a&bbox={:.5},{:.5},{:.5},{:.5}&limit={LIMIT}&sortby=-properties.datetime&query=%7B%22eo%3Acloud_cover%22%3A%7B%22lt%22%3A{CLOUD_MAX}%7D%7D{when}",
         b[0], b[1], b[2], b[3]
     )
 }
@@ -128,14 +148,24 @@ fn scene(item: &Value) -> Option<Scene> {
 }
 
 /// The newest scene that covers the whole area; when none does, the one covering most of it.
-pub fn pick(v: &Value, b: [f64; 4]) -> Result<Scene, Failure> {
+/// With it, the other days a scene in the same answer covers all of the area.
+pub fn pick(v: &Value, b: [f64; 4], day: Option<i64>) -> Result<(Scene, Vec<String>), Failure> {
     let list = v["features"].as_array().ok_or_else(|| bad("the catalogue sent no list of scenes"))?;
     let mut all: Vec<(f64, Scene)> = list.iter().filter_map(|i| Some((overlap(i, b), scene(i)?))).filter(|s| s.0 > 0.0).collect();
+    // The catalogue was asked for no later day; this holds even if it answers with one.
+    all.retain(|s| day.is_none_or(|d| s.1.t < (d + 1) as f64 * DAY_MS));
     all.sort_by(|a, b| b.1.t.total_cmp(&a.1.t));
     let best = all.iter().map(|s| s.0).fold(0.0, f64::max);
-    all.into_iter().find(|s| s.0 >= best).map(|s| s.1).ok_or_else(|| {
-        (404, format!("No recent Sentinel-2 photo with less than {CLOUD_MAX}% cloud here. The satellites skip most of the open sea."))
-    })
+    let Some(at) = all.iter().position(|s| s.0 >= best) else {
+        let when = day.map_or("No recent".into(), |d| format!("In the year up to {} there is no", day_text(d as f64 * DAY_MS)));
+        let sea = "The satellites skip most of the open sea.";
+        return Err((404, format!("{when} Sentinel-2 photo with less than {CLOUD_MAX}% cloud here. {sea}")));
+    };
+    let sc = all[at].1.clone();
+    let taken = day_text(sc.t);
+    let mut days: Vec<String> = all.iter().filter(|s| s.0 >= WHOLE).map(|s| day_text(s.1.t)).filter(|d| *d != taken).collect();
+    days.dedup();
+    Ok((sc, days))
 }
 
 // ---- The area and its map grids ----
@@ -366,8 +396,8 @@ pub fn png(px: &[u8], size: usize) -> Vec<u8> {
 
 // ---- One press ----
 
-/// Place to about 100 m and half width in km.
-type Key = [i64; 3];
+/// Place to about 100 m, half width in km, and the day chosen (0: the newest there is).
+type Key = [i64; 4];
 
 struct Made {
     key: Key,
@@ -410,20 +440,25 @@ impl Sentinel {
         self.made.lock().ok()?.iter().find(|m| m.shot.pic == pic).map(|m| m.png.clone())
     }
 
-    /// The newest clear photo of a square, asked for by the person at the page.
-    pub async fn get(&self, fx: &Fetcher, lat: f64, lon: f64, half_km: f64) -> Result<SatShot, Failure> {
+    /// The newest clear photo of a square, up to a day ("2026-06-30") if one was chosen. Asked
+    /// for by the person at the page.
+    pub async fn get(&self, fx: &Fetcher, lat: f64, lon: f64, half_km: f64, day: Option<&str>) -> Result<SatShot, Failure> {
         if !self.on {
             return Err((404, "Satellite photos are off here (SENTINEL=false in .env, or this is a recording).".into()));
         }
         if !util::valid_lat_lon(lat, lon) || !half_km.is_finite() {
             return Err((400, "That isn't a place on Earth.".into()));
         }
+        let day = match day.filter(|d| !d.is_empty()) {
+            Some(d) => Some(day_number(d).ok_or((400, "Pick a day from June 27, 2015 on, when the pictures start.".to_string()))?),
+            None => None,
+        };
         let half_km = half_km.clamp(HALF_KM.0, HALF_KM.1).round();
         let sq = square(lat, lon, half_km);
         if lat.abs() > 83.0 || sq.0 < 0.0 || sq.0 + sq.2 > 1.0 {
             return Err((404, "No satellite photos this close to a pole or across the date line.".into()));
         }
-        let key: Key = [(lat * 1000.0).round() as i64, (lon * 1000.0).round() as i64, half_km as i64];
+        let key: Key = [(lat * 1000.0).round() as i64, (lon * 1000.0).round() as i64, half_km as i64, day.unwrap_or(0)];
         let Ok(mut hold) = self.gate.try_lock() else {
             return Err((429, "Still working on the last satellite photo.".into()));
         };
@@ -435,7 +470,7 @@ impl Sentinel {
             return Err((429, "The satellite catalogue asked this app to wait a little. Try again in a few minutes.".into()));
         }
         let b = bounds(sq);
-        let list = match fx.json_or_wait(&search_url(b), UA).await {
+        let list = match fx.json_or_wait(&search_url(b, day), UA).await {
             Ok(v) => v,
             Err((why, wait_s)) => {
                 if let Some(w) = wait_s {
@@ -444,7 +479,7 @@ impl Sentinel {
                 return Err(bad(&why));
             }
         };
-        let sc = pick(&list, b)?;
+        let (sc, days) = pick(&list, b, day)?;
         let table = part(fx, &sc.url, 0, TABLE).await.map_err(|e| bad(&e))?;
         let all = levels(&table).ok_or_else(|| bad("the picture file isn't laid out the way this app can read"))?;
         let want = half_km * 2000.0 / SIZE as f64;
@@ -488,6 +523,7 @@ impl Sentinel {
             bounds: b,
             m_px: res.max(want),
             covered,
+            days,
         };
         if let Ok(mut m) = self.made.lock() {
             m.retain(|x| x.key != key && now - x.at < KEEP_MS);
@@ -514,14 +550,15 @@ mod tests {
 
     #[test]
     fn reads_a_real_scene() {
-        let s = pick(&sample(), LISBON).unwrap();
+        let (s, days) = pick(&sample(), LISBON, None).unwrap();
+        assert!(days.is_empty(), "one scene, so no other day");
         assert_eq!(s.id, "S2C_29SMC_20261224_0_L2A");
         assert_eq!((s.epsg, s.origin, s.m_px, s.cloud), (32629, (399_960.0, 4_300_020.0), 10.0, 1.552502));
         assert_eq!(s.t, 1_798_111_848_441.0);
         assert!(s.url.ends_with("/S2C_29SMC_20261224_0_L2A/TCI.tif"));
-        assert_eq!(pick(&sample(), [2.2, 48.8, 2.4, 48.9]).unwrap_err().0, 404, "Paris is not in it");
-        assert_eq!(pick(&serde_json::json!({"features": []}), LISBON).unwrap_err().0, 404);
-        assert_eq!(pick(&serde_json::json!({"message": "x"}), LISBON).unwrap_err().0, 502);
+        assert_eq!(pick(&sample(), [2.2, 48.8, 2.4, 48.9], None).unwrap_err().0, 404, "Paris is not in it");
+        assert_eq!(pick(&serde_json::json!({"features": []}), LISBON, None).unwrap_err().0, 404);
+        assert_eq!(pick(&serde_json::json!({"message": "x"}), LISBON, None).unwrap_err().0, 502);
     }
 
     #[test]
@@ -531,15 +568,21 @@ mod tests {
         old["id"] = "OLD".into();
         old["properties"]["datetime"] = "2026-12-14T11:30:46.953Z".into();
         v["features"].as_array_mut().unwrap().insert(0, old);
-        assert_eq!(pick(&v, LISBON).unwrap().id, "S2C_29SMC_20261224_0_L2A");
+        assert_eq!(pick(&v, LISBON, None).unwrap().0.id, "S2C_29SMC_20261224_0_L2A");
+        assert_eq!(pick(&v, LISBON, None).unwrap().1, vec!["2026-12-14"], "the other clear day is offered");
+        // A chosen day: nothing later, whatever the catalogue sends.
+        let day = |d: &str| day_number(d);
+        assert_eq!(pick(&v, LISBON, day("2026-12-23")).unwrap().0.id, "OLD");
+        assert_eq!(pick(&v, LISBON, day("2026-12-24")).unwrap().0.id, "S2C_29SMC_20261224_0_L2A");
+        assert!(pick(&v, LISBON, day("2026-12-13")).unwrap_err().1.starts_with("In the year up to 2026-12-13 there is no Sentinel-2"));
         // The newer one only touches the area: the older whole one is better.
         v["features"][1]["geometry"]["coordinates"] =
             serde_json::json!([[[-9.2, 38.6], [-9.15, 38.6], [-9.15, 38.8], [-9.2, 38.8], [-9.2, 38.6]]]);
-        assert_eq!(pick(&v, LISBON).unwrap().id, "OLD");
+        assert_eq!(pick(&v, LISBON, None).unwrap().0.id, "OLD");
         // A picture from anywhere else is never fetched.
         v["features"][0]["assets"]["visual"]["href"] = "https://example.org/TCI.tif".into();
         v["features"][1]["assets"]["visual"]["href"] = "https://sentinel-cogs.s3.us-west-2.amazonaws.com.example.org/TCI.tif".into();
-        assert_eq!(pick(&v, LISBON).unwrap_err().0, 404);
+        assert_eq!(pick(&v, LISBON, None).unwrap_err().0, 404);
     }
 
     #[test]
@@ -560,11 +603,18 @@ mod tests {
         let b = bounds(sq);
         assert!((globe_core::geo::distance_km(38.72, b[0], 38.72, b[2]) - 10.0).abs() < 0.05, "{b:?}");
         assert!((globe_core::geo::distance_km(b[1], -9.14, b[3], -9.14) - 10.0).abs() < 0.05, "{b:?}");
-        let u = search_url(LISBON);
+        let u = search_url(LISBON, None);
         assert!(u.starts_with(
             "https://earth-search.aws.element84.com/v1/search?collections=sentinel-2-l2a&bbox=-9.20000,38.67000,-9.08000,38.77000&"
         ));
         assert!(u.contains("sortby=-properties.datetime") && u.ends_with("query=%7B%22eo%3Acloud_cover%22%3A%7B%22lt%22%3A30%7D%7D"));
+    }
+
+    #[test]
+    fn a_chosen_day_bounds_the_search() {
+        let u = search_url(LISBON, day_number("2026-06-30"));
+        assert!(u.ends_with("%7D%7D&datetime=2025-06-30T00:00:00Z/2026-06-30T23:59:59Z"), "{u}");
+        assert!(u.contains(&format!("limit={LIMIT}&")), "no more is asked for than without a day");
     }
 
     /// A small file laid out like the real ones: 40x40 pixels in 16x16 tiles and a half-size copy,
@@ -646,7 +696,7 @@ mod tests {
         assert_eq!(all.iter().map(|l| (l.w, l.tw, l.tiles.len())).collect::<Vec<_>>(), SIZES);
         assert!(all.iter().all(|l| l.predictor == 2 && l.tiles.iter().all(|t| t.0 as usize >= b.len() && t.1 <= TILE_MAX)));
         // However wide the area, a press asks for few enough tiles, all of them in the file.
-        let sc = pick(&sample(), LISBON).unwrap();
+        let sc = pick(&sample(), LISBON, None).unwrap().0;
         for half in [5.0, 6.0, 8.0, 10.0, 13.0, 16.0, 20.0, 26.0, 33.0, 40.0] {
             let (i, res) = level_for(&all, sc.m_px, half * 2000.0 / SIZE as f64);
             let need = Grid { sq: square(38.4, -9.5, half), epsg: sc.epsg, origin: sc.origin, res }.tiles(&all[i]);
@@ -748,7 +798,7 @@ mod tests {
             if i == 0 {
                 m[4] = (-v).into();
             }
-            assert_eq!(pick(&s, LISBON).unwrap_err().0, 404, "{i} {v}");
+            assert_eq!(pick(&s, LISBON, None).unwrap_err().0, 404, "{i} {v}");
         }
     }
 
@@ -773,20 +823,23 @@ mod tests {
     #[tokio::test]
     async fn off_busy_waiting_and_repeated_presses_ask_nothing() {
         let fx = Fetcher::new("");
-        assert_eq!(Sentinel::new(false).get(&fx, 38.72, -9.14, 5.0).await.unwrap_err().0, 404);
+        assert_eq!(Sentinel::new(false).get(&fx, 38.72, -9.14, 5.0, None).await.unwrap_err().0, 404);
         let s = Sentinel::new(true);
-        assert_eq!(s.get(&fx, f64::NAN, -9.14, 5.0).await.unwrap_err().0, 400);
-        assert_eq!(s.get(&fx, 38.72, 179.99, 5.0).await.unwrap_err().0, 404);
-        assert_eq!(s.get(&fx, 88.0, 10.0, 5.0).await.unwrap_err().0, 404);
+        assert_eq!(s.get(&fx, f64::NAN, -9.14, 5.0, None).await.unwrap_err().0, 400);
+        assert_eq!(s.get(&fx, 38.72, 179.99, 5.0, None).await.unwrap_err().0, 404);
+        assert_eq!(s.get(&fx, 88.0, 10.0, 5.0, None).await.unwrap_err().0, 404);
+        for day in ["2014-01-01", "yesterday", "2026-02-30"] {
+            assert_eq!(s.get(&fx, 38.72, -9.14, 5.0, Some(day)).await.unwrap_err().0, 400, "{day}");
+        }
         {
             let _busy = s.gate.lock().await;
-            assert_eq!(s.get(&fx, 38.72, -9.14, 5.0).await.unwrap_err().0, 429);
+            assert_eq!(s.get(&fx, 38.72, -9.14, 5.0, None).await.unwrap_err().0, 429);
         }
         *s.gate.lock().await = util::now_ms() + 60_000.0;
-        assert_eq!(s.get(&fx, 38.72, -9.14, 5.0).await.unwrap_err().0, 429, "told to wait");
+        assert_eq!(s.get(&fx, 38.72, -9.14, 5.0, None).await.unwrap_err().0, 429, "told to wait");
         let shot = SatShot { pic: "a-1".into(), ..Default::default() };
-        s.made.lock().unwrap().push_back(Made { key: [38_720, -9_140, 5], at: util::now_ms(), shot: shot.clone(), png: vec![1] });
-        assert_eq!(s.get(&fx, 38.7201, -9.1401, 2.0).await.unwrap(), shot, "the same area comes from memory");
+        s.made.lock().unwrap().push_back(Made { key: [38_720, -9_140, 5, 0], at: util::now_ms(), shot: shot.clone(), png: vec![1] });
+        assert_eq!(s.get(&fx, 38.7201, -9.1401, 2.0, None).await.unwrap(), shot, "the same area comes from memory");
         assert_eq!((s.picture("a-1"), s.picture("b")), (Some(vec![1]), None));
     }
 }

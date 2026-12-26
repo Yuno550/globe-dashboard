@@ -45,6 +45,27 @@ async function look(name, extra) {
 }
 
 await look('live-satphoto', '');
+// The newest clear photo up to a year earlier, beside the first one.
+const first = (await text()).match(/TAKEN (\S+)/)[1];
+const n0 = sent;
+const t1 = Date.now();
+await page.evaluate(() => [...document.querySelectorAll('[data-sentinel="beside"]')].find((b) => !b.dataset.id).click());
+await page.waitForFunction(() => document.querySelector('.drawer .satold')?.naturalWidth > 0 || !document.querySelector('[data-sentinel-wait]'), { timeout: 90000 });
+await sleep(1500);
+const both = (await text()).match(/LEFT: TAKEN (\S+) .*RIGHT: TAKEN (\S+) /);
+await page.evaluate(() => document.querySelector('.satpair')?.scrollIntoView({ block: 'center' }));
+console.log(`=====SHOT live-satphoto-compare BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 75, encoding: 'base64' })}\n=====SHOT END`);
+console.log(`compared in ${((Date.now() - t1) / 1000).toFixed(1)} s, ${sent - n0} requests from the page\n  drawer: ${await text()}`);
+if (!both || both[2] !== first || (new Date(both[2]) - new Date(both[1])) / 864e5 < 364) throw new Error('no photo from a year earlier beside the first one');
+if (sent - n0 !== 2) throw new Error('one press should ask for one photo and load one picture');
+const clip = () => page.evaluate(() => document.querySelector('.satold').style.clipPath);
+const c0 = await clip();
+await page.evaluate(() => { const s = document.querySelector('.satslide'); s.value = '20'; s.dispatchEvent(new Event('input', { bubbles: true })); });
+if (c0 === (await clip()) || !/80/.test(await clip())) throw new Error('the slider does nothing: ' + (await clip()));
+await page.evaluate(() => document.querySelector('[data-sentinel="swap"]').click());
+await page.waitForFunction((d) => document.querySelector('.attrib')?.textContent.includes(`SATELLITE PHOTO OF ${d}`), { timeout: 15000 }, both[1]);
+await sleep(4000);
+console.log(`=====SHOT live-satphoto-before BEGIN\n${await page.screenshot({ type: 'jpeg', quality: 75, encoding: 'base64' })}\n=====SHOT END`);
 await page.evaluate(() => document.querySelector('[data-sentinel="off"]').click());
 await sleep(1500);
 if (/SATELLITE PHOTO/.test(await attrib())) throw new Error('the photo stayed on the map');

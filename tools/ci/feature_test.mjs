@@ -884,6 +884,53 @@ await check('Drawing on a phone: the bar fits and the globe stays clear', async 
   }
 });
 
+await check('KML and GPX in, counting inside an area and inside borders', async () => {
+  const before = (await drawn()).length;
+  await fresh('/?setup=0#v=47.500,10.000,4.00,0,0.0,0.0');
+  await click('[data-key="draw"]');
+  await until(() => document.querySelector('.drawer:not(.hidden) .drawpane'), null, 5000, 'the draw panel');
+  const dir = mkdtempSync(join(tmpdir(), 'geo-'));
+  const give = async (name, body) => {
+    writeFileSync(join(dir, name), body);
+    await (await page.$('.drawpane .drawfile')).uploadFile(join(dir, name));
+  };
+  await give('trap.kml', '<!DOCTYPE kml [<!ENTITY a "b">]><kml/>');
+  await noteSays(/DOCUMENT TYPE/, 'the note about a document type');
+  await give('area.kml', `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Test &lt;b&gt;box&lt;/b&gt;</name><Polygon><outerBoundaryIs><LinearRing><coordinates>
+    5,45,0 15,45,0 15,53,0 5,53,0 5,45,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`);
+  await noteSays(/1 DRAWING IMPORTED/, 'the KML import');
+  await give('walk.gpx', '<gpx version="1.1"><wpt lat="46.6" lon="8.4"><name>Pass</name></wpt><trk><name>Walk</name><trkseg><trkpt lat="46.5" lon="8"/><trkpt lat="47.5" lon="9"/><trkpt lat="48" lon="11"/></trkseg></trk></gpx>');
+  await noteSays(/2 DRAWINGS IMPORTED/, 'the GPX import');
+  const got = (await drawn()).slice(before).map((f) => `${f.geometry.type} ${f.properties.name}`).join(' | ');
+  if (got !== 'Polygon Test <b>box</b> | Point Pass | LineString Walk') throw new Error('the files gave ' + got);
+  const answer = (re, what) => until((src) => { const a = document.querySelector('.answer:not(.hidden) .atext'); return a && new RegExp(src).test(a.textContent) && a.textContent; }, re.source, 15000, what);
+  await click('.drawpane [data-draw="count"]');
+  const inBox = await answer(/^Inside "Test <b>box<\/b>" right now: /, 'the counts inside the area');
+  await shot('count-area');
+  await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  // The same count worked out here from the border file.
+  const planes = (data.planes || []).map((p) => [p.lon * 100, p.lat * 100]);
+  const want = await page.evaluate(async (planes) => {
+    const line = (await (await fetch('/data/regions.txt')).text()).split('\n').find((l) => l.startsWith('Germany|'));
+    const rings = line.split('|')[3].split(';').map((r) => { let x = 0, y = 0; const n = r.split(' ').map(Number), out = []; for (let i = 0; i < n.length; i += 2) out.push([x += n[i], y += n[i + 1]]); return out; });
+    const inside = ([x, y]) => rings.reduce((hit, r) => r.reduce((h, [ax, ay], i) => { const [bx, by] = r[(i + 1) % r.length]; return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !h : h; }, hit), false);
+    return planes.filter(inside).length;
+  }, planes);
+  await typeSearch('how many planes in Germany');
+  let said = await answer(/in Germany right now|feed isn't loaded/, 'the count in Germany');
+  if (!/isn't loaded/.test(said) && !said.startsWith(want.toLocaleString('en-US') + ' plane')) throw new Error(`${want} planes by the border file, but: ${said}`);
+  await sleep(2500);
+  await shot('count-germany');
+  await typeSearch('how many planes in Oslo');
+  const near = await answer(/of Oslo right now|feed isn't loaded/, 'a city is counted around');
+  await page.evaluate(() => { document.querySelector('[data-act="close-answer"]')?.click(); document.querySelector('[data-act="close-drawer"]')?.click(); });
+  // The later checks look for the drawings made before this one.
+  await page.evaluate((n) => { const f = JSON.parse(localStorage.getItem('gd_draw')); f.features.length = n; localStorage.setItem('gd_draw', JSON.stringify(f)); }, before);
+  await fresh('/');
+  await wantDrawn(before, 'after taking the imports away');
+  return `${inBox} · ${said} · ${near}`;
+});
+
 await check('Follow a random plane (G)', async () => {
   if (!(data.planes || []).length) return 'the recording has no planes to follow';
   await key('g');

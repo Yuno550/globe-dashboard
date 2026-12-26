@@ -26,6 +26,35 @@ pub struct SatShot {
     pub m_px: f64,
     /// How much of the area the scene covers, 0 to 1.
     pub covered: f64,
+    /// Other days with a clear scene of the whole area, newest first ("2026-12-14"). They came
+    /// with the same answer, so listing them asked nothing more.
+    pub days: Vec<String>,
+}
+
+/// The first day there can be a photo of: Sentinel-2A was launched on June 23, 2015, and the
+/// archive starts with its first pictures.
+pub const FIRST_DAY: &str = "2015-06-27";
+
+/// "2026-12-24" as days since 1970, when it is a real day no earlier than the archive.
+pub fn day_number(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' || !b.iter().enumerate().all(|(i, c)| matches!(i, 4 | 7) || c.is_ascii_digit()) {
+        return None;
+    }
+    let (y, m, d) = (s[..4].parse::<i64>().ok()?, s[5..7].parse::<i64>().ok()?, s[8..].parse::<i64>().ok()?);
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let long = match m {
+        2 => 28 + leap as i64,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if !(1..=long).contains(&d) || s < FIRST_DAY {
+        return None;
+    }
+    // Years that start in March, so a leap day comes last.
+    let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    Some(y * 365 + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 1 - 719_468)
 }
 
 /// The notice the terms ask for on data that was changed (here cut out and re-projected),
@@ -82,6 +111,19 @@ mod tests {
         assert!(on_tile(lisbon, 5, 15, 12).unwrap()[2] < 0.02);
         assert!(on_tile(lisbon, 14, 7776, 6277).unwrap()[2] > 5.0);
         assert_eq!(on_tile(lisbon, 14, 0, 0), None);
+    }
+
+    #[test]
+    fn days_are_checked_and_numbered() {
+        assert_eq!(day_number("2026-12-24"), Some(20_811));
+        assert_eq!(day_number("2024-03-01").unwrap() - day_number("2024-02-29").unwrap(), 1);
+        assert_eq!(day_number("2025-01-01").unwrap() - day_number("2024-01-01").unwrap(), 366);
+        assert_eq!(day_number(FIRST_DAY), Some(16_613));
+        for bad in
+            ["2015-06-26", "2025-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "2026-1-1", "", "2026-12-24T", "20é6-1-01", "+026-12-24"]
+        {
+            assert_eq!(day_number(bad), None, "{bad}");
+        }
     }
 
     #[test]
