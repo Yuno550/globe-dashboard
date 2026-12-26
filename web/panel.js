@@ -137,7 +137,7 @@ export function panel() {
 
   const css = document.createElement("link");
   css.rel = "stylesheet";
-  css.href = "/panel.css";
+  css.href = new URL("./panel.css", import.meta.url).href; // also inside the preview's build folder
   document.head.append(css);
 
   const st = load(localStorage, KEY);

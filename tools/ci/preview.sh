@@ -145,6 +145,10 @@ google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsaf
   --window-size=1400,850 --virtual-time-budget=20000 --dump-dom "http://127.0.0.1:8899/sub/preview/index.html" > /tmp/pdom.html 2>/dev/null || true
 if grep -q "COULD NOT START" /tmp/pdom.html; then grep -o "COULD NOT START[^<]*" /tmp/pdom.html; exit 1; fi
 grep -o "RECORDED [0-9-]* [0-9:]* UTC[^<]*" /tmp/pdom.html || { echo "preview did not show when its data was recorded"; exit 1; }
+# Every stylesheet the real page has is in the preview too, or its panels lose their backing.
+for c in $(grep -o 'href="/[a-z]*\.css"' $GITHUB_WORKSPACE/web/index.html | tr -d '"' | sed 's|href=/||') panel.css; do
+  grep -q "/$c\"" /tmp/pdom.html || { echo "the preview page does not load $c"; exit 1; }
+done
 if grep -q "SAMPLE" /tmp/pdom.html; then echo "the preview shows a SAMPLE mark"; grep -o ".\{60\}SAMPLE.\{60\}" /tmp/pdom.html | head; exit 1; fi
 google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader \
   --hide-scrollbars --window-size=1400,850 --virtual-time-budget=25000 \

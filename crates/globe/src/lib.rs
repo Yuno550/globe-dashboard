@@ -2920,7 +2920,7 @@ fn label_keepout(hud: &[[f64; 4]]) -> Vec<[f64; 4]> {
 fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
     let Ok(list) = root.query_selector_all(
-        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar, .attrib.onroute",
+        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar, .attrib",
     ) else {
         return out;
     };

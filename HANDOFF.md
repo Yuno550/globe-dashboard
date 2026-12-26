@@ -792,3 +792,10 @@ grades in the shaders of `gl.rs` and `ground.rs`.
 - Phone use over Tailscale.
 - The Feed Doctor weekly issue (first run is next Monday).
 - Unusual activity flags need 7 days of history on your computer before they show.
+
+## Parts of the page kept apart (round 13)
+- `web/layout.css` (own file, last in `index.html`): the map credit has its own backing in every look and on a
+  phone sits under the top bar, or above the time bar while a card is open; it stays on in the clean view (H).
+  An open drawer hides the ASSIST button and moves the alerts, card and search dock clear of itself.
+- The static preview now loads every stylesheet the page has; `preview.sh` fails if one is missing.
+- Checked in `feature_test.mjs` (`creditFault`, `drawerFault`) on phone, laptop and desktop sizes in all looks.
