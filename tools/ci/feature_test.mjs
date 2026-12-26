@@ -1127,6 +1127,14 @@ const drawerFault = () => page.evaluate(() => {
   const out = [];
   for (const e of document.querySelectorAll('.asstlaunch')) if (seen(e) && e.getBoundingClientRect().right > d.left + 1) out.push('the ASSIST button is on the drawer');
   if (innerWidth > 1100) {
+    const bar = document.querySelector('.mixdock .timebar');
+    for (const s of ['.toasts > *', '.load3d']) {
+      for (const e of document.querySelectorAll(`.hud-root.mix ${s}`)) {
+        const others = s === '.load3d' ? [...document.querySelectorAll('.toasts > *')] : [bar];
+        const r = e.getBoundingClientRect();
+        if (seen(e) && others.some((o) => { const q = o && seen(o) && o.getBoundingClientRect(); return q && r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1; })) out.push(s === '.load3d' ? 'the loading line is on an alert' : 'an alert is on the time bar');
+      }
+    }
     for (const s of ['.hud-root.mix .toasts', '.hud-root.mix .card', '.mixdock .bar', '.mixdock .timebar']) {
       for (const e of document.querySelectorAll(s)) if (seen(e) && e.getBoundingClientRect().left < d.left && e.getBoundingClientRect().right > d.left + 1) out.push(`${s} is cut by the drawer`);
     }
@@ -1952,6 +1960,12 @@ await check('Map credit, card and answer keep apart on a phone, and in the glass
       await until(() => document.querySelector('.hud-root.mix:not(.ops)') && document.querySelector('.attrib:not(.hidden)'), null, 30000, 'the glass look close up');
       await sleep(1500);
       await see(name);
+      const under = await page.evaluate(() => {
+        const t = document.querySelector('.mixtabs').getBoundingClientRect();
+        const c = document.querySelector('.mixhero .chips').getBoundingClientRect();
+        return c.top < t.bottom && c.bottom > t.top && c.left < t.right && c.right > t.left;
+      });
+      if (under) bad.push(`${name}: the status chips are under the tabs`);
     }
   } finally {
     await glass(false).catch(() => {});

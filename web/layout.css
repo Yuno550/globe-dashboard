@@ -8,9 +8,11 @@
 .hud-root.mix.ops .attrib { color: #b8c4cc; }
 html.atlas .hud-root.mix.ops .attrib { background: rgba(255, 255, 255, 0.88); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.88); color: #333a40; text-shadow: none; }
 .hud-root:not(.mix) .attrib { font-size: 9px; letter-spacing: 0.06em; }
-/* The classic look's time bar reaches the left corner on a laptop: the credit sits over it. */
+/* The classic look: the credit ends left of the time bar, and on a laptop, where that bar
+   reaches the left corner, sits over it. */
+.hud-root:not(.mix) .attrib { max-width: 22vw; }
 @media (min-width: 901px) and (max-width: 1400px) {
-  .hud-root:not(.mix) .attrib { bottom: 78px; max-width: 22vw; }
+  .hud-root:not(.mix) .attrib { bottom: 78px; }
 }
 /* Hiding the controls (H) leaves it on, like the route's credit. */
 .hud-root.mix.clean > .attrib.attrib.attrib { opacity: 1 !important; }
@@ -32,6 +34,8 @@ html.atlas .hud-root.calm.mix.ops .mixside .coords { padding: 4px 8px; border-ra
 /* --- An open drawer. The ASSIST button floated on its lower corner, over the list. --- */
 body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
 @media (min-width: 901px) {
+  /* The lowest alert ends above the time bar, which it can stand over on a laptop. */
+  .hud-root.calm.mix.mix .toasts { bottom: 142px; }
   /* The drawer is 380 px wide. What stood half under its edge moves to its left. With the
      side panel open on a wide screen the page has already made that room. */
   body:not(.nlp-open):has(.drawer:not(.hidden)) .hud-root.calm.mix.mix :is(.toasts, .card) { right: 396px; }
@@ -42,6 +46,9 @@ body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
   body:not(.nlp-open):has(.drawer:not(.hidden)) .hud-root.mix .mixdock {
     left: max(290px, min(calc(50% - 340px), calc(100% - 1076px))); width: min(680px, calc(100% - 690px)); transform: none;
   }
+  /* The loading line stays left of the alerts there. */
+  body:not(.nlp-open):has(.drawer:not(.hidden)) .hud-root.mix .load3d { left: calc(50% - 190px); }
+  body:not(.nlp-open):has(.drawer:not(.hidden)) .hud-root.mix .load3d.big3d { max-width: 260px; }
 }
 @media (min-width: 901px) and (max-width: 1100px) {
   /* Left of the drawer is also where the counts are: the card goes under them. */
@@ -101,7 +108,14 @@ body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
   /* The status chips end inside the screen, and stay in two rows above the credit. */
   .hud-root.mix .mixhero { max-width: calc(100vw - 28px); }
   .hud-root.calm.mix.ops.ops .chip, .hud-root.calm:not(.mix) .tl .chip { letter-spacing: 0.05em; }
-  .hud-root.mix .chips:has(.track:not(.hidden)) .since { display: none; }
+  html.atlas .hud-root.calm.mix.ops.ops .chip { letter-spacing: 0.02em; padding: 2px 6px; }
+  .hud-root.mix .chips:has(.track:not(.hidden)) .since, .hud-root.mix:has(> .attrib:not(.hidden)) .chips .since { display: none; }
+  /* The glass look's top row fits on one line, menu button included; its tabs were pushed
+     down onto the status chips. */
+  .hud-root.mix:not(.ops) .mixhead .mixname { font-size: 15px; gap: 6px; }
+  .hud-root.mix:not(.ops) .mixhead .mixbrand { gap: 8px; }
+  .hud-root.mix:not(.ops) .mixhead .mixbrand .clock { font-size: 12px; }
+  .hud-root.mix:not(.ops) .mixhead .mixfeeds { margin-left: 0; padding: 3px 7px; }
   /* The time bar's words take two lines instead of running off the right. */
   .hud-root.mix .timebar .tlabel { flex: 0 0 auto; width: 176px; white-space: normal; line-height: 1.3; }
   .hud-root.mix .timebar .trange { min-width: 0; }
