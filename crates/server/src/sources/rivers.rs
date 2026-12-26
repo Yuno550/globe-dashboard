@@ -23,6 +23,8 @@ pub const UK_DOCS: &str = "https://environment.data.gov.uk/flood-monitoring/doc/
 pub const OGL: &str = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/";
 /// New flood areas looked up per fetch; the rest wait for the next one.
 const AREA_LOOKUPS: usize = 30;
+/// No new lookup starts after this, so a slow day still ends inside the registry's limit.
+const LOOKUP_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// Flood area code -> (lat, lon). Areas never move, so they're kept for the run.
 static AREAS: Mutex<Option<HashMap<String, (f64, f64)>>> = Mutex::new(None);
@@ -126,6 +128,16 @@ pub fn parse_area(v: &Value) -> Option<(f64, f64)> {
     valid_lat_lon(lat, lon).then_some((lat, lon))
 }
 
+fn known_areas() -> HashMap<String, (f64, f64)> {
+    AREAS.lock().ok().and_then(|m| m.clone()).unwrap_or_default()
+}
+
+fn keep_area(code: &str, at: (f64, f64)) {
+    if let Ok(mut g) = AREAS.lock() {
+        g.get_or_insert_with(HashMap::new).insert(code.to_string(), at);
+    }
+}
+
 pub fn uk_event(code: &str, lv: u8, it: &Value, at: (f64, f64)) -> Event {
     let severity = s(it, "severity");
     let area = s(it, "description");
@@ -166,24 +178,22 @@ pub async fn fetch_uk(fx: &Fetcher) -> Result<Out, String> {
     let v = fx.json(UK_URL).await?;
     crate::http::has_list("items")(&v)?;
     let warnings = uk_warnings(&v);
-    let known = AREAS.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
-    let mut found = HashMap::new();
+    let known = known_areas();
+    let end = tokio::time::Instant::now() + LOOKUP_WAIT;
     for (code, _, _) in warnings.iter().filter(|w| !known.contains_key(&w.0)).take(AREA_LOOKUPS) {
-        if let Ok(a) = fx.json(&format!("{UK_AREA}{code}")).await {
-            if let Some(p) = parse_area(&a) {
-                found.insert(code.clone(), p);
-            }
+        if tokio::time::Instant::now() >= end {
+            break;
+        }
+        if let Some(p) = fx.json(&format!("{UK_AREA}{code}")).await.ok().as_ref().and_then(parse_area) {
+            // Kept at once: if this fetch is cut off, the next one goes on from here.
+            keep_area(code, p);
         }
     }
-    if !found.is_empty() {
-        if let Ok(mut g) = AREAS.lock() {
-            g.get_or_insert_with(HashMap::new).extend(found.clone());
-        }
-    }
+    let known = known_areas();
     let events: Vec<Event> = warnings
         .iter()
         .filter_map(|(code, lv, it)| {
-            let at = known.get(code).or_else(|| found.get(code))?;
+            let at = known.get(code)?;
             Some(uk_event(code, *lv, it, *at))
         })
         .collect();
@@ -198,6 +208,15 @@ pub async fn fetch_uk(fx: &Fetcher) -> Result<Out, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flood_area_is_kept_as_soon_as_it_is_found() {
+        keep_area("TEST1", (51.5, -0.1));
+        keep_area("TEST2", (52.5, -1.1));
+        let known = known_areas();
+        assert_eq!((known.get("TEST1"), known.get("TEST2")), (Some(&(51.5, -0.1)), Some(&(52.5, -1.1))));
+        assert!(LOOKUP_WAIT + std::time::Duration::from_secs(60) < crate::registry::FETCH_LIMIT, "ends before the fetch is cut off");
+    }
 
     #[test]
     fn us_gauges() {

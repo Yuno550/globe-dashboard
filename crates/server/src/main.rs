@@ -341,11 +341,12 @@ fn feed_statuses(app: &App) -> (std::collections::BTreeMap<String, globe_core::m
     if let Some(r) = &app.play {
         return (r.data.sources.clone(), r.recorded_at);
     }
+    let now = util::now_ms();
     let mut out: std::collections::BTreeMap<String, globe_core::model::SourceStatus> = app
         .store
         .read(|slots| {
             let empty = state::Slot::default();
-            ALL.iter().map(|id| (id.key().to_string(), build::status(*id, slots.get(id).unwrap_or(&empty)))).collect()
+            ALL.iter().map(|id| (id.key().to_string(), build::status(*id, slots.get(id).unwrap_or(&empty), now))).collect()
         })
         .unwrap_or_default();
     out.insert("imagery".into(), gibs::status(&app.cfg));
@@ -453,7 +454,8 @@ async fn history_since(State(app): State<Arc<App>>, uri: Uri) -> Response {
     no_store(Json(h).into_response())
 }
 
-/// One .globe file with the current data and the last week, for offline replay.
+/// One .globe file with the current data and the last week, for offline replay. It is made to
+/// be shared, so the home and everything that points at it stay out.
 async fn export(State(app): State<Arc<App>>) -> Response {
     let now = util::now_ms();
     let f = history::GlobeFile {
@@ -462,7 +464,8 @@ async fn export(State(app): State<Arc<App>>) -> Response {
         exported_at: now,
         data: globe_data(&app),
         history: app.history.lock().map(|h| h.clone()).unwrap_or_default(),
-    };
+    }
+    .without_home();
     let Ok(body) = serde_json::to_vec(&f) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     let name = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now as i64)
         .map(|d| d.format("northern-lights-%Y%m%d-%H%M.globe").to_string())

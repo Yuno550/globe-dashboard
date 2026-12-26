@@ -283,7 +283,8 @@ pub async fn fetch_nyc(fx: &Fetcher) -> Result<Out, String> {
     }
     let now = now_ms();
     vehicles.retain(|v| v.t == 0.0 || now - v.t < 15.0 * 60_000.0);
-    Ok(Out { note: format!("{} trains", vehicles.len()), vehicles, ..Default::default() })
+    let gaps = if errs > 0 { format!(" · {errs} of {} line groups didn't load", MTA_FEEDS.len()) } else { String::new() };
+    Ok(Out { note: format!("{} trains{gaps}", vehicles.len()), vehicles, ..Default::default() })
 }
 
 pub async fn fetch_mbta(fx: &Fetcher) -> Result<Out, String> {

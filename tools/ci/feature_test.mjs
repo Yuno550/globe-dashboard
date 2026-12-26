@@ -974,8 +974,12 @@ await check('Reduce effects switch', async () => {
 });
 
 await check('Saved file download works', async () => {
-  const s = await page.evaluate(async () => (await fetch('/api/export')).status);
+  const [s, f] = await page.evaluate(async () => { const r = await fetch('/api/export'); return [r.status, await r.json()]; });
   if (s !== 200) throw new Error('status ' + s);
+  // It is made to be shared: no home, and nothing that points at it.
+  const near = f.data.events.concat(f.history.events.map((x) => x.event)).filter((e) => e.home).length;
+  if (f.data.home.name || f.data.home.lat || f.data.home.lon || f.data.passes.length || f.data.pois.length || near) throw new Error('the file says where home is');
+  return `${f.data.events.length} pins, no home`;
 });
 
 await check('Classic look switch and back', async () => {
@@ -2135,6 +2139,46 @@ await check('A route shows its credit and a fix the map link in every look', asy
   }
   if (bad.length) throw new Error('not clear on screen: ' + bad.join(' | '));
   return 'new look, laptop, atlas, classic, three phones (also while drawing) and clean view; one press, one request';
+});
+
+await check('A shared link pasted into the open tab opens', async () => {
+  await fresh('/?setup=0#v=40.700,-74.000,3.00,0');
+  await sleep(1500);
+  await page.evaluate(() => { window.__before = true; location.hash = 'v=51.500,-0.120,6.00,0&near=100,51.5000,-0.1200'; });
+  await until(() => !window.__before && document.querySelector('.hud-root.calm'), null, 30000, 'the link to load');
+  const near = await until(() => { const d = document.querySelector('.drawer:not(.hidden)'); return d && /NEARBY/.test(d.textContent) && d.querySelector('.ckind').textContent; }, null, 15000, 'its Nearby circle');
+  const hash = await page.evaluate(() => location.hash);
+  if (!hash.startsWith('#v=51.5')) throw new Error('the view went back to ' + hash);
+  return `${near} · ${hash}`;
+});
+
+await check('A saved .globe file opens with the day it was saved, and stays', async () => {
+  await fresh('/?setup=0');
+  await until(() => /RECORDED/.test(document.querySelector('.chip.live')?.textContent || ''), null, 20000, 'the first data');
+  await page.evaluate(async () => {
+    const j = await (await fetch('/api/export')).json();
+    j.exported_at = Date.UTC(2026, 11, 1, 8, 5);
+    j.data.recorded_at = 0;
+    const list = new DataTransfer();
+    list.items.add(new File([JSON.stringify(j)], 'saved.globe'));
+    const input = document.querySelector('.hidden-file');
+    input.files = list.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const chip = () => page.evaluate(() => document.querySelector('.chip.live').textContent);
+  await until(() => /REPLAY FILE/.test(document.querySelector('.chip.live').textContent), null, 20000, 'the file to open');
+  if (!/SAVED 2026-12-01 08:05 UTC · NOT LIVE/.test(await chip())) throw new Error(await chip());
+  // The page's clock goes back to the day it was saved, and keeps running.
+  const clock = () => page.evaluate(() => document.querySelector('.clock').textContent);
+  await until(() => /^08:0[5-9]:/.test(document.querySelector('.clock').textContent), null, 15000, 'the page clock to go back to 08:05');
+  const first = await clock();
+  await until((was) => document.querySelector('.clock').textContent !== was, first, 15000, 'the page clock to keep running');
+  await sleep(2500);
+  await shot('globe-file');
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^refresh/i.test(b.textContent.trim()))?.click());
+  await sleep(6500);
+  if (!/REPLAY FILE/.test(await chip())) throw new Error('live data replaced the file: ' + (await chip()));
+  return chip();
 });
 
 await check('No script errors on the page', async () => {

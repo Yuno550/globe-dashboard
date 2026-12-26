@@ -53,6 +53,13 @@ pub fn cves(side: &[SideItem]) -> Vec<String> {
     side.iter().filter_map(|s| s.id.strip_prefix("kev-")).filter(|c| c.starts_with("CVE-")).map(String::from).collect()
 }
 
+/// The CVEs to look scores up for. Before the KEV list has ever loaded that is a failure, so
+/// the score feeds try again soon and keep what they know, instead of resting on an empty answer.
+pub fn wanted(store: &crate::state::Store) -> Result<Vec<String>, String> {
+    let loaded = store.with(crate::sources::Id::Kev, |s| (s.updated_at > 0.0).then(|| cves(&s.out.side))).flatten();
+    loaded.ok_or_else(|| "waiting for the KEV list, which hasn't loaded yet".into())
+}
+
 /// Fetched once a day (and never on a manual refresh), from CISA or its mirror.
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     let (raw, url) = fx.json_from(&[URL, MIRROR], crate::http::has_list("vulnerabilities")).await?;

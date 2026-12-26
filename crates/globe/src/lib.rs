@@ -171,6 +171,8 @@ struct Shared {
     track: Option<String>,
     inspect: Option<String>,
     near: Option<f64>,
+    /// The middle of the Nearby circle; older links give none and mean the view's.
+    near_at: Option<(f64, f64)>,
 }
 
 struct App {
@@ -208,6 +210,7 @@ struct App {
     /// Undersea cables, data centers and dams (infra.rs).
     infra: infra::Infra,
     pending_near: Option<f64>,
+    pending_near_at: Option<(f64, f64)>,
     rotating: bool,
     gate: Gate,
     primed: bool,
@@ -300,10 +303,15 @@ struct App {
     ops: bool,
 }
 
+thread_local! {
+    /// How far the page's clock is set back while a saved .globe file is open (ms).
+    static CLOCK_SHIFT: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
 /// The page's clock. While the program plays a recording (PLAY_FROM), boot.js
-/// starts it at the moment the recording was made.
+/// starts it at the moment the recording was made; an opened .globe file does the same here.
 fn now() -> f64 {
-    js_sys::Date::now()
+    js_sys::Date::now() + CLOCK_SHIFT.with(|s| s.get())
 }
 
 fn window() -> web_sys::Window {
@@ -420,11 +428,55 @@ fn parse_hash(h: &str) -> Option<Shared> {
         match kv.split_once('=') {
             Some(("track", t)) if Target::parse(t).is_some() => out.track = Some(t.to_string()),
             Some(("inspect", t)) if Target::parse(t).is_some() || is_cam_key(t) => out.inspect = Some(t.to_string()),
-            Some(("near", k)) => out.near = k.parse::<f64>().ok().filter(|k| (10.0..=5000.0).contains(k)),
+            Some(("near", k)) => {
+                let mut n = k.split(',').map(|x| x.parse::<f64>().ok());
+                out.near = n.next().flatten().filter(|k| (0.1..=5000.0).contains(k));
+                if let (Some(Some(la)), Some(Some(lo))) = (n.next(), n.next()) {
+                    out.near_at = (la.abs() <= 90.0 && lo.abs() <= 180.0).then_some((la, lo));
+                }
+            }
             _ => {}
         }
     }
     Some(out)
+}
+
+/// The view as the page address writes it. Close up, three decimals (111 m) would open a
+/// shared link on another street, so the 3D view gets five (about a metre).
+fn view_hash(lat: f64, lon: f64, zoom: f64, mode: usize, hdg: f64, tilt: f64) -> String {
+    let n = if zoom > view::THREE_D { 5 } else { 3 };
+    let mut h = format!("#v={lat:.n$},{lon:.n$},{zoom:.2},{mode}");
+    if hdg.abs() > 0.05 || tilt > 0.05 {
+        h.push_str(&format!(",{hdg:.1},{tilt:.1}"));
+    }
+    h
+}
+
+/// The Nearby circle for the page address: its size, and its middle unless that is home
+/// (a shared link shouldn't give a home away).
+fn near_hash(km: f64, at: (f64, f64), home: Option<(f64, f64)>) -> String {
+    let km = (km * 10.0).round().max(1.0) / 10.0;
+    if home.is_some_and(|h| distance_km(h.0, h.1, at.0, at.1) < 1.0) {
+        return format!("&near={km}");
+    }
+    format!("&near={km},{:.4},{:.4}", at.0, at.1)
+}
+
+/// How long until the camera list is read again: soon while a camera feed is still on its
+/// first fetch (at a first start they all are), else every 15 minutes, since it changes slowly.
+fn cams_wait_ms(d: Option<&GlobeData>) -> i32 {
+    let loading = d.is_none_or(|d| d.sources.iter().any(|(k, s)| k.starts_with("cam-") && s.status == "loading"));
+    if loading {
+        20_000
+    } else {
+        15 * 60_000
+    }
+}
+
+/// Whether an event is news since `last`. Feeds that don't say when an item began carry the time
+/// of the fetch, and some warnings a time still to come: those would be "new" at every visit.
+fn new_since(e: &Event, last: f64, now: f64) -> bool {
+    e.t > last && e.t <= now && e.fetched_at - e.t > 2_000.0 && e.level >= 1 && e.kind != "weather"
 }
 
 /// "FL350" above 18,000 ft, otherwise feet or metres.
@@ -1530,10 +1582,7 @@ impl App {
 
     fn write_hash(&mut self) {
         let v = &self.view;
-        let mut h = format!("#v={:.3},{:.3},{:.2},{}", v.lat, v.lon, v.zoom, self.mode);
-        if v.hdg.abs() > 0.05 || v.tilt > 0.05 {
-            h.push_str(&format!(",{:.1},{:.1}", v.hdg, v.tilt));
-        }
+        let mut h = view_hash(v.lat, v.lon, v.zoom, self.mode, v.hdg, v.tilt);
         if let Some(t) = &self.target {
             h.push_str(&format!("&track={}", t.key()));
         }
@@ -1552,7 +1601,7 @@ impl App {
             h.push_str(&format!("&inspect={k}"));
         }
         if let Some(n) = &self.near {
-            h.push_str(&format!("&near={:.0}", n.km));
+            h.push_str(&near_hash(n.km, (n.lat, n.lon), self.data.as_ref().map(|d| (d.home.lat, d.home.lon))));
         }
         if let Ok(hist) = window().history() {
             hist.replace_state_with_url(&JsValue::NULL, "", Some(&h)).ok();
@@ -1646,6 +1695,10 @@ impl App {
 
     fn open_passes(&mut self) {
         let Some(d) = &self.data else { return };
+        if self.file_mode && d.passes.is_empty() {
+            self.note("A SAVED FILE HAS NO PASSES: THEY WOULD SAY WHERE IT WAS SAVED");
+            return;
+        }
         let ids: HashSet<u64> = d.sats.iter().map(|s| s.id).collect();
         self.ui.show_passes(&d.passes, now(), &|id| ids.contains(&id));
     }
@@ -1720,6 +1773,37 @@ impl App {
         }
     }
 
+    /// Sets the page's clock to `at`, and moves every time already noted by the same step, so
+    /// a flight, a note or a scene under way neither jumps nor hangs.
+    fn set_clock(&mut self, at: f64) {
+        let step = at - now();
+        CLOCK_SHIFT.with(|s| s.set(s.get() + step));
+        for t in [
+            &mut self.last_input,
+            &mut self.last_hash,
+            &mut self.last_trail,
+            &mut self.got_at,
+            &mut self.cam_pic_at,
+            &mut self.acquire_until,
+            &mut self.cloud_step_at,
+            &mut self.last_3d,
+            &mut self.last_hud,
+            &mut self.snap.1,
+            &mut self.hover_snap.1,
+        ] {
+            *t += step;
+        }
+        if let Some(f) = &mut self.fly {
+            f.t0 += step;
+        }
+        if let Some((_, next)) = &mut self.talk.playing {
+            *next += step;
+        }
+        for (_, until) in &mut self.toasts {
+            *until += step;
+        }
+    }
+
     /// Opens a saved .globe file: the page stops asking the server and shows the file.
     fn open_file(&mut self, text: &str) {
         let f: GlobeFile = match serde_json::from_str(text) {
@@ -1738,13 +1822,31 @@ impl App {
             return;
         }
         self.file_mode = true;
+        let mut data = f.data;
+        // Planes, satellites and ages are worked out from the clock: it goes back to when the file
+        // was saved, or its planes would all sit 20 minutes on and its satellites be gone.
+        if f.exported_at > 0.0 {
+            let at = if data.recorded_at > 0.0 { data.recorded_at } else { f.exported_at };
+            data.recorded_at = at;
+            self.set_clock(at);
+        }
+        // Files carry no home (older ones do): distances are from this page's own.
+        if data.home.is_unset() {
+            let miles = data.home.miles;
+            let usual = || globe_core::model::Home { name: "New York, NY".into(), lat: 40.7128, lon: -74.006, miles };
+            data.home = self.data.as_ref().map(|d| d.home.clone()).unwrap_or_else(usual);
+            setup::apply_home(&mut data);
+        }
+        self.data = None;
+        self.trails = track::Trails::default();
+        self.glides = track::Glides::default();
         self.cloud_follow_latest = false;
         self.cloud_at = None;
         self.replay = None;
         self.away = f.history.events.clone();
         self.away_since = f.history.span().map(|s| s.0).unwrap_or(0.0);
-        self.apply(f.data);
-        self.ui.live_chip.set_text_content(Some(&format!("REPLAY FILE · SAVED {} UTC · NOT LIVE", fmt::utc_clock(f.exported_at))));
+        self.apply(data);
+        self.ui.live_chip.set_text_content(Some(&format!("REPLAY FILE · SAVED {} · NOT LIVE", fmt::utc_stamp(f.exported_at))));
         ui::set_class(&self.ui.live_chip, "warn", true);
         self.ui.show_away(&self.away, self.away_since, f.exported_at, true);
         self.start_replay();
@@ -1829,7 +1931,7 @@ impl App {
                 self.away_since = last;
             }
             if last > 0.0 {
-                let mut new: Vec<&Event> = d.events.iter().filter(|e| e.t > last && e.level >= 1 && e.kind != "weather").collect();
+                let mut new: Vec<&Event> = d.events.iter().filter(|e| new_since(e, last, t)).collect();
                 new.sort_by_key(|e| std::cmp::Reverse(e.level));
                 self.since = new.iter().map(|e| e.id.clone()).collect();
                 if !self.since.is_empty() {
@@ -1837,7 +1939,10 @@ impl App {
                     ui::set_class(&self.ui.since_chip, "hidden", false);
                 }
             }
-            storage_set("gd_last_seen", &t.to_string());
+            // An opened file's clock is in the past: it says nothing about when you last looked.
+            if !self.file_mode {
+                storage_set("gd_last_seen", &t.to_string());
+            }
             if read_hash().is_none() {
                 self.view.set(d.home.lat, d.home.lon - 30.0, self.view.zoom);
             }
@@ -1849,7 +1954,10 @@ impl App {
                 self.push_toast(&id);
             }
             self.update_more();
-            storage_set("gd_last_seen", &t.to_string());
+            // An opened file's clock is in the past: it says nothing about when you last looked.
+            if !self.file_mode {
+                storage_set("gd_last_seen", &t.to_string());
+            }
         }
         // A tracked target from a shared link, once its data is here.
         if let Some(key) = self.pending_track.take() {
@@ -1878,8 +1986,13 @@ impl App {
             }
         }
         if let Some(km) = self.pending_near.take() {
-            let (lat, lon) = self.target_pos(t).unwrap_or((self.view.lat, self.view.lon));
-            let label = if self.target.is_some() { self.target_name() } else { "View centre".into() };
+            let at = self.pending_near_at.take();
+            let (lat, lon) = at.or_else(|| self.target_pos(t)).unwrap_or((self.view.lat, self.view.lon));
+            let label = match at {
+                Some((la, lo)) => globe_core::geo::format_lat_lon(la, lo),
+                None if self.target.is_some() => self.target_name(),
+                None => "View centre".into(),
+            };
             self.open_near(lat, lon, &label, km);
         }
         // Something tracked that has dropped out of the data stops being tracked.
@@ -3043,7 +3156,12 @@ async fn load_places(app: Rc<RefCell<App>>) {
 /// Reads the globe data once. On a locked server, says how to unlock it.
 async fn fetch_globe(app: &Rc<RefCell<App>>) {
     let t0 = now();
-    match net::get_text("/api/globe").await {
+    let got = net::get_text("/api/globe").await;
+    // A .globe file opened while this was on its way stays: live data would mix into it.
+    if app.borrow().file_mode {
+        return;
+    }
+    match got {
         Ok((200, body)) => match serde_json::from_str::<GlobeData>(&body) {
             Ok(mut d) => {
                 setup::apply_home(&mut d);
@@ -3067,7 +3185,7 @@ async fn fetch_globe(app: &Rc<RefCell<App>>) {
     }
 }
 
-/// Reads the road camera list now and every 15 minutes (it changes slowly).
+/// Reads the road camera list now and again after `cams_wait_ms`.
 async fn poll_cams(app: Rc<RefCell<App>>) {
     loop {
         if !app.borrow().file_mode {
@@ -3075,9 +3193,14 @@ async fn poll_cams(app: Rc<RefCell<App>>) {
                 if let Ok(list) = serde_json::from_str::<CamList>(&body) {
                     let mut a = app.borrow_mut();
                     a.cams = list;
-                    // A shared link that opens a camera's card, once the cameras are here.
-                    if let Some(k) = a.pending_inspect.take_if(|k| k.starts_with("cam:")) {
-                        a.select_misc(&k);
+                    // A shared link that opens a camera's card, once that camera is here (or
+                    // every camera feed has answered and it isn't).
+                    let settled = cams_wait_ms(a.data.as_ref()) > 60_000;
+                    let link = a.pending_inspect.as_deref().and_then(|k| k.strip_prefix("cam:"));
+                    if link.is_some_and(|id| settled || a.cams.cams.iter().any(|c| c.0 == id)) {
+                        if let Some(k) = a.pending_inspect.take() {
+                            a.select_misc(&k);
+                        }
                     }
                     let n = a.cams.cams.len().to_string();
                     if let Some((_, _, count)) = a.ui.layer_rows.iter().find(|r| r.0 == "cams") {
@@ -3086,7 +3209,8 @@ async fn poll_cams(app: Rc<RefCell<App>>) {
                 }
             }
         }
-        sleep(15 * 60_000).await;
+        let wait = cams_wait_ms(app.borrow().data.as_ref());
+        sleep(wait).await;
     }
 }
 
@@ -3106,6 +3230,10 @@ async fn fetch_away(app: Rc<RefCell<App>>) {
         Ok((200, body)) => match serde_json::from_str::<History>(&body) {
             Ok(h) => {
                 let mut a = app.borrow_mut();
+                // A .globe file opened meanwhile brought its own week.
+                if a.file_mode {
+                    return;
+                }
                 a.away = h.events;
                 let (items, since) = (a.away.clone(), a.away_since);
                 a.ui.show_away(&items, since, now(), false);
@@ -3117,6 +3245,10 @@ async fn fetch_away(app: Rc<RefCell<App>>) {
 }
 
 async fn refresh_now(app: Rc<RefCell<App>>) {
+    if app.borrow().file_mode {
+        app.borrow_mut().note("SHOWING A SAVED FILE · RELOAD THE PAGE FOR LIVE DATA");
+        return;
+    }
     let ok = matches!(net::post("/api/refresh").await, Ok((200, _)));
     app.borrow_mut().note(if ok { "REFRESHING FEEDS" } else { "REFRESH DIDN'T REACH THE SERVER" });
     if ok {
@@ -3630,6 +3762,14 @@ fn wire(app: &Rc<RefCell<App>>) {
         });
     });
 
+    // A shared link pasted into this tab only changes what follows the "#", which loads nothing
+    // by itself: open it like in a new tab. (The app's own address updates don't fire this.)
+    listen::<web_sys::Event>(window().as_ref(), "hashchange", move |_| {
+        if read_hash().is_some() {
+            window().location().reload().ok();
+        }
+    });
+
     // Search as you type; Enter picks the first match.
     let input = app.borrow().ui.search.clone();
     let a = app.clone();
@@ -3846,6 +3986,7 @@ pub fn start() -> Result<(), JsValue> {
         pending_inspect: sh.inspect.clone(),
         infra: infra::Infra::default(),
         pending_near: sh.near,
+        pending_near_at: sh.near_at,
         rotating: false,
         gate: {
             let mut g = Gate::new();
@@ -4187,6 +4328,44 @@ mod tests {
         assert!(crate::parse_hash("#v=1,2").is_none());
         assert_eq!(crate::flight_level(10_668.0, true), "FL350");
         assert_eq!(crate::short("abcdef", 4), "abc…");
+    }
+
+    #[test]
+    fn close_up_links_open_on_the_same_street() {
+        let far = crate::view_hash(40.70651, -74.01094, 6.0, 0, 0.0, 0.0);
+        assert_eq!(far, "#v=40.707,-74.011,6.00,0");
+        let h = crate::view_hash(40.70651, -74.01094, 30_000.0, 2, 30.0, 70.0);
+        let s = crate::parse_hash(&h).unwrap();
+        assert!(crate::distance_km(s.lat, s.lon, 40.70651, -74.01094) < 0.002, "{h}");
+        assert_eq!((s.zoom, s.mode, s.hdg, s.tilt), (30_000.0, 2, 30.0, 70.0));
+    }
+
+    #[test]
+    fn nearby_circles_travel_with_the_link() {
+        let near = |n: &str| crate::parse_hash(&format!("#v=1,2,3{n}")).map(|s| (s.near, s.near_at)).unwrap();
+        let link = crate::near_hash(50.0, (60.17, 24.94), Some((40.7, -74.0)));
+        assert_eq!(near(&link), (Some(50.0), Some((60.17, 24.94))));
+        assert_eq!(near(&crate::near_hash(0.5, (60.17, 24.94), None)).0, Some(0.5), "a small circle isn't dropped");
+        assert_eq!(crate::near_hash(250.0, (40.7, -74.0), Some((40.7, -74.0))), "&near=250", "home stays out of the link");
+        assert_eq!(near("&near=100"), (Some(100.0), None), "older links still open");
+        assert_eq!(near("&near=100,95,0"), (Some(100.0), None));
+    }
+
+    #[test]
+    fn the_camera_list_is_read_again_soon_while_feeds_load() {
+        assert_eq!(crate::cams_wait_ms(None), 20_000);
+        assert_eq!(crate::cams_wait_ms(Some(&with(&[("cam-tfl", "cameras", "loading"), ("quakes", "world", "ok")]))), 20_000);
+        assert_eq!(crate::cams_wait_ms(Some(&with(&[("cam-tfl", "cameras", "ok"), ("cam-ge", "cameras", "error")]))), 900_000);
+        assert_eq!(crate::cams_wait_ms(Some(&with(&[("cam-tfl", "cameras", "off"), ("quakes", "world", "loading")]))), 900_000);
+    }
+
+    #[test]
+    fn only_dated_items_count_as_new_since_the_last_visit() {
+        let e = |t: f64, kind: &str| crate::Event { t, level: 1, kind: kind.into(), fetched_at: 100_000.0, ..Default::default() };
+        assert!(crate::new_since(&e(50_000.0, "quake"), 10_000.0, 110_000.0));
+        assert!(!crate::new_since(&e(5_000.0, "quake"), 10_000.0, 110_000.0), "seen last time");
+        assert!(!crate::new_since(&e(99_990.0, "river"), 10_000.0, 110_000.0), "a gauge dated by the fetch");
+        assert!(!crate::new_since(&e(500_000.0, "wxalert"), 10_000.0, 110_000.0), "a warning for tomorrow");
     }
 
     /// CI checks the shaders with glslangValidator. This writes them out when asked.

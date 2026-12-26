@@ -2,7 +2,8 @@
 //! hours; positions are worked out with SGP4 each time the page asks.
 
 use crate::http::Fetcher;
-use crate::sources::Out;
+use crate::sources::{Id, Out};
+use crate::state::Store;
 use globe_core::geo::{from_vec, gmst_rad};
 use globe_core::model::{Pass, Sat};
 
@@ -48,15 +49,40 @@ pub fn split_group(text: &str, i: usize) -> (&str, &str) {
     }
 }
 
+/// One group's orbit records. If one can't be read, the others still count.
+fn records(json: &str) -> Vec<sgp4::Elements> {
+    serde_json::from_str(json).unwrap_or_else(|_| {
+        let list: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+        list.iter().filter_map(|v| serde_json::from_str(&v.to_string()).ok()).collect()
+    })
+}
+
+/// Adds the last good copy of each group that didn't come this time (orbits hold for days), and
+/// puts the groups back in their order. Returns the types that were filled in.
+fn fill_missing(got: &mut Vec<String>, last: &[String]) -> Vec<&'static str> {
+    let kind = |t: &str| t.split_once('\n').map_or(String::new(), |(k, _)| k.trim().to_string());
+    let mut filled = Vec::new();
+    for g in GROUPS {
+        if got.iter().any(|t| kind(t) == g.1) {
+            continue;
+        }
+        if let Some(t) = last.iter().find(|t| kind(t) == g.1) {
+            got.push(t.clone());
+            filled.push(g.1);
+        }
+    }
+    got.sort_by_key(|t| GROUPS.iter().position(|g| kind(t) == g.1));
+    filled
+}
+
 fn elements(json_groups: &[String]) -> Vec<(String, sgp4::Elements)> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for (i, text) in json_groups.iter().enumerate() {
         let (group, json) = split_group(text, i);
         let cap = GROUPS.iter().find(|g| g.1 == group).map(|g| g.3).unwrap_or(40);
-        let Ok(list) = serde_json::from_str::<Vec<sgp4::Elements>>(json) else { continue };
         let mut n = 0;
-        for el in list {
+        for el in records(json) {
             if n >= cap || out.len() >= MAX_SATS || !seen.insert(el.norad_id) {
                 continue;
             }
@@ -227,21 +253,21 @@ pub fn said(body: &str) -> String {
     }
 }
 
-pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
+pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
     let mut sat_json = Vec::new();
-    let mut failed = Vec::new();
+    let mut failed: Vec<(&str, &str)> = Vec::new();
     let mut why = String::new();
     for (g, kind, label, _) in GROUPS {
         match fx.text(&url(g), "application/json").await {
             Ok(t) if t.trim_start().starts_with('[') => sat_json.push(format!("{kind}\n{t}")),
             Ok(t) => {
-                failed.push(*label);
+                failed.push((*kind, *label));
                 why = format!("CelesTrak answered {} for {label}", said(&t));
             }
             Err(e) => {
                 // CelesTrak's usage policy: stop at the first error, don't keep asking.
                 why = e;
-                failed.extend(GROUPS.iter().skip_while(|x| x.0 != *g).map(|x| x.2));
+                failed.extend(GROUPS.iter().skip_while(|x| x.0 != *g).map(|x| (x.1, x.2)));
                 break;
             }
         }
@@ -249,7 +275,19 @@ pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     if sat_json.is_empty() {
         return Err(format!("CelesTrak didn't send orbit data ({why})"));
     }
-    let note = if failed.is_empty() { String::new() } else { format!("Missing: {} ({why})", failed.join(", ")) };
+    // The last good copy of what's missing stays; replacing it with nothing would take those
+    // satellites off the globe until the next fetch, six hours on.
+    let last = store.with(Id::Sats, |s| s.out.sat_json.clone()).unwrap_or_default();
+    let filled = if failed.is_empty() { vec![] } else { fill_missing(&mut sat_json, &last) };
+    let names =
+        |old: bool| failed.iter().filter(|(k, _)| filled.contains(k) == old).map(|(_, label)| *label).collect::<Vec<_>>().join(", ");
+    let mut note = String::new();
+    for (what, list) in [("Missing", names(false)), ("Older orbit data kept for", names(true))] {
+        if !list.is_empty() {
+            note.push_str(&format!("{what}: {list} ({why}). "));
+        }
+    }
+    let note = note.trim_end().to_string();
     Ok(Out { sat_json, note, ..Default::default() })
 }
 
@@ -294,6 +332,23 @@ mod tests {
         let p = passes(&[typed], (40.7, -74.0), now, 24.0);
         assert!(!p.is_empty(), "the ISS passes over New York at least once a day");
         assert!(p.iter().all(|x| x.max_el >= 10.0 && x.set >= x.rise && x.peak >= x.rise));
+    }
+
+    #[test]
+    fn a_group_that_didnt_come_keeps_its_last_copy() {
+        let last = vec!["stations\n[1]".to_string(), "weather\n[2]".into(), "science\n[3]".into()];
+        let mut got = vec!["brightest\n[5]".to_string(), "stations\n[4]".into()];
+        assert_eq!(fill_missing(&mut got, &last), ["weather", "science"]);
+        assert_eq!(got, ["stations\n[4]", "brightest\n[5]", "weather\n[2]", "science\n[3]"], "new first, in the usual order");
+    }
+
+    #[test]
+    fn one_unreadable_record_doesnt_empty_its_group() {
+        let good = r#"{"OBJECT_NAME":"ISS (ZARYA)","OBJECT_ID":"1998-067A","EPOCH":"2026-12-14T12:00:00.000000","MEAN_MOTION":15.5,"ECCENTRICITY":0.0005,"INCLINATION":51.64,"RA_OF_ASC_NODE":200.0,"ARG_OF_PERICENTER":60.0,"MEAN_ANOMALY":300.0,"EPHEMERIS_TYPE":0,"CLASSIFICATION_TYPE":"U","NORAD_CAT_ID":25544,"ELEMENT_SET_NO":999,"REV_AT_EPOCH":50000,"BSTAR":0.0002,"MEAN_MOTION_DOT":0.0001,"MEAN_MOTION_DDOT":0}"#;
+        let bad = good.replace("\"MEAN_MOTION\":15.5", "\"MEAN_MOTION\":null").replace("25544", "11111");
+        let list = records(&format!("[{bad},{good}]"));
+        assert_eq!(list.iter().map(|e| e.norad_id).collect::<Vec<_>>(), [25544]);
+        assert!(records("not json").is_empty());
     }
 
     #[test]

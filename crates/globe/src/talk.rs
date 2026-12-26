@@ -78,6 +78,69 @@ thread_local! {
 }
 
 const SCENE_MS: f64 = 8000.0;
+const MAX_SCENES: usize = 30;
+
+/// "Scene 4": the next number no saved scene has, so saving never writes over another one.
+fn free_name(scenes: &[Scene]) -> String {
+    let taken = |n: &str| scenes.iter().any(|s| s.name.eq_ignore_ascii_case(n));
+    (scenes.len() + 1..).map(|i| format!("Scene {i}")).find(|n| !taken(n)).unwrap_or_default()
+}
+
+/// Adds a scene, in place of one with the same name. False when the list is full.
+fn keep_scene(scenes: &mut Vec<Scene>, sc: Scene) -> bool {
+    let same = |s: &Scene| s.name.to_lowercase() == sc.name.to_lowercase();
+    if scenes.len() >= MAX_SCENES && !scenes.iter().any(same) {
+        return false;
+    }
+    scenes.retain(|s| !same(s));
+    scenes.push(sc);
+    true
+}
+
+/// Whether the feed behind a count has data: false when it is down, off or still loading.
+fn has_feed(d: &globe_core::model::GlobeData, what: Thing) -> bool {
+    let keys: &[&str] = match what {
+        Thing::Planes => &["planes", "opensky"],
+        Thing::Ships => &["ships", "ships-no"],
+        Thing::Quakes => &["quakes"],
+        Thing::Lightning => &["lightning", "lightning-fmi", "lightning-dmi"],
+        Thing::Fires => &["hazards"],
+    };
+    let mut known = keys.iter().filter_map(|k| d.sources.get(*k)).peekable();
+    known.peek().is_none() || known.any(|s| matches!(s.status.as_str(), "ok" | "stale"))
+}
+
+/// What a count of none leaves open: planes and ships are only fetched around some places, so
+/// an empty circle far from every one of them is a gap in the feed, not an empty sky.
+fn none_but(what: Thing, nearest_km: Option<f64>, km: f64, miles: bool) -> String {
+    let (one, feed) = match what {
+        Thing::Planes => ("plane", "plane"),
+        Thing::Ships => ("ship", "ship"),
+        Thing::Lightning => return " The lightning feeds cover the Americas and northern Europe only.".into(),
+        _ => return String::new(),
+    };
+    match nearest_km {
+        Some(n) if n <= km + 300.0 => String::new(),
+        Some(n) => {
+            format!(" The {feed} feed doesn't cover everywhere, though: the nearest {one} it has is {} away.", crate::fmt::dist(n, miles))
+        }
+        None => format!(" The {feed} feed has none anywhere at the moment, though."),
+    }
+}
+
+/// The USGS feed the app reads holds one day.
+const QUAKE_HOURS: f64 = 24.0;
+
+/// "today", "in the last hour", "in the last 6 hours".
+fn quake_span(hours: f64) -> String {
+    if hours >= QUAKE_HOURS {
+        "today".into()
+    } else if hours <= 1.0 {
+        "in the last hour".into()
+    } else {
+        format!("in the last {hours} hours")
+    }
+}
 
 fn clean(s: &str, n: usize) -> String {
     s.chars().filter(|c| !c.is_control() && *c != '|').take(n).collect::<String>().trim().to_string()
@@ -199,15 +262,32 @@ impl App {
                     self.answer("The live data hasn't arrived yet.", "", spoken);
                     return None;
                 };
+                let miles = self.miles();
+                if !has_feed(&d, what) {
+                    let feed = match what {
+                        Thing::Planes => "plane",
+                        Thing::Ships => "ship",
+                        Thing::Quakes => "earthquake",
+                        Thing::Lightning => "lightning",
+                        Thing::Fires => "wildfire",
+                    };
+                    self.answer(
+                        &format!("The {feed} feed isn't loaded right now, so I can't count. Feed health in Tools says why."),
+                        "",
+                        spoken,
+                    );
+                    return None;
+                }
                 let near = |la: f64, lo: f64| distance_km(lat, lon, la, lo) <= km;
                 let t = now();
                 let (n, noun, src) = match what {
                     Thing::Planes => (d.planes.iter().filter(|p| near(p.lat, p.lon)).count(), ("plane", "planes"), d.planes_source.clone()),
                     Thing::Ships => (d.ships.iter().filter(|s| near(s.lat, s.lon)).count(), ("ship", "ships"), d.ships_source.clone()),
                     Thing::Quakes => (
-                        d.events.iter().filter(|e| e.kind == "quake" && near(e.lat, e.lon)).count(),
+                        // New Zealand's list goes back weeks.
+                        d.events.iter().filter(|e| e.kind == "quake" && t - e.t <= QUAKE_HOURS * 3_600_000.0 && near(e.lat, e.lon)).count(),
                         ("earthquake in the last day", "earthquakes in the last day"),
-                        "USGS".to_string(),
+                        "USGS and GeoNet (NZ)".to_string(),
                     ),
                     Thing::Lightning => (
                         d.strikes.iter().filter(|s| t - s[0] < 15.0 * 60_000.0 && near(s[1], s[2])).count(),
@@ -223,8 +303,17 @@ impl App {
                         "NASA EONET".to_string(),
                     ),
                 };
-                let dist = crate::fmt::dist(km, self.miles());
+                let dist = crate::fmt::dist(km, miles);
                 let mut text = format!("{} within {dist} of {name} right now.", say(n, noun.0, noun.1));
+                if n == 0 {
+                    let far = |la: f64, lo: f64| distance_km(lat, lon, la, lo);
+                    let nearest = match what {
+                        Thing::Planes => d.planes.iter().map(|p| far(p.lat, p.lon)).min_by(f64::total_cmp),
+                        Thing::Ships => d.ships.iter().map(|s| far(s.lat, s.lon)).min_by(f64::total_cmp),
+                        _ => None,
+                    };
+                    text.push_str(&none_but(what, nearest, km, miles));
+                }
                 if d.recorded_at > 0.0 {
                     text.push_str(&format!(" This is a recording from {}, not live.", crate::fmt::utc_stamp(d.recorded_at)));
                 }
@@ -234,24 +323,25 @@ impl App {
             }
             Command::BiggestQuake { hours } => {
                 let Some(d) = &self.data else { return None };
-                let since = now() - hours * 3_600_000.0;
+                let since = now() - hours.min(QUAKE_HOURS) * 3_600_000.0;
                 let best = d
                     .events
                     .iter()
                     .filter(|e| e.kind == "quake" && e.t >= since)
                     .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap_or(std::cmp::Ordering::Equal))
                     .cloned();
-                let span = if hours <= 24.0 { "today".to_string() } else { format!("in the last {} days", (hours / 24.0).round()) };
+                let span = quake_span(hours);
+                let short = if hours > QUAKE_HOURS { "The earthquake feed only goes back one day. " } else { "" };
                 match best {
                     Some(e) => {
                         let mag = e.value.map(|m| format!("M{m:.1}")).unwrap_or_default();
                         let ago = crate::fmt::ago(now(), e.t);
-                        let text = format!("The biggest quake {span} is {mag}, {}, {ago}.", e.place.trim());
+                        let text = format!("{short}The biggest quake {span} is {mag}, {}, {ago}.", e.place.trim());
                         let src = e.source.clone();
                         self.select(&e.id, true);
                         self.answer(&text, &src, spoken);
                     }
-                    None => self.answer(&format!("No earthquakes on the globe {span}."), "USGS", spoken),
+                    None => self.answer(&format!("{short}No earthquakes on the globe {span}."), "USGS", spoken),
                 }
             }
             Command::LatestKev => {
@@ -364,11 +454,12 @@ impl App {
             }
             Command::SaveScene(name) => {
                 let v = &self.view;
-                let name = if name.trim().is_empty() { format!("Scene {}", self.talk.scenes.len() + 1) } else { clean(&name, 40) };
+                let name = if name.trim().is_empty() { free_name(&self.talk.scenes) } else { clean(&name, 40) };
                 let sc = Scene { name: name.clone(), lat: v.lat, lon: v.lon, zoom: v.zoom, hdg: v.hdg, tilt: v.tilt, mode: self.mode };
-                self.talk.scenes.retain(|s| s.name.to_lowercase() != name.to_lowercase());
-                self.talk.scenes.push(sc);
-                self.talk.scenes.truncate(30);
+                if !keep_scene(&mut self.talk.scenes, sc) {
+                    self.answer(&format!("Not saved: {MAX_SCENES} scenes is the most. Delete one under Scenes first."), "", spoken);
+                    return None;
+                }
                 self.talk.save();
                 let n = self.talk.scenes.len();
                 self.answer(&format!("Saved \"{name}\". {n} scene{} saved.", if n == 1 { "" } else { "s" }), "", spoken);
@@ -986,6 +1077,45 @@ mod tests {
         assert_eq!(y.len(), 16_000);
         assert!((y[8000] - 0.5).abs() < 0.001);
         assert_eq!(to_16k(&x[..10], 16_000.0).len(), 10);
+    }
+
+    fn scene(name: &str) -> Scene {
+        Scene { name: name.into(), lat: 0.0, lon: 0.0, zoom: 1.0, hdg: 0.0, tilt: 0.0, mode: 0 }
+    }
+
+    #[test]
+    fn a_new_scene_never_replaces_or_loses_another() {
+        let mut list = vec![scene("Scene 2"), scene("Scene 3")];
+        assert_eq!(free_name(&list), "Scene 4", "Scene 1 was deleted; Scene 3 is still in use");
+        assert!(keep_scene(&mut list, scene("scene 2")), "the same name saves over it");
+        assert_eq!(list.len(), 2);
+        let mut full: Vec<Scene> = (0..MAX_SCENES).map(|i| scene(&format!("s{i}"))).collect();
+        assert!(!keep_scene(&mut full, scene("one more")), "said, not silently dropped");
+        assert!(keep_scene(&mut full, scene("S5")) && full.len() == MAX_SCENES);
+    }
+
+    #[test]
+    fn a_count_of_none_says_what_the_feed_covers() {
+        let gap = none_but(Thing::Planes, Some(900.0), 100.0, false);
+        assert!(gap.contains("doesn't cover everywhere") && gap.contains("900 KM"), "{gap}");
+        assert_eq!(none_but(Thing::Planes, Some(150.0), 100.0, false), "", "planes just outside: the sky here really is empty");
+        assert!(none_but(Thing::Ships, None, 100.0, false).contains("none anywhere"));
+        assert!(none_but(Thing::Lightning, None, 100.0, false).contains("Americas"));
+        let mut d = globe_core::model::GlobeData::default();
+        assert!(has_feed(&d, Thing::Planes), "no status at all is no reason to refuse");
+        let mut put = |k: &str, status: &str| {
+            d.sources.insert(k.into(), globe_core::model::SourceStatus { status: status.into(), ..Default::default() });
+            has_feed(&d, Thing::Planes)
+        };
+        assert!(!put("planes", "error"));
+        assert!(!put("opensky", "off"));
+        assert!(put("planes", "ok"));
+    }
+
+    #[test]
+    fn quake_spans_in_words() {
+        assert_eq!((quake_span(24.0), quake_span(168.0)), ("today".to_string(), "today".to_string()));
+        assert_eq!((quake_span(1.0), quake_span(6.0)), ("in the last hour".to_string(), "in the last 6 hours".to_string()));
     }
 
     #[test]

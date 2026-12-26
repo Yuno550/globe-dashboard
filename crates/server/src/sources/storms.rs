@@ -120,9 +120,19 @@ pub fn kmz_text(bytes: &[u8]) -> Option<String> {
     None
 }
 
+/// The storms listed, or a failure when the NHC lists some and none could be read: that isn't
+/// "no active storms".
+fn checked(raw: &Value) -> Result<Vec<Event>, String> {
+    let (events, listed) = (parse(raw), arr(raw, "activeStorms").len());
+    if events.is_empty() && listed > 0 {
+        return Err(format!("the NHC lists {listed} active storms, but none could be read"));
+    }
+    Ok(events)
+}
+
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     let raw = fx.json_from(&[URL], crate::http::has_list("activeStorms")).await?.0;
-    let events = parse(&raw);
+    let events = checked(&raw)?;
     let mut cones = Vec::new();
     for (storm, name, link) in cone_links(&raw) {
         if let Ok(b) = fx.bytes(&link, "application/vnd.google-earth.kmz", 4 * 1024 * 1024).await {
@@ -139,6 +149,12 @@ pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storms_that_cant_be_read_are_a_failure() {
+        assert!(checked(&serde_json::json!({"activeStorms": []})).unwrap().is_empty());
+        assert!(checked(&serde_json::json!({"activeStorms": [{"id": "al012026", "lat": "somewhere"}]})).is_err());
+    }
 
     #[test]
     fn parses_nhc() {

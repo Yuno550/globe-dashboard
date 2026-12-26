@@ -117,6 +117,7 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
         }
     }
     let mut vehicles = vehicles(rt, f.prefix, f.system, now);
+    not_frozen(&b, vehicles.len(), now)?;
     // Calgary names neither route nor vehicle label: say which vehicle it is.
     for v in vehicles.iter_mut().filter(|v| v.label == "Vehicle") {
         v.label = format!("Vehicle {}", v.id.strip_prefix(f.prefix).unwrap_or(&v.id).trim_start_matches('-'));
@@ -127,6 +128,16 @@ pub async fn fetch(id: Id, fx: &Fetcher) -> Result<Out, String> {
 /// Within the last 15 minutes, and not over a minute ahead of this computer's clock.
 fn fresh(t: f64, now: f64) -> bool {
     t > 0.0 && t <= now + 60_000.0 && now - t <= 15.0 * 60_000.0
+}
+
+/// No vehicles in a file that was made long ago is a feed that stopped, not empty streets.
+pub fn not_frozen(b: &[u8], shown: usize, now: f64) -> Result<(), String> {
+    match header_time(b) {
+        Some(t) if shown == 0 && t > 0.0 && now - t > 15.0 * 60_000.0 => {
+            Err(format!("the agency's file is {:.0} minutes old, so none of its vehicles are shown", (now - t) / 60_000.0))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The file's own time, when it can stand for its vehicles' times.
@@ -185,6 +196,25 @@ pub fn from_base64(b: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_feed_that_stopped_is_a_failure_not_empty_streets() {
+        // FeedMessage { header { version "2.0", timestamp 1_766_000_000 } } and no vehicles.
+        let mut head = vec![0x0a, 0x03, b'2', b'.', b'0', 0x18];
+        let mut t = 1_766_000_000u64;
+        while t > 0x7f {
+            head.push((t & 0x7f) as u8 | 0x80);
+            t >>= 7;
+        }
+        head.push(t as u8);
+        let mut b = vec![0x0a, head.len() as u8];
+        b.extend(head);
+        let made = 1_766_000_000_000.0;
+        assert_eq!(header_time(&b), Some(made));
+        assert!(not_frozen(&b, 0, made + 60_000.0).is_ok(), "a fresh file with nobody out is just a quiet night");
+        assert!(not_frozen(&b, 0, made + 7_200_000.0).unwrap_err().contains("120 minutes"));
+        assert!(not_frozen(&b, 5, made + 7_200_000.0).is_ok(), "vehicles with fresh times of their own still show");
+    }
 
     #[test]
     fn reads_base64() {

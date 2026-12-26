@@ -268,7 +268,7 @@ impl Ui {
         let export = el("a", "btn", "EXPORT .GLOBE");
         export.set_attribute("href", "/api/export").ok();
         export.set_attribute("download", "").ok();
-        export.set_title("Save the current globe and the last week into one file that replays offline");
+        export.set_title("Save the current globe and the last week into one file that replays offline. Your home, and the places and passes near it, are left out");
         add(&row2, &export);
         let open = el("label", "btn", "OPEN .GLOBE");
         open.set_title("Replay a saved .globe file, offline");
