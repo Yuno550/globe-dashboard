@@ -1119,6 +1119,21 @@ const lasting = async (f, ms = 5000) => {
   return bad;
 };
 
+// Empty when the first `sel` shows, inside the window, with nothing over its middle: it can be pressed.
+const pressFault = (sel) => page.evaluate((s) => {
+  const e = document.querySelector(s);
+  const r = e?.getBoundingClientRect();
+  if (!r || r.width < 1 || getComputedStyle(e).visibility === 'hidden') return `${s} is not shown`;
+  if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return `${s} runs off the screen`;
+  const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+  return top && e.contains(top) ? '' : `${s} is under ${top?.tagName}.${top?.className}`;
+}, sel);
+// Where the first two visible parts named overlap, else empty.
+const overlap = (a, b) => page.evaluate((x, y) => {
+  const [p, q] = [x, y].map((s) => { const e = document.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.width > 0 && getComputedStyle(e).visibility !== 'hidden' ? r : null; });
+  return p && q && p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1 ? `${x} and ${y} overlap` : '';
+}, a, b);
+
 // What sits on an open drawer, or shows only in part beside it.
 const drawerFault = () => page.evaluate(() => {
   const d = document.querySelector('.drawer:not(.hidden)')?.getBoundingClientRect();
@@ -1943,13 +1958,35 @@ await check('Map credit, card and answer keep apart on a phone, and in the glass
       return top?.closest('[data-act="close"]') ? '' : `the card's close button is under ${top?.tagName}.${top?.className}`;
     });
     if (x) bad.push(x);
+    // A small phone, and one on its side: the card, the time bar, the zoom buttons and the credit.
+    for (const [name, size] of [['small', { width: 375, height: 667 }], ['side', { width: 844, height: 390 }]]) {
+      await page.setViewport({ ...phone, ...size });
+      await sleep(600);
+      for (const f of [await overlap('.card', '.timebar'), await overlap('.card', '.rail'), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`card, ${name} phone: ${f}`);
+      await shot(`credit-card-${name}`);
+    }
+    await page.setViewport(phone);
+    // Drawing with the card still open: the bar, the card and the zoom buttons stay apart.
+    await key('k');
+    await inDraw('line');
+    await until(() => document.querySelector('.drawbar:not(.hidden)'), null, 5000, 'the drawing bar');
+    if (!(await shown('.card'))) throw new Error('the card closed when drawing started');
+    for (const f of [await overlap('.drawbar', '.card'), await overlap('.card', '.rail'), await lasting(creditFault), await pressFault('.card [data-act="close"]')]) if (f) bad.push(`drawing with a card: ${f}`);
+    await shot('credit-card-drawing');
+    await click('.drawbar [data-draw="stop"]');
     await click('.card [data-act="close"]');
     await typeSearch('help');
     await until(() => document.querySelector('.answer:not(.hidden)'), null, 8000, 'the answer');
+    // The ASSIST button moves off the answer, and the zoom buttons come back after it.
+    const on = await lasting(() => overlap('.asstlaunch', '.answer'));
+    if (on) bad.push(on);
     await see('credit-answer-phone');
-    await page.evaluate(() => document.querySelector('[data-act="close-answer"]')?.click());
+    await click('[data-act="close-answer"]');
+    const zoom = await lasting(() => pressFault('.rail .rbtn'));
+    if (zoom) bad.push('after the answer: ' + zoom);
     await key('h');
     await sleep(800);
+    if (!(await q('.hud-root.clean'))) throw new Error('H did not start the clean view');
     const clean = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.attrib')).opacity));
     if (clean < 0.9) bad.push('clean view hides the map credit');
     await key('h');
@@ -1966,6 +2003,10 @@ await check('Map credit, card and answer keep apart on a phone, and in the glass
         return c.top < t.bottom && c.bottom > t.top && c.left < t.right && c.right > t.left;
       });
       if (under) bad.push(`${name}: the status chips are under the tabs`);
+      if (await q('.mixhero .since:not(.hidden)')) {
+        const since = await pressFault('.mixhero .since');
+        if (since) bad.push(`${name}: ${since}`);
+      }
     }
   } finally {
     await glass(false).catch(() => {});
@@ -2060,6 +2101,8 @@ await check('A route shows its credit and a fix the map link in every look', asy
       await sleep(4000);
       const onMap = await lost('.routecredit');
       if (onMap) bad.push(`${name}, map: ${onMap}`);
+      const back = await lasting(() => pressFault('.asstlaunch'));
+      if (back) bad.push(`${name}, after the drawer: ${back}`);
       await shot(`route-credit-${name}`);
       if (name === 'new') {
         await key('h');

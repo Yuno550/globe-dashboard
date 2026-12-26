@@ -92,6 +92,10 @@ body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
      above the time bar, left of the zoom buttons. */
   .hud-root.calm.mix.mix.mix .card { top: 96px; bottom: auto; max-height: max(200px, calc(50vh - 120px)); }
   .hud-root.mix.mix:has(> .card:not(.hidden)) .attrib.attrib.attrib.attrib { top: auto; bottom: 150px; max-width: calc(100vw - 104px); }
+  /* While drawing with a card open, the drawing bar has the card's place: the card goes above
+     the time bar, left of the zoom buttons, and the credit between the two. */
+  .hud-root.calm.mix.mix.mix:has(.drawbar:not(.hidden)) > .card { top: auto; bottom: 150px; right: 72px; max-height: max(120px, min(40vh, calc(100vh - 530px))); }
+  .hud-root.mix.mix:has(> .card:not(.hidden)):has(.drawbar:not(.hidden)) .attrib.attrib.attrib.attrib { top: 272px; bottom: auto; max-width: calc(100vw - 28px); }
   .hud-root:not(.mix) .card { max-height: 46vh; }
   /* The classic look's answers open where the credit is: it goes above the time bar. */
   .hud-root:not(.mix):has(.tc :is(.answer:not(.hidden), .results:not(:empty))) .attrib.attrib.attrib.attrib { top: auto; bottom: 100px; max-width: calc(100vw - 104px); }
@@ -111,7 +115,7 @@ body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
   .hud-root.mix .mixhero { max-width: calc(100vw - 28px); }
   .hud-root.calm.mix.ops.ops .chip, .hud-root.calm:not(.mix) .tl .chip { letter-spacing: 0.05em; }
   html.atlas .hud-root.calm.mix.ops.ops .chip { letter-spacing: 0.02em; padding: 2px 6px; }
-  .hud-root.mix .chips:has(.track:not(.hidden)) .since, .hud-root.mix:has(> .attrib:not(.hidden)) .chips .since { display: none; }
+  .hud-root.mix .chips:has(.track:not(.hidden)) .since { display: none; }
   /* The glass look's top row fits on one line, menu button included; its tabs were pushed
      down onto the status chips. */
   .hud-root.mix:not(.ops) .mixhead .mixname { font-size: 15px; gap: 6px; }
@@ -123,4 +127,15 @@ body:has(.drawer:not(.hidden)) .asstlaunch { visibility: hidden; }
   /* The time bar's words take two lines instead of running off the right. */
   .hud-root.mix .timebar .tlabel { flex: 0 0 auto; width: 176px; white-space: normal; line-height: 1.3; }
   .hud-root.mix .timebar .trange { min-width: 0; }
+}
+/* Short phones: the loading line and the 3D map button end below the card, not under it. */
+@media (max-width: 900px) and (max-height: 780px) {
+  .hud-root.mix:has(> .card:not(.hidden)):not(:has(> .attrib.onroute)) .load3d { bottom: 245px; }
+  .hud-root.mix:has(> .card:not(.hidden)):not(:has(> .attrib.onroute)) .load3d.big3d { bottom: 285px; }
+}
+/* A phone on its side: the card stays above the time bar and left of the zoom buttons, with
+   the credit beside it. */
+@media (min-width: 640px) and (max-width: 900px) and (max-height: 500px) {
+  .hud-root.calm.mix.mix.mix .card { right: auto; width: 340px; max-height: max(120px, calc(100vh - 250px)); }
+  .hud-root.mix.mix:has(> .card:not(.hidden)):not(:has(.drawbar:not(.hidden))) .attrib.attrib.attrib.attrib { left: 368px; max-width: calc(100vw - 448px); }
 }
