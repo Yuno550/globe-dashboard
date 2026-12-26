@@ -105,6 +105,8 @@ A recording holds only what the feeds sent at that moment.
 - Undersea cables and data centers from OpenStreetMap (a dated copy that ships with the app), with cables it lacks
   added from NOAA's charts (and Europe's from EMODnet, opt-in, `CABLES_EU=true`), and large US dams
   from the National Inventory of Dams. All three layers are off until you switch them on.
+- Click an airline plane to see its usual route and its line on the globe (Virtual Radar Server's open list; never private planes).
+- Airport weather worldwide (METAR) and flight hazard areas (SIGMET, G-AIRMET) from NOAA; both layers start off.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
 - Cyber panel: CISA's exploited bugs with EPSS attack chance and NVD scores, the latest

@@ -1,10 +1,12 @@
 //! The globe page, all in Rust. `boot.js` only loads this module and calls `start`.
 
 mod assistant;
+mod avwx;
 mod cam3;
 mod city;
 mod data;
 mod draw;
+mod flightroute;
 mod fmt;
 mod follow;
 mod geoimport;
@@ -950,6 +952,7 @@ impl App {
         self.sel_misc = None;
         self.sel_plane = Some(pl.id.clone());
         self.hash_dirty = true;
+        flightroute::ask(&pl);
         self.ui.show_inspect(&self.inspect_plane(&pl));
         if fly {
             let (lat, lon) = self.plane_pos(&pl, now());
@@ -974,7 +977,7 @@ impl App {
             ("POSITION".to_string(), globe_core::geo::format_lat_lon(lat, lon)),
         ];
         fields.extend(plane_flags(pl));
-        ui::Inspect {
+        let mut card = ui::Inspect {
             kind: "PLANE · ADS-B".into(),
             mood: "plane".into(),
             title: if pl.cs.is_empty() { format!("Unknown callsign ({})", pl.id.to_uppercase()) } else { pl.cs.clone() },
@@ -991,7 +994,9 @@ impl App {
             image: String::new(),
             cams: self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d),
             station: false,
-        }
+        };
+        flightroute::on_card(pl, lat, lon, &mut card);
+        card
     }
 
     fn select_ship(&mut self, id: &str, fly: bool) {
@@ -1110,6 +1115,7 @@ impl App {
                 ..Default::default()
             }),
             "cable" | "dc" | "dam" => self.infra.card(key, self.miles(), |at| fmt::ago(t, at).to_uppercase()),
+            "metar" | "avhaz" => avwx::card(key, self.miles()),
             "gnss" => self.gnss.iter().find(|c| c.key() == id).map(|c| {
                 let (lat, lon) = c.center();
                 ui::Inspect {
@@ -1476,6 +1482,7 @@ impl App {
         storage_set("gd_radar_seen", "1");
         storage_set("gd_infra_seen", "1");
         storage_set("gd_wildlife_seen", "1");
+        storage_set("gd_avwx_seen", "1");
     }
 
     fn set_quiet(&mut self, q: bool) {
@@ -1873,6 +1880,7 @@ impl App {
                 "bikes" => d.bikes.len(),
                 "wildlife" => d.sightings.len(),
                 "airspace" => d.airspace.len(),
+                "metar" | "avhaz" => avwx::count(key).unwrap_or(usize::MAX),
                 "cams" => self.cams.cams.len(),
                 "cables" | "datacenters" | "dams" => self.infra.count(key).unwrap_or(usize::MAX),
                 "borders" | "labels" | "grid" | "boxes" | "wind" => usize::MAX,
@@ -2189,6 +2197,7 @@ impl App {
         }
         self.tend_radar();
         self.tend_infra();
+        avwx::tend(&self.off);
         if !self.off.contains("wind") {
             if let Some(w) = self.data.as_ref().and_then(|d| d.wind.clone()) {
                 self.wind.step(&w, dt / 1000.0);
@@ -2344,6 +2353,7 @@ impl App {
             if !self.off.contains("cones") {
                 p.cones(&d.cones);
             }
+            avwx::draw(&p, &self.off, self.sel_misc.as_deref());
             let infra_mark = |kind: &str| self.sel_misc.as_deref().and_then(|k| k.strip_prefix(kind));
             if !self.off.contains("cables") {
                 p.cables(&self.infra.cables, infra_mark("cable:"));
@@ -2435,6 +2445,9 @@ impl App {
                         pts.push((la, lo));
                         p.trail(&pts, "255,200,120", 2.0);
                     }
+                }
+                if let Some(&(la, lo, _, pl)) = self.sel_plane.as_deref().and_then(|id| plane_pts.iter().find(|p| p.3.id == id)) {
+                    flightroute::draw(&p, pl, la, lo);
                 }
                 let marks: Vec<(f64, f64, f64, bool, f64)> = plane_pts
                     .iter()
@@ -2965,6 +2978,12 @@ impl App {
         if best.is_none() {
             // Nothing live there: a dam, a data center or a cable under the pointer.
             if let Some((k, _)) = self.infra.at(&self.view, |l| !self.off.contains(l), x, y) {
+                return Some(Pick::Misc(k));
+            }
+        }
+        if best.is_none() && (self.off.contains("gnss") || layers::gnss_at(&self.view, &self.gnss, x, y).is_none()) {
+            // Nothing smaller there: an airport's weather or a flight hazard area.
+            if let Some(k) = avwx::at(&self.view, &self.off, x, y) {
                 return Some(Pick::Misc(k));
             }
         }
@@ -3947,6 +3966,10 @@ pub fn start() -> Result<(), JsValue> {
     // Wildlife sightings start off in the same way.
     if storage_get("gd_wildlife_seen").is_none() {
         off.insert("wildlife".into());
+    }
+    // Airport weather and flight hazard areas start off in the same way.
+    if storage_get("gd_avwx_seen").is_none() {
+        off.extend(avwx::KEYS.map(String::from));
     }
     let quiet = storage_get("gd_quiet").as_deref() == Some("1");
     let app = Rc::new(RefCell::new(App {

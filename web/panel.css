@@ -158,6 +158,7 @@
 .nlp-f { min-width: 0; }
 .nlp-f dt { font: 500 9px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--nl-faint, var(--nl-muted, rgba(233, 238, 242, 0.5))); }
 .nlp-f dd { margin: 1px 0 0; font: 500 13px var(--mono); color: var(--nl-text, #e9eef2); overflow-wrap: anywhere; }
+.nlp-f.wide { grid-column: 1 / -1; }
 .nlp-credit { margin-top: 10px; font: 9.5px/1.5 var(--mono); letter-spacing: 0.04em; color: var(--nl-muted, rgba(233, 238, 242, 0.6)); overflow-wrap: anywhere; }
 .nlp-acts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .nlp-act {

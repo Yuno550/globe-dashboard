@@ -138,6 +138,8 @@ pub const DEFAULT_LAYERS: &[&str] = &[
     "squawk",
     "gnss",
     "airspace",
+    "metar",
+    "avhaz",
     "ships",
     "lightning",
     "clouds",

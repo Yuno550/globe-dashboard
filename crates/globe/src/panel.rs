@@ -183,6 +183,11 @@ fn picked(a: &App, t: f64) -> Option<Value> {
             f.push(field("FLAGGED", "MILITARY"));
         }
         let title = if pl.cs.is_empty() { pl.id.to_uppercase() } else { pl.cs.clone() };
+        let route = crate::flightroute::for_panel(pl, lat, lon);
+        let more = route.as_ref().map(|r| r.1.clone()).unwrap_or_default();
+        if let Some((words, _)) = route {
+            f.insert(0, field("USUAL ROUTE", words));
+        }
         return Some(json!({
             "kind": "plane",
             "key": format!("plane:{}", pl.id),
@@ -190,7 +195,7 @@ fn picked(a: &App, t: f64) -> Option<Value> {
             "title": title,
             "sub": format!("{} · last report {}", globe_core::geo::format_lat_lon(lat, lon), fmt::ago(t, d.planes_at)),
             "fields": f,
-            "credit": fmt::provenance(&d.planes_source, d.planes_at, t),
+            "credit": format!("{}{more}", fmt::provenance(&d.planes_source, d.planes_at, t)),
             "alert": squawk_meaning(&pl.sqk).is_some(),
         }));
     }

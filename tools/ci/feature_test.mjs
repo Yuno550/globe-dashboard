@@ -291,6 +291,24 @@ await check('Wildlife layer: off at first, switches on and off', async () => {
   if (!mid || (await on())) throw new Error(`on after one click: ${mid}`);
 });
 
+await check('Airport weather and flight hazard layers: off at first, switch on and off', async () => {
+  for (const k of ['metar', 'avhaz']) {
+    const sel = `.lrow[data-key="${k}"]`;
+    const on = () => page.evaluate((s) => document.querySelector(s).classList.contains('on'), sel);
+    if (await on()) throw new Error(k + ' on before anyone asked for it');
+    await click(sel);
+    await sleep(400);
+    const mid = await on();
+    await click(sel);
+    await sleep(400);
+    if (!mid || (await on())) throw new Error(`${k} on after one click: ${mid}`);
+  }
+  // A recording has no routes: the server says so, and refuses anyone but the page.
+  const post = (headers) => fetch(base + '/api/flightroute?cs=DAL1', { method: 'POST', headers }).then((r) => r.status);
+  const got = [await post({}), await post({ 'x-requested-with': 'globe' })];
+  if (got.join() !== '403,404') throw new Error('flight route answers: ' + got);
+});
+
 await check('All layers / fewer layers', async () => {
   const n0 = await page.evaluate(() => [...document.querySelectorAll('.lrow')].filter((r) => r.offsetParent).length);
   await click('.mixmore');
