@@ -644,6 +644,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: What the airline routes and aviation weather send now (round 14)
+        run: python3 -u tools/ci/probe_round14_flights.py
       - name: What the NOAA and EMODnet undersea cable layers send now (round 12)
         if: ${{ !cancelled() }}
         shell: bash
