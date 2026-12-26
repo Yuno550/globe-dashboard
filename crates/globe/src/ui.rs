@@ -2,7 +2,7 @@
 //! strings) and styled by styles.css.
 
 use crate::fmt;
-use globe_core::model::{Dossier, Event, Pass, SideItem, SourceStatus};
+use globe_core::model::{Dossier, Event, SideItem, SourceStatus};
 use globe_core::photos::StreetPhoto;
 use globe_core::replay::Seen;
 use std::collections::BTreeMap;
@@ -888,6 +888,7 @@ impl Ui {
             let row = el("div", "cacts", "");
             add(&row, &photos_button(lat, lon, label));
             crate::route::card_button(&row, key, lat, lon, label);
+            crate::overhead::card_button(&row, lat, lon, label);
             add(&self.card, &row);
         }
     }
@@ -1114,43 +1115,6 @@ impl Ui {
         close.set_attribute("aria-label", "Close").ok();
         add(&head, &close);
         add(&self.drawer, &head);
-    }
-
-    /// The next times the space stations and the brightest satellites cross the sky at home.
-    pub fn show_passes(&self, passes: &[Pass], now: f64, have: &dyn Fn(u64) -> bool) {
-        self.drawer_head("PASSES OVER HOME · NEXT 24 H");
-        add(&self.drawer, &el("p", "dim", "Worked out on this computer from the orbit data. Higher passes are easier to see; the best are just after dusk or before dawn."));
-        let next: Vec<&Pass> = passes.iter().filter(|p| p.set > now).collect();
-        if next.is_empty() {
-            add(&self.drawer, &el("div", "empty", "NO PASSES ABOVE 10° IN THE NEXT DAY"));
-        }
-        for p in next.iter().take(40) {
-            let r = el("button", &format!("crow {}", if p.max_el >= 45.0 { "good" } else { "neutral" }), "");
-            if have(p.sat) {
-                r.set_attribute("data-sat", &p.sat.to_string()).ok();
-            }
-            let top = el("div", "ttitle", "");
-            let when = if p.rise <= now { "UP NOW".to_string() } else { format!("IN {}", fmt::until(now, p.rise).to_uppercase()) };
-            add(&top, &el("span", "dist", &when));
-            add(&top, &el("span", "", &p.name));
-            add(&r, &top);
-            add(
-                &r,
-                &el(
-                    "div",
-                    "prov",
-                    &format!(
-                        "{} UTC · HIGHEST {:.0}° · RISES {} · SETS {} · {}",
-                        fmt::utc_clock(p.rise),
-                        p.max_el,
-                        compass(p.az_rise),
-                        compass(p.az_set),
-                        fmt::span((p.set - p.rise) / 1000.0).to_uppercase()
-                    ),
-                ),
-            );
-            add(&self.drawer, &r);
-        }
     }
 
     /// The list of incident dossiers.

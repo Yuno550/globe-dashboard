@@ -4,19 +4,20 @@
 use crate::http::Fetcher;
 use crate::sources::{Id, Out};
 use crate::state::Store;
-use globe_core::geo::{from_vec, gmst_rad};
+use globe_core::geo::{from_vec, gmst_rad, Vec3};
 use globe_core::model::{Pass, Sat};
+use globe_core::passes::{bright, scan, Spot, FAINT, YES};
 
 /// CelesTrak group, our type name, label, and how many to keep from it.
 pub const GROUPS: &[(&str, &str, &str, usize)] = &[
     ("stations", "stations", "Space stations", 40),
-    ("visual", "brightest", "Brightest", 80),
+    ("visual", "brightest", "Brightest", 180),
     ("weather", "weather", "Weather", 60),
     ("gnss", "navigation", "GPS and navigation", 60),
     ("science", "science", "Science", 50),
     ("resource", "imaging", "Earth imaging", 60),
 ];
-pub const MAX_SATS: usize = 350;
+pub const MAX_SATS: usize = 450;
 
 /// Our type name for the n-th group CelesTrak sent.
 pub fn group_of(i: usize) -> &'static str {
@@ -27,17 +28,18 @@ pub fn url(group: &str) -> String {
     format!("https://celestrak.org/NORAD/elements/gp.php?GROUP={group}&FORMAT=json")
 }
 
+/// Earth-fixed position (km, x toward lon 90E, y north, z toward lon 0) from a TEME one.
+fn teme_to_vec(p: [f64; 3], unix_ms: f64) -> Vec3 {
+    let (sg, cg) = gmst_rad(unix_ms).sin_cos();
+    // Turn by -GMST around the pole: TEME x,y -> Earth-fixed x,y.
+    [-sg * p[0] + cg * p[1], p[2], cg * p[0] + sg * p[1]]
+}
+
 /// Earth-fixed lat/lon (degrees) and height (km) from a TEME position in km.
 pub fn teme_to_geo(p: [f64; 3], unix_ms: f64) -> (f64, f64, f64) {
-    let g = gmst_rad(unix_ms);
-    let (sg, cg) = g.sin_cos();
-    // Turn by -GMST around the pole: TEME x,y -> Earth-fixed x,y.
-    let x = cg * p[0] + sg * p[1];
-    let y = -sg * p[0] + cg * p[1];
-    let z = p[2];
-    let r = (x * x + y * y + z * z).sqrt();
-    // Our vectors: x toward lon 90E, y north, z toward lon 0.
-    let (lat, lon) = from_vec([y / r, z / r, x / r]);
+    let v = teme_to_vec(p, unix_ms);
+    let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let (lat, lon) = from_vec(v.map(|x| x / r));
     (lat, lon, r - 6371.0)
 }
 
@@ -97,87 +99,69 @@ fn naive(ms: f64) -> chrono::NaiveDateTime {
     chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms as i64).unwrap_or_default().naive_utc()
 }
 
-/// Earth-fixed position in km (x toward lon 90E, y north, z toward lon 0), round Earth.
-fn ecef(lat: f64, lon: f64, h: f64) -> [f64; 3] {
-    let v = globe_core::geo::to_vec(lat, lon);
-    let r = 6371.0 + h;
-    [v[0] * r, v[1] * r, v[2] * r]
-}
+/// The most satellites looked at for passes. The two groups hold about 200 together.
+const MAX_LOOKED: usize = 260;
 
-/// Height above the horizon and compass bearing (degrees) of a point seen from home.
-pub fn look(home: (f64, f64), lat: f64, lon: f64, h: f64) -> (f64, f64) {
-    let o = ecef(home.0, home.1, 0.0);
-    let p = ecef(lat, lon, h);
-    let d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
-    let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-9);
-    let up = globe_core::geo::to_vec(home.0, home.1);
-    let (la, lo) = (home.0.to_radians(), home.1.to_radians());
-    // East and north unit vectors in our axes.
-    let east = [lo.cos(), 0.0, -lo.sin()];
-    let north = [-la.sin() * lo.sin(), la.cos(), -la.sin() * lo.cos()];
-    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let el = (dot(d, up) / dist).asin().to_degrees();
-    let az = dot(d, east).atan2(dot(d, north)).to_degrees().rem_euclid(360.0);
-    (el, az)
-}
-
-/// Passes over home in the next `hours` for stations and the brightest, highest 10° or more.
-pub fn passes(json_groups: &[String], home: (f64, f64), now_ms: f64, hours: f64) -> Vec<Pass> {
+/// Passes over a place in the next `hours`, highest 10° or more, of the space stations and
+/// CelesTrak's brightest, each with whether it can be seen from there.
+pub fn passes(json_groups: &[String], place: (f64, f64), now_ms: f64, hours: f64) -> Vec<Pass> {
+    let spot = Spot::new(place.0, place.1);
     let mut out = Vec::new();
-    let step = 30_000.0;
-    for (group, el) in elements(json_groups).into_iter().filter(|(g, _)| g == "stations" || g == "brightest").take(60) {
-        let Ok(consts) = sgp4::Constants::from_elements(&el) else { continue };
-        let epoch_min = (naive(now_ms) - el.datetime).num_milliseconds() as f64 / 60_000.0;
-        let name = el.object_name.clone().unwrap_or_else(|| format!("NORAD {}", el.norad_id));
-        let mut cur: Option<Pass> = None;
-        let n = (hours * 3_600_000.0 / step) as i64;
-        for i in 0..=n {
-            let t = now_ms + i as f64 * step;
-            let Ok(pred) = consts.propagate(sgp4::MinutesSinceEpoch(epoch_min + i as f64 * step / 60_000.0)) else { break };
-            let (lat, lon, h) = teme_to_geo(pred.position, t);
-            let (elv, az) = look(home, lat, lon, h);
-            if elv > 0.0 {
-                let p = cur.get_or_insert_with(|| Pass {
-                    sat: el.norad_id,
-                    name: name.clone(),
-                    group: group.clone(),
-                    rise: t,
-                    az_rise: az,
-                    ..Default::default()
-                });
-                if elv > p.max_el {
-                    p.max_el = elv;
-                    p.peak = t;
-                }
-                p.set = t;
-                p.az_set = az;
-            } else if let Some(p) = cur.take() {
-                if p.max_el >= 10.0 {
-                    out.push(p);
-                }
-            }
+    let mut seen = std::collections::HashSet::new();
+    for (i, text) in json_groups.iter().enumerate() {
+        let (group, json) = split_group(text, i);
+        if group != "stations" && group != "brightest" {
+            continue;
         }
-        if let Some(p) = cur.take() {
-            if p.max_el >= 10.0 {
+        for el in records(json) {
+            if seen.len() >= MAX_LOOKED || !seen.insert(el.norad_id) {
+                continue;
+            }
+            let Ok(consts) = sgp4::Constants::from_elements(&el) else { continue };
+            let epoch_ms = el.datetime.and_utc().timestamp_millis() as f64;
+            let name = el.object_name.clone().unwrap_or_else(|| format!("NORAD {}", el.norad_id));
+            let at = |t: f64| {
+                let p = consts.propagate(sgp4::MinutesSinceEpoch((t - epoch_ms) / 60_000.0)).ok()?;
+                Some(teme_to_vec(p.position, t))
+            };
+            for mut p in scan(&spot, now_ms, now_ms + hours * 3_600_000.0, at) {
+                (p.sat, p.name, p.group) = (el.norad_id, name.clone(), group.to_string());
+                if !bright(p.sat, group) {
+                    p.see = FAINT.into();
+                    (p.see_from, p.see_to, p.see_at, p.see_el, p.see_az) = (0.0, 0.0, 0.0, 0.0, 0.0);
+                }
                 out.push(p);
             }
         }
     }
-    for p in &mut out {
-        p.max_el = p.max_el.round();
-        p.az_rise = p.az_rise.round();
-        p.az_set = p.az_set.round();
-    }
     keep_next(out, MAX_PASSES)
 }
 
+/// The passes over any place on Earth for the page, one question at a time. The place goes no
+/// further than this function: it is not logged, kept or sent on.
+pub async fn passes_over(store: &Store, lat: f64, lon: f64) -> Result<Vec<Pass>, (u16, String)> {
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    if !crate::util::valid_lat_lon(lat, lon) {
+        return Err((400, "That isn't a place on Earth.".into()));
+    }
+    let groups = store.with(Id::Sats, |s| s.out.sat_json.clone()).unwrap_or_default();
+    if groups.is_empty() {
+        return Err((503, "There is no orbit data yet. Try again in a minute.".into()));
+    }
+    let _one = ONE.lock().await;
+    tokio::task::spawn_blocking(move || passes(&groups, (lat, lon), crate::util::now_ms(), 24.0))
+        .await
+        .map_err(|_| (500, "Working out the passes failed.".into()))
+}
+
 /// How many passes the list keeps in all (each satellite's next pass always stays).
-/// Room for a day of passes of the 60 satellites looked at; the page shows fewer.
-const MAX_PASSES: usize = 120;
+/// Room for each satellite's next one and for those that can be seen; the page shows fewer.
+const MAX_PASSES: usize = 240;
 
 /// The soonest passes, soonest first: every satellite's next pass, so the ISS's is
-/// never cut by a crowd of brighter satellites, then later passes up to `cap` in all.
-/// Bounded: at most `cap` or one per satellite (60 at most), whichever is more.
+/// never cut by a crowd of brighter satellites, then later passes up to `cap` in all,
+/// those that can be seen before the rest.
+/// Bounded: at most `cap` or one per satellite (`MAX_LOOKED` at most), whichever is more.
 fn keep_next(mut all: Vec<Pass>, cap: usize) -> Vec<Pass> {
     all.sort_by(|a, b| a.rise.total_cmp(&b.rise));
     let mut seen = std::collections::HashSet::new();
@@ -189,16 +173,12 @@ fn keep_next(mut all: Vec<Pass>, cap: usize) -> Vec<Pass> {
             later.push(p);
         }
     }
+    // A stable sort, so each kind stays soonest first.
+    later.sort_by_key(|p| p.see != YES);
     later.truncate(cap.saturating_sub(next.len()));
     next.extend(later);
     next.sort_by(|a, b| a.rise.total_cmp(&b.rise));
     next
-}
-
-/// Compass word for a bearing.
-pub fn compass(az: f64) -> &'static str {
-    const W: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-    W[(((az.rem_euclid(360.0) + 22.5) / 45.0) as usize) % 8]
 }
 
 /// Positions from 10 minutes ago to 100 minutes ahead, every 2 minutes.
@@ -332,6 +312,15 @@ mod tests {
         let p = passes(&[typed], (40.7, -74.0), now, 24.0);
         assert!(!p.is_empty(), "the ISS passes over New York at least once a day");
         assert!(p.iter().all(|x| x.max_el >= 10.0 && x.set >= x.rise && x.peak >= x.rise));
+        assert!(p.iter().all(|x| ["yes", "day", "shadow"].contains(&x.see.as_str())), "every pass has its answer");
+        // Over any place: never near the pole, which the ISS's sky doesn't reach.
+        let stations = [format!("stations\n{json}")];
+        assert!(!passes(&stations, (-33.9, 151.2), now, 24.0).is_empty());
+        assert!(passes(&stations, (89.0, 0.0), now, 24.0).is_empty());
+        // Any other of the stations group is too small to see, and says so.
+        let small = [stations[0].replace("25544", "60000")];
+        let p = passes(&small, (40.7, -74.0), now, 24.0);
+        assert!(!p.is_empty() && p.iter().all(|x| x.see == "faint" && x.see_at == 0.0));
     }
 
     #[test]
@@ -372,16 +361,18 @@ mod tests {
     }
 
     #[test]
-    fn looking_up() {
-        // Straight overhead.
-        let (el, _) = look((40.0, -74.0), 40.0, -74.0, 400.0);
-        assert!((el - 90.0).abs() < 0.01, "{el}");
-        // Due north and low.
-        let (el, az) = look((0.0, 0.0), 20.0, 0.0, 400.0);
-        assert!(el < 10.0 && (az < 1.0 || az > 359.0), "{el} {az}");
-        let (_, az) = look((0.0, 0.0), 0.0, 20.0, 400.0);
-        assert!((az - 90.0).abs() < 1.0, "east {az}");
-        assert_eq!(compass(91.0), "E");
-        assert_eq!(compass(350.0), "N");
+    fn a_pass_that_can_be_seen_is_kept_before_later_ones_that_cannot() {
+        let pass = |rise: f64, see: &str| Pass { sat: 1, rise, see: see.into(), ..Default::default() };
+        let all = vec![pass(0.0, "day"), pass(1.0, "day"), pass(2.0, "shadow"), pass(3.0, "yes"), pass(4.0, "day")];
+        let kept: Vec<f64> = keep_next(all, 3).iter().map(|p| p.rise).collect();
+        assert_eq!(kept, [0.0, 1.0, 3.0]);
+    }
+
+    #[tokio::test]
+    async fn passes_over_a_place_need_a_place_and_orbit_data() {
+        let store = Store::default();
+        assert_eq!(passes_over(&store, 91.0, 0.0).await.unwrap_err().0, 400);
+        assert_eq!(passes_over(&store, f64::NAN, 0.0).await.unwrap_err().0, 400);
+        assert_eq!(passes_over(&store, 10.0, 0.0).await.unwrap_err().0, 503);
     }
 }

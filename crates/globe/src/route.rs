@@ -278,6 +278,7 @@ pub fn click(app: &Rc<RefCell<App>>, ev: &web_sys::Event) -> bool {
             s.draw_off();
             s.measure = None;
             s.drop_matches();
+            crate::overhead::drop_pick();
             s.trip.picking = Some(if from { Which::From } else { Which::To });
             // Out of the way: on a phone the drawer covers the globe.
             ui::set_class(&s.ui.drawer, "hidden", true);
@@ -327,6 +328,7 @@ pub fn pick_click(app: &mut App, x: f64, y: f64) -> bool {
 /// Another tool takes the clicks on the globe from here.
 pub fn drop_pick(app: &mut App) {
     app.trip.picking = None;
+    crate::overhead::drop_pick();
 }
 
 /// Esc while picking an end: back to the drawer.

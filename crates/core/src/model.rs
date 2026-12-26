@@ -341,6 +341,14 @@ pub struct Pass {
     pub max_el: f64,
     pub az_rise: f64,
     pub az_set: f64,
+    /// Can it be seen: "yes", or why not: "day", "shadow", "faint" (passes.rs). Empty in older files.
+    pub see: String,
+    /// When it can be seen (ms), and where it stands at the best of those moments.
+    pub see_from: f64,
+    pub see_to: f64,
+    pub see_at: f64,
+    pub see_el: f64,
+    pub see_az: f64,
 }
 
 /// One line of an incident dossier's timeline.

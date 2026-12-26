@@ -389,6 +389,8 @@ jobs:
           # volunteer-run routing server. The feature test and the round 9 pictures use a kept answer.
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/directions_shot.mjs http://127.0.0.1:8791 shots || echo "directions pictures: FAILED"
+          # Satellites over a place where it is evening now, asked for on the page (no outside server is asked).
+          node tools/ci/sky_shot.mjs http://127.0.0.1:8791 || echo "SATELLITES PICTURE: FAILED"
           # Place search: one address through the app, then the same typed into the page.
           curl -s -m 60 -X POST -H 'x-requested-with: globe' -d '{"q":"10 Downing Street, London"}' http://127.0.0.1:8791/api/places | python3 -c "import json,sys;d=json.load(sys.stdin);print('place search:', d.get('error') or [(h['name'], h['sub'], h['lat'], h['lon'], round(h['zoom'])) for h in d['hits']], '|', d.get('source'))" || true
           node tools/ci/places_shot.mjs http://127.0.0.1:8791 || echo "PLACES PICTURE FAILED"

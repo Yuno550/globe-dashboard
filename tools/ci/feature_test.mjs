@@ -1828,6 +1828,48 @@ await check('Street photos are asked for only on a press', async () => {
 });
 
 const where = at;
+// Satellites over home and over a picked place. A recording holds no orbit data, so a picked
+// place shows what is up now (from the satellites on the globe) and says why it has no passes.
+await check('Satellites over home and a picked place, and can I see them', async () => {
+  await fresh('/?setup=0#v=46.500,8.000,3.00,0,0.0,0.0');
+  const asked = [];
+  const note = (r) => { if (r.url().includes('/api/passes')) asked.push(r.method()); };
+  page.on('request', note);
+  const says = (re, what) => until((src) => { const m = (document.querySelector('.drawer:not(.hidden)')?.textContent || '').match(new RegExp(src)); return m && m[0]; }, re.source, 15000, what);
+  try {
+    await until(() => document.querySelector('[data-key="passes"]') && /[1-9]/.test(document.querySelector('.lrow[data-key="planes"] .lcount')?.textContent || ''), null, 30000, 'the data');
+    await click('[data-key="passes"]');
+    await says(/SATELLITES OVER HOME/, "home's sky");
+    const home = await says(/YOU CAN SEE \d+ OF \d+ PASSES|NO PASSES ABOVE/, "home's passes");
+    if (asked.length) throw new Error("home's passes come with the data, yet the page asked for them");
+    const answers = await page.evaluate(() => {
+      document.querySelector('.drawer [data-sky="all"]')?.click();
+      return [...document.querySelectorAll('.drawer .crow')].map((r) => r.textContent).filter((t) => !/YOU CAN SEE IT|NO: (THE SKY IS TOO BRIGHT|IT IS IN EARTH'S SHADOW|TOO FAINT)/.test(t));
+    });
+    if (answers.length) throw new Error('rows with no answer: ' + answers.slice(0, 2).join(' | '));
+    await shot('sky-home');
+    await click('.drawer [data-sky="pick"]');
+    if (await shown('.drawer')) throw new Error('the drawer stayed in the way of the pick');
+    // Esc gives up the pick and brings the drawer back; the measuring tool takes the clicks over.
+    await key('Escape');
+    await says(/SATELLITES OVER HOME/, 'the drawer again after Esc');
+    await click('.drawer [data-sky="pick"]');
+    const vp = page.viewport();
+    await page.mouse.click(vp.width / 2, vp.height / 2 - 40);
+    await says(/SATELLITES OVER THE PLACE YOU PICKED/, 'the place picked');
+    const up = await says(/\d+ UP AT \d\d:\d\d:\d\d UTC/, 'what is up now');
+    await says(/A RECORDING HOLDS NO ORBIT DATA/, 'why there are no passes');
+    if (asked.join() !== 'POST') throw new Error('one pick must be one question to the program: ' + asked);
+    await shot('sky-picked');
+    const link = await page.evaluate(() => location.hash);
+    if (/sky|pick/.test(link)) throw new Error('the place picked went into the link: ' + link);
+    return `home: ${home} · picked: ${up}`;
+  } finally {
+    page.off('request', note);
+    await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  }
+});
+
 // The round 9 tools share the globe's clicks, the drawer and the top of the page. Directions are
 // off with a recording, so the page is told here that they are on; no route is asked for.
 await check('Drawing, directions, measuring, Nearby and search take turns', async () => {
@@ -1867,7 +1909,7 @@ await check('Drawing, directions, measuring, Nearby and search take turns', asyn
       await fresh(`/?setup=0${where(pin)}&inspect=event:${pin.id}`);
       await until(() => document.querySelector('.card:not(.hidden) [data-route]'), null, 30000, "DIRECTIONS on the event's card");
       const b = await buttons();
-      for (const w of ['NEARBY', 'STREET PHOTOS', 'DIRECTIONS']) if (!b.some(([t]) => t === w)) throw new Error(`no ${w} on the card: ${JSON.stringify(b)}`);
+      for (const w of ['NEARBY', 'STREET PHOTOS', 'DIRECTIONS', 'SATELLITES']) if (!b.some(([t]) => t === w)) throw new Error(`no ${w} on the card: ${JSON.stringify(b)}`);
       const out = b.filter(([, ok]) => !ok).map(([t]) => t);
       await page.evaluate(() => document.querySelector('.card [data-route]').scrollIntoView({ block: 'center' }));
       await shot(phone ? 'together-card-phone' : 'together-card');

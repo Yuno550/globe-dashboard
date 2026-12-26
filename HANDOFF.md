@@ -777,10 +777,21 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   position) are skipped by `jtwc::warning_links` and print SKIP in `tools/ci/probe-alerts.sh`;
   a numbered warning (01-89) with the wrong shape still fails the probe.
 - Satellite passes over home: every satellite's next pass is kept, then the soonest others,
-  120 in all at most (it was the 40 soonest, which could drop the ISS's next pass).
+  240 in all at most (it was the 40 soonest, which could drop the ISS's next pass).
 - Voice: on x86 processors without VNNI Parakeet is off (b12, `crates/server/src/cpu.rs`);
   a Parakeet already downloaded stays on disk (DELETE offered) and Whisper or Moonshine hears
   the mic if installed, else Voice and Ask says to download one.
+
+## Round 14: satellites over any place
+
+- The math is `crates/core/src/passes.rs` (shared): a place on the flattened Earth, Earth's shadow, the sun 6° down,
+  and `scan`, which finds passes. The drawer is `crates/globe/src/overhead.rs`.
+- "Overhead now" uses the tracks already on the page. Passes over a place other than home need the orbit data, so
+  the page asks this program (`POST /api/passes?lat&lon`); home's still come in `/api/globe`. Nothing is asked outside.
+- "Can I see it" counts the two big stations and CelesTrak's "visual" list as bright enough, and nothing else. There
+  is no magnitude, moonlight, cloud or horizon in it.
+- The whole "visual" list is on the globe now (it was the first 80); no feed is asked more often.
+- Privacy: a picked place lives only in the page's memory. `without_home` still empties `passes` in a `.globe` file.
 
 ## Not tested yet
 
