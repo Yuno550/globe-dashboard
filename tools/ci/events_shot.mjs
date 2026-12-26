@@ -81,14 +81,15 @@ if (conf.items.some((r) => r.link && !r.link.startsWith('https://'))) bad.push('
 const ring = (z) => z.rings[0].reduce((a, p) => [a[0] + p[0] / z.rings[0].length, a[1] + p[1] / z.rings[0].length], [0, 0]).map((x) => x.toFixed(2));
 const titanic = wrecks.items.find((w) => /titanic/i.test(w[1])) || wrecks.items[0];
 const top = conf.items[0], storm = spc.items.at(-1), alert = wwa.items.find((z) => z.level === 3) || wwa.items[0];
-for (const [name, key, at, zoom, want] of [
-  ['conf', top && `conf:${top.id}`, top && [top.lat, top.lon], 8, /MACHINE-CODED[\s\S]*may be wrong[\s\S]*GDELT Project/i],
-  ['wreck', titanic && `wreck:${titanic[0]}`, titanic && [titanic[2], titanic[3]], 8, /SHIPWRECK[\s\S]*(CC0|CC BY)/i],
-  ['spc', storm && `spc:${storm.id}`, storm && ring(storm), 4, /STORM OUTLOOK[\s\S]*not a warning/i],
-  ['wwa', alert && `wwa:${alert.id}`, alert && ring(alert), 8, /WEATHER ALERT AREA[\s\S]*National Weather Service/i],
-  ['plate', 'plate:0', [-54.6, 0], 4, /PLATE BOUNDARY[\s\S]*Peter Bird[\s\S]*Nordpil/i],
+for (const [layer, name, key, at, zoom, want] of [
+  ['conflict', 'conf', top && `conf:${top.id}`, top && [top.lat, top.lon], 8, /MACHINE-CODED[\s\S]*may be wrong[\s\S]*GDELT Project/i],
+  ['wrecks', 'wreck', titanic && `wreck:${titanic[0]}`, titanic && [titanic[2], titanic[3]], 8, /SHIPWRECK[\s\S]*(CC0|CC BY)/i],
+  ['outlook', 'spc', storm && `spc:${storm.id}`, storm && ring(storm), 4, /STORM OUTLOOK[\s\S]*not a warning/i],
+  ['usalerts', 'wwa', alert && `wwa:${alert.id}`, alert && ring(alert), 8, /WEATHER ALERT AREA[\s\S]*National Weather Service/i],
+  ['plates', 'plate', 'plate:0', [-54.6, 0], 4, /PLATE BOUNDARY[\s\S]*Peter Bird[\s\S]*Nordpil/i],
 ]) {
   if (!key) { console.log(`card ${name}: nothing to open`); continue; }
+  await only([layer]);
   await open(`${at[0]},${at[1]},${zoom}.00,0,0.0,0.0&inspect=${key}`);
   let ok = false;
   for (let i = 0; i < 30 && !ok; i++) { ok = want.test(await page.evaluate(() => [...document.querySelectorAll('.card:not(.hidden)')].map((e) => e.innerText).join('\n'))); if (!ok) await sleep(500); }

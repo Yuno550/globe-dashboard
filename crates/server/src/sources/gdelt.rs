@@ -64,8 +64,8 @@ pub fn parse(text: &str, t: f64) -> Vec<Coded> {
         .collect()
 }
 
-/// One report for each place. A lone event coded only as "military force" (190) is left out:
-/// that is the catch-all code, which sports and crime stories often get.
+/// One report for each place. Places with nothing but "military force" (190) are left out: that
+/// is the catch-all code, which sports, crime and history stories often get.
 pub fn by_place(rows: &[Coded]) -> Vec<Report> {
     let mut places: BTreeMap<(i64, i64), Vec<&Coded>> = BTreeMap::new();
     for r in rows {
@@ -73,7 +73,7 @@ pub fn by_place(rows: &[Coded]) -> Vec<Report> {
     }
     let mut out: Vec<Report> = places
         .into_iter()
-        .filter(|(_, l)| l.len() > 1 || l[0].code != "190")
+        .filter(|(_, l)| l.iter().any(|r| r.code != "190"))
         .map(|((a, b), l)| {
             let mut codes: BTreeMap<&str, u32> = BTreeMap::new();
             for r in &l {
@@ -208,14 +208,15 @@ mod tests {
             row(&[(56, "")]),
             "short\trow".into(),
             row(&[(26, "190"), (56, "40.0"), (57, "-75.0"), (52, "Stadium, Somewhere")]),
+            row(&[(26, "190"), (56, "40.0"), (57, "-75.0"), (52, "Stadium, Somewhere")]),
         ]
         .join("\n");
         let got = parse(&text, 5000.0);
-        assert_eq!(got.len(), 3);
+        assert_eq!(got.len(), 4);
         assert_eq!(got[1].link, "", "https links only");
         assert!(!serde_json::to_string(&got).unwrap().contains("ACTOR"));
         let r = by_place(&got);
-        assert_eq!(r.len(), 1, "a lone catch-all code is not a report");
+        assert_eq!(r.len(), 1, "the catch-all code alone is not a report");
         assert_eq!((r[0].events, r[0].articles, r[0].place.as_str(), r[0].t), (2, 11, "New Delhi, Delhi, India", 5000.0));
         assert_eq!(r[0].link, "https://news.example/story");
         assert_eq!(r[0].codes.len(), 2);

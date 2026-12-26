@@ -619,7 +619,9 @@ jobs:
         timeout-minutes: 9
         run: |
           mkdir -p shots
-          OPEN_BROWSER=false ./target/release/northern-lights --no-browser --port 8797 &
+          # From a folder of its own, so nothing the live feeds check saved is there yet.
+          mkdir -p /tmp/events && cp target/release/northern-lights /tmp/events/
+          OPEN_BROWSER=false /tmp/events/northern-lights --no-browser --port 8797 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8797/api/health > /dev/null && break; sleep 1; done
           (cd tools/ci && npm init -y >/dev/null && npm i --silent puppeteer-core@23 >/dev/null 2>&1) || true
           node tools/ci/events_shot.mjs http://127.0.0.1:8797 shots

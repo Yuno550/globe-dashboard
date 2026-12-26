@@ -108,18 +108,18 @@ pub async fn run(id: Id, cx: Ctx, wake: Arc<Notify>) {
         if woke && now - last_try < MIN_GAP_MS {
             continue;
         }
-        // Heavy feeds rest while nobody has the page open.
-        if info.watched_only && !crate::util::watched(now) {
-            due = now + 60_000.0;
-            cx.store.set_next(id, due);
-            continue;
-        }
         // Feeds for layers that start switched off wait until one is asked for (hazmap.rs).
         if crate::hazmap::resting(id, now) {
             due = due.max(now + 3_000.0);
             if cx.store.with(id, |s| s.updated_at == 0.0 && s.fails == 0).unwrap_or(true) {
                 cx.store.set_off(id, "Asked for once its layer is switched on");
             }
+            cx.store.set_next(id, due);
+            continue;
+        }
+        // Heavy feeds rest while nobody has the page open.
+        if info.watched_only && !crate::util::watched(now) {
+            due = now + 60_000.0;
             cx.store.set_next(id, due);
             continue;
         }
