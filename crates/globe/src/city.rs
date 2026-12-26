@@ -52,6 +52,21 @@ const OPEN_AREAS: [[f64; 4]; 35] = [
     [47.32, 8.448, 47.435, 8.626],
 ];
 
+/// Zurich, whose squares come from map sheets of up to 260 MB (the last box of OPEN_AREAS).
+const BIG_DOWNLOADS: [f64; 4] = [47.32, 8.448, 47.435, 8.626];
+
+/// True for a square that may wait many minutes for a big download.
+pub fn big_download(code: &str) -> bool {
+    let a = BIG_DOWNLOADS;
+    code.starts_with('E') && mesh_box(code).is_some_and(|(s, w, dh, dw)| s <= a[2] && s + dh >= a[0] && w <= a[3] && w + dw >= a[1])
+}
+
+/// Whether a square may start loading beside the ones that are: two at a time, and the big
+/// downloads apart, so they never hold up another city.
+pub fn may_load(loading: &std::collections::HashSet<String>, code: &str) -> bool {
+    loading.iter().filter(|c| big_download(c) == big_download(code)).count() < 2
+}
+
 /// The south-west corner and size, in degrees, of a square: a JIS third mesh
 /// (8 digits) in Japan, or an "E" square (E plus 10 digits, the same size) elsewhere.
 pub fn mesh_box(code: &str) -> Option<(f64, f64, f64, f64)> {
@@ -364,6 +379,19 @@ mod tests {
         assert_eq!(near[0], "53393586", "the square under the spot comes first");
         assert!(near.len() >= 2 && near.len() <= 9, "{near:?}");
         assert!(near.contains(&"53393596".to_string()), "the square to the north is within 600 m: {near:?}");
+    }
+
+    #[test]
+    fn big_downloads_leave_room_for_other_cities() {
+        assert!(OPEN_AREAS.contains(&BIG_DOWNLOADS));
+        let set = |c: &[&str]| c.iter().map(|c| c.to_string()).collect::<std::collections::HashSet<String>>();
+        let zurich = mesh_code(47.3701, 8.5440).unwrap();
+        assert!(big_download(&zurich) && !big_download("E1710115470") && !big_download("53393586") && !big_download("x"));
+        let both = set(&["E1648415083", "E1648515083"]);
+        assert!(may_load(&both, "E1710115470") && may_load(&both, "53393586"), "Berlin and Tokyo still load");
+        assert!(!may_load(&both, "E1648415084"), "Zurich's third square waits");
+        assert!(may_load(&set(&["E1710115470", "E1710115471"]), &zurich));
+        assert!(!may_load(&set(&["E1710115470", "E1710115471"]), "E1710115472"));
     }
 
     fn fixture() -> Vec<u8> {
