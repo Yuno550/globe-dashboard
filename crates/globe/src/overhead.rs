@@ -97,7 +97,14 @@ fn look_from(app: &mut App, at: Place) {
         k.picking = false;
         k.passes = if at.home {
             // Home's come with the data.
-            app.data.as_ref().map(|d| Ok(d.passes.clone()))
+            app.data.as_ref().map(|d| {
+                // No satellites at all is no orbit data, not an empty sky.
+                if d.sats.is_empty() && d.passes.is_empty() {
+                    Err("There is no orbit data yet. Try again in a minute.".into())
+                } else {
+                    Ok(d.passes.clone())
+                }
+            })
         } else if app.file_mode {
             Some(Err("A SAVED FILE HOLDS NO ORBIT DATA, SO ONLY WHAT IS UP NOW CAN BE SHOWN".into()))
         } else {
@@ -222,6 +229,31 @@ fn ahead(passes: &[Pass], t: f64) -> Vec<&Pass> {
     out
 }
 
+/// Can it be seen on this pass, now or later on?
+fn still(p: &Pass, t: f64) -> bool {
+    p.see == YES && p.see_to >= t
+}
+
+/// The answer for a pass, with its times and where to look while that still helps.
+fn answer(p: &Pass, t: f64) -> String {
+    let (from, to) = (hh_mm(p.see_from), hh_mm(p.see_to));
+    if p.see != YES {
+        return see_word(&p.see).to_string();
+    }
+    if !still(p, t) {
+        return format!("NO: IT COULD BE SEEN UNTIL {to} UTC");
+    }
+    let when = if p.see_from <= t {
+        format!("UNTIL {to}")
+    } else if from == to {
+        format!("AT {to}")
+    } else {
+        format!("{from} TO {to}")
+    };
+    let look = if p.see_at >= t { format!(" · {}", where_to_look(p)) } else { String::new() };
+    format!("{} {when} UTC{look}", see_word(YES))
+}
+
 fn hh_mm(ms: f64) -> String {
     fmt::utc_clock(ms).chars().take(5).collect()
 }
@@ -281,8 +313,8 @@ fn fill_passes(app: &App, to: &HtmlElement, passes: &[Pass], all: bool) {
         add(to, &el("div", "empty", "NO PASSES ABOVE 10° IN THE NEXT DAY"));
         return;
     }
-    let seen = list.iter().filter(|p| p.see == YES).count();
-    add(to, &el("div", "cwhy", &format!("YOU CAN SEE {seen} OF {} PASSES IF THE SKY IS CLEAR", list.len())));
+    let seen = list.iter().filter(|p| still(p, t)).count();
+    add(to, &el("div", "cwhy", &format!("PASSES YOU CAN SEE IF THE SKY IS CLEAR: {seen}")));
     // With none to see there is nothing to filter down to.
     let all = all || seen == 0;
     if seen > 0 {
@@ -294,13 +326,9 @@ fn fill_passes(app: &App, to: &HtmlElement, passes: &[Pass], all: bool) {
         }
         add(to, &bar);
     }
-    let shown: Vec<&&Pass> = list.iter().filter(|p| all || p.see == YES).collect();
+    let shown: Vec<&&Pass> = list.iter().filter(|p| all || still(p, t)).collect();
     for p in shown.iter().take(MAX_ROWS) {
         let when = if p.rise <= t { "UP NOW".to_string() } else { format!("IN {}", fmt::until(t, p.rise).to_uppercase()) };
-        let mut answer = see_word(&p.see).to_string();
-        if p.see == YES {
-            answer = format!("{answer} {} TO {} UTC · {}", hh_mm(p.see_from), hh_mm(p.see_to), where_to_look(p));
-        }
         let path = format!(
             "{} UTC · HIGHEST {:.0}° · RISES {} · SETS {} · {}",
             fmt::utc_clock(p.rise),
@@ -311,10 +339,10 @@ fn fill_passes(app: &App, to: &HtmlElement, passes: &[Pass], all: bool) {
         );
         // Not every one is on the globe to fly to.
         let on_globe = app.data.as_ref().is_some_and(|d| d.sats.iter().any(|s| s.id == p.sat));
-        add(to, &row(on_globe.then_some(p.sat), p.see == YES, &when, &p.name, &[answer, path]));
+        add(to, &row(on_globe.then_some(p.sat), still(p, t), &when, &p.name, &[answer(p, t), path]));
     }
     if shown.len() > MAX_ROWS {
-        add(to, &el("div", "empty", &format!("{} MORE NOT LISTED", shown.len() - MAX_ROWS)));
+        add(to, &el("div", "empty", &format!("{} LATER ONES NOT LISTED", shown.len() - MAX_ROWS)));
     }
 }
 
@@ -492,5 +520,26 @@ mod tests {
         let got: Vec<(u64, f64)> = ahead(&list, T).iter().map(|p| (p.sat, p.rise - T)).collect();
         assert_eq!(got, [(7, 0.0), (8, 0.0), (25544, 0.0), (25544, 5_400_000.0)]);
         assert_eq!(hh_mm(T), "17:00");
+    }
+
+    #[test]
+    fn a_pass_answers_for_the_moment_it_is_read() {
+        let min = 60_000.0;
+        let p = Pass {
+            see: YES.into(),
+            see_from: T,
+            see_to: T + 4.0 * min,
+            see_at: T + 2.0 * min,
+            see_el: 40.0,
+            see_az: 90.0,
+            ..Default::default()
+        };
+        assert_eq!(answer(&p, T - min), "YOU CAN SEE IT 17:00 TO 17:04 UTC · LOOK EAST, 40° UP");
+        assert_eq!(answer(&p, T + min), "YOU CAN SEE IT UNTIL 17:04 UTC · LOOK EAST, 40° UP");
+        assert_eq!(answer(&p, T + 3.0 * min), "YOU CAN SEE IT UNTIL 17:04 UTC", "its best moment is over");
+        assert_eq!(answer(&p, T + 5.0 * min), "NO: IT COULD BE SEEN UNTIL 17:04 UTC");
+        assert!(still(&p, T + 4.0 * min) && !still(&p, T + 5.0 * min));
+        let day = Pass { see: "day".into(), ..Default::default() };
+        assert_eq!(answer(&day, T), "NO: THE SKY IS TOO BRIGHT");
     }
 }

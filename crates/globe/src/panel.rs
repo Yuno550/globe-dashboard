@@ -42,7 +42,8 @@ fn state(a: &App, mode: &str, t: f64, full: bool) -> Value {
         "sats": d.sats.len(),
         "squawk": squawk,
         "mil": d.planes.iter().filter(|p| p.mil).count(),
-        "passes": ahead.len(),
+        // Those that can be seen; nothing for an older recording, which doesn't say.
+        "passes": ahead.iter().any(|p| !p.see.is_empty()).then(|| ahead.iter().filter(|p| p.see == "yes" && p.see_to >= t).count()),
         "up": ahead.iter().filter(|p| p.rise <= t).count(),
         "buoys": kind_count("buoy"),
         "tsunami": kind_count("tsunami"),

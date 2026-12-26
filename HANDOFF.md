@@ -777,7 +777,7 @@ grades in the shaders of `gl.rs` and `ground.rs`.
   position) are skipped by `jtwc::warning_links` and print SKIP in `tools/ci/probe-alerts.sh`;
   a numbered warning (01-89) with the wrong shape still fails the probe.
 - Satellite passes over home: every satellite's next pass is kept, then the soonest others,
-  240 in all at most (it was the 40 soonest, which could drop the ISS's next pass).
+  then others up to 240, and every later one that can be seen (it was the 40 soonest, which could drop the ISS's next pass).
 - Voice: on x86 processors without VNNI Parakeet is off (b12, `crates/server/src/cpu.rs`);
   a Parakeet already downloaded stays on disk (DELETE offered) and Whisper or Moonshine hears
   the mic if installed, else Voice and Ask says to download one.

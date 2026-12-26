@@ -102,6 +102,9 @@ fn naive(ms: f64) -> chrono::NaiveDateTime {
 /// The most satellites looked at for passes. The two groups hold about 200 together.
 const MAX_LOOKED: usize = 260;
 
+/// No satellite looked at for passes is up for longer than this.
+const UP_MS: f64 = 45.0 * 60_000.0;
+
 /// Passes over a place in the next `hours`, highest 10° or more, of the space stations and
 /// CelesTrak's brightest, each with whether it can be seen from there.
 pub fn passes(json_groups: &[String], place: (f64, f64), now_ms: f64, hours: f64) -> Vec<Pass> {
@@ -124,7 +127,11 @@ pub fn passes(json_groups: &[String], place: (f64, f64), now_ms: f64, hours: f64
                 let p = consts.propagate(sgp4::MinutesSinceEpoch((t - epoch_ms) / 60_000.0)).ok()?;
                 Some(teme_to_vec(p.position, t))
             };
-            for mut p in scan(&spot, now_ms, now_ms + hours * 3_600_000.0, at) {
+            // From a while back, so one that is up already has its true rise and highest point.
+            for mut p in scan(&spot, now_ms - UP_MS, now_ms + hours * 3_600_000.0, at) {
+                if p.set <= now_ms {
+                    continue;
+                }
                 (p.sat, p.name, p.group) = (el.norad_id, name.clone(), group.to_string());
                 if !bright(p.sat, group) {
                     p.see = FAINT.into();
@@ -154,14 +161,13 @@ pub async fn passes_over(store: &Store, lat: f64, lon: f64) -> Result<Vec<Pass>,
         .map_err(|_| (500, "Working out the passes failed.".into()))
 }
 
-/// How many passes the list keeps in all (each satellite's next pass always stays).
-/// Room for each satellite's next one and for those that can be seen; the page shows fewer.
+/// How many passes the list keeps before it leaves out later ones that can't be seen.
 const MAX_PASSES: usize = 240;
 
 /// The soonest passes, soonest first: every satellite's next pass, so the ISS's is
-/// never cut by a crowd of brighter satellites, then later passes up to `cap` in all,
-/// those that can be seen before the rest.
-/// Bounded: at most `cap` or one per satellite (`MAX_LOOKED` at most), whichever is more.
+/// never cut by a crowd of brighter satellites, then every later one that can be seen
+/// (the page counts them), then the rest up to `cap` in all.
+/// Bounded: `cap`, or one per satellite (`MAX_LOOKED`) and those seen, a few a day each.
 fn keep_next(mut all: Vec<Pass>, cap: usize) -> Vec<Pass> {
     all.sort_by(|a, b| a.rise.total_cmp(&b.rise));
     let mut seen = std::collections::HashSet::new();
@@ -175,7 +181,8 @@ fn keep_next(mut all: Vec<Pass>, cap: usize) -> Vec<Pass> {
     }
     // A stable sort, so each kind stays soonest first.
     later.sort_by_key(|p| p.see != YES);
-    later.truncate(cap.saturating_sub(next.len()));
+    let seen = later.iter().filter(|p| p.see == YES).count();
+    later.truncate(cap.saturating_sub(next.len()).max(seen));
     next.extend(later);
     next.sort_by(|a, b| a.rise.total_cmp(&b.rise));
     next
@@ -313,6 +320,10 @@ mod tests {
         assert!(!p.is_empty(), "the ISS passes over New York at least once a day");
         assert!(p.iter().all(|x| x.max_el >= 10.0 && x.set >= x.rise && x.peak >= x.rise));
         assert!(p.iter().all(|x| ["yes", "day", "shadow"].contains(&x.see.as_str())), "every pass has its answer");
+        // Asked for halfway through a pass, it still says when that one rose.
+        let first = p[0].clone();
+        let again = passes(&[format!("stations\n{json}")], (40.7, -74.0), (first.rise + first.set) / 2.0, 24.0);
+        assert!((again[0].rise - first.rise).abs() <= 30_000.0 && again[0].max_el >= first.max_el - 1.0, "{:?} {first:?}", again[0]);
         // Over any place: never near the pole, which the ISS's sky doesn't reach.
         let stations = [format!("stations\n{json}")];
         assert!(!passes(&stations, (-33.9, 151.2), now, 24.0).is_empty());
@@ -366,6 +377,10 @@ mod tests {
         let all = vec![pass(0.0, "day"), pass(1.0, "day"), pass(2.0, "shadow"), pass(3.0, "yes"), pass(4.0, "day")];
         let kept: Vec<f64> = keep_next(all, 3).iter().map(|p| p.rise).collect();
         assert_eq!(kept, [0.0, 1.0, 3.0]);
+        // The page says how many can be seen, so none of those is left out, cap or not.
+        let all = (0..9).map(|i| pass(f64::from(i), if i % 2 == 0 { "yes" } else { "day" })).collect();
+        let kept: Vec<f64> = keep_next(all, 3).iter().map(|p| p.rise).collect();
+        assert_eq!(kept, [0.0, 2.0, 4.0, 6.0, 8.0]);
     }
 
     #[tokio::test]

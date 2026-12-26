@@ -1840,11 +1840,11 @@ await check('Satellites over home and a picked place, and can I see them', async
     await until(() => document.querySelector('[data-key="passes"]') && /[1-9]/.test(document.querySelector('.lrow[data-key="planes"] .lcount')?.textContent || ''), null, 30000, 'the data');
     await click('[data-key="passes"]');
     await says(/SATELLITES OVER HOME/, "home's sky");
-    const home = await says(/YOU CAN SEE \d+ OF \d+ PASSES|NO PASSES ABOVE/, "home's passes");
+    const home = await says(/PASSES YOU CAN SEE IF THE SKY IS CLEAR: \d+|NO PASSES ABOVE/, "home's passes");
     if (asked.length) throw new Error("home's passes come with the data, yet the page asked for them");
     const answers = await page.evaluate(() => {
       document.querySelector('.drawer [data-sky="all"]')?.click();
-      return [...document.querySelectorAll('.drawer .crow')].map((r) => r.textContent).filter((t) => !/YOU CAN SEE IT|NO: (THE SKY IS TOO BRIGHT|IT IS IN EARTH'S SHADOW|TOO FAINT)/.test(t));
+      return [...document.querySelectorAll('.drawer .crow')].map((r) => r.textContent).filter((t) => !/YOU CAN SEE IT|NO: (THE SKY IS TOO BRIGHT|IT IS IN EARTH'S SHADOW|TOO FAINT|IT COULD BE SEEN UNTIL)/.test(t));
     });
     if (answers.length) throw new Error('rows with no answer: ' + answers.slice(0, 2).join(' | '));
     await shot('sky-home');
@@ -1874,6 +1874,42 @@ await check('Satellites over home and a picked place, and can I see them', async
     return `home: ${home} · picked: ${up}`;
   } finally {
     page.off('request', note);
+    await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
+  }
+});
+
+// The same drawer in the other looks and on a phone: nothing past its edge, and a tap picks a place.
+await check('Satellites drawer: Atlas, Classic and phones', async () => {
+  const bad = [];
+  try {
+    for (const [name, look, phone] of [['atlas', '&look=atlas', false], ['phone', '', true], ['atlas-phone', '&look=atlas', true], ['classic-phone', '&look=classic', true]]) {
+      const [w, h] = phone ? [390, 844] : [1600, 900];
+      await page.setViewport(phone ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
+      await fresh(`/?setup=0${look}#v=46.500,8.000,3.00,0,0.0,0.0`);
+      await until(() => document.querySelector('[data-key="passes"]') && /[1-9]/.test(document.querySelector('.lrow[data-key="planes"] .lcount')?.textContent || ''), null, 30000, 'the data');
+      await page.evaluate(() => document.querySelector('[data-key="passes"]').click());
+      await until(() => document.querySelector('.drawer:not(.hidden) [data-sky-up] .crow'), null, 15000, 'what is up over home');
+      await sleep(500);
+      const wide = () => page.evaluate(() => {
+        const d = document.querySelector('.drawer');
+        const r = d.getBoundingClientRect();
+        const out = [...d.querySelectorAll('button, .cwhy, .prov, .ttitle span, .dim')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && (q.right > r.right + 1 || q.left < r.left - 1 || e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON'); });
+        return out.slice(0, 3).map((e) => e.textContent.slice(0, 40)).join(' | ');
+      });
+      const home = (await wide()) || (await lasting(drawerFault));
+      if (home) bad.push(`${name}, home: ${home}`);
+      await shot(`sky-${name}`);
+      await page.evaluate(() => document.querySelector('.drawer [data-sky="pick"]').click());
+      await sleep(500);
+      await page.mouse.click(w / 2, h / 2 - 20);
+      await until(() => /PLACE YOU PICKED/i.test(document.querySelector('.drawer:not(.hidden)')?.textContent || ''), null, 15000, `${name}: the place picked`);
+      const picked = await wide();
+      if (picked) bad.push(`${name}, picked: ${picked}`);
+    }
+    if (bad.length) throw new Error(bad.join(' · '));
+    return 'nothing runs past the drawer';
+  } finally {
+    await page.setViewport({ width: 1600, height: 900 });
     await page.evaluate(() => document.querySelector('[data-act="close-drawer"]')?.click());
   }
 });

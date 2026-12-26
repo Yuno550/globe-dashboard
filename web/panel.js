@@ -95,7 +95,7 @@ const MODES = {
   },
   orbit: {
     name: "Orbit", title: "Orbit overview", layers: ["sats", "aurora", "launch"],
-    stats: [["sats", "Tracked"], ["passes", "Passes 24 h"], ["up", "Up now", "ok"]],
+    stats: [["sats", "Tracked"], ["passes", "Can see 24 h"], ["up", "Up now", "ok"]],
     grid: ["sats", "aurora", "clouds", "labels", "borders", "grid"],
     feed: ["aurora", "launch"], passes: true, empty: "Pick a satellite on the globe to see it here.",
     none: "No passes over home, launches or aurora alerts right now. Set a home spot to get passes.",
