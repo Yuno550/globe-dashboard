@@ -270,8 +270,8 @@ models download inside the app only when you press their button.
     stadt-zuerich.ch host (www, www.ogd, www.gis) timed out from GitHub's runners (the catalogue
     on data.stadt-zuerich.ch answered), so the WFS's layer names, fields and GeoJSON output
     could not be checked. The probe prints what the WFS answers each run.
-  - Switzerland (swissBUILDINGS3D 3.0): its STAC collection on data.geo.admin.ch says
-    "proprietary" as its licence, and the tiles are large; not used.
+  - Switzerland (swissBUILDINGS3D 3.0): left out then because its STAC collection says
+    "proprietary"; swisstopo's own terms allow free use, so Zurich uses it since round 12 (below).
   - Hamburg: LGV's LoD1/LoD2 are still only a citywide download (INSPIRE "HH Gebäude LOD 2",
     dl-de/by-2.0); the 2D ALKIS WFS has no heights.
   - Sydney: City of Sydney and NSW publish height controls and an I3S scene layer, but no
@@ -336,6 +336,22 @@ models download inside the app only when you press their button.
     GeoJSON): its own item page says no restrictions only for non-commercial use and "All rights
     reserved" otherwise, so it is left out.
 
+- Zurich (round 12, r12-zurich), on under `CITY_MODELS`: swisstopo's swissBUILDINGS3D 3.0 Beta, real
+  roofs (`crates/server/src/swiss.rs`; `fetch_zurich` and `sheet_file` in citymodels.rs). swisstopo's
+  terms (https://www.swisstopo.admin.ch/ogd-conditions) allow any use, commercial too, with the source
+  named. The STAC list gives the newest CityGML sheet for a square; central Zurich's is 258 MB zipped
+  and 2.46 GB unpacked, so it is read tag by tag from the zip (about 10 s on a CI runner) and never
+  held whole; four zips are kept on disk, for two weeks. Nothing is downloaded on zooming in: the
+  square answers 428 and the page shows a button with the size; its press (`POST /api/city-sheets`)
+  allows two sheets, and a failed one takes the permission back (`sheets_left` in citymodels.rs). Walls start about 3 m under the earth in the data and are cut
+  at `GELAENDEPUNKT` (top minus that equals `measuredHeight`). Live check: `tools/ci/probe-r12-zurich.sh`
+  and the Grossmünster square E1648415083. The rest of Switzerland is not switched on: many sheets
+  (Geneva, Lausanne, Chur, Zermatt) have no CityGML, only DWG and FileGDB; Bern, Basel and Lugano do,
+  so they need only their boxes added (opencity.rs and the page's city.rs). swisstopo's 3D Tiles
+  (3d.geo.admin.ch) cover the whole country in small files but are Draco-compressed, which this app
+  can't read; a Draco reader would replace the big downloads. The City of Zurich's own server
+  (www.ogd.stadt-zuerich.ch) still timed out on December 25, 2026.
+
 - Africa, South America and Asia again (round 11, r11-countries). Added: Belo Horizonte's buildings
   (`crates/server/src/footprints_south.rs`, wired through footprints_world like Vienna), on under
   `CITY_MODELS`, in Feed Health and Credits: the city's "Edificação" layer, `ide_bhgeo:EDIFICACAO` on
@@ -343,9 +359,9 @@ models download inside the app only when you press their button.
   dados.pbh.gov.br: "Creative Commons Attribution" (cc-by, no version). Heights are the city's own
   estimate to the most common surface point (`ALT_EST_MODAMDE_MINMDT`); the one to the highest point
   often catches the tower next door. A slim tower on a wide podium comes out at its podium. Live
-  check: `tools/ci/probe-r11-countries.sh`. Not fixed (older than this round): the close-up camera
-  aims at sea level (`cam3.rs`), so over high ground a close, tilted zoom ends up under the ground:
-  Belo Horizonte (about 850 m) at zoom 12000 and tilt 60 does; at 4500 and tilt 50 it is clear. Left out:
+  check: `tools/ci/probe-r11-countries.sh`. The close-up camera
+  stands on the ground's height since round 12 and leans less where a hill would cover it or the town
+  (`follow.rs`; checked by `tools/ci/high_ground.py`). Left out:
   - Bogotá ("Construcción", CC BY 4.0, ArcGIS query, GeoJSON): it has floor counts only. Its
     `CONALTURA` ("Altura") is a level code from -5 to 1, not metres. Heights would be guesses.
   - Medellín (cadastre layers with `altura`): no licence stated on the layer or its page; the city's

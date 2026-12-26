@@ -130,6 +130,7 @@ html.atlas .hud-root.mix.ops .attrib.onphoto { color: #333a40; text-shadow: none
 html.atlas .hud-root.mix.ops:has(.attrib.onphoto) :is(.mixhero, .mixcredit) { text-shadow: none; background: rgba(255, 255, 255, 0.86); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.86); }
 html.atlas .hud-root.mix.ops:has(.attrib.onphoto) .opsbar { text-shadow: none; background: rgba(244, 242, 237, 0.94); }
 html.atlas .hud-root.mix.ops .attrib a { color: var(--nl-accent); }
+html.atlas .hud-root.mix.ops .load3d.big3d:not(:disabled):hover { filter: brightness(0.96); }
 html.atlas .hud-root.mix.ops .load3d { background: var(--nl-surface); border-color: var(--nl-accent); color: var(--nl-text); border-radius: 999px; box-shadow: var(--nl-shadow); font-family: var(--nl-sans); }
 
 /* The bottom edge: view readout and event ticker. */

@@ -65,6 +65,19 @@ impl Fetcher {
         Self { client }
     }
 
+    /// A client for a server that limits how often it is asked: an answer that points somewhere
+    /// else is a failure, not followed, since following it would be one more request at once.
+    pub fn no_redirects() -> Self {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(10))
+            .https_only(true)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("web client");
+        Self { client }
+    }
+
     pub async fn bytes(&self, url: &str, accept: &str, max: usize) -> Result<Vec<u8>, String> {
         self.bytes_with(url, accept, max, None, None).await
     }

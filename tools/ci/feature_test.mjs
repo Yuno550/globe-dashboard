@@ -5,7 +5,7 @@
 // checks that need a plane or a pin use one from the recording, and say so
 // when it has none instead of failing.
 // Usage: node feature_test.mjs <base url>
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -1850,6 +1850,117 @@ await check('Drawing, directions, measuring, Nearby and search take turns', asyn
     await fresh('/');
   }
   return 'clicks go to one tool at a time; bar clear in the ' + says.join(' and the ');
+});
+
+// The routing server's rules: the credit and a "fix the map" link on screen, and nothing asked
+// without a press. The answer is a real drive it gave on December 24, 2026, kept for the unit
+// tests, handed to the page here: this sends the server nothing.
+await check('A route shows its credit and a fix the map link in every look', async () => {
+  const osrm = JSON.parse(readFileSync(new URL('../../crates/server/src/testdata/osrm-drive.json', import.meta.url), 'utf8'));
+  const r = osrm.routes[0];
+  const route = {
+    mode: 'car', km: r.distance / 1000, min: r.duration / 60, off_m: [0, 0],
+    line: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]),
+    steps: r.legs[0].steps.map((s) => ({ text: s.name || 'Start', km: s.distance / 1000, lat: s.maneuver.location[1], lon: s.maneuver.location[0] })),
+  };
+  const id = await page.evaluateOnNewDocument((answer) => {
+    const real = window.fetch;
+    const json = (x) => new Response(JSON.stringify(x), { status: 200, headers: { 'content-type': 'application/json' } });
+    window.__asked = 0;
+    window.fetch = async function (q, ...rest) {
+      const url = q?.url || String(q);
+      if (url.includes('/api/directions')) { window.__asked += 1; return json(answer); }
+      const a = await real.call(window, q, ...rest);
+      if (!/\/api\/globe$/.test(url) || !a.ok) return a;
+      return json({ ...(await a.json()), directions: true });
+    };
+  }, route);
+  const vp = page.viewport();
+  const asked = () => page.evaluate(() => window.__asked);
+  // Which of the three links under `sel` can't be seen and clicked, and why.
+  const look1 = (sel) => page.evaluate((s) => {
+    const all = [...document.querySelectorAll(`${s} a`)];
+    return ['openstreetmap.org/copyright', 'routing.openstreetmap.de/about', 'openstreetmap.org/fixthemap'].map((h) => {
+      const a = all.find((e) => e.href.includes(h));
+      if (!a) return `${h} missing`;
+      for (let e = a; e; e = e.parentElement) if (Number(getComputedStyle(e).opacity) < 0.9) return `${h} faded`;
+      const b = a.getClientRects()[0];
+      const where = b && [b.left, b.top, b.right, b.bottom].map(Math.round).join(',');
+      if (!b || b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) return `${h} off the screen at ${where}`;
+      const top = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      return top === a ? '' : `${h} at ${where} is under ${top?.tagName}.${top?.className}`;
+    }).filter(Boolean).join(', ');
+  }, sel);
+  // The drawer slides in, slowly on a runner that draws a 3D city without a graphics card.
+  const lost = async (sel) => {
+    let bad = '';
+    for (const t0 = Date.now(); Date.now() - t0 < 8000; await sleep(250)) if (!(bad = await look1(sel))) break;
+    return bad;
+  };
+  const bad = [];
+  try {
+    for (const [name, look, w, h] of [['new', '', 1600, 900], ['laptop', '', 1280, 800], ['atlas', '&look=atlas', 1600, 900], ['classic', '&look=classic', 1600, 900], ['phone', '', 390, 844], ['atlas-phone', '&look=atlas', 390, 844], ['classic-phone', '&look=classic', 390, 844]]) {
+      const phone = name.endsWith('phone');
+      await page.setViewport(phone ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
+      await fresh(`/?setup=0${look}#v=40.7300,-73.9950,900.00,0,0.0,0.0`);
+      await until(() => document.querySelector('.lrow[data-key="planes"]'), null, 30000, 'the layers');
+      await sleep(1500);
+      await key('y');
+      await until(() => document.querySelector('.drawer:not(.hidden) [data-route="go"]'), null, 10000, 'the directions drawer');
+      if (await q('.routecredit')) throw new Error('a credit shows with no route');
+      await click('.drawer [data-route="pick-to"]');
+      await page.mouse.click(w / 2, h / 2);
+      await until(() => document.querySelector('.drawer:not(.hidden) [data-route="go"]:not([disabled])'), null, 10000, 'both ends');
+      await click('.drawer [data-route="mode"][data-route-n="1"]');
+      await click('.drawer [data-route="swap"]');
+      await sleep(1000);
+      if (await asked()) throw new Error('a route was asked for before GET ROUTE was pressed');
+      await click('.drawer [data-route="go"]');
+      await until(() => document.querySelector('.drawer .cvalue'), null, 10000, 'the route');
+      await until(() => document.querySelector('.attrib:not(.hidden) .routecredit'), null, 10000, 'the credit on the map');
+      if (name !== 'laptop') await shot(`route-drawer-${name}`);
+      for (const end of ['top', 'bottom']) {
+        await page.evaluate((down) => { const d = document.querySelector('.drawer'); d.scrollTop = down ? d.scrollHeight : 0; }, end === 'bottom');
+        await sleep(300);
+        const inDrawer = await lost('.drawer .routetop');
+        if (inDrawer) bad.push(`${name}, drawer scrolled to the ${end}: ${inDrawer}`);
+      }
+      if (name === 'laptop') await shot('route-drawer-laptop');
+      await click('[data-act="close-drawer"]');
+      await sleep(4000);
+      const onMap = await lost('.routecredit');
+      if (onMap) bad.push(`${name}, map: ${onMap}`);
+      await shot(`route-credit-${name}`);
+      if (name === 'new') {
+        await key('h');
+        await sleep(1000);
+        const clean = await lost('.routecredit');
+        if (clean) bad.push(`clean view: ${clean}`);
+        await shot('route-credit-clean');
+        await key('h');
+      }
+      if (phone) {
+        // The drawing bar takes the same place under the top bar.
+        await key('k');
+        await inDraw('line');
+        await until(() => document.querySelector('.drawbar:not(.hidden)'), null, 5000, 'the drawing bar');
+        const drawing = await lost('.routecredit');
+        if (drawing) bad.push(`${name}, drawing: ${drawing}`);
+        await shot(`route-credit-drawing-${name}`);
+        await click('.drawbar [data-draw="stop"]');
+      }
+      if ((await asked()) !== 1) throw new Error(`one press made ${await asked()} requests`);
+      await key('y');
+      await click('.drawer [data-route="clear"]');
+      await until(() => !document.querySelector('.routecredit'), null, 5000, 'the credit to go with the route');
+    }
+  } finally {
+    await page.removeScriptToEvaluateOnNewDocument(id.identifier);
+    await page.setViewport(vp);
+    await fresh('/');
+  }
+  if (bad.length) throw new Error('not on screen: ' + bad.join(' | '));
+  return 'new look, laptop, atlas, classic, three phones (also while drawing) and clean view; one press, one request';
 });
 
 await check('No script errors on the page', async () => {

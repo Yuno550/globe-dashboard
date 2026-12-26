@@ -96,7 +96,9 @@ A recording holds only what the feeds sent at that moment.
 - Directions for a drive, a bike ride or a walk (opt-in, `DIRECTIONS=true`): DIRECTIONS on a card, or `Y`,
   then pick the ends on the globe or start at home. Drawn on the globe with length, time and steps,
   from the OSRM server FOSSGIS runs. It is asked only when you press GET ROUTE, and there is no live traffic in the time.
-- Undersea cables and data centers from OpenStreetMap (a dated copy that ships with the app) and large US dams
+  The credit and a "Fix the map" link stay on the globe while a route is drawn.
+- Undersea cables and data centers from OpenStreetMap (a dated copy that ships with the app), with cables it lacks
+  added from NOAA's charts (and Europe's from EMODnet, opt-in, `CABLES_EU=true`), and large US dams
   from the National Inventory of Dams. All three layers are off until you switch them on.
 - US prohibited and restricted airspace (FAA) and upcoming rocket launches at their pads (Launch Library 2).
 - NASA GIBS Earth pictures (day and night), downloaded once and kept on disk.
@@ -134,7 +136,9 @@ A recording holds only what the feeds sent at that moment.
   heights in New York City (NYC Open Data), San Francisco (DataSF), Hong Kong (the Lands
   Department's footprints and heights, through the CSDI Portal), all of France (IGN BD TOPO),
   Melbourne (City of Melbourne), Boston (City of Boston), Edmonton (City of Edmonton), Vienna
-  (City of Vienna) and Belo Horizonte in Brazil (Prefeitura de Belo Horizonte).
+  (City of Vienna) and Belo Horizonte in Brazil (Prefeitura de Belo Horizonte), and real roofs in
+  Zurich (swisstopo; nothing is downloaded until you press the button shown there, since a 4 by 3 km
+  map sheet is up to about 260 MB).
   Everywhere else the OpenStreetMap buildings are drawn.
 - Public road cameras from agencies that publish them as open data: London, Finland, British
   Columbia, New South Wales, Calgary, Toronto, Hong Kong, Iceland, Norway, Spain, Singapore,
@@ -244,7 +248,7 @@ loud with Kokoro (or the browser's voice). There is no wake word.
 - `POST /api/refresh` (with header `x-requested-with: globe`): fetch again now.
 - `/api/history?since=MS`, `/api/export`: the replay history and a `.globe` export.
 - `/tiles/{terrain|vt|ground}/{z}/{x}/{y}`: close-up 3D tiles, saved on disk.
-- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0), Hong Kong (Lands Department through the CSDI Portal, free reuse with credit), France (IGN BD TOPO, Licence Ouverte 2.0), Melbourne (City of Melbourne, CC BY 4.0), Boston (City of Boston, PDDL 1.0), Edmonton (City of Edmonton Open Data Terms of Use), Vienna (City of Vienna, CC BY 4.0) and Belo Horizonte (Prefeitura de Belo Horizonte, CC BY); 204 when no model covers the square.
+- `/city/{square}`: real 3D buildings for one 1 km square, converted from open city models and saved on disk: an 8-digit JIS mesh code in Japan (PLATEAU, PDL1.0), or an `E` square (E plus 10 digits) in North Rhine-Westphalia (Geobasis NRW, dl-de/zero-2-0), Berlin (Geoportal Berlin, dl-de/zero-2-0), Bavaria (Bayerische Vermessungsverwaltung, CC BY 4.0), Brandenburg (GeoBasis-DE/LGB, dl-de/by-2-0), Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), the Netherlands (3DBAG, CC BY 4.0), New York City (NYC Open Data building footprints, no restrictions on use), San Francisco (DataSF building footprints, PDDL 1.0), Hong Kong (Lands Department through the CSDI Portal, free reuse with credit), France (IGN BD TOPO, Licence Ouverte 2.0), Melbourne (City of Melbourne, CC BY 4.0), Boston (City of Boston, PDDL 1.0), Edmonton (City of Edmonton Open Data Terms of Use), Vienna (City of Vienna, CC BY 4.0), Belo Horizonte (Prefeitura de Belo Horizonte, CC BY) and Zurich (swisstopo, free use with the source named); 204 when no model covers the square.
 - `/api/voice/*`, `/api/ask*`: voice and Ask (full download only; others answer 501).
 - `POST /mcp`: read-only JSON-RPC tools for local AI clients.
 

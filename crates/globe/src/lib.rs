@@ -6,6 +6,7 @@ mod city;
 mod data;
 mod draw;
 mod fmt;
+mod follow;
 mod gev;
 mod gl;
 mod ground;
@@ -220,6 +221,9 @@ struct App {
     /// "Loading 3D map" line while close-up tiles arrive.
     load3d: HtmlElement,
     load3d_text: String,
+    /// The button that asks before a big download of real buildings (ground.rs).
+    big3d: HtmlElement,
+    big3d_text: &'static str,
     /// The city model credit now added to the 3D map credit line.
     attrib_extra: String,
     tex_started: HashSet<String>,
@@ -256,6 +260,8 @@ struct App {
     radar_asked: i64,
     /// When the close-up 3D view was last drawn (ms).
     last_3d: f64,
+    /// Keeps the close-up camera above the ground.
+    stand: follow::Follow,
     cloud_at: Option<i64>,
     cloud_follow_latest: bool,
     cloud_play: bool,
@@ -363,6 +369,21 @@ fn flight_plan(from: [f64; 5], to: [f64; 5], calm: bool) -> (f64, f64) {
     let hop = if deg > 8.0 && low > fit { (low / fit).ln() } else { 0.0 };
     let dur = 900.0 + 1300.0 * (deg / 180.0).sqrt() + 160.0 * zr.min(6.0) + 350.0 * hop.min(3.0);
     (dur.clamp(700.0, 3200.0), hop)
+}
+
+/// Reads the cables the server adds to the copy (NOAA, EMODnet), once the copy is here.
+fn load_more_cables() {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    wasm_bindgen_futures::spawn_local(async move {
+        let got = net::get_text("/api/cables").await;
+        let text = got.ok().filter(|r| r.0 == 200).map(|r| r.1);
+        let mut a = app.borrow_mut();
+        a.infra.take_more(text.as_deref(), now());
+        if let (Some(n), Some(row)) = (a.infra.count("cables"), a.ui.layer_rows.iter().find(|r| r.0 == "cables")) {
+            row.2.set_text_content(Some(&n.to_string()));
+        }
+        a.open_infra_link();
+    });
 }
 
 /// "#v=40.68,-73.84,2.0,1,30,45&track=plane:a1b2c3&near=250" -> view, sensor, heading, tilt,
@@ -800,6 +821,22 @@ impl App {
         self.view.set(la, lo, view::MAX_ZOOM / 2.0);
         self.view.orient(pl.hdg, if mode == "cockpit" { 86.0 } else { 74.0 });
         self.note(if mode == "cockpit" { "COCKPIT VIEW · ESC TO LEAVE" } else { "CHASE VIEW · ESC TO LEAVE" });
+    }
+
+    /// Keeps the close-up camera on the ground as its tiles load and as it moves.
+    fn follow_ground(&mut self, three_d: bool, dt: f64) {
+        // Riding along: a plane in the air and a station are already at their own height
+        // above sea level; a plane on the ground (it reports 0) is as high as its airport.
+        let riding = self.cam.is_some();
+        let (Some(gr), Some(c)) = (self.ground.as_ref().filter(|_| three_d && !(riding && self.view.alt >= 0.5)), &self.view.c3) else {
+            self.stand.reset();
+            self.view.stand(follow::Stand::default());
+            return;
+        };
+        let aim = follow::Aim { lat: c.lat, lon: c.lon, dist: c.dist, hdg: c.hdg, tilt: self.view.tilt };
+        let height = |la: f64, lo: f64| gr.ground_height(la, lo);
+        let on = if riding { self.stand.ride(&aim, dt, &height) } else { self.stand.step(&aim, dt, &height) };
+        self.view.stand(on);
     }
 
     fn end_cam(&mut self) {
@@ -1561,11 +1598,14 @@ impl App {
         for key in self.infra.wanted(|k| !off.contains(k) || link == Some(k), now()) {
             load_infra(key);
         }
+        if (!self.off.contains("cables") || link == Some("cables")) && self.infra.wants_more(now()) {
+            load_more_cables();
+        }
     }
 
     /// Opens the card a shared link asked for, once both its list and the globe's data are here.
     fn open_infra_link(&mut self) {
-        let here = |k: &mut String| self.data.is_some() && infra::layer_of(k).is_some_and(|l| self.infra.count(l).is_some());
+        let here = |k: &mut String| self.data.is_some() && self.infra.ready(k);
         if let Some(k) = self.pending_inspect.take_if(here) {
             self.select_misc(&k);
         }
@@ -2055,7 +2095,8 @@ impl App {
         // Device pixels of the GL picture per page pixel.
         let gdpr = self.dpr * self.gl_scale;
         let three_d = self.view.is_3d() && self.ground.is_some() && self.data.as_ref().is_some_and(|d| d.city3d);
-        self.attrib.class_list().toggle_with_force("hidden", !three_d).ok();
+        route::tend_credit(&self.attrib, &self.trip, three_d);
+        self.follow_ground(three_d, dt);
         let objs = if three_d { self.model_objects(clock) } else { vec![] };
         if three_d {
             if let (Some(gr), Some(c)) = (self.ground.as_mut(), self.view.c3.as_ref()) {
@@ -2093,7 +2134,9 @@ impl App {
         let extra = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.map_credit()).unwrap_or_default();
         if extra != self.attrib_extra {
             let text = if extra.is_empty() { ATTRIB.to_string() } else { format!("{ATTRIB} · {extra}") };
-            self.attrib.set_text_content(Some(&text));
+            if let Some(words) = self.attrib.first_element_child() {
+                words.set_text_content(Some(&text));
+            }
             self.attrib_extra = extra;
         }
         // The loading line for the close-up; set only when it changes.
@@ -2105,6 +2148,13 @@ impl App {
             self.load3d.set_text_content(Some(&line));
             self.load3d.class_list().toggle_with_force("hidden", line.is_empty()).ok();
             self.load3d_text = line;
+        }
+        let (words, press) = self.ground.as_ref().filter(|_| three_d).and_then(|g| g.big_button()).unwrap_or_default();
+        if words != self.big3d_text {
+            self.big3d.set_text_content(Some(words));
+            self.big3d.toggle_attribute_with_force("disabled", !press).ok();
+            self.big3d.class_list().toggle_with_force("hidden", words.is_empty()).ok();
+            self.big3d_text = words;
         }
 
         let rets = self.update_reticles(clock);
@@ -2870,7 +2920,7 @@ fn label_keepout(hud: &[[f64; 4]]) -> Vec<[f64; 4]> {
 fn hud_boxes(root: &HtmlElement) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
     let Ok(list) = root.query_selector_all(
-        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar",
+        ".panel, .hud > *, .status, .card:not(.hidden), .toast, .opsbar, .mixhead > *, .mixhero, .mixdock, .timebar, .rail, .mixnote:not(.off), .drawbar, .attrib.onroute",
     ) else {
         return out;
     };
@@ -3217,6 +3267,18 @@ fn wire(app: &Rc<RefCell<App>>) {
             return;
         }
         if sentinel::click(&a, ev) {
+            return;
+        }
+        if find_attr(ev, "data-big3d").is_some() {
+            let a = a.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let ok = matches!(net::post("/api/city-sheets").await, Ok((200, _)));
+                match a.borrow_mut().ground.as_mut() {
+                    Some(g) if ok => g.big_go(),
+                    Some(g) => g.big_failed(),
+                    None => {}
+                }
+            });
             return;
         }
         let mut s = a.borrow_mut();
@@ -3712,11 +3774,15 @@ pub fn start() -> Result<(), JsValue> {
     let root = ui::el("div", "hud-root", "");
     body.append_child(&root)?;
     let ui = Ui::build(&root);
-    let attrib = ui::el("div", "attrib hidden", ATTRIB);
+    let attrib = ui::el("div", "attrib hidden", "");
+    ui::add(&attrib, &ui::el("span", "", ATTRIB));
     root.append_child(&attrib)?;
     let load3d = ui::el("div", "load3d hidden", "");
     load3d.set_attribute("role", "status").ok();
     root.append_child(&load3d)?;
+    let big3d = ui::el("button", "load3d big3d hidden", "");
+    big3d.set_attribute("data-big3d", "1").ok();
+    root.append_child(&big3d)?;
     let ctx: CanvasRenderingContext2d = overlay.get_context("2d")?.ok_or("no 2d")?.dyn_into()?;
     let t_gl = js_sys::Date::now();
     let earth = match gl::EarthGl::new(&gl_canvas) {
@@ -3810,6 +3876,8 @@ pub fn start() -> Result<(), JsValue> {
         attrib,
         load3d,
         load3d_text: String::new(),
+        big3d,
+        big3d_text: "",
         attrib_extra: String::new(),
         tex_started: HashSet::new(),
         gl_canvas,
@@ -3839,6 +3907,7 @@ pub fn start() -> Result<(), JsValue> {
         clouds_started: HashSet::new(),
         radar_asked: 0,
         last_3d: 0.0,
+        stand: follow::Follow::default(),
         cloud_at: None,
         cloud_follow_latest: true,
         cloud_play: false,

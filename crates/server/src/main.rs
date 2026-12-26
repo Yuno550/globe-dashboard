@@ -38,6 +38,7 @@ mod sentinel;
 mod settings;
 mod sources;
 mod state;
+mod swiss;
 mod tiles;
 mod update;
 mod util;
@@ -190,6 +191,7 @@ async fn main() {
         .route("/api/export", get(export))
         .route("/api/cameras", get(cameras_list))
         .route("/api/dams", get(dams_list))
+        .route("/api/cables", get(cables_list))
         .route("/api/directions", post(directions_post))
         .route("/api/settings", get(settings::get_settings).post(settings::post_settings))
         .route("/api/places", post(geocode::post_places))
@@ -201,6 +203,7 @@ async fn main() {
         .route("/tex/{name}", get(texture))
         .route("/tiles/{kind}/{z}/{x}/{y}", get(tile))
         .route("/city/{code}", get(city_model))
+        .route("/api/city-sheets", post(city_sheets))
         .route("/api/voice/status", get(voice_status))
         .route("/api/voice/download", post(voice_download))
         .route("/api/voice/delete", post(voice_delete))
@@ -780,7 +783,7 @@ async fn directions_post(State(app): State<Arc<App>>, headers: HeaderMap, uri: U
         return fail(StatusCode::FORBIDDEN, "missing header");
     }
     let at = |k: &str| query_num(&uri, k).unwrap_or(f64::NAN);
-    match app.directions.get(&app.fx, &query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
+    match app.directions.get(&query_str(&uri, "mode"), (at("flat"), at("flon")), (at("tlat"), at("tlon"))).await {
         Ok(r) => no_store(Json(r).into_response()),
         Err((code, why)) => fail(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), &why),
     }
@@ -869,8 +872,19 @@ async fn city_model(State(app): State<Arc<App>>, Path(code): Path<String>) -> Re
             res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
             res
         }
+        // The page shows its download button on this one.
+        Err(e) if e == swiss::ASK => no_store((StatusCode::PRECONDITION_REQUIRED, e).into_response()),
         Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
     }
+}
+
+/// The person pressed the button for Zurich's big map sheets (up to 260 MB each).
+async fn city_sheets(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if !from_page(&headers) {
+        return (StatusCode::FORBIDDEN, "missing header").into_response();
+    }
+    app.city.allow_sheets();
+    no_store(Json(serde_json::json!({"ok": true})).into_response())
 }
 
 /// Every public road camera that loaded, without picture addresses: the page
@@ -891,6 +905,25 @@ async fn dams_list(State(app): State<Arc<App>>) -> Response {
         None => app.store.with(sources::Id::Dams, |slot| globe_core::infra::DamList { at: slot.updated_at, dams: slot.out.dams.clone() }),
     };
     no_store(Json(list.unwrap_or_default()).into_response())
+}
+
+/// Undersea cables beside the shipped copy, asked for once that layer is on. A recording has none.
+async fn cables_list(State(app): State<Arc<App>>) -> Response {
+    let mut list = globe_core::cables::CableList::default();
+    if app.play.is_none() {
+        let mut read = |id: sources::Id| {
+            let got = app.store.with(id, |slot| {
+                list.rows.extend(slot.out.cables.iter().cloned());
+                slot.updated_at
+            });
+            let at = got.unwrap_or(0.0);
+            list.waiting |= at == 0.0 && id.enabled(&app.cfg);
+            at
+        };
+        let (us, eu) = (read(sources::Id::CablesUs), read(sources::Id::CablesEu));
+        (list.at_us, list.at_eu) = (us, eu);
+    }
+    no_store(Json(list).into_response())
 }
 
 fn cameras_json(app: &App) -> serde_json::Value {
