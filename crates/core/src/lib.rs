@@ -17,6 +17,7 @@ pub mod infra;
 pub mod model;
 pub mod passes;
 pub mod photos;
+pub mod regions;
 pub mod replay;
 pub mod route;
 

@@ -82,7 +82,9 @@ A recording holds only what the feeds sent at that moment.
 - Street photos near a place, on request (STREET PHOTOS on a card or in Nearby): openly licensed pictures
   from Panoramax with author, license and date. Mostly France, with some elsewhere.
 - Recent satellite photos of the area on screen, on request (SAT PHOTO, zoomed in): the newest clear Copernicus
-  Sentinel-2 picture, laid on the close-up map with its date. 10 m a pixel, so streets show but cars do not.
+  Sentinel-2 picture, laid on the close-up map with its date. 10 m a pixel, so streets show but cars do not. Pick an
+  earlier day to see the newest clear photo up to then (back to 2015), alone or beside the first one with a
+  slider. Each press fetches one photo.
 - Bike share stations with the bikes there now, in nine cities whose feeds are openly licensed.
 - Recent wildlife sightings from iNaturalist, openly licensed records only (off until you switch the layer on).
 - Place and address search: type "fly to 350 5th Ave, New York". Cities, states and countries come from
@@ -150,7 +152,8 @@ A recording holds only what the feeds sent at that moment.
   Austin, Nebraska, USGS Ashcam (Alaska volcano and FAA weather cameras) and NYC DOT are opt-in.
   Pictures come through your own server.
 - Command bar (`/` or the mic): "fly to Tokyo", "show lightning", "track UAL123",
-  "how many flights near NYC".
+  "how many flights near NYC", "how many planes in Texas" (inside the real borders of a country or US
+  state) or "in Area 1" (inside an area you drew).
 - Ask box (off until you turn it on): answers country questions like "how many people are
   in the U.S." from bundled Natural Earth facts, with the year the figure is from. The full
   download can add a small local model (Qwen3 1.7B) for other questions. Answers are plain
@@ -164,14 +167,16 @@ A recording holds only what the feeds sent at that moment.
   Health say so and name the processor.
 - Draw on the globe (`K`, or Menu, Draw): lines, areas and named pins, with length and area as you
   click, undo and clear. Drawings are saved only in your browser on that device and are never sent
-  anywhere. Export them as GeoJSON, or import a GeoJSON file (longitude and latitude in degrees;
-  holes in areas are left out, and it says so). Sizes use a round Earth: lengths are good to about half a
+  anywhere. Export them as GeoJSON, or import a GeoJSON, KML or GPX file up to 5 MB (longitude and latitude in degrees;
+  holes in areas are left out, long tracks are drawn with fewer points, and it says so; links and pictures
+  in a file are never opened). COUNT INSIDE on an area says what the globe shows in it now. Sizes use a round Earth: lengths are good to about half a
   percent, areas to about one.
 - Alerts get quieter for kinds you keep ignoring (never louder), and open one to undo it.
 - Unusual activity: after a week, flags places with far more quakes, news or alerts than
   their own 30-day normal.
-- Local MCP endpoint at `/mcp` (read-only tools: list events, count things near a place,
-  feed status) for AI tools on this computer. Other web sites are refused.
+- Local MCP endpoint at `/mcp` (read-only tools: list events, count things near a point or inside a
+  country or US state, the nearest planes, ships or quakes, find a plane or ship, satellites now, feed status) for AI tools on this computer. It never says where your home is, and
+  leaves out the weather and warnings there. Other web sites are refused.
 
 Feeds back off when they fail (with a little randomness), stop for a while after repeated
 failures, and keep a copy on disk so the page fills in right away next time.

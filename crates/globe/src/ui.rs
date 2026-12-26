@@ -1226,7 +1226,7 @@ impl Ui {
         add(&boxe, &link("https://github.com/bilawalsidhu/gods-eye-view", "God's Eye View on GitHub ↗"));
         let rows: &[(&str, &str, &str)] = &[
             ("Earth pictures", "NASA GIBS (Blue Marble, Black Marble). We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS). Backup: NASA Visible Earth.", "https://www.earthdata.nasa.gov/gibs"),
-            ("Borders, places", "Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
+            ("Borders, places, counting inside a country or state", "Made with Natural Earth (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
             ("Earthquakes", "USGS (US public domain)", "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"),
             ("Fires, storms, volcanoes", "NASA EONET (public domain)", "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy"),
             ("Hurricanes", "NOAA NHC (US public domain)", "https://www.weather.gov/disclaimer"),

@@ -8,6 +8,8 @@
 use crate::{distance_km, listen, net, now, search, sleep, storage_get, storage_set, ui, window, App, Target};
 use globe_core::command::{self, Command, Thing};
 use globe_core::facts::{self, Facts};
+use globe_core::model::GlobeData;
+use globe_core::regions::{Patch, Regions};
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -62,6 +64,8 @@ pub struct Talk {
     pub place_open: bool,
     /// Marks the online match the view flew to; never saved, gone with its answer or the next place.
     pub place_pin: Option<Note>,
+    /// Country and US state borders, read the first time something is counted inside one.
+    pub regions: Option<Rc<Regions>>,
 }
 
 /// What an online result is credited to, on every answer that uses one.
@@ -125,6 +129,63 @@ fn none_but(what: Thing, nearest_km: Option<f64>, km: f64, miles: bool) -> Strin
             format!(" The {feed} feed doesn't cover everywhere, though: the nearest {one} it has is {} away.", crate::fmt::dist(n, miles))
         }
         None => format!(" The {feed} feed has none anywhere at the moment, though."),
+    }
+}
+
+fn feed_name(what: Thing) -> &'static str {
+    match what {
+        Thing::Planes => "plane",
+        Thing::Ships => "ship",
+        Thing::Quakes => "earthquake",
+        Thing::Lightning => "lightning",
+        Thing::Fires => "wildfire",
+    }
+}
+
+fn no_feed(what: Thing) -> String {
+    let feed = feed_name(what);
+    format!("The {feed} feed isn't loaded right now, so I can't count. Feed health in Tools says why.")
+}
+
+/// How many of a thing the globe has where `inside` says yes, its words for one and for more,
+/// and who counted them.
+fn tally(d: &GlobeData, what: Thing, t: f64, inside: &dyn Fn(f64, f64) -> bool) -> (usize, (&'static str, &'static str), String) {
+    match what {
+        Thing::Planes => (d.planes.iter().filter(|p| inside(p.lat, p.lon)).count(), ("plane", "planes"), d.planes_source.clone()),
+        Thing::Ships => (d.ships.iter().filter(|s| inside(s.lat, s.lon)).count(), ("ship", "ships"), d.ships_source.clone()),
+        Thing::Quakes => (
+            // New Zealand's list goes back weeks.
+            d.events.iter().filter(|e| e.kind == "quake" && t - e.t <= QUAKE_HOURS * 3_600_000.0 && inside(e.lat, e.lon)).count(),
+            ("earthquake in the last day", "earthquakes in the last day"),
+            "USGS and GeoNet (NZ)".to_string(),
+        ),
+        Thing::Lightning => (
+            d.strikes.iter().filter(|s| t - s[0] < 15.0 * 60_000.0 && inside(s[1], s[2])).count(),
+            ("lightning flash in the last 15 minutes", "lightning flashes in the last 15 minutes"),
+            "NOAA GOES, FMI open data and DMI open data lightning".to_string(),
+        ),
+        Thing::Fires => (
+            d.events.iter().filter(|e| e.kind == "hazard" && e.title.to_lowercase().contains("fire") && inside(e.lat, e.lon)).count(),
+            ("wildfire", "wildfires"),
+            "NASA EONET".to_string(),
+        ),
+    }
+}
+
+fn say(n: usize, noun: (&str, &str)) -> String {
+    format!("{} {}", globe_core::geo::commas(n as f64), if n == 1 { noun.0 } else { noun.1 })
+}
+
+/// What a count inside borders leaves out, whatever the number: no feed here sees everything.
+fn in_but(what: Thing, borders: bool) -> &'static str {
+    match what {
+        Thing::Planes => " The plane feed only looks around some places, so there may be more.",
+        Thing::Ships if borders => {
+            " Borders follow the coast, so ships out at sea aren't in it, and the ship feed covers only some waters."
+        }
+        Thing::Ships => " The ship feed covers only some waters, so there may be more.",
+        Thing::Lightning => " The lightning feeds cover the Americas and northern Europe only.",
+        _ => "",
     }
 }
 
@@ -207,6 +268,10 @@ const NICKNAMES: &[(&str, &str)] = &[
     ("uae", "united arab emirates"),
 ];
 
+fn no_inside(name: &str) -> String {
+    format!("I can't tell what is inside \"{name}\": its edges cross, or it reaches too far round the globe.")
+}
+
 impl App {
     /// A place by name or "lat, lon": where it is, a good zoom, and its name.
     pub(crate) fn find_place(&self, q: &str) -> Option<(f64, f64, f64, String)> {
@@ -237,7 +302,6 @@ impl App {
 
     /// Runs a parsed command. Returns false when it needs the server (the Ask model).
     fn run(&mut self, cmd: Command, spoken: bool) -> Option<String> {
-        let say = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
         match cmd {
             Command::FlyTo(place) => match self.find_place(&place) {
                 Some((lat, lon, zoom, name)) => {
@@ -264,47 +328,12 @@ impl App {
                 };
                 let miles = self.miles();
                 if !has_feed(&d, what) {
-                    let feed = match what {
-                        Thing::Planes => "plane",
-                        Thing::Ships => "ship",
-                        Thing::Quakes => "earthquake",
-                        Thing::Lightning => "lightning",
-                        Thing::Fires => "wildfire",
-                    };
-                    self.answer(
-                        &format!("The {feed} feed isn't loaded right now, so I can't count. Feed health in Tools says why."),
-                        "",
-                        spoken,
-                    );
+                    self.answer(&no_feed(what), "", spoken);
                     return None;
                 }
-                let near = |la: f64, lo: f64| distance_km(lat, lon, la, lo) <= km;
-                let t = now();
-                let (n, noun, src) = match what {
-                    Thing::Planes => (d.planes.iter().filter(|p| near(p.lat, p.lon)).count(), ("plane", "planes"), d.planes_source.clone()),
-                    Thing::Ships => (d.ships.iter().filter(|s| near(s.lat, s.lon)).count(), ("ship", "ships"), d.ships_source.clone()),
-                    Thing::Quakes => (
-                        // New Zealand's list goes back weeks.
-                        d.events.iter().filter(|e| e.kind == "quake" && t - e.t <= QUAKE_HOURS * 3_600_000.0 && near(e.lat, e.lon)).count(),
-                        ("earthquake in the last day", "earthquakes in the last day"),
-                        "USGS and GeoNet (NZ)".to_string(),
-                    ),
-                    Thing::Lightning => (
-                        d.strikes.iter().filter(|s| t - s[0] < 15.0 * 60_000.0 && near(s[1], s[2])).count(),
-                        ("lightning flash in the last 15 minutes", "lightning flashes in the last 15 minutes"),
-                        "NOAA GOES, FMI open data and DMI open data lightning".to_string(),
-                    ),
-                    Thing::Fires => (
-                        d.events
-                            .iter()
-                            .filter(|e| e.kind == "hazard" && e.title.to_lowercase().contains("fire") && near(e.lat, e.lon))
-                            .count(),
-                        ("wildfire", "wildfires"),
-                        "NASA EONET".to_string(),
-                    ),
-                };
+                let (n, noun, src) = tally(&d, what, now(), &|la, lo| distance_km(lat, lon, la, lo) <= km);
                 let dist = crate::fmt::dist(km, miles);
-                let mut text = format!("{} within {dist} of {name} right now.", say(n, noun.0, noun.1));
+                let mut text = format!("{} within {dist} of {name} right now.", say(n, noun));
                 if n == 0 {
                     let far = |la: f64, lo: f64| distance_km(lat, lon, la, lo);
                     let nearest = match what {
@@ -321,6 +350,7 @@ impl App {
                 self.fly_to(lat, lon, self.view.zoom.max(5.0));
                 self.answer(&text, &src, spoken);
             }
+            Command::CountIn { what, place } => return self.count_in(what, place, spoken),
             Command::BiggestQuake { hours } => {
                 let Some(d) = &self.data else { return None };
                 let since = now() - hours.min(QUAKE_HOURS) * 3_600_000.0;
@@ -526,6 +556,75 @@ impl App {
         None
     }
 
+    /// Counts inside a drawn area, a country or a US state. Any other place has no borders here,
+    /// so it is counted around instead, and the answer says so.
+    fn count_in(&mut self, what: Thing, place: String, spoken: bool) -> Option<String> {
+        let drawn = self.drawn_area(&place);
+        let regions = self.talk.regions.clone();
+        let region = regions.as_ref().filter(|_| drawn.is_none()).and_then(|r| r.find(&search::norm(&place)));
+        if drawn.is_none() && region.is_none() {
+            return self.run(Command::CountNear { what, place: Some(place), km: 100.0 }, spoken);
+        }
+        let Some(d) = self.data.clone() else {
+            self.answer("The live data hasn't arrived yet.", "", spoken);
+            return None;
+        };
+        if !has_feed(&d, what) {
+            self.answer(&no_feed(what), "", spoken);
+            return None;
+        }
+        let (n, noun, src, name, at) = if let Some((name, patch, lat, lon)) = drawn {
+            let Some(patch) = patch else {
+                self.answer(&no_inside(&name), "", spoken);
+                return None;
+            };
+            let (n, noun, src) = tally(&d, what, now(), &|la, lo| patch.holds(la, lo));
+            (n, noun, src, format!("your area \"{name}\""), (lat, lon, self.view.zoom))
+        } else {
+            let r = region?;
+            let (n, noun, src) = tally(&d, what, now(), &|la, lo| r.holds(la, lo));
+            let (lat, lon, reach) = r.middle();
+            (n, noun, format!("{src}; borders from Natural Earth"), r.title(), (lat, lon, (0.75 / reach).clamp(1.0, 400.0)))
+        };
+        let borders = src.contains("Natural Earth");
+        let mut text = format!("{} in {name} right now.{}", say(n, noun), in_but(what, borders));
+        if d.recorded_at > 0.0 {
+            text.push_str(&format!(" This is a recording from {}, not live.", crate::fmt::utc_stamp(d.recorded_at)));
+        }
+        self.aim(&name);
+        self.fly_to(at.0, at.1, at.2);
+        self.answer(&text, &src, spoken);
+        None
+    }
+
+    /// COUNT INSIDE on a drawn area: everything that can be counted, in one answer.
+    pub(crate) fn count_drawn(&mut self, name: &str, patch: Option<Patch>) {
+        let Some(patch) = patch else { return self.answer(&no_inside(name), "", false) };
+        let Some(d) = self.data.clone() else { return self.answer("The live data hasn't arrived yet.", "", false) };
+        let all = [Thing::Planes, Thing::Ships, Thing::Quakes, Thing::Lightning, Thing::Fires];
+        let (have, not): (Vec<Thing>, Vec<Thing>) = all.into_iter().partition(|w| has_feed(&d, *w));
+        let mut src: Vec<String> = Vec::new();
+        let counts: Vec<String> = have
+            .iter()
+            .map(|w| {
+                let (n, noun, from) = tally(&d, *w, now(), &|la, lo| patch.holds(la, lo));
+                src.extend((!from.is_empty()).then_some(from));
+                say(n, noun)
+            })
+            .collect();
+        let mut text =
+            format!("Inside \"{name}\" right now: {}.", if counts.is_empty() { "nothing to count".into() } else { counts.join(", ") });
+        if !not.is_empty() {
+            let names: Vec<&str> = not.iter().map(|w| feed_name(*w)).collect();
+            text.push_str(&format!(" Not loaded, so not counted: {}.", names.join(", ")));
+        }
+        text.push_str(" The plane, ship and lightning feeds don't cover everywhere, so there may be more.");
+        if d.recorded_at > 0.0 {
+            text.push_str(&format!(" This is a recording from {}, not live.", crate::fmt::utc_stamp(d.recorded_at)));
+        }
+        self.answer(&text, &src.join("; "), false);
+    }
+
     /// A place the built-in list doesn't have. Typed ones are looked up online, if
     /// that's on, and the answer says so; spoken ones never are, since speech can be misheard,
     /// and neither are the assistant's.
@@ -635,6 +734,10 @@ pub fn submit(app: &Rc<RefCell<App>>, text: &str, spoken: bool) {
         return;
     }
     let cmd = command::parse(text);
+    if matches!(cmd, Command::CountIn { .. }) && app.borrow().talk.regions.is_none() {
+        wasm_bindgen_futures::spawn_local(load_regions(app.clone(), text.to_string(), spoken));
+        return;
+    }
     let pending = {
         let mut a = app.borrow_mut();
         a.talk.asked += 1;
@@ -651,6 +754,31 @@ pub fn submit(app: &Rc<RefCell<App>>, text: &str, spoken: bool) {
     if let Some(q) = pending {
         wasm_bindgen_futures::spawn_local(ask_model(app.clone(), q, spoken));
     }
+}
+
+/// Reads the borders, then runs the count that needs them, unless something newer was asked.
+async fn load_regions(app: Rc<RefCell<App>>, text: String, spoken: bool) {
+    let n = {
+        let mut a = app.borrow_mut();
+        a.talk.asked += 1;
+        a.talk.asked
+    };
+    let got = net::get_text("/data/regions.txt").await;
+    {
+        let mut a = app.borrow_mut();
+        match got {
+            Ok((200, t)) => a.talk.regions = Some(Rc::new(Regions::parse(&t))).filter(|r| !r.is_empty()),
+            _ => a.talk.regions = None,
+        }
+        if a.talk.asked != n {
+            return;
+        }
+        if a.talk.regions.is_none() {
+            a.answer("The borders didn't load, so I can't count inside a place. Try again, or ask \"near\" instead of \"in\".", "", spoken);
+            return;
+        }
+    }
+    submit(&app, &text, spoken);
 }
 
 /// Looks the last missed place up online (POST /api/places) and says that it does.
@@ -1110,6 +1238,21 @@ mod tests {
         assert!(!put("planes", "error"));
         assert!(!put("opensky", "off"));
         assert!(put("planes", "ok"));
+    }
+
+    #[test]
+    fn counts_only_what_is_inside() {
+        let plane = |lat, lon| globe_core::model::Plane { lat, lon, ..Default::default() };
+        let d = GlobeData { planes: vec![plane(39.74, -104.99), plane(35.0, -105.0)], ..Default::default() };
+        let r = Regions::parse(include_str!("../../../web/data/regions.txt"));
+        let inside = |q: &str| tally(&d, Thing::Planes, 0.0, &|la, lo| r.find(q).unwrap().holds(la, lo)).0;
+        assert_eq!((inside("colorado"), inside("new mexico"), inside("us"), inside("canada")), (1, 1, 2, 0));
+        assert_eq!((say(1, ("plane", "planes")), say(1234, ("plane", "planes"))), ("1 plane".into(), "1,234 planes".into()));
+        // Places in the country list whose short names the border file has to know too.
+        for q in ["Côte d'Ivoire", "Timor-Leste", "Guinea-Bissau", "Czechia", "São Tomé and Principe", "Bosnia and Herzegovina"] {
+            assert!(r.find(&search::norm(q)).is_some(), "{q}");
+        }
+        assert!(in_but(Thing::Ships, true).contains("coast") && in_but(Thing::Quakes, true).is_empty());
     }
 
     #[test]
