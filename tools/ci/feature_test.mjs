@@ -1963,6 +1963,41 @@ await check('A route shows its credit and a fix the map link in every look', asy
   return 'new look, laptop, atlas, classic, three phones (also while drawing) and clean view; one press, one request';
 });
 
+await check('A shared link pasted into the open tab opens', async () => {
+  await fresh('/?setup=0#v=40.700,-74.000,3.00,0');
+  await sleep(1500);
+  await page.evaluate(() => { window.__before = true; location.hash = 'v=51.500,-0.120,6.00,0&near=100,51.5000,-0.1200'; });
+  await until(() => !window.__before && document.querySelector('.hud-root.calm'), null, 30000, 'the link to load');
+  const near = await until(() => { const d = document.querySelector('.drawer:not(.hidden)'); return d && /NEARBY/.test(d.textContent) && d.querySelector('.ckind').textContent; }, null, 15000, 'its Nearby circle');
+  const hash = await page.evaluate(() => location.hash);
+  if (!hash.startsWith('#v=51.5')) throw new Error('the view went back to ' + hash);
+  return `${near} · ${hash}`;
+});
+
+await check('A saved .globe file opens with the day it was saved, and stays', async () => {
+  await fresh('/?setup=0');
+  await until(() => /RECORDED/.test(document.querySelector('.chip.live')?.textContent || ''), null, 20000, 'the first data');
+  await page.evaluate(async () => {
+    const j = await (await fetch('/api/export')).json();
+    j.exported_at = Date.UTC(2026, 11, 1, 8, 5);
+    j.data.recorded_at = 0;
+    const list = new DataTransfer();
+    list.items.add(new File([JSON.stringify(j)], 'saved.globe'));
+    const input = document.querySelector('.hidden-file');
+    input.files = list.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const chip = () => page.evaluate(() => document.querySelector('.chip.live').textContent);
+  await until(() => /REPLAY FILE/.test(document.querySelector('.chip.live').textContent), null, 20000, 'the file to open');
+  if (!/SAVED 2026-12-01 08:05 UTC · NOT LIVE/.test(await chip())) throw new Error(await chip());
+  await sleep(2500);
+  await shot('globe-file');
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^refresh/i.test(b.textContent.trim()))?.click());
+  await sleep(6500);
+  if (!/REPLAY FILE/.test(await chip())) throw new Error('live data replaced the file: ' + (await chip()));
+  return chip();
+});
+
 await check('No script errors on the page', async () => {
   if (errors.length) throw new Error(errors.slice(0, 5).join(' | '));
 });

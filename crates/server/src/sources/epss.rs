@@ -3,7 +3,7 @@
 //! for credit, which the Cyber panel and CREDITS.md give.
 
 use crate::http::Fetcher;
-use crate::sources::{kev, Id, Out};
+use crate::sources::{kev, Out};
 use crate::state::Store;
 use crate::util::{f, raw_json, s};
 use serde_json::Value;
@@ -46,9 +46,9 @@ pub fn words(tag: &str) -> Option<String> {
 }
 
 pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
-    let cves = store.with(Id::Kev, |s| kev::cves(&s.out.side)).unwrap_or_default();
+    let cves = kev::wanted(store)?;
     if cves.is_empty() {
-        return Ok(Out { note: "Waiting for the KEV list".into(), ..Default::default() });
+        return Ok(Out { note: "No new exploited bugs to score".into(), ..Default::default() });
     }
     let raw = fx.json(&url(&cves)).await?;
     if !raw.get("data").is_some_and(Value::is_array) {
@@ -63,6 +63,16 @@ pub async fn fetch(fx: &Fetcher, store: &Store) -> Result<Out, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn waits_for_the_kev_list_instead_of_resting_half_a_day() {
+        let (fx, store) = (Fetcher::new(""), Store::default());
+        assert!(fetch(&fx, &store).await.unwrap_err().contains("KEV"));
+        store.set_err(crate::sources::Id::Kev, "down".into(), 1, "closed", 0.0);
+        assert!(fetch(&fx, &store).await.is_err(), "still nothing to look up");
+        store.set_ok(crate::sources::Id::Kev, Out::default(), 1.0, 1.0, 2.0);
+        assert!(fetch(&fx, &store).await.unwrap().tags.is_empty(), "loaded, and no new bugs");
+    }
 
     #[test]
     fn parses_scores() {

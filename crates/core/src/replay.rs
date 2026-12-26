@@ -5,7 +5,7 @@
 use crate::model::{Event, GlobeData};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 pub const KEEP_MS: f64 = 7.0 * 86_400_000.0;
 pub const MAX_EVENTS: usize = 6000;
@@ -37,6 +37,9 @@ pub struct Seen {
 pub struct History {
     pub events: Vec<Seen>,
     pub ticks: Vec<Tick>,
+    /// Items past the week (or over the cap) that a feed still lists, and when it last did, so
+    /// a volcano on alert for a month doesn't turn up as new again every week.
+    pub old: BTreeMap<String, f64>,
 }
 
 /// The .globe file: a replay that needs no network.
@@ -53,7 +56,13 @@ pub struct GlobeFile {
 impl History {
     /// Adds what's new in this data and one tick, and forgets what's past a week.
     pub fn record(&mut self, d: &GlobeData, now: f64) {
-        let have: HashSet<String> = self.events.iter().map(|s| s.event.id.clone()).collect();
+        for e in &d.events {
+            if let Some(last) = self.old.get_mut(&e.id) {
+                *last = now;
+            }
+        }
+        self.old.retain(|_, last| now - *last < KEEP_MS);
+        let have: HashSet<String> = self.events.iter().map(|s| s.event.id.clone()).chain(self.old.keys().cloned()).collect();
         for e in d.events.iter().filter(|e| e.kind != "weather" && !have.contains(&e.id)) {
             let mut e = e.clone();
             e.raw.clear();
@@ -69,18 +78,26 @@ impl History {
             bad: d.counts.get("bad").copied().unwrap_or(0),
             good: d.counts.get("good").copied().unwrap_or(0),
         });
-        self.events.retain(|s| now - s.first_seen < KEEP_MS);
         self.ticks.retain(|s| now - s.t < KEEP_MS);
-        if self.events.len() > MAX_EVENTS {
-            let cut = self.events.len() - MAX_EVENTS;
-            self.events.drain(..cut);
-        }
+        let over = self.events.len().saturating_sub(MAX_EVENTS);
+        let listed: HashSet<&str> = d.events.iter().map(|e| e.id.as_str()).collect();
+        let mut i = 0;
+        let old = &mut self.old;
+        self.events.retain(|s| {
+            i += 1;
+            let keep = i > over && now - s.first_seen < KEEP_MS;
+            if !keep && listed.contains(s.event.id.as_str()) {
+                old.insert(s.event.id.clone(), now);
+            }
+            keep
+        });
     }
 
     pub fn since(&self, t: f64) -> History {
         History {
             events: self.events.iter().filter(|s| s.first_seen > t).cloned().collect(),
             ticks: self.ticks.iter().filter(|s| s.t > t).cloned().collect(),
+            ..Default::default()
         }
     }
 
@@ -116,6 +133,34 @@ mod tests {
         assert_eq!(h.since(500.0).events.len(), 1);
         h.record(&GlobeData::default(), 1000.0 + KEEP_MS + 1.0);
         assert!(h.events.is_empty(), "a week later it's forgotten");
+    }
+
+    #[test]
+    fn a_long_lasting_item_is_new_only_once() {
+        let mut h = History::default();
+        let volcano = Event { id: "v".into(), kind: "volcano".into(), ..Default::default() };
+        let d = GlobeData { events: vec![volcano], ..Default::default() };
+        let day = 86_400_000.0;
+        for i in 0..30 {
+            h.record(&d, (1 + i) as f64 * day);
+        }
+        assert!(h.events.is_empty(), "first seen a month ago, so not news");
+        assert!(h.since(20.0 * day).events.is_empty());
+        // Gone for over a week, then back: news again.
+        h.record(&GlobeData::default(), 40.0 * day);
+        h.record(&d, 41.0 * day);
+        assert_eq!(h.since(40.0 * day).events.len(), 1);
+    }
+
+    #[test]
+    fn items_cut_at_the_cap_dont_come_back_as_new() {
+        let mut h = History::default();
+        let e = |i: usize| Event { id: format!("e{i}"), kind: "buoy".into(), ..Default::default() };
+        let d = GlobeData { events: (0..MAX_EVENTS + 50).map(e).collect(), ..Default::default() };
+        h.record(&d, 1000.0);
+        assert_eq!(h.events.len(), MAX_EVENTS);
+        h.record(&d, 2000.0);
+        assert!(h.since(1500.0).events.is_empty());
     }
 
     #[cfg(feature = "serde")]

@@ -11,15 +11,19 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 thread_local! {
-    /// Only events newer than this (ms) are drawn; 0 shows all.
-    static SINCE: Cell<f64> = const { Cell::new(0.0) };
+    /// Only events from the last this many hours are drawn; 0 shows all.
     static HOURS: Cell<f64> = const { Cell::new(0.0) };
 }
 
 /// The time window set by the assistant: true when an event at `t` shows.
 pub fn in_window(t: f64) -> bool {
-    let s = SINCE.with(|s| s.get());
-    s <= 0.0 || t >= s
+    let h = HOURS.with(|h| h.get());
+    h <= 0.0 || inside(t, h, crate::now())
+}
+
+/// The window moves with the clock: "the last 6 hours" stays 6 hours in a page left open.
+fn inside(t: f64, hours: f64, now: f64) -> bool {
+    t >= now - hours * 3_600_000.0
 }
 
 fn app() -> Option<Rc<RefCell<App>>> {
@@ -246,10 +250,19 @@ impl App {
             Action::SetTimeWindow { hours } => {
                 let h = hours.clamp(0.0, MAX_HOURS);
                 HOURS.with(|x| x.set(h));
-                SINCE.with(|s| s.set(if h > 0.0 { crate::now() - h * 3_600_000.0 } else { 0.0 }));
                 self.hash_dirty = true;
                 label
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_time_window_moves_with_the_clock() {
+        let hour = 3_600_000.0;
+        assert!(super::inside(5.0 * hour, 6.0, 10.0 * hour));
+        assert!(!super::inside(5.0 * hour, 6.0, 12.0 * hour), "two hours later it is out of the window");
     }
 }

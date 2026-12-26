@@ -180,6 +180,23 @@ pub fn parse_warning(text: &str, link: &str, now: f64) -> Option<Event> {
     })
 }
 
+/// What the fetch gives back. Storms listed whose texts all failed to load or read are a
+/// failure, not "no storms": the last good copy stays up.
+fn outcome(events: Vec<Event>, failed: usize) -> Result<Out, String> {
+    if events.is_empty() && failed > 0 {
+        return Err(format!("JTWC lists {failed} active storms, but none of their warning texts could be read"));
+    }
+    let mut note = if events.is_empty() {
+        "No active typhoons or cyclones outside the NHC's area.".to_string()
+    } else {
+        format!("{} active storms", events.len())
+    };
+    if failed > 0 {
+        note = format!("{note}; {failed} warning texts couldn't be read");
+    }
+    Ok(Out { events, note, ..Default::default() })
+}
+
 pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
     let rss = fx.feed_text(URL).await?;
     if !rss.contains("<rss") && !rss.contains("<channel") {
@@ -197,20 +214,20 @@ pub async fn fetch(fx: &Fetcher) -> Result<Out, String> {
             _ => failed += 1,
         }
     }
-    let mut note = if events.is_empty() {
-        "No active typhoons or cyclones outside the NHC's area.".to_string()
-    } else {
-        format!("{} active storms", events.len())
-    };
-    if failed > 0 {
-        note = format!("{note}; {failed} warning texts couldn't be read");
-    }
-    Ok(Out { events, note, ..Default::default() })
+    outcome(events, failed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storms_that_cant_be_read_are_a_failure_not_a_quiet_sea() {
+        assert!(outcome(vec![], 0).unwrap().note.starts_with("No active"));
+        assert!(outcome(vec![], 2).unwrap_err().contains("2 active storms"));
+        let one = outcome(vec![Event::default()], 1).unwrap();
+        assert!(one.note.contains("1 active storms; 1 warning texts"), "{}", one.note);
+    }
 
     // Cut from a real JTWC warning (wp2826web.txt, 14 Nov 2026).
     const WARN: &str = "WTPN31 PGTW 142100\r

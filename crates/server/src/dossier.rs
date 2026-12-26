@@ -23,12 +23,38 @@ fn is_incident(e: &Event) -> bool {
     e.level >= 2 && matches!(e.kind.as_str(), "quake" | "hazard" | "storm" | "alert" | "flood")
 }
 
+/// Whether a headline has one of these words, as a whole word: "Oman" isn't in "woman".
+fn names_place(title: &str, words: &[String]) -> bool {
+    title.split(|c: char| !c.is_alphanumeric()).any(|t| words.iter().any(|w| t.eq_ignore_ascii_case(w)))
+}
+
 /// Words from a place worth matching in headlines ("Hilo, Hawaii" -> ["hilo", "hawaii"]).
 fn place_words(p: &str) -> Vec<String> {
     p.split(|c: char| !c.is_alphanumeric())
         .filter(|w| {
             w.len() >= 4
-                && !matches!(w.to_ascii_lowercase().as_str(), "basin" | "region" | "near" | "north" | "south" | "east" | "west" | "coast")
+                && !matches!(
+                    w.to_ascii_lowercase().as_str(),
+                    "basin"
+                        | "region"
+                        | "near"
+                        | "north"
+                        | "south"
+                        | "east"
+                        | "west"
+                        | "coast"
+                        | "northern"
+                        | "southern"
+                        | "eastern"
+                        | "western"
+                        | "central"
+                        | "island"
+                        | "islands"
+                        | "ocean"
+                        | "ridge"
+                        | "area"
+                        | "with"
+                )
         })
         .map(|w| w.to_ascii_lowercase())
         .collect()
@@ -75,7 +101,7 @@ pub fn one(e: &Event, events: &[Event], d: &GlobeData, now: f64) -> Dossier {
             continue;
         }
         let dk = near(o.lat, o.lon);
-        let named = o.kind == "news" && words.iter().any(|w| o.title.to_ascii_lowercase().contains(w.as_str()));
+        let named = o.kind == "news" && names_place(&o.title, &words);
         if (dk <= km && o.kind != "weather" && (o.t - e.t).abs() < 3.0 * 86_400_000.0) || named {
             *counts.entry(o.kind.clone()).or_default() += 1;
             items.push(DossierItem {
@@ -210,6 +236,15 @@ mod tests {
         assert_eq!(ids, vec!["jtwc-07P", "q"], "the fuller storm dossier, then the quake far away");
         assert_eq!(all[0].counts.get("hazard"), Some(&1));
         assert_eq!(all[0].counts.get("news"), Some(&1));
+    }
+
+    #[test]
+    fn a_place_inside_another_word_links_nothing() {
+        let w = |p: &str| place_words(p);
+        assert!(!names_place("Woman rescued after two days", &w("Sohar, Oman")));
+        assert!(names_place("Oman's ports reopen", &w("Sohar, Oman")));
+        assert!(!names_place("Northern Ireland votes", &w("Northern Mid-Atlantic Ridge")));
+        assert!(!names_place("Aid reaches Somalia", &w("Gao, Mali")));
     }
 
     #[test]

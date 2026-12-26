@@ -138,6 +138,17 @@ fn lock_name(a: &App) -> String {
     }
 }
 
+/// Whether a report may be called live: not in a recording, and not once it is this old.
+fn how_live(recorded_at: f64, at: f64, now: f64) -> &'static str {
+    if recorded_at > 0.0 {
+        "RECORDED"
+    } else if now - at > 20.0 * 60_000.0 {
+        "LAST REPORT"
+    } else {
+        "LIVE"
+    }
+}
+
 fn field(k: &str, v: impl Into<String>) -> Value {
     json!([k, v.into()])
 }
@@ -174,7 +185,7 @@ fn picked(a: &App, t: f64) -> Option<Value> {
         return Some(json!({
             "kind": "plane",
             "key": format!("plane:{}", pl.id),
-            "tag": "ADS-B · LIVE",
+            "tag": format!("ADS-B · {}", how_live(d.recorded_at, d.planes_at, t)),
             "title": title,
             "sub": format!("{} · last report {}", globe_core::geo::format_lat_lon(lat, lon), fmt::ago(t, d.planes_at)),
             "fields": f,
@@ -201,7 +212,7 @@ fn picked(a: &App, t: f64) -> Option<Value> {
         return Some(json!({
             "kind": "ship",
             "key": format!("ship:{}", sh.id),
-            "tag": "AIS · LIVE",
+            "tag": format!("AIS · {}", how_live(d.recorded_at, sh.t, t)),
             "title": ship_name(sh),
             "sub": format!("{} · last report {}", globe_core::geo::format_lat_lon(lat, lon), fmt::ago(t, sh.t)),
             "fields": f,

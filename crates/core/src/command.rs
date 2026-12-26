@@ -60,30 +60,38 @@ pub enum Command {
     Unknown(String),
 }
 
+/// Words dropped from the start and the end of a phrase, as often as they come
+/// ("can you please ...", "... right now, please").
+const LEADS: &[&str] =
+    &["hey globe", "ok globe", "okay globe", "globe", "please", "can you", "could you", "would you", "i want to", "let's", "lets"];
+const TAILS: &[&str] = &[" please", " for me", " right now", " now"];
+
 /// Lower case, spaces squeezed, edge punctuation removed, a few spoken
 /// fillers dropped ("please", "can you", "hey globe").
 pub fn normalize(s: &str) -> String {
     let mut t: String = s
         .chars()
+        // Phones type a curly apostrophe ("where’s"), and some pages a real minus sign.
+        .map(|c| match c {
+            '’' | '‘' => '\'',
+            '−' => '-',
+            c => c,
+        })
         .map(|c| if c.is_alphanumeric() || " .,-'°/".contains(c) { c.to_ascii_lowercase() } else { ' ' })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    t = t.trim_matches(|c: char| ".,'- ".contains(c)).to_string();
-    for lead in
-        ["hey globe", "ok globe", "okay globe", "globe", "please", "can you", "could you", "would you", "i want to", "let's", "lets"]
-    {
-        if let Some(r) = t.strip_prefix(lead) {
-            if r.starts_with([' ', ',']) {
-                t = r.trim_start_matches([' ', ',']).to_string();
-            }
-        }
+    // A minus at the start stays when it belongs to a number: "-33.86, 151.21" is in the south.
+    t = t.trim_end_matches(|c: char| ".,'- ".contains(c)).trim_start_matches(|c: char| ".,' ".contains(c)).to_string();
+    if !t.strip_prefix('-').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit() || c == '.')) {
+        t = t.trim_start_matches(|c: char| ".,'- ".contains(c)).to_string();
     }
-    for tail in [" please", " for me", " now"] {
-        if let Some(r) = t.strip_suffix(tail) {
-            t = r.to_string();
-        }
+    while let Some(r) = LEADS.iter().find_map(|l| t.strip_prefix(l).filter(|r| r.starts_with([' ', ',']))) {
+        t = r.trim_start_matches([' ', ',']).to_string();
+    }
+    while let Some(r) = TAILS.iter().find_map(|x| t.strip_suffix(x)) {
+        t = r.trim_end_matches([' ', ',', '.']).to_string();
     }
     t
 }
@@ -250,6 +258,8 @@ fn radius(s: &str) -> (String, Option<f64>) {
     for i in 0..words.len() {
         if matches!(words[i], "within" | "in" | "inside") && i + 2 <= words.len() {
             let num = words.get(i + 1).copied().unwrap_or("");
+            let num = num.replace(',', "");
+            let num = num.as_str();
             let (n, unit) = match num.find(|c: char| c.is_alphabetic()) {
                 Some(p) if p > 0 => (&num[..p], Some(&num[p..])),
                 _ => (num, words.get(i + 2).copied()),
@@ -257,6 +267,8 @@ fn radius(s: &str) -> (String, Option<f64>) {
             if let Ok(v) = n.parse::<f64>() {
                 let km = match unit {
                     Some("mi" | "mile" | "miles") => v * 1.609_344,
+                    Some("nm" | "nmi" | "nautical") => v * 1.852,
+                    Some("m" | "meter" | "meters" | "metre" | "metres") => v / 1000.0,
                     _ => v,
                 };
                 if km > 0.0 && km <= 5000.0 {
@@ -266,6 +278,26 @@ fn radius(s: &str) -> (String, Option<f64>) {
         }
     }
     (s.to_string(), None)
+}
+
+/// The time a phrase asks about, in hours: "last 48 hours", "past 3 days", "this week". A day
+/// when it names none, and None for longer than live feeds go back ("ever", "this year").
+fn span_hours(words: &[&str]) -> Option<f64> {
+    if words.iter().any(|w| matches!(*w, "ever" | "history" | "recorded" | "year" | "years" | "decade" | "century")) {
+        return None;
+    }
+    for (i, w) in words.iter().enumerate() {
+        let unit = match *w {
+            "hour" | "hours" => 1.0,
+            "day" | "days" => 24.0,
+            "week" | "weeks" => 24.0 * 7.0,
+            "month" | "months" => 24.0 * 30.0,
+            _ => continue,
+        };
+        let n = i.checked_sub(1).and_then(|j| words[j].parse::<f64>().ok()).filter(|n| *n > 0.0 && *n <= 1000.0);
+        return Some(unit * n.unwrap_or(1.0));
+    }
+    Some(24.0)
 }
 
 fn is_question(t: &str) -> bool {
@@ -313,6 +345,22 @@ pub fn parse(input: &str) -> Command {
     if matches!(t, "stop tracking" | "stop following" | "let go" | "untrack" | "exit camera" | "leave cockpit") {
         return Command::StopTracking;
     }
+    // The person's own words come before anything looked for inside a phrase: "note ISS pass
+    // at 9" is a note, not a trip to the ISS.
+    if let Some(r) =
+        after(t, &["save scene as ", "save scene ", "save this scene as ", "save this view as ", "save view as ", "save view "])
+    {
+        return Command::SaveScene(r.to_string());
+    }
+    if matches!(t, "save scene" | "save this scene" | "save this view" | "save view") {
+        return Command::SaveScene(String::new());
+    }
+    if matches!(t, "clear notes" | "clear the notes" | "erase notes" | "clear whiteboard" | "clear the board" | "wipe the board") {
+        return Command::ClearNotes;
+    }
+    if let Some(r) = after(t, &["note ", "add note ", "add a note ", "write ", "mark here ", "mark "]) {
+        return Command::Note(r.to_string());
+    }
     if t.contains("cockpit") {
         return Command::Cam("cockpit");
     }
@@ -332,21 +380,6 @@ pub fn parse(input: &str) -> Command {
     if matches!(t, "stop scenes" | "stop director" | "stop the tour" | "stop tour") {
         return Command::StopScenes;
     }
-    if let Some(r) =
-        after(t, &["save scene as ", "save scene ", "save this scene as ", "save this view as ", "save view as ", "save view "])
-    {
-        return Command::SaveScene(r.to_string());
-    }
-    if matches!(t, "save scene" | "save this scene" | "save this view" | "save view") {
-        return Command::SaveScene(String::new());
-    }
-    if matches!(t, "clear notes" | "clear the notes" | "erase notes" | "clear whiteboard" | "clear the board" | "wipe the board") {
-        return Command::ClearNotes;
-    }
-    if let Some(r) = after(t, &["note ", "add note ", "add a note ", "write ", "mark here ", "mark "]) {
-        return Command::Note(r.to_string());
-    }
-
     // Looks.
     for (name, m) in MODES {
         let named = [
@@ -381,17 +414,25 @@ pub fn parse(input: &str) -> Command {
         }
     }
 
+    // "turn off thermal", "night vision off": back to the plain picture.
+    if let Some(r) = after(t, &["turn off ", "switch off ", "disable ", "exit ", "leave ", "stop "]).or_else(|| t.strip_suffix(" off")) {
+        let look = r.trim_start_matches("the ").trim_end_matches(" mode").trim_end_matches(" view").trim_end_matches(" look");
+        if MODES.iter().any(|(n, m)| *m > 0 && *n == look) {
+            return Command::Mode(0);
+        }
+    }
+
     // "how many flights near NYC", "count ships near Helsinki within 50 km".
     // The longer "count the " goes first: "count " alone leaves "the planes", which is no thing.
     if let Some(r) = after(t, &["how many ", "count the ", "count ", "number of "]) {
-        let r = r.trim_end_matches(" are there").trim_end_matches(" right now").trim_end_matches(" are flying");
+        let r = r.trim_end_matches(" are there").trim_end_matches(" are flying");
         for sep in [" near ", " around ", " over ", " close to ", " by ", " in "] {
             if let Some((a, b)) = r.split_once(sep) {
-                let a = a.trim_end_matches(" are").trim_end_matches(" is").trim();
+                let a = a.trim_end_matches(" there").trim_end_matches(" flying").trim_end_matches(" are").trim_end_matches(" is").trim();
                 if let Some(w) = thing(a) {
                     let (place, km) = radius(b.trim_end_matches(" are there").trim());
                     let place = place.trim();
-                    let place = if matches!(place, "me" | "here" | "home" | "my home" | "my house" | "us") {
+                    let place = if matches!(place, "me" | "here" | "home" | "my home" | "my house" | "us" | "the air" | "the sky") {
                         None
                     } else {
                         Some(place.to_string())
@@ -407,13 +448,8 @@ pub fn parse(input: &str) -> Command {
 
     // Biggest quake.
     if (t.contains("biggest") || t.contains("largest") || t.contains("strongest") || t.contains("worst")) && t.contains("quake") {
-        let hours = if t.contains("week") {
-            24.0 * 7.0
-        } else if t.contains("hour") {
-            1.0
-        } else {
-            24.0
-        };
+        // The live feeds don't hold history: that's a question, not a pin.
+        let Some(hours) = span_hours(&words) else { return Command::Ask(t.to_string()) };
         return Command::BiggestQuake { hours };
     }
     if words.contains(&"kev")
@@ -557,6 +593,79 @@ mod tests {
                 assert_eq!(parse(&format!("count the {name}{tail}")), want, "{name}{tail}");
             }
         }
+    }
+
+    #[test]
+    fn fillers_come_off_however_many_there_are() {
+        for q in [
+            "can you please fly to Tokyo",
+            "Hey globe, could you please fly to Tokyo right now please",
+            "please can you fly to Tokyo for me now",
+        ] {
+            assert_eq!(parse(q), Command::FlyTo("tokyo".into()), "{q}");
+        }
+        for q in ["how many planes near me right now", "how many planes are flying near me right now", "how many planes are in the air"] {
+            assert_eq!(parse(q), Command::CountNear { what: Thing::Planes, place: None, km: 100.0 }, "{q}");
+        }
+        assert_eq!(parse("please"), Command::Unknown("please".into()));
+    }
+
+    #[test]
+    fn a_phones_curly_apostrophe_reads_like_a_straight_one() {
+        assert_eq!(parse("Where’s Lagos?"), Command::FlyTo("lagos".into()));
+        assert_eq!(parse("Let’s go to Oslo"), Command::FlyTo("oslo".into()));
+    }
+
+    #[test]
+    fn southern_coordinates_keep_their_minus() {
+        assert_eq!(parse("-33.86, 151.21"), Command::Unknown("-33.86, 151.21".into()));
+        assert_eq!(parse("−33.86, 151.21"), Command::Unknown("-33.86, 151.21".into()));
+        assert_eq!(parse("fly to -33.86, 151.21"), Command::FlyTo("-33.86, 151.21".into()));
+        assert_eq!(parse("- fly to Oslo -"), Command::FlyTo("oslo".into()));
+    }
+
+    #[test]
+    fn notes_and_scene_names_are_kept_whatever_they_say() {
+        assert_eq!(parse("note ISS pass at 9"), Command::Note("iss pass at 9".into()));
+        assert_eq!(parse("note cockpit photo here"), Command::Note("cockpit photo here".into()));
+        assert_eq!(parse("save scene as Tiangong"), Command::SaveScene("tiangong".into()));
+    }
+
+    #[test]
+    fn quake_spans_are_read_as_said() {
+        for (q, hours) in [
+            ("biggest quake in the last 48 hours", 48.0),
+            ("biggest quake in the last 24 hours", 24.0),
+            ("biggest quake in the past hour", 1.0),
+            ("largest earthquake in the last 3 days", 72.0),
+            ("worst quake this month", 720.0),
+            ("biggest quake today", 24.0),
+            ("biggest quake", 24.0),
+        ] {
+            assert_eq!(parse(q), Command::BiggestQuake { hours }, "{q}");
+        }
+        assert!(matches!(parse("what was the biggest earthquake ever"), Command::Ask(_)));
+    }
+
+    #[test]
+    fn distances_in_other_units() {
+        let km = |q: &str| match parse(q) {
+            Command::CountNear { km, place: Some(p), .. } if p == "oslo" => km,
+            other => panic!("{q}: {other:?}"),
+        };
+        assert_eq!(km("count ships near Oslo within 500 meters"), 0.5);
+        assert_eq!(km("count ships near Oslo within 50 nautical miles"), 50.0 * 1.852);
+        assert_eq!(km("count ships near Oslo within 20nm"), 20.0 * 1.852);
+        assert_eq!(km("count planes near Oslo within 1,000 km"), 1000.0);
+        assert_eq!(km("count planes near Oslo within 30 miles"), 30.0 * 1.609_344);
+    }
+
+    #[test]
+    fn a_look_can_be_switched_off() {
+        for q in ["turn off thermal", "night vision off", "turn off night vision mode", "exit noir"] {
+            assert_eq!(parse(q), Command::Mode(0), "{q}");
+        }
+        assert_eq!(parse("turn off the clouds"), Command::Layer { key: "clouds", on: false });
     }
 
     #[test]

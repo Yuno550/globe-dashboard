@@ -56,7 +56,7 @@ pub fn todo<'a>(cves: &'a [String], known: &std::collections::BTreeMap<String, S
 }
 
 pub async fn fetch(fx: &Fetcher, c: &Config, store: &Store) -> Result<Out, String> {
-    let cves = store.with(Id::Kev, |s| kev::cves(&s.out.side)).unwrap_or_default();
+    let cves = kev::wanted(store)?;
     // Keep what we already know; ask only about new CVEs.
     let mut out = store.get(Id::Nvd).map(|s| s.out).unwrap_or_default();
     out.tags.retain(|k, _| cves.contains(k));

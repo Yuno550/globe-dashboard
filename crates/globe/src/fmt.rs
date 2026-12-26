@@ -20,6 +20,16 @@ pub fn ago(now: f64, t: f64) -> String {
 /// When a pin's item happened, or a rocket's planned liftoff: "REPORTED 4M AGO",
 /// "LIFTOFF IN 5H", or the date alone when no hour is set (unit "day").
 pub fn event_time(now: f64, e: &globe_core::model::Event) -> String {
+    if e.t.is_nan() || e.t <= 0.0 {
+        return "TIME NOT GIVEN".into();
+    }
+    if e.kind == "aurora" {
+        return format!("FORECAST FOR {} UTC", utc_clock(e.t).get(..5).unwrap_or(""));
+    }
+    // A warning can be out before it takes effect.
+    if e.kind != "launch" && e.t > now + 60_000.0 {
+        return format!("STARTS IN {}", until(now, e.t).to_uppercase());
+    }
     if e.kind != "launch" {
         return format!("REPORTED {}", ago(now, e.t).to_uppercase());
     }
@@ -172,6 +182,16 @@ mod tests {
         assert!(event_time(now, &e).ends_with(", TIME NOT SET"));
         e.kind = "quake".into();
         assert_eq!(event_time(e.t + 240_000.0, &e), "REPORTED 4M AGO");
+        // A warning for later isn't "reported now", and an item with no time isn't "not yet".
+        e.unit = String::new();
+        e.kind = "wxalert".into();
+        e.t = now + 5.0 * 3_600_000.0;
+        assert_eq!(event_time(now, &e), "STARTS IN 5H");
+        e.kind = "aurora".into();
+        assert_eq!(event_time(now, &e), "FORECAST FOR 15:00 UTC");
+        e.kind = "volcano".into();
+        e.t = 0.0;
+        assert_eq!(event_time(now, &e), "TIME NOT GIVEN");
         assert_eq!(utc_clock(now), "10:00:00");
         assert_eq!(utc_stamp(now), "2026-12-15 10:00 UTC");
         assert_eq!(utc_stamp(0.0), "1970-01-01 00:00 UTC");

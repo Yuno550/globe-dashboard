@@ -7,12 +7,46 @@ use globe_core::geo::subsolar_point;
 use globe_core::model::{Event, GlobeData, Home, SourceStatus};
 use std::collections::{BTreeMap, HashSet};
 
+/// Things on the move (planes, ships, buses, lightning) say nothing once their last report is
+/// this old, so they come off the globe instead of standing for where they are now.
+const MOVING_MAX_MS: f64 = 45.0 * 60_000.0;
+
+fn moves(id: Id) -> bool {
+    matches!(
+        id,
+        Id::Planes
+            | Id::OpenSky
+            | Id::Ships
+            | Id::ShipsNorway
+            | Id::Lightning
+            | Id::LightningFmi
+            | Id::LightningDmi
+            | Id::Subway
+            | Id::Buses
+            | Id::TrainsFinland
+            | Id::TransitNl
+            | Id::TransitNdov
+            | Id::TransitSeq
+            | Id::TransitNorway
+    ) || crate::sources::transit_world::feed(id).is_some()
+}
+
+/// The feed's state in a word. A good copy counts as ok only while it is about as new as the
+/// feed promises: one that rested while nobody looked is old until its next fetch.
+fn state_word(slot: &Slot, ttl_s: u64, now: f64) -> String {
+    match slot.status.as_str() {
+        "" => "loading".into(),
+        "ok" if now - slot.updated_at > (ttl_s as f64 * 2.0 + 600.0) * 1000.0 => "stale".into(),
+        s => s.into(),
+    }
+}
+
 /// One feed's row for the Sources list and Feed Health.
-pub fn status(id: Id, slot: &Slot) -> SourceStatus {
+pub fn status(id: Id, slot: &Slot, now: f64) -> SourceStatus {
     let i = id.info();
     SourceStatus {
         label: i.label.into(),
-        status: if slot.status.is_empty() { "loading".into() } else { slot.status.clone() },
+        status: state_word(slot, i.ttl_s, now),
         updated_at: slot.updated_at,
         note: slot.note.clone(),
         group: i.group.into(),
@@ -45,8 +79,12 @@ pub fn build(store: &Store, home: &Home, now: f64, textures: Vec<String>) -> Glo
     store.read(|slots| {
         for id in ALL {
             let slot = slots.get(id).unwrap_or(&empty);
-            data.sources.insert(id.key().to_string(), status(*id, slot));
-            let stale = slot.status == "stale";
+            let row = status(*id, slot, now);
+            let stale = row.status == "stale";
+            data.sources.insert(id.key().to_string(), row);
+            if moves(*id) && now - slot.updated_at > MOVING_MAX_MS {
+                continue;
+            }
             for mut e in slot.out.events.iter().cloned() {
                 if !(e.lat.is_finite() && e.lon.is_finite()) || !ids.insert(e.id.clone()) {
                     continue;
@@ -223,6 +261,26 @@ mod tests {
         assert_eq!(d.sources["quakes"].latency_ms, 100.0);
         assert!(d.sources["quakes"].license.contains("public domain"));
         assert_eq!(d.counts["bad"], 1);
+    }
+
+    #[test]
+    fn old_moving_things_come_off_and_old_copies_read_stale() {
+        let store = Store::default();
+        let plane = |id: &str| globe_core::model::Plane { id: id.into(), ..Default::default() };
+        let quake = Event { id: "q".into(), kind: "quake".into(), ..Default::default() };
+        let day = 86_400_000.0;
+        store.set_ok(Id::Planes, Out { planes: vec![plane("a1")], ..Default::default() }, day, 1.0, 0.0);
+        store.set_ok(Id::Quakes, Out { events: vec![quake], ..Default::default() }, day, 1.0, 0.0);
+        let at = |now: f64| build(&store, &Home::default(), now, vec![]);
+        let d = at(day + 120_000.0);
+        assert_eq!((d.planes.len(), d.sources["planes"].status.as_str()), (1, "ok"));
+        let d = at(day + 20.0 * 60_000.0);
+        assert_eq!((d.planes.len(), d.sources["planes"].status.as_str()), (1, "stale"), "late, still shown");
+        // The next morning: yesterday's planes are nowhere now; the quake did happen and stays, marked.
+        let d = at(day + 8.0 * 3_600_000.0);
+        assert_eq!((d.planes.len(), d.planes_at, d.sources["planes"].status.as_str()), (0, 0.0, "stale"));
+        assert!(d.events.len() == 1 && d.events[0].stale && d.sources["quakes"].status == "stale");
+        assert_eq!(d.sources["ships"].status, "loading", "a feed that never loaded isn't stale");
     }
 
     #[test]

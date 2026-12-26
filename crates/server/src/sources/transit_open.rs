@@ -140,7 +140,9 @@ pub async fn fetch_seq(fx: &Fetcher) -> Result<Out, String> {
     if crate::http::looks_like_html(&b) {
         return Err("Translink sent a web page instead of the feed".into());
     }
-    let vehicles = vehicles(read(&b), "seq", "Queensland transit", now_ms());
+    let now = now_ms();
+    let vehicles = vehicles(read(&b), "seq", "Queensland transit", now);
+    crate::sources::transit_world::not_frozen(&b, vehicles.len(), now)?;
     Ok(Out {
         note: format!("{} buses, trains, trams and ferries in South East Queensland", vehicles.len()),
         vehicles,
@@ -153,7 +155,9 @@ pub async fn fetch_norway(fx: &Fetcher) -> Result<Out, String> {
     if crate::http::looks_like_html(&b) {
         return Err("Entur sent a web page instead of the feed".into());
     }
-    let vehicles = vehicles(read(&b), "no", "Norway transit", now_ms());
+    let now = now_ms();
+    let vehicles = vehicles(read(&b), "no", "Norway transit", now);
+    crate::sources::transit_world::not_frozen(&b, vehicles.len(), now)?;
     Ok(Out { note: format!("{} buses, trains, trams and boats in Norway", vehicles.len()), vehicles, ..Default::default() })
 }
 

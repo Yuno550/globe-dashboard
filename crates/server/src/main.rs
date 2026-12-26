@@ -341,11 +341,12 @@ fn feed_statuses(app: &App) -> (std::collections::BTreeMap<String, globe_core::m
     if let Some(r) = &app.play {
         return (r.data.sources.clone(), r.recorded_at);
     }
+    let now = util::now_ms();
     let mut out: std::collections::BTreeMap<String, globe_core::model::SourceStatus> = app
         .store
         .read(|slots| {
             let empty = state::Slot::default();
-            ALL.iter().map(|id| (id.key().to_string(), build::status(*id, slots.get(id).unwrap_or(&empty)))).collect()
+            ALL.iter().map(|id| (id.key().to_string(), build::status(*id, slots.get(id).unwrap_or(&empty), now))).collect()
         })
         .unwrap_or_default();
     out.insert("imagery".into(), gibs::status(&app.cfg));
