@@ -1783,6 +1783,9 @@ impl App {
             &mut self.acquire_until,
             &mut self.cloud_step_at,
             &mut self.last_3d,
+            &mut self.last_hud,
+            &mut self.snap.1,
+            &mut self.hover_snap.1,
         ] {
             *t += step;
         }

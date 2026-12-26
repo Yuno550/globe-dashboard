@@ -1990,6 +1990,11 @@ await check('A saved .globe file opens with the day it was saved, and stays', as
   const chip = () => page.evaluate(() => document.querySelector('.chip.live').textContent);
   await until(() => /REPLAY FILE/.test(document.querySelector('.chip.live').textContent), null, 20000, 'the file to open');
   if (!/SAVED 2026-12-01 08:05 UTC · NOT LIVE/.test(await chip())) throw new Error(await chip());
+  // The page's clock goes back to the day it was saved, and keeps running.
+  const clock = () => page.evaluate(() => document.querySelector('.clock').textContent);
+  await until(() => /^08:0[5-9]:/.test(document.querySelector('.clock').textContent), null, 15000, 'the page clock to go back to 08:05');
+  const first = await clock();
+  await until((was) => document.querySelector('.clock').textContent !== was, first, 15000, 'the page clock to keep running');
   await sleep(2500);
   await shot('globe-file');
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^refresh/i.test(b.textContent.trim()))?.click());
