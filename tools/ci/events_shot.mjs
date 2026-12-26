@@ -23,6 +23,8 @@ page.on('pageerror', (e) => bad.push('page error: ' + e.message));
 const feeds = async () => (await (await fetch(`${base}/api/health`)).json()).feeds.filter((f) => FEEDS.includes(f.id));
 
 async function look(name) {
+  // Headlines can name people, and these pictures are public: hide the news, not this check's own layers.
+  await page.evaluate(() => { for (const e of document.querySelectorAll('.toasts, .opsticker, .nlp-feed')) e.style.setProperty('display', 'none', 'important'); });
   const jpg = await page.screenshot({ type: 'jpeg', quality: 72, encoding: 'base64' });
   writeFileSync(`${dir}/${name}.jpg`, Buffer.from(jpg, 'base64'));
   console.log(`=====SHOT ${name} BEGIN\n${jpg}\n=====SHOT END`);
@@ -38,6 +40,13 @@ const only = (keys) => page.evaluate((keep) => {
   for (const r of document.querySelectorAll('.lrow[data-key]')) if (r.classList.contains('on') !== keep.includes(r.dataset.key)) r.click();
 }, ['borders', 'labels', ...keys]);
 const count = (k) => page.evaluate((s) => document.querySelector(s)?.textContent, `.lrow[data-key="${k}"] .lcount`);
+// What a frame costs the page's own code (the drawing itself is the graphics card's work, which CI lacks).
+async function cost(what) {
+  const a = await page.metrics();
+  const n = await page.evaluate(() => new Promise((done) => { let n = 0; const end = performance.now() + 3000; const f = (t) => { n++; if (t < end) requestAnimationFrame(f); else done(n); }; requestAnimationFrame(f); }));
+  const b = await page.metrics();
+  console.log(`cost, ${what}: ${((b.ScriptDuration - a.ScriptDuration) * 1000 / n).toFixed(1)} ms of script a frame, ${n} frames in 3 s`);
+}
 const list = async (k) => (await fetch(`${base}/api/hazmap/${k}`)).json();
 
 await open('25.000,-40.000,1.00,0,0.0,0.0');
@@ -54,6 +63,7 @@ for (const [key, hash, wait] of [
   ['conflict', '35.000,40.000,1.80,0,0.0,0.0', 170],
 ]) {
   await open(hash);
+  if (key === 'wrecks') { await only([]); await sleep(1000); await cost('no layer'); }
   asked.length = 0;
   await only([key]);
   const t0 = Date.now();
@@ -69,6 +79,7 @@ for (const [key, hash, wait] of [
   // A quiet winter day can have no storm area at all.
   if (n === '' || (key !== 'outlook' && !(+n > 0))) bad.push(`${key}: the row says "${n}"`);
   if (KEYS.some((k) => k !== key && asked.includes(k))) bad.push(`${key}: another list was read too`);
+  if (key !== 'plates') await cost(key);
   await look(`live-${key}`);
 }
 for (const f of await feeds()) console.log(`feed ${f.id}: ${f.status}, ${f.note}, ${Math.round(f.latency_ms)} ms`);

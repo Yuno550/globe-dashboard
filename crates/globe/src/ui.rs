@@ -1315,7 +1315,7 @@ impl Ui {
             ("Large dams, US", "National Inventory of Dams, U.S. Army Corps of Engineers; distributed by the Bureau of Transportation Statistics (\"available for unrestricted public use\")", "https://www.arcgis.com/home/item.html?id=7215635eed4241099d9b26a84ac9d6fa"),
             ("Conflict reports, machine-coded", "The GDELT Project, gdeltproject.org (\"available for unlimited and unrestricted use\"): coded by software from news articles, may be wrong. Names of people and groups are not read", "https://www.gdeltproject.org/about.html"),
             ("Shipwrecks", "Wikidata (CC0 1.0)", "https://www.wikidata.org/wiki/Wikidata:Licensing"),
-            ("Shipwrecks, Europe", "EMODnet Human Activities (CC BY 4.0), data originator Cogea Srl, from Shom, the National Monuments Service of Ireland, Historic England and the Oxford Roman Economy Project; only names, years and positions are kept", "https://emodnet.ec.europa.eu/en/human-activities"),
+            ("Shipwrecks, Europe", "EMODnet Human Activities (CC BY 4.0), data originator AND-International, from Shom, the National Monuments Service of Ireland, Historic England and the Oxford Roman Economy Project; only names, years and positions are kept", "https://emodnet.ec.europa.eu/en/human-activities"),
             ("Storm outlook, US", "NOAA Storm Prediction Center (US public domain)", "https://www.weather.gov/disclaimer"),
             ("Weather alert areas, US", "NOAA National Weather Service (US public domain); shapes simplified", "https://www.weather.gov/disclaimer"),
             ("Plate boundaries", "PB2002 by Peter Bird, GIS version by Hugo Ahlenius, Nordpil (ODC-By 1.0), thinned by this app", "https://github.com/fraxen/tectonicplates"),

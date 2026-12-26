@@ -26,6 +26,12 @@ pub fn resting(id: Id, now: f64) -> bool {
     FEEDS.iter().position(|f| f.contains(&id)).is_some_and(|i| now - ASKED[i].load(Ordering::Relaxed) as f64 > KEEP_MS)
 }
 
+/// Whether a page should ask again in seconds. Not when a source is out and there is something
+/// to show already: these lists are up to 2 MB, so asking over and over would be a burden.
+fn soon(old: bool, fails: u32, some: bool) -> bool {
+    old && (fails == 0 || !some)
+}
+
 fn send<T: serde::Serialize>(list: Listed<T>) -> Response {
     let mut res = Json(list).into_response();
     res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -41,12 +47,12 @@ pub async fn list(State(app): State<Arc<App>>, Path(key): Path<String>) -> Respo
     }
     let live: Vec<Id> = FEEDS[i].iter().copied().filter(|id| app.play.is_none() && id.enabled(&app.cfg)).collect();
     let mut at = 0.0_f64;
-    let mut waiting = false;
+    // For each feed: whether what is here is missing or kept from an earlier run and too old, and its failures.
+    let mut state: Vec<(bool, u32)> = vec![];
     let mut look = |id: Id, max_age: f64| {
-        let t = app.store.with(id, |s| s.updated_at).unwrap_or(0.0);
+        let (t, fails) = app.store.with(id, |s| (s.updated_at, s.fails)).unwrap_or_default();
         at = at.max(t);
-        // Kept from an earlier run and too old: a newer list is on its way.
-        waiting |= now - t > max_age;
+        state.push((t == 0.0 || now - t > max_age, fails));
     };
     match i {
         0 => {
@@ -55,14 +61,16 @@ pub async fn list(State(app): State<Arc<App>>, Path(key): Path<String>) -> Respo
             for id in &live {
                 app.store.with(*id, |s| items.extend(s.out.reports.iter().filter(|r| now - r.t < DAY_MS).cloned()));
             }
+            let waiting = state.iter().any(|s| soon(s.0, s.1, !items.is_empty()));
             send(Listed { at, waiting, items })
         }
         1 => {
             live.iter().for_each(|id| look(*id, f64::MAX));
-            waiting = live.iter().any(|id| app.store.with(*id, |s| s.updated_at == 0.0).unwrap_or(true));
             let mut lists = live.iter().map(|id| app.store.with(*id, |s| s.out.wrecks.clone()).unwrap_or_default());
             let first = lists.next().unwrap_or_default();
-            send(Listed { at, waiting, items: crate::sources::wrecks::merge(first, lists.next().unwrap_or_default()) })
+            let items = crate::sources::wrecks::merge(first, lists.next().unwrap_or_default());
+            let waiting = state.iter().any(|s| soon(s.0, s.1, !items.is_empty()));
+            send(Listed { at, waiting, items })
         }
         _ => {
             live.iter().for_each(|id| look(*id, 7_200_000.0));
@@ -70,6 +78,7 @@ pub async fn list(State(app): State<Arc<App>>, Path(key): Path<String>) -> Respo
             for id in &live {
                 app.store.with(*id, |s| items.extend(s.out.zones.iter().filter(|z| z.until <= 0.0 || z.until > now).cloned()));
             }
+            let waiting = state.iter().any(|s| soon(s.0, s.1, !items.is_empty()));
             send(Listed { at, waiting, items })
         }
     }
@@ -78,6 +87,12 @@ pub async fn list(State(app): State<Arc<App>>, Path(key): Path<String>) -> Respo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_source_that_is_out_does_not_have_pages_ask_on_and_on() {
+        assert!(soon(true, 0, true), "the other half is on its way");
+        assert!(!soon(true, 3, true) && soon(true, 3, false) && !soon(false, 0, false));
+    }
 
     #[test]
     fn feeds_rest_until_a_page_asks() {

@@ -26,6 +26,9 @@ const AT_ONCE: usize = 4;
 const SPEND: std::time::Duration = std::time::Duration::from_secs(150);
 const MAX_ZIP: usize = 2 * 1024 * 1024;
 const MAX_CSV: u64 = 16 * 1024 * 1024;
+/// Kept rows of one file (about 20 is usual) and the longest article address.
+const MAX_ROWS: usize = 2000;
+const MAX_LINK: usize = 1000;
 const MAX_PLACES: usize = 1500;
 
 /// One coded event, without who.
@@ -59,8 +62,10 @@ pub fn parse(text: &str, t: f64) -> Vec<Coded> {
             if !valid_lat_lon(lat, lon) || (lat == 0.0 && lon == 0.0) || place.is_empty() {
                 return None;
             }
-            Some(Coded { place, lat, lon, code: c[26].into(), articles: c[33].parse().unwrap_or(1), t, link: https_only(c[60]) })
+            let link = Some(https_only(c[60])).filter(|l| l.len() <= MAX_LINK).unwrap_or_default();
+            Some(Coded { place, lat, lon, code: c[26].into(), articles: c[33].parse().unwrap_or(1), t, link })
         })
+        .take(MAX_ROWS)
         .collect()
 }
 
@@ -81,7 +86,9 @@ pub fn by_place(rows: &[Coded]) -> Vec<Report> {
             }
             let mut codes: Vec<(&str, u32)> = codes.into_iter().collect();
             codes.sort_by_key(|c| std::cmp::Reverse(c.1));
-            let link = l.iter().filter(|r| !r.link.is_empty()).max_by_key(|r| r.articles).map(|r| r.link.clone()).unwrap_or_default();
+            // Not an article that only got the catch-all code, when there is another.
+            let best = l.iter().filter(|r| !r.link.is_empty()).max_by_key(|r| (r.code != "190", r.articles));
+            let link = best.map(|r| r.link.clone()).unwrap_or_default();
             Report {
                 id: hash_id(&[&a.to_string(), &b.to_string()]),
                 place: l[0].place.clone(),
@@ -116,7 +123,11 @@ fn unzip(bytes: Vec<u8>) -> Result<String, String> {
     let bad = |_| "a GDELT file wasn't a zip this app could read".to_string();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(bad)?;
     let mut raw = vec![];
-    z.by_index(0).map_err(bad)?.take(MAX_CSV).read_to_end(&mut raw).map_err(|_| "a GDELT file broke off".to_string())?;
+    // However small the zip is, no more than this is unpacked.
+    z.by_index(0).map_err(bad)?.take(MAX_CSV + 1).read_to_end(&mut raw).map_err(|_| "a GDELT file broke off".to_string())?;
+    if raw.len() as u64 > MAX_CSV {
+        return Err("a GDELT file was far larger than usual".into());
+    }
     Ok(String::from_utf8_lossy(&raw).into_owned())
 }
 
@@ -223,6 +234,26 @@ mod tests {
     }
 
     #[test]
+    fn only_plain_https_links_and_never_too_much() {
+        let long = format!("https://news.example/{}", "a".repeat(MAX_LINK));
+        for l in [
+            "javascript:alert(1)",
+            " JavaScript:alert(1)",
+            "data:text/html,x",
+            "https://a@b.example/",
+            "https://",
+            "https://x.example/\"><b>",
+            long.as_str(),
+        ] {
+            assert_eq!(parse(&row(&[(60, l)]), 1.0)[0].link, "", "{l}");
+        }
+        assert_eq!(parse(&(row(&[]) + "\n").repeat(MAX_ROWS + 5), 1.0).len(), MAX_ROWS);
+        // The article of a fight is linked before a wider-read one with only the catch-all code.
+        let two = [row(&[]), row(&[(26, "190"), (33, "900"), (60, "https://sport.example/")])].join("\n");
+        assert_eq!(by_place(&parse(&two, 1.0))[0].link, "https://news.example/story");
+    }
+
+    #[test]
     fn file_names_from_the_list() {
         let list = "32957 0123456789abcdef http://data.gdeltproject.org/gdeltv2/20261226084500.export.CSV.zip\n43539 0123 http://data.gdeltproject.org/gdeltv2/20261226084500.mentions.CSV.zip";
         let at = newest(list).unwrap();
@@ -243,5 +274,15 @@ mod tests {
         }
         assert_eq!(parse(&unzip(buf.into_inner()).unwrap(), 1.0).len(), 1);
         assert!(unzip(b"<html>".to_vec()).is_err());
+        // A small zip that unpacks to a great deal is turned away.
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            w.start_file("x.export.CSV", zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&vec![b'a'; MAX_CSV as usize + 1]).unwrap();
+            w.finish().unwrap();
+        }
+        let small = buf.into_inner();
+        assert!(small.len() < MAX_ZIP && unzip(small).unwrap_err().contains("larger than usual"));
     }
 }

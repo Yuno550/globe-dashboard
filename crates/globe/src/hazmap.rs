@@ -17,6 +17,8 @@ pub const KEYS: [&str; 5] = ["conflict", "wrecks", "outlook", "usalerts", "plate
 
 /// While its layer is on, a list is asked for again this often...
 const AGAIN_MS: f64 = 300_000.0;
+/// ...the wrecks, 2 MB that change once a week, less often...
+const AGAIN_WRECKS_MS: f64 = 3_600_000.0;
 /// ...or this often while the server is still fetching it, more slowly after a few tries.
 const WAIT_MS: f64 = 4_000.0;
 const WAIT_LONG_MS: f64 = 30_000.0;
@@ -182,6 +184,7 @@ impl Hazmap {
         self.tries[i] = if waiting { self.tries[i] + 1 } else { 0 };
         self.due[i] = now
             + match (waiting, self.tries[i] > QUICK_TRIES) {
+                (false, _) if key == "wrecks" => AGAIN_WRECKS_MS,
                 (false, _) => AGAIN_MS,
                 (true, false) => WAIT_MS,
                 (true, true) => WAIT_LONG_MS,
@@ -688,6 +691,7 @@ mod tests {
         assert_eq!(h.wanted(|k| k == "outlook", 20.0 + AGAIN_MS), vec!["outlook"]);
         // A failed answer keeps what was here.
         let mut f = full();
+        assert!(f.wanted(|k| k == "wrecks", 1000.0 + AGAIN_MS).is_empty(), "2 MB is not read again every 5 minutes");
         f.take("wrecks", None, 2000.0);
         assert_eq!(f.count("wrecks"), Some(2));
         assert!(f.wanted(|k| k == "plates", f64::MAX).is_empty(), "the plates never change");
